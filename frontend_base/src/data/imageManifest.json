@@ -1,0 +1,396 @@
+[
+  {
+    "productId": "tailored-blazer",
+    "alt": "Emerald Tailored Blazer",
+    "source": "Generated demo catalog image",
+    "primary": "clean-blazer.webp",
+    "files": [
+      {
+        "file": "clean-blazer.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 128042,
+        "fingerprint": "a8793056629d",
+        "format": "WEBP"
+      },
+      {
+        "file": "editorial.webp",
+        "width": 1024,
+        "height": 1536,
+        "bytes": 56878,
+        "fingerprint": "57b7406091c5",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "ivory-camisole",
+    "alt": "Ivory Camisole",
+    "source": "Generated demo catalog image",
+    "primary": "clean-top.webp",
+    "files": [
+      {
+        "file": "clean-top.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 15674,
+        "fingerprint": "761dfd35a452",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-top-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 22694,
+        "fingerprint": "1ff9470bc648",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "ivory-coord-set",
+    "alt": "Ivory Relaxed Co-ord",
+    "source": "Existing high-resolution project replacement; original source attribution unverified",
+    "primary": "supplied-ivory-coord.webp",
+    "files": [
+      {
+        "file": "supplied-ivory-coord.webp",
+        "width": 1122,
+        "height": 1402,
+        "bytes": 1049564,
+        "fingerprint": "c55083d39df7",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "ochre-weekend-set",
+    "alt": "Ochre Weekend Set",
+    "source": "Existing high-resolution project replacement; original source attribution unverified",
+    "primary": "supplied-ochre-set.webp",
+    "files": [
+      {
+        "file": "supplied-ochre-set.webp",
+        "width": 1122,
+        "height": 1402,
+        "bytes": 1194316,
+        "fingerprint": "41e392a93c91",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "slate-polo-set",
+    "alt": "Slate Polo & Trouser Set",
+    "source": "Existing high-resolution project replacement; original source attribution unverified",
+    "primary": "supplied-slate-set.webp",
+    "files": [
+      {
+        "file": "supplied-slate-set.webp",
+        "width": 1122,
+        "height": 1402,
+        "bytes": 1097030,
+        "fingerprint": "099f73b11cc4",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "sky-blue-wrap-suit",
+    "alt": "Sky Blue Wrap Suit",
+    "source": "68c92117-a9fb-47fa-80e9-1e750a067830.png",
+    "primary": "supplied-sky-suit.webp",
+    "files": [
+      {
+        "file": "supplied-sky-suit.webp",
+        "width": 1122,
+        "height": 1402,
+        "bytes": 59882,
+        "fingerprint": "e30de506d71e",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "royal-check-blazer",
+    "alt": "Royal Blue Check Blazer",
+    "source": "7965071b-6b3d-4cd9-b8d8-77bed0aa757f.png",
+    "primary": "supplied-royal-blazer.webp",
+    "files": [
+      {
+        "file": "supplied-royal-blazer.webp",
+        "width": 1122,
+        "height": 1402,
+        "bytes": 100592,
+        "fingerprint": "9fbddb1f87e9",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "classic-handbag",
+    "alt": "Structured Handbag",
+    "source": "Generated demo catalog image",
+    "primary": "clean-bag.webp",
+    "files": [
+      {
+        "file": "clean-bag.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 180108,
+        "fingerprint": "22a0f9816963",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-bag-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 194072,
+        "fingerprint": "b18618c81fc3",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "oversized-hoodie",
+    "alt": "Oversized Hoodie",
+    "source": "Generated demo catalog image",
+    "primary": "clean-hoodie.webp",
+    "files": [
+      {
+        "file": "clean-hoodie.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 48126,
+        "fingerprint": "52ac78460430",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-hoodie-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 50840,
+        "fingerprint": "efe932fa7e9c",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-hoodie-grey.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 212384,
+        "fingerprint": "a88dda65be41",
+        "format": "WEBP"
+      }
+    ],
+    "colors": {
+      "Black": [
+        "clean-hoodie.webp",
+        "clean-hoodie-alt.webp"
+      ],
+      "Grey": [
+        "clean-hoodie-grey.webp"
+      ]
+    }
+  },
+  {
+    "productId": "linen-shirt",
+    "alt": "Linen Shirt",
+    "source": "Generated demo catalog image",
+    "primary": "clean-shirt.webp",
+    "files": [
+      {
+        "file": "clean-shirt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 109834,
+        "fingerprint": "cd1e88b1518c",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-shirt-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 92046,
+        "fingerprint": "ba07341024a7",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "elegant-dress",
+    "alt": "Emerald Midi Dress",
+    "source": "Generated demo catalog image",
+    "primary": "clean-dress.webp",
+    "files": [
+      {
+        "file": "clean-dress.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 60072,
+        "fingerprint": "419775f49916",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-dress-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 66610,
+        "fingerprint": "94e0f5d1a2d0",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "mens-loafers",
+    "alt": "Leather Loafers",
+    "source": "Generated demo catalog image",
+    "primary": "clean-other.webp",
+    "files": [
+      {
+        "file": "clean-other.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 85544,
+        "fingerprint": "fced0cdb46a4",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-other-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 80516,
+        "fingerprint": "b8936e0e867d",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "gold-hoops",
+    "alt": "Gold-tone Hoops",
+    "source": "Generated demo catalog image",
+    "primary": "clean-earrings.webp",
+    "files": [
+      {
+        "file": "clean-earrings.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 44768,
+        "fingerprint": "720e5ab442be",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-earrings-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 49526,
+        "fingerprint": "0a38dd4353e2",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "silk-scarf",
+    "alt": "Sage Satin Scarf",
+    "source": "Generated demo catalog image",
+    "primary": "clean-scarf.webp",
+    "files": [
+      {
+        "file": "clean-scarf.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 86892,
+        "fingerprint": "6b4b9f4c062e",
+        "format": "WEBP"
+      },
+      {
+        "file": "clean-scarf-alt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 91210,
+        "fingerprint": "523b3ef7c336",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "classic-sunglasses",
+    "alt": "Classic Frame Sunglasses",
+    "source": "Generated demo product photograph.",
+    "primary": "accessory-sunglasses.webp",
+    "files": [
+      {
+        "file": "accessory-sunglasses.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 28402,
+        "fingerprint": "90f655bb1a34",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "buckle-belt",
+    "alt": "Classic Buckle Belt",
+    "source": "Generated demo product photograph.",
+    "primary": "accessory-belt.webp",
+    "files": [
+      {
+        "file": "accessory-belt.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 110382,
+        "fingerprint": "0f6ffcfba815",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "coin-pendant",
+    "alt": "Everyday Pendant Necklace",
+    "source": "Generated demo product photograph.",
+    "primary": "accessory-necklace.webp",
+    "files": [
+      {
+        "file": "accessory-necklace.webp",
+        "width": 1254,
+        "height": 1254,
+        "bytes": 48310,
+        "fingerprint": "46d6c99c1892",
+        "format": "WEBP"
+      }
+    ],
+    "colors": null
+  },
+  {
+    "productId": "pleated-maxi-dress",
+    "alt": "Pleated Maxi Dress",
+    "source": "Isolated product photograph from supplied Studio Products reference",
+    "primary": "studio-pleated-dress.webp",
+    "files": [
+      {
+        "file": "studio-pleated-dress.webp",
+        "width": 328,
+        "height": 212,
+        "format": "WEBP",
+        "bytes": 13336,
+        "fingerprint": "514183e3613b"
+      }
+    ],
+    "colors": null
+  }
+]

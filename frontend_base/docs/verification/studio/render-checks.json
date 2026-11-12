@@ -1,0 +1,230 @@
+{
+  "errors": [],
+  "measurements": [
+    {
+      "width": 360,
+      "tab": "Overview",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 360,
+      "tab": "Products",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 360,
+      "tab": "Orders",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 360,
+      "tab": "Insights",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 360,
+      "tab": "Store",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 375,
+      "tab": "Overview",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 375,
+      "tab": "Products",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 375,
+      "tab": "Orders",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 375,
+      "tab": "Insights",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 375,
+      "tab": "Store",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 390,
+      "tab": "Overview",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 390,
+      "tab": "Products",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 390,
+      "tab": "Orders",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 390,
+      "tab": "Insights",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 390,
+      "tab": "Store",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 412,
+      "tab": "Overview",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 412,
+      "tab": "Products",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 412,
+      "tab": "Orders",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 412,
+      "tab": "Insights",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 412,
+      "tab": "Store",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 1280,
+      "tab": "Overview",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 1280,
+      "tab": "Products",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 1280,
+      "tab": "Orders",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 1280,
+      "tab": "Insights",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    },
+    {
+      "width": 1280,
+      "tab": "Store",
+      "overflow": false,
+      "workspace": true,
+      "broken": [],
+      "internalOverflow": false,
+      "navigationClearance": true
+    }
+  ]
+}

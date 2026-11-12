@@ -1,0 +1,12 @@
+{
+  "twoItemSubtotal": true,
+  "stockMaximum": true,
+  "removalSubtotal": true,
+  "cartPersistence": true,
+  "finalItemClear": true,
+  "menuResizesWithinFrame": true,
+  "outsideDismiss": true,
+  "focusRestored": true,
+  "reducedMotion": true,
+  "errors": []
+}

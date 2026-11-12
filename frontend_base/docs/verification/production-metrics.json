@@ -1,0 +1,104 @@
+{
+  "environment": "Local production preview, desktop Chrome, 390x844 viewport, no network/CPU throttling, fresh browser context. Not a field-performance claim.",
+  "homeReadyMs": 4622,
+  "lcpMs": 2876,
+  "cls": 0,
+  "domContentLoadedMs": 1586,
+  "loadMs": 1586,
+  "resourceRequests": 21,
+  "transferBytes": 4528334,
+  "images": [
+    {
+      "file": "logo-header.webp",
+      "bytes": 5030,
+      "durationMs": 144
+    },
+    {
+      "file": "splash-clean.webp",
+      "bytes": 98010,
+      "durationMs": 171
+    },
+    {
+      "file": "avatar.webp",
+      "bytes": 1568,
+      "durationMs": 560
+    },
+    {
+      "file": "editorial.webp",
+      "bytes": 57178,
+      "durationMs": 562
+    },
+    {
+      "file": "clean-blazer.webp",
+      "bytes": 128342,
+      "durationMs": 379
+    },
+    {
+      "file": "clean-top.webp",
+      "bytes": 15974,
+      "durationMs": 1111
+    },
+    {
+      "file": "supplied-ivory-coord.webp",
+      "bytes": 1049864,
+      "durationMs": 745
+    },
+    {
+      "file": "supplied-ochre-set.webp",
+      "bytes": 1194616,
+      "durationMs": 1106
+    },
+    {
+      "file": "supplied-slate-set.webp",
+      "bytes": 1097330,
+      "durationMs": 1118
+    },
+    {
+      "file": "supplied-sky-suit.webp",
+      "bytes": 60182,
+      "durationMs": 1110
+    },
+    {
+      "file": "supplied-royal-blazer.webp",
+      "bytes": 100892,
+      "durationMs": 453
+    },
+    {
+      "file": "clean-bag.webp",
+      "bytes": 180408,
+      "durationMs": 1113
+    },
+    {
+      "file": "clean-hoodie.webp",
+      "bytes": 48426,
+      "durationMs": 1175
+    },
+    {
+      "file": "clean-shirt.webp",
+      "bytes": 110134,
+      "durationMs": 1659
+    },
+    {
+      "file": "clean-dress.webp",
+      "bytes": 60372,
+      "durationMs": 667
+    },
+    {
+      "file": "accessory-necklace.webp",
+      "bytes": 48610,
+      "durationMs": 184
+    },
+    {
+      "file": "clean-other.webp",
+      "bytes": 85844,
+      "durationMs": 447
+    },
+    {
+      "file": "accessory-sunglasses.webp",
+      "bytes": 28702,
+      "durationMs": 820
+    }
+  ],
+  "brokenImages": [],
+  "errors": []
+}

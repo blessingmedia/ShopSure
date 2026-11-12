@@ -1,0 +1,23 @@
+{
+  "sourceChange": "src/App.jsx: compare complete resolved routes so parent navigation clears child fields",
+  "beforeFix": {
+    "productEditorParentReturn": "failed",
+    "orderDetailParentReturn": "failed"
+  },
+  "domain": { "passed": 27, "failed": 0 },
+  "build": "passed",
+  "dedicatedRetailerNavigation": { "passed": 5, "failed": 0 },
+  "productionNavigation": {
+    "url": "http://127.0.0.1:4175/",
+    "passed": 6,
+    "failed": 0
+  },
+  "broadBrowserInvocation": { "passed": 45, "failed": 1, "total": 46 },
+  "isolatedJourneyRerun": {
+    "passed": 1,
+    "failed": 0,
+    "elapsedSeconds": 25.2,
+    "unchangedTimeoutSeconds": 45
+  },
+  "note": "The broad invocation's long checkout-to-collection journey timed out under overlapping browser load. It passed alone without changing the application or test timeout."
+}

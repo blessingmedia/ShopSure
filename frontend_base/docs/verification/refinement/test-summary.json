@@ -1,0 +1,21 @@
+{
+  "domain": { "command": "npm test", "passed": 27, "failed": 0 },
+  "build": { "command": "npm run build", "passed": true },
+  "browserFullInvocation": {
+    "command": "npm run test:e2e",
+    "passed": 40,
+    "failed": 1,
+    "interruptedCase": "normal customer tracking shows assigned QR without development controls",
+    "traceEvidence": "WebSocket connection to ws://127.0.0.1:5173/ failed: net::ERR_NETWORK_IO_SUSPENDED",
+    "note": "The workstation suspended during the test; one uninterrupted 41/41 invocation is not claimed."
+  },
+  "interruptedCaseRerun": {
+    "command": "npx playwright test tests/browser/customer-orders.spec.js -g 'normal customer tracking' --repeat-each=3 --output=docs/verification/refinement/customer-tracking-rerun --reporter=line",
+    "passed": 3,
+    "failed": 0
+  },
+  "distinctBrowserScenariosWithPassingResults": 41,
+  "productionVerification": "production-checks.json",
+  "responsiveVerification": "checks.json",
+  "additionalInteractions": "interaction-checks.json"
+}

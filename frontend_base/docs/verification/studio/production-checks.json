@@ -1,0 +1,29 @@
+{
+  "url": "http://127.0.0.1:4175/",
+  "viewport": "390x844",
+  "checks": [
+    {
+      "tab": "Overview",
+      "violations": []
+    },
+    {
+      "tab": "Products",
+      "violations": []
+    },
+    {
+      "tab": "Orders",
+      "violations": []
+    },
+    {
+      "tab": "Insights",
+      "violations": []
+    },
+    {
+      "tab": "Store",
+      "violations": []
+    }
+  ],
+  "developmentControlsVisible": false,
+  "workspaceSwitchPassed": true,
+  "errors": []
+}

@@ -1,0 +1,147 @@
+.shopping-bag {
+  background: #fafcf9;
+}
+.shopping-bag > header {
+  background: white;
+}
+.shopping-bag > header button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+}
+.shopping-bag .workflow-body {
+  padding: 8px 16px 24px;
+  scrollbar-width: none;
+}
+.shopping-bag .workflow-body::-webkit-scrollbar {
+  display: none;
+}
+.bag-item {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 14px;
+  padding: 20px 0;
+  border-bottom: 1px solid #dfe9e2;
+}
+.bag-item > img {
+  width: 92px;
+  aspect-ratio: 4/5;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f0ede6;
+}
+.shopping-bag .bag-item h2 {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 750;
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.bag-item-copy > p {
+  font-size: 13px;
+  color: #56645b;
+  line-height: 1.5;
+}
+.bag-item-copy strong {
+  display: block;
+  font-size: 17px;
+  color: #00613d;
+  font-weight: 750;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.bag-item-copy strong > span {
+  font-size: 12px;
+  color: #56645b;
+  font-weight: 400;
+}
+.bag-item-actions {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bag-item-actions button {
+  min-height: 44px;
+  font-size: 12px;
+}
+.bag-edit {
+  margin-right: auto;
+  color: #00613d;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bag-quantity {
+  display: flex;
+  align-items: center;
+  border: 1px solid #c8d8cd;
+  border-radius: 10px;
+  background: white;
+  overflow: hidden;
+}
+.bag-quantity button {
+  width: 40px;
+  display: grid;
+  place-items: center;
+  color: #00613d;
+}
+.bag-quantity button:disabled {
+  color: #87938c;
+  opacity: 0.6;
+}
+.bag-quantity > span {
+  min-width: 24px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.bag-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 5px;
+  color: #56645b;
+}
+.shopping-bag .workflow-footer {
+  padding: 14px 16px 12px;
+}
+.shopping-bag .total {
+  align-items: center;
+  font-size: 14px;
+}
+.shopping-bag .total strong {
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+}
+.bag-shipping {
+  font-size: 12px;
+  color: #56645b;
+  margin-top: 3px;
+}
+.shopping-bag .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0 0;
+  font-size: 14px;
+  transition:
+    transform 160ms,
+    background-color 160ms;
+}
+.shopping-bag button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.shopping-bag button:focus-visible {
+  outline: 3px solid #00613d;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shopping-bag * {
+    transition: none !important;
+  }
+}
