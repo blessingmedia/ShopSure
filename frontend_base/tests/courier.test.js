@@ -1,3 +1,4 @@
+import * as Collect from '../src/domain/collect.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createStudioSeed, createStudioOrders } from "../src/studio/seed.js";
@@ -344,7 +345,12 @@ test("packaging and each receiving party precede pickup-centre tracking; short c
       ...clock,
       sealVerified: true,
     });
-    s = C.movementAction(s, user, task.assignmentId, "ACKNOWLEDGE_DEMO", clock);
+    if (type === "PICKUP_CENTRE_DELIVERY") {
+      assert.throws(() => C.movementAction(s, user, task.assignmentId, "ACKNOWLEDGE_DEMO", clock), /Centre staff/);
+      const employee = { id: 'pickup-demo', role: 'pickup', centreId: 'gweru' };
+      s = Collect.identifyIncoming(s, employee, task.parcelId, clock);
+      s = Collect.receiveAndStore(s, employee, task.parcelId, { parcel: true, seal: true, undamaged: true, courier: true, count: 1, shelf: 'A-01', stored: true }, clock);
+    } else s = C.movementAction(s, user, task.assignmentId, "ACKNOWLEDGE_DEMO", clock);
     if (type !== "PICKUP_CENTRE_DELIVERY") {
       s = C.prepareNextMovement(s, user, task.assignmentId, clock);
       task = C.assignmentsFor(s, user).find(

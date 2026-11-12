@@ -1,5 +1,6 @@
 import * as Smart from "../domain/smartHandoff.js";
 import * as Courier from "../domain/courier.js";
+import * as Collect from "../domain/collect.js";
 import { createStudioOrders } from "./seed";
 import {
   inventoryVariant,
@@ -59,7 +60,8 @@ export function CatalogProvider({ children }) {
             ...migrated,
             orders: storedOrders,
           });
-          migrated = await updateStudioSnapshot(
+          // Cached browsing must not depend on an online migration write.
+          if (navigator.onLine) migrated = await updateStudioSnapshot(
             (latest) => (latest.smartHandoffVersion === 1 ? latest : migrated),
             migrated,
           );
@@ -373,6 +375,11 @@ export function CatalogProvider({ children }) {
         custodyReceipts: state.custodyReceipts || [],
         shipments: state.shipments || [],
         smartState: state,
+        collectAction: (action, user, ...args) => {
+          if (!["prepareCollectDemo", "identifyIncoming", "receiveAndStore", "verifyCollection", "releaseParcel", "reportCollectIssue", "setCollectShift", "clearCollectValidation", "saveCollectPreferences"].includes(action))
+            return Promise.reject(Error("Unknown Collect action."));
+          return commit((s) => Collect[action](s, user, ...args));
+        },
         courierAction: (action, user, ...args) => {
           if (
             !Object.prototype.hasOwnProperty.call(Courier, action) ||

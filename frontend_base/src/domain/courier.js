@@ -1,4 +1,5 @@
 import * as Smart from "./smartHandoff.js";
+import { syncCollectIncoming } from "./collect.js";
 import { inventoryVariant } from "./inventory.js";
 
 export const organizations = [
@@ -532,6 +533,8 @@ export function createHubTask(s, user, id) {
 export function movementAction(s, user, id, action, c) {
   online(c);
   const a = authorize(s, user, id);
+  if (action === "ACKNOWLEDGE_DEMO" && a.assignmentType === "PICKUP_CENTRE_DELIVERY" && s.parcels.some(p => p.parcelId === a.parcelId && p.collectStatus))
+    throw Error("Collection Centre staff must inspect and store this parcel in ShopSure Collect. Await their receiving receipt.");
   if (a.assignmentType === "RETAILER_PICKUP")
     throw Error("Use the pickup verification flow.");
   let n = structuredClone(s);
@@ -667,6 +670,9 @@ export function prepareNextMovement(s, user, id, c) {
   const parcel = n.parcels.find((pa) => pa.shipmentId === ship.shipmentId);
   if (!parcel)
     throw Error("Packaging must be recorded before moving sealed parcels.");
+  const movementOrder = n.orders.find(o => o.id === ship.orderId);
+  const destinationCentre = movementOrder?.centreId || "gweru";
+  const destinationTown = destinationCentre[0].toUpperCase() + destinationCentre.slice(1);
   n.deliveryAssignments.push({
     assignmentId: taskId,
     organizationId: a.organizationId,
@@ -677,20 +683,21 @@ export function prepareNextMovement(s, user, id, c) {
         ? "Packaged hub collection"
         : type === "INTER_HUB_TRANSFER"
           ? "Kwekwe hub transfer"
-          : "Gweru pickup-centre delivery",
+          : `${destinationTown} pickup-centre delivery`,
     pickupBatchId: a.pickupBatchId,
     shipmentId: ship.shipmentId,
+    centreId: type === "PICKUP_CENTRE_DELIVERY" ? destinationCentre : undefined,
     parcelId: parcel.parcelId,
     sealReference: "DEMO-SEAL-" + parcel.parcelId,
     packageCount: 1,
     origin: type === "HUB_COLLECTION" ? a.destination : "Kwekwe Demo Hub",
     destination:
       type === "PICKUP_CENTRE_DELIVERY"
-        ? "Gweru Demo Collection Hub"
+        ? `${destinationTown} Collection Centre`
         : "Kwekwe Demo Hub",
     receiverId:
       type === "PICKUP_CENTRE_DELIVERY"
-        ? "gweru-centre-demo"
+        ? `${destinationCentre}-centre-demo`
         : "kwekwe-hub-demo",
     currentStatus: "IN_TRANSIT",
     eventHistory: [
@@ -702,5 +709,5 @@ export function prepareNextMovement(s, user, id, c) {
       },
     ],
   });
-  return n;
+  return syncCollectIncoming(n, c);
 }

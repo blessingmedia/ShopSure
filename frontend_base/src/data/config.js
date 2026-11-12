@@ -22,6 +22,7 @@ export const centres = towns.map((town) => ({
   roadKm: shippingConfig.routeKm[town],
 }));
 import { courierProfiles } from "../domain/courier.js";
+import { collectStaff } from "../domain/collect.js";
 export const profiles = [
   { id: "customer-demo", role: "customer", name: "Tariro Demo" },
   {
@@ -31,12 +32,7 @@ export const profiles = [
     sellerId: "boutique",
   },
   ...courierProfiles,
-  {
-    id: "pickup-demo",
-    role: "pickup",
-    name: "Gweru Collection Team",
-    centreId: "gweru",
-  },
+  ...collectStaff,
   { id: "admin-demo", role: "admin", name: "Platform Operations" },
   { id: "superadmin-demo", role: "superadmin", name: "Platform Oversight" },
 ];
