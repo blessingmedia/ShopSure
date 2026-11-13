@@ -116,7 +116,7 @@ function custody(s, p, user, type, c, extra = {}) {
     shipmentId: p.shipmentId,
     centreId: p.centreId,
     actorId: user.id,
-    actorName: staff(user).name,
+    actorName: employeeProfile(s, user).fullName || staff(user).name,
     at,
     timestamp: at,
     demo: true,
@@ -784,5 +784,163 @@ export function saveCollectPreferences(state, user, input) {
     notifications: input.notifications !== false,
     camera: input.camera === "user" ? "user" : "environment",
   };
+  return s;
+}
+
+/** Personal details belong to the authenticated employee, never to the centre. */
+export function employeeProfile(state, user) {
+  const assignment = staff(user),
+    profile = state.collectEmployeeProfiles?.[user.id] || {};
+  return {
+    ...assignment,
+    fullName: profile.fullName || "",
+    email: profile.email || "",
+    phone: profile.phone || "",
+    avatarUrl: profile.avatarUrl || "",
+    updatedAt: profile.updatedAt || null,
+  };
+}
+export function saveCollectEmployeeProfile(state, user, input, c) {
+  staff(user);
+  if (
+    c?.online === false ||
+    (typeof navigator !== "undefined" && navigator.onLine === false)
+  )
+    throw collectError("OFFLINE", "Reconnect before saving your profile.");
+  if (
+    Object.keys(input).some(
+      (key) => !["fullName", "email", "phone", "avatarUrl"].includes(key),
+    )
+  )
+    throw Error(
+      "Only personal profile fields can be edited. Your assignment is managed by your supervisor.",
+    );
+  const fullName = String(input.fullName || "").trim(),
+    email = String(input.email || "").trim(),
+    phone = String(input.phone || "").trim(),
+    avatarUrl = String(input.avatarUrl || "");
+  if (fullName.length < 2 || fullName.length > 80)
+    throw collectError(
+      "PROFILE_NAME",
+      "Enter your full name, between 2 and 80 characters.",
+    );
+  if (
+    email &&
+    (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  )
+    throw collectError("PROFILE_EMAIL", "Enter a valid email address.");
+  if (
+    phone &&
+    (!/^[+()\d\s-]+$/.test(phone) ||
+      phone.replace(/\D/g, "").length < 7 ||
+      phone.replace(/\D/g, "").length > 15 ||
+      phone.length > 30)
+  )
+    throw collectError("PROFILE_PHONE", "Enter a valid phone number.");
+  if (
+    avatarUrl &&
+    (avatarUrl.length > 1500000 ||
+      !/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(avatarUrl))
+  )
+    throw collectError(
+      "PROFILE_PHOTO",
+      "Choose a JPEG, PNG or WebP profile photo.",
+    );
+  const s = structuredClone(state);
+  s.collectEmployeeProfiles ||= {};
+  s.collectEmployeeProfiles[user.id] = {
+    fullName,
+    email,
+    phone,
+    avatarUrl,
+    updatedAt: time(c),
+  };
+  s.handoffAudit.push({
+    eventId: `PROFILE-${crypto.randomUUID()}`,
+    type: "EMPLOYEE_PROFILE_UPDATED",
+    actorId: user.id,
+    entityId: user.id,
+    at: time(c),
+  });
+  return s;
+}
+/** Staff inbox is derived from canonical centre records, not customer messages. */
+export function collectNotifications(state, user) {
+  staff(user);
+  const reads = state.collectNotificationReads?.[user.id] || {},
+    items = [];
+  for (const p of localParcels(state, user))
+    if (p.collectStatus === "INCOMING") {
+      const a = state.deliveryAssignments.find(
+        (a) => a.assignmentId === p.assignmentId,
+      );
+      items.push({
+        id: `INCOMING:${p.parcelId}`,
+        kind: "INCOMING",
+        title: "Incoming parcel",
+        body: `${p.parcelId} is expected at your centre.`,
+        parcelId: p.parcelId,
+        at: a?.updatedAt || a?.createdAt || null,
+        route: { tab: "Parcels", screen: "detail", parcelId: p.parcelId },
+      });
+    }
+  for (const e of state.exceptions || [])
+    if (e.centreId === user.centreId && e.status === "OPEN")
+      items.push({
+        id: `EXCEPTION:${e.exceptionId || e.reference}`,
+        kind: "EXCEPTION",
+        title: "Parcel needs attention",
+        body: `${e.parcelId}: ${e.reason}`,
+        parcelId: e.parcelId,
+        at: e.at,
+        route: { tab: "Parcels", screen: "exception", parcelId: e.parcelId },
+      });
+  const labels = {
+    RECEIVED: "Parcel received",
+    RELEASED: "Parcel collected",
+    STORAGE_RELOCATED: "Storage location changed",
+  };
+  for (const e of state.custodyEvents || [])
+    if (e.centreId === user.centreId && !e.seeded && labels[e.type])
+      items.push({
+        id: `ACTIVITY:${e.handoffEventId}`,
+        kind: e.type,
+        title: labels[e.type],
+        body: e.parcelId,
+        parcelId: e.parcelId,
+        at: e.at,
+        route: { tab: "Parcels", screen: "detail", parcelId: e.parcelId },
+      });
+  return items
+    .map((n) => ({ ...n, read: !!reads[n.id] }))
+    .sort(
+      (a, b) =>
+        Number(a.read) - Number(b.read) ||
+        (b.at || 0) - (a.at || 0) ||
+        a.id.localeCompare(b.id),
+    )
+    .slice(0, 40);
+}
+export function markCollectNotificationsRead(state, user, ids, c) {
+  staff(user);
+  if (
+    c?.online === false ||
+    (typeof navigator !== "undefined" && navigator.onLine === false)
+  )
+    throw collectError(
+      "OFFLINE",
+      "Reconnect before marking notifications read.",
+    );
+  const allowed = new Set(collectNotifications(state, user).map((n) => n.id));
+  if (
+    !Array.isArray(ids) ||
+    ids.length > 40 ||
+    ids.some((id) => !allowed.has(id))
+  )
+    throw Error("Choose notifications assigned to your centre.");
+  const s = structuredClone(state);
+  s.collectNotificationReads ||= {};
+  s.collectNotificationReads[user.id] ||= {};
+  for (const id of ids) s.collectNotificationReads[user.id][id] = time(c);
   return s;
 }

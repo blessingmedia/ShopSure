@@ -118,3 +118,5 @@ export interface CentreCustodyReceipt {
   assignmentId?: string;
   collectorId?: string;
 }
+
+export interface CollectEmployeeProfile { fullName:string; email:string; phone:string; avatarUrl:string; updatedAt:number; }
