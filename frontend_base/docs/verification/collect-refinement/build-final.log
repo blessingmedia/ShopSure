@@ -1,0 +1,38 @@
+
+> shopsure-interactive-prototype@1.0.0 build
+> vite build
+
+vite v6.4.4 building for production...
+transforming...
+✓ 2125 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/favicon-BFlYXB2A.svg                      0.36 kB │ gzip:   0.27 kB
+dist/index.html                                       0.71 kB │ gzip:   0.42 kB
+dist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2   48.26 kB
+dist/assets/CourierWorkspace-D9RBAAT1.css            21.18 kB │ gzip:   5.24 kB
+dist/assets/StudioWorkspace-Cu7lMSCQ.css             28.20 kB │ gzip:   5.64 kB
+dist/assets/CollectWorkspace-BrtShXA-.css            28.32 kB │ gzip:   6.54 kB
+dist/assets/index-CDH5Aqbk.css                       50.24 kB │ gzip:  11.48 kB
+dist/assets/clock-gLEKwTV9.js                         0.35 kB │ gzip:   0.27 kB
+dist/assets/info-CAC40iV-.js                          0.75 kB │ gzip:   0.38 kB
+dist/assets/users-2E0-V0Zr.js                         1.32 kB │ gzip:   0.55 kB
+dist/assets/qr-scanner.min-D8loF1Pu.js               16.54 kB │ gzip:   5.95 kB
+dist/assets/qr-scanner-worker.min-D85Z9gVD.js        43.95 kB │ gzip:  10.46 kB
+dist/assets/CourierWorkspace-DKtnGfIa.js             49.33 kB │ gzip:  14.38 kB
+dist/assets/CollectWorkspace-DEm0lPI-.js             57.58 kB │ gzip:  17.45 kB
+dist/assets/StudioWorkspace-DiCybSWq.js              74.52 kB │ gzip:  21.68 kB
+dist/assets/index-DR4VRXe2.js                       561.71 kB │ gzip: 179.48 kB
+node.exe : 
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: 
+https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 11.22s

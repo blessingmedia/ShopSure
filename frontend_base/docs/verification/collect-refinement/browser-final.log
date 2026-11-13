@@ -1,0 +1,38 @@
+
+Running 25 tests using 1 worker
+
+node.exe : (node:19900) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:19900) Wa... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\browser\collect-refinement.spec.js:24:1 › wrong receiving code gives actionable feedback in the current scrolled viewport (9.7s)
+  ok  2 tests\browser\collect-refinement.spec.js:111:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen (37.1s)
+  ok  3 tests\browser\collect-refinement.spec.js:372:1 › physical relocation is audited and wrong-centre dialogs protect focus and custody (11.8s)
+  ok  4 tests\browser\collect-refinement.spec.js:422:1 › real Chrome 67 percent review remains separate from touch emulation (16.9s)
+  ok  5 tests\browser\collect.spec.js:56:1 › Collect receives, stores, verifies and physically releases with one receipt; all screens and sizes (35.1s)
+  ok  6 tests\browser\collect.spec.js:251:1 › shift protects unfinished work; offline retry, back navigation and signout preserve records (12.3s)
+  ok  7 tests\browser\collect.spec.js:305:1 › live decoder reads a simulated camera QR and stops tracks after detection (8.5s)
+  ok  8 tests\browser\collect.spec.js:352:1 › Customer views the same centre parcel credentials and completed release receipt (10.3s)
+  ok  9 tests\browser\collect.spec.js:400:1 › permission denial gives manual fallback and cached inventory reloads with app assets available (10.1s)
+  ok 10 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 360 (14.0s)
+  ok 11 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 375 (13.7s)
+  ok 12 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 390 (15.0s)
+  ok 13 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 412 (14.6s)
+  ok 14 tests\browser\courier.spec.js:152:1 › shared retailer acknowledgment, hub receiver, history and offline recovery (31.2s)
+  ok 15 tests\browser\courier.spec.js:295:1 › fictional carrier, duty safety, issue drafts, keyboard and desktop view (13.6s)
+  ok 16 tests\browser\customer-orders.spec.js:12:1 › normal customer tracking shows assigned QR without development controls (5.8s)
+  ok 17 tests\browser\customer-orders.spec.js:34:1 › expired collection code provides ShopSure fallback and policy-neutral support (7.7s)
+  ok 18 tests\browser\customer-orders.spec.js:63:1 › local cancellation is restricted to early states and remains in order history (10.5s)
+  ok 19 tests\browser\customer-orders.spec.js:83:1 › wishlist persists and moves to bag through selected variant options (10.7s)
+  ok 20 tests\browser\smart-handoff-persistence.spec.js:3:1 › SmartHandoff storage serializes competing transactions and rolls back a failed change (2.9s)
+  ok 21 tests\browser\studio-back.spec.js:16:1 › product editor back exits every step and Products tab clears the editor route (8.3s)
+  ok 22 tests\browser\studio-back.spec.js:61:1 › order details, collections and public preview return to their named parent screens (7.7s)
+  ok 23 tests\browser\studio-back.spec.js:108:1 › editor Previous and customer preview back preserve the open editor (6.6s)
+  ok 24 tests\browser\studio-back.spec.js:144:1 › browser Back and refreshed-editor back return reliably to parent routes (8.3s)
+  ok 25 tests\browser\studio-back.spec.js:172:1 › all Store settings and collection editor dismiss to the screen underneath (10.2s)
+
+  25 passed (5.7m)

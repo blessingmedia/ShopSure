@@ -1,5 +1,7 @@
 # ShopSure Collect
 
+The November UX refinement supersedes the original shared shelf implementation. See [storage architecture](COLLECT_STORAGE_MODEL.md), [UX audit](COLLECT_UX_AUDIT.md), [feedback](COLLECT_ERROR_HANDLING.md), and [verification](COLLECT_E2E_QA.md).
+
 Open **Me → Partner & staff demo → Collect Operator** for Kadoma, or **Gweru Collection Team** for the existing courier corridor. Run `npm run dev` inside `frontend_base`. The workspace is lazy loaded inside the existing React app.
 
 ## Delivered screens
@@ -21,7 +23,7 @@ The implementation uses the official existing wordmark, Inter, Lucide SVG icons,
 
 ## Operational behavior
 
-Receiving requires an expected canonical parcel and a `RECEIVER_PENDING` courier assignment with matching parcel, shipment, courier and seal. Identification records a resumable receiving context, not custody. Staff inspect identifier, package count, seal, damage and courier authorization. Storage checks the configured slot capacity against current centre custody, then commits receipt, shelf, ready status, shipment/customer tracking and courier acknowledgment together. All configured slots have capacity one; this is a documented demo configuration rather than real warehouse capacity management.
+Receiving requires an expected canonical parcel and a `RECEIVER_PENDING` courier assignment with matching parcel, shipment, courier and seal. Identification records a resumable receiving context, not custody. Staff inspect identifier, package count, seal, damage and courier authorization. Storage checks the configured slot capacity against current centre custody, then commits receipt, shelf, ready status, shipment/customer tracking and courier acknowledgment together. Centre-specific locations currently have capacity one, package-class compatibility and audited assignment/removal records; see the storage model for configuration authority and production limits.
 
 Customer verification checks credential purpose, parcel/order/centre, current holder, expiration, redemption, ready status and blocking exceptions. It creates a staff-scoped context lasting at most ten minutes. It does not release the parcel. Release revalidates the context and credential, requires physical safety checks and a separate demo collector PIN, then atomically redeems and records one receipt. Retrying a persisted operation returns that record. Shipment/order completion depends on all sibling packages and shipments.
 

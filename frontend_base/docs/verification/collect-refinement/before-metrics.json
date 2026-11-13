@@ -1,0 +1,26 @@
+{
+  "error": {
+    "x": 14,
+    "y": -103,
+    "width": 362,
+    "height": 68,
+    "top": -103,
+    "right": 376,
+    "bottom": -35,
+    "left": 14
+  },
+  "scroll": {
+    "x": 0,
+    "y": 102,
+    "width": 390,
+    "height": 741,
+    "top": 102,
+    "right": 390,
+    "bottom": 843,
+    "left": 0
+  },
+  "scrollTop": 221,
+  "bodySize": "14px",
+  "devicePixelRatio": 3,
+  "hasTouch": 1
+}
