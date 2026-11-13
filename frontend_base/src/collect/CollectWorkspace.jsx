@@ -1,14 +1,7 @@
-﻿import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import CollectBottomNavigation from "./CollectBottomNavigation";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  ArrowLeft,
-  ScanLine,
-  Package,
-  History as HistoryIcon,
-  UserRound,
-  MapPin,
-  Bell,
-} from "lucide-react";
+import { ArrowLeft, MapPin, Bell } from "lucide-react";
 import { useCatalog } from "../studio/CatalogProvider";
 import { collectStaff, localParcels, centreName } from "../domain/collect";
 import { readDemo, writeDemo } from "../domain/commerce";
@@ -27,21 +20,15 @@ import CollectFeedback, { OperationalBanner } from "./CollectFeedback";
 import { feedbackFor } from "./collectErrorPresentation";
 import { RelocateParcel } from "./CollectStorage";
 import "./collect.css";
-const tabs = [
-  ["Scan", ScanLine],
-  ["Parcels", Package],
-  ["History", HistoryIcon],
-  ["Profile", UserRound],
-];
 const titles = {
-  scanner: "Scan customer collection code",
+  scanner: "Scan collection code",
   detail: "Parcel details",
   receive: "Receive incoming parcel",
   storage: "Assign storage location",
   relocate: "Move parcel",
-  verify: "Collection verification",
-  released: "Collection completed",
-  receipt: "Custody receipt",
+  verify: "Release parcel",
+  released: "Collection complete",
+  receipt: "Collection receipt",
   exception: "Report collection issue",
 };
 export default function CollectWorkspace({ user, onLogout }) {
@@ -59,6 +46,7 @@ export default function CollectWorkspace({ user, onLogout }) {
   );
   const routeKey = `collect-route-${user.id}`,
     draftKey = `collect-draft-${user.id}`;
+  const [actionHost, setActionHost] = useState(null);
   const [route, setRoute] = useState(() => readDemo(routeKey, { tab: "Scan" })),
     [draft, setDraft] = useState(() => readDemo(draftKey, {})),
     [busy, setBusy] = useState(false),
@@ -71,12 +59,22 @@ export default function CollectWorkspace({ user, onLogout }) {
     [initialized, setInitialized] = useState(false),
     [retry, setRetry] = useState(0),
     [, tick] = useState(0);
-  const [listState, setListState] = useState({ search: "", filter: "ALL" }),
-    [historyState, setHistoryState] = useState({
-      search: "",
-      filter: "ALL",
-      days: "7",
-    });
+  const [listState, setListState] = useState(() =>
+      readDemo(`collect-list-${user.id}`, { search: "", filter: "ALL" }),
+    ),
+    [historyState, setHistoryState] = useState(() =>
+      readDemo(`collect-history-${user.id}`, {
+        search: "",
+        filter: "ALL",
+        days: "7",
+      }),
+    );
+  useEffect(() => {
+    writeDemo(`collect-list-${user.id}`, listState);
+  }, [listState, user.id]);
+  useEffect(() => {
+    writeDemo(`collect-history-${user.id}`, historyState);
+  }, [historyState, user.id]);
   const scroll = useRef(null),
     positions = useRef({}),
     routeRef = useRef(route),
@@ -153,7 +151,11 @@ export default function CollectWorkspace({ user, onLogout }) {
   };
   useEffect(() => {
     if (!ready || !authorized) return;
-    if (state.collectVersion === 1 && state.collectStorageVersion === 1) {
+    if (
+      state.collectVersion === 1 &&
+      state.collectStorageVersion === 1 &&
+      state.collectAuthorizationVersion === 2
+    ) {
       setInitialized(true);
       return;
     }
@@ -184,6 +186,7 @@ export default function CollectWorkspace({ user, onLogout }) {
     online,
     state.collectVersion,
     state.collectStorageVersion,
+    state.collectAuthorizationVersion,
   ]);
   useEffect(() => {
     if (!writeDemo(draftKey, draft))
@@ -309,6 +312,7 @@ export default function CollectWorkspace({ user, onLogout }) {
     preferences = state.collectPreferences[user.id] || {};
   const ctx = {
     state,
+    actionHost,
     user: collectStaff.find((p) => p.id === user.id),
     parcels,
     nav,
@@ -340,16 +344,7 @@ export default function CollectWorkspace({ user, onLogout }) {
     <CollectContext.Provider value={ctx}>
       <div className="collect-workspace" aria-busy={busy}>
         {route.screen ? (
-          <header
-            className={`cl-header cl-detail-header ${route.screen === "verify" ? "cl-verification-header" : ""}`}
-          >
-            {route.screen === "verify" && (
-              <img
-                className="cl-verification-logo"
-                src="/assets/courier/shopsure-wordmark.webp"
-                alt="ShopSure"
-              />
-            )}
+          <header className="cl-header cl-detail-header">
             <button
               aria-label="Back"
               disabled={busy}
@@ -382,11 +377,13 @@ export default function CollectWorkspace({ user, onLogout }) {
               </h1>
               <p>
                 <MapPin size={15} />
-                {name}
+                {p
+                  ? `${p.orderId} \u00b7 ${name.replace(" Collection Centre", "")}`
+                  : name}
               </p>
             </div>
           </header>
-        ) : route.tab !== "Scan" ? (
+        ) : (
           <header className="cl-header">
             <div className="cl-brand">
               <img
@@ -416,11 +413,10 @@ export default function CollectWorkspace({ user, onLogout }) {
               <img src="/assets/avatar.webp" alt="" />
             </button>
           </header>
-        ) : null}
+        )}
         {!online ? (
           <OperationalBanner>
-            Offline ? drafts stay on this device. Reconnect to confirm a
-            handover.
+            Connection lost. Reconnect before confirming a handover.
           </OperationalBanner>
         ) : busy ? (
           <OperationalBanner busy>
@@ -514,16 +510,8 @@ export default function CollectWorkspace({ user, onLogout }) {
                 </Notice>
               ))}
           </motion.div>
-          <p className="cl-sync" role="status">
-            {busy
-              ? "Validating and saving…"
-              : error
-                ? "Save failed · retry the action"
-                : online
-                  ? "Demo workspace · shared demo synchronization"
-                  : "Offline · sync pending for drafts only"}
-          </p>
         </div>
+        <div className="cl-task-action-host" ref={setActionHost} />
         <CollectFeedback
           feedback={feedback}
           onClose={() => setFeedback(null)}
@@ -561,27 +549,12 @@ export default function CollectWorkspace({ user, onLogout }) {
               });
           }}
         />
-        {!scanner && (
-          <nav className="cl-bottom-nav" aria-label="Collect navigation">
-            {tabs.map(([tab, Icon]) => (
-              <button
-                key={tab}
-                aria-current={route.tab === tab ? "page" : undefined}
-                disabled={busy}
-                onClick={() => nav({ tab })}
-              >
-                {route.tab === tab && (
-                  <motion.span
-                    className="cl-nav-active"
-                    layoutId="collect-active-tab"
-                    transition={{ duration: 0.18 }}
-                  />
-                )}
-                <Icon size={25} strokeWidth={1.8} />
-                <span>{tab}</span>
-              </button>
-            ))}
-          </nav>
+        {!route.screen && (
+          <CollectBottomNavigation
+            activeTab={route.tab}
+            disabled={busy}
+            onNavigate={(tab) => nav({ tab })}
+          />
         )}
       </div>
     </CollectContext.Provider>

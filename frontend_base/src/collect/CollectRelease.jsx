@@ -1,3 +1,4 @@
+import CollectDemoTools from "./CollectDemoTools";
 import React, { useState } from "react";
 import {
   CircleCheck,
@@ -10,6 +11,7 @@ import {
 import { useCollect } from "./CollectContext";
 import {
   Button,
+  TaskActions,
   Card,
   Notice,
   CheckList,
@@ -63,69 +65,55 @@ export function Verification({ parcel: p }) {
     );
   return (
     <>
-      <Card className="cl-verified">
-        <div className="cl-verified-title">
-          <CircleCheck size={49} />
-          <div>
-            <h2>Code verified</h2>
-            <p>This order is ready for collection at your centre.</p>
-          </div>
+      <div className="cl-verified-badge">
+        <CircleCheck size={19} />
+        Code verified
+      </div>
+      <section className="cl-release-parcel">
+        <div>
+          <span>{p.orderId}</span>
+          <h2>{p.parcelId}</h2>
         </div>
-        <Card>
-          <div className="cl-verification-parcel">
-            <img
-              src="/assets/courier/shopsure-sealed-parcel.webp"
-              alt="Sealed ShopSure parcel"
-            />
-            <div>
-              <h3>Order {p.orderId}</h3>
-              <p>
-                <span>Parcel ID:</span> {p.parcelId}
-              </p>
-              <p>
-                <span>Storage location:</span> Shelf {p.shelf}
-              </p>
-              <p>
-                <span>Packages:</span> {p.packageIndex || 1} of{" "}
-                {p.packageTotal || 1}
-              </p>
-              <Badge status="READY">Ready for collection</Badge>
-            </div>
+        <dl>
+          <div>
+            <dt>Location</dt>
+            <dd>Shelf {p.shelf}</dd>
           </div>
-        </Card>
-      </Card>
-      <Notice icon={Package}>
-        <strong>NOT YET RELEASED</strong>
-        <p>The parcel has been verified but is still with you.</p>
-      </Notice>
-      <h2>Release safety checks</h2>
-      <Card>
+          <div>
+            <dt>Packages</dt>
+            <dd>
+              {p.packageIndex || 1} of {p.packageTotal || 1}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <h2>Confirm release checks</h2>
+      <div className="cl-release-checks">
         <CheckList
           labels={[
             ["parcel", "Confirm parcel ID"],
             ["condition", "Confirm package condition"],
-            [
-              "recipient",
-              "Verify recipient or authorized collector according to policy",
-            ],
+            ["recipient", "Confirm collector authorization"],
           ]}
           values={checks}
           onChange={setChecks}
         />
-      </Card>
+      </div>
       <label className="cl-label">
-        Separate collector PIN
+        Collector PIN
         <input
+          type="password"
+          inputMode="numeric"
+          maxLength={6}
+          autoComplete="off"
           data-collect-field="holderAnswer"
           aria-invalid={!!fieldErrors.holderAnswer}
           aria-describedby={
             fieldErrors.holderAnswer ? "cl-holder-error" : undefined
           }
-          inputMode="numeric"
-          autoComplete="off"
           value={holderAnswer}
           onChange={(e) => {
-            setHolderAnswer(e.target.value);
+            setHolderAnswer(e.target.value.replace(/\D/g, ""));
             clearField("holderAnswer");
           }}
           placeholder="Ask the collector for their PIN"
@@ -136,53 +124,23 @@ export function Verification({ parcel: p }) {
           {fieldErrors.holderAnswer}
         </p>
       )}
-      <details className="cl-demo">
-        <summary>Demo authorization policy</summary>
+      <details className="cl-policy">
+        <summary>Collection policy</summary>
         <p>
-          Use the order's numeric reference as the separate test PIN (for
-          SS-1028: 1028). Staff must compare the physical parcel and condition,
-          and ask the collector for the PIN. This simulates an independent
-          check; it is not production identity verification.
+          Match the parcel label and condition. Confirm the collector is
+          authorized and ask for their PIN. Release only after every check
+          passes.
         </p>
       </details>
-      <Notice icon={Info}>
-        A verified code does not complete handover. Confirm the checks before
-        releasing the parcel.
-      </Notice>
-      <Button
-        disabled={
-          busy ||
-          !checks.parcel ||
-          !checks.condition ||
-          !checks.recipient ||
-          !holderAnswer
-        }
-        onClick={async () => {
-          const next = await act("releaseParcel", p.parcelId, {
-            ...checks,
-            holderAnswer,
-            operationId: `RELEASE-${p.parcelId}`,
-          });
-          if (next)
-            nav({
-              tab: "Scan",
-              screen: "released",
-              parcelId: p.parcelId,
-              receiptId: next.parcels.find((x) => x.parcelId === p.parcelId)
-                .releaseReceiptId,
-            });
-        }}
-      >
-        Confirm parcel released
-      </Button>
-      <Button
-        secondary
+      <button
+        className="cl-text-button"
+        disabled={busy}
         onClick={() =>
           nav({ tab: "Scan", screen: "exception", parcelId: p.parcelId })
         }
       >
-        Cancel / Report issue
-      </Button>
+        Report an issue
+      </button>
       <button
         className="cl-text-button"
         disabled={busy}
@@ -190,11 +148,41 @@ export function Verification({ parcel: p }) {
           if (await act("clearCollectValidation")) nav({ tab: "Scan" });
         }}
       >
-        Cancel verification without releasing
+        Cancel verification
       </button>
+      <CollectDemoTools parcel={p} />
+      <TaskActions>
+        <Button
+          disabled={
+            busy ||
+            !checks.parcel ||
+            !checks.condition ||
+            !checks.recipient ||
+            holderAnswer.length !== 6
+          }
+          onClick={async () => {
+            const next = await act("releaseParcel", p.parcelId, {
+              ...checks,
+              holderAnswer,
+              operationId: `RELEASE-${p.parcelId}`,
+            });
+            if (next)
+              nav({
+                tab: "Scan",
+                screen: "released",
+                parcelId: p.parcelId,
+                receiptId: next.parcels.find((x) => x.parcelId === p.parcelId)
+                  .releaseReceiptId,
+              });
+          }}
+        >
+          Confirm handover
+        </Button>
+      </TaskActions>
     </>
   );
 }
+
 export function ReleaseConfirmed({ parcel: p, receiptOnly = false }) {
   const { state, route, nav } = useCollect();
   const receipt = state.custodyReceipts.find(
@@ -203,24 +191,28 @@ export function ReleaseConfirmed({ parcel: p, receiptOnly = false }) {
   if (!receipt || receipt.centreId !== p.centreId)
     return (
       <Notice warning>
-        No confirmed custody receipt exists for this action.
+        Receipt unavailable. Return to the parcel and try again.
       </Notice>
     );
   const release = receipt.type === "RELEASED";
   return (
     <>
-      <div className="cl-success">
-        <CircleCheck size={58} />
-        <h1>{release ? "Parcel released" : "Parcel received & stored"}</h1>
-        <p>
-          {release
-            ? "The verified parcel was handed to the authorized collector and marked as collected."
-            : "The inspected parcel was accepted into centre custody."}
-        </p>
-      </div>
-      <Card>
-        <small>{release ? "COLLECTION" : "INWARD"} RECEIPT</small>
-        <h2 className="cl-receipt-id">{receipt.reference}</h2>
+      {!receiptOnly && (
+        <div className="cl-success cl-completion">
+          <CircleCheck size={60} />
+          <h2>{release ? "Parcel released" : "Parcel received & stored"}</h2>
+        </div>
+      )}
+      <section className="cl-receipt-summary">
+        <span>{receipt.orderId}</span>
+        <h2>{receipt.parcelId}</h2>
+        <div className="cl-receipt-reference">
+          <ReceiptText size={21} />
+          <strong>{receipt.reference}</strong>
+        </div>
+        <p>{stamp(receipt.at)}</p>
+      </section>
+      {receiptOnly && (
         <Fields
           rows={[
             ["Order", receipt.orderId],
@@ -231,29 +223,12 @@ export function ReleaseConfirmed({ parcel: p, receiptOnly = false }) {
             ["Verified by", receipt.actorName],
           ]}
         />
-        <Badge>
-          {receipt.seeded
-            ? "Seeded demo history"
-            : "Recorded demo custody event"}
-        </Badge>
-      </Card>
-      <Notice>
-        {release
-          ? "Release recorded. The collection credential cannot be reused."
-          : "Receipt and storage recorded. Customer tracking and Courier acknowledgment updated."}
-      </Notice>
+      )}
       {!receiptOnly && (
-        <>
-          <Card>
-            <h2>What happens next?</h2>
-            <p>
-              Customer tracking reflects the confirmed parcel status. Other
-              packages retain their own status.
-            </p>
-          </Card>
+        <TaskActions>
           <Button onClick={() => nav({ tab: "Scan", screen: "scanner" })}>
             <ScanLine size={22} />
-            Scan next collection
+            Scan next parcel
           </Button>
           <Button
             secondary
@@ -266,18 +241,15 @@ export function ReleaseConfirmed({ parcel: p, receiptOnly = false }) {
               })
             }
           >
-            <ReceiptText size={22} />
-            View collection receipt
+            <ReceiptText size={21} />
+            View receipt
           </Button>
-        </>
+        </TaskActions>
       )}
-      <p className="cl-muted">
-        Demo custody receipt · no production identity validation or external
-        notification is claimed.
-      </p>
     </>
   );
 }
+
 export function ExceptionForm({ parcel: p }) {
   const { state, act, nav, busy, draft, setDraft } = useCollect();
   const existing = state.exceptions.find(
@@ -314,8 +286,8 @@ export function ExceptionForm({ parcel: p }) {
           ))}
         </Card>
         <Notice>
-          No support action has been completed. Only an authorized Operations
-          service may resolve this block.
+          Keep the parcel secured. Contact your supervisor with this report
+          reference.
         </Notice>
         <Button
           secondary
@@ -398,20 +370,22 @@ export function ExceptionForm({ parcel: p }) {
       <Notice warning>
         <strong>Release blocked when reported</strong>
         <p>
-          The report is saved to the shared demo Operations queue. No live
-          support notification is sent.
+          Keep the parcel secured and share the report reference with your
+          supervisor.
         </p>
       </Notice>
-      <Button
-        disabled={busy}
-        onClick={async () => {
-          if (await act("reportCollectIssue", p.parcelId, report)) {
-            setDraft((d) => ({ ...d, exception: undefined }));
-          }
-        }}
-      >
-        Submit issue to ShopSure
-      </Button>
+      <TaskActions>
+        <Button
+          disabled={busy}
+          onClick={async () => {
+            if (await act("reportCollectIssue", p.parcelId, report)) {
+              setDraft((d) => ({ ...d, exception: undefined }));
+            }
+          }}
+        >
+          Submit issue to ShopSure
+        </Button>
+      </TaskActions>
       <Button
         secondary
         onClick={async () => {

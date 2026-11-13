@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { useCollect } from "./CollectContext";
 import React from "react";
 import { motion } from "framer-motion";
 import {
@@ -6,6 +8,8 @@ import {
   MapPin,
   ShieldCheck,
   Check,
+  X,
+  Search as SearchIcon,
 } from "lucide-react";
 export const stamp = (at) =>
   at
@@ -75,21 +79,12 @@ export function ParcelCard({ parcel: p, onClick, compact }) {
     >
       <Tile />
       <span className="cl-parcel-copy">
-        <strong>{p.orderId || p.parcelId}</strong>
+        <strong>{p.parcelId}</strong>
+        <small>{p.orderId}</small>
         <span>
-          <MapPin size={13} />
+          <MapPin size={14} />
           {p.shelf ? `Shelf ${p.shelf}` : "Receiving bay"}
         </span>
-        {!compact && (
-          <small>
-            {p.collectStatus === "INCOMING"
-              ? "Expected arrival"
-              : p.collectStatus === "COLLECTED"
-                ? "Collected"
-                : "Received"}{" "}
-            · {stamp(p.releasedAt || p.receivedAt)}
-          </small>
-        )}
       </span>
       <Badge status={p.collectStatus} />
       <ChevronRight size={20} />
@@ -132,7 +127,7 @@ export function CheckList({ labels, values, onChange }) {
 export function Stepper({ step }) {
   return (
     <ol className="cl-stepper" aria-label="Receiving progress">
-      {["Identify", "Inspect", "Store"].map((label, i) => (
+      {["Scan", "Check", "Store"].map((label, i) => (
         <li
           key={label}
           aria-current={step === i ? "step" : undefined}
@@ -159,14 +154,22 @@ export function Fields({ rows }) {
 }
 export function Search({ value, setValue, placeholder }) {
   return (
-    <input
-      className="cl-search"
-      type="search"
-      aria-label={placeholder}
-      placeholder={placeholder}
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-    />
+    <div className="cl-search-wrap">
+      <SearchIcon size={19} aria-hidden="true" />
+      <input
+        className="cl-search"
+        type="search"
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      {value && (
+        <button aria-label="Clear search" onClick={() => setValue("")}>
+          <X size={19} />
+        </button>
+      )}
+    </div>
   );
 }
 export function Filters({ options, value, onChange }) {
@@ -183,4 +186,14 @@ export function Filters({ options, value, onChange }) {
       ))}
     </div>
   );
+}
+
+export function TaskActions({ children }) {
+  const { actionHost } = useCollect();
+  return actionHost
+    ? createPortal(
+        <div className="cl-task-actions">{children}</div>,
+        actionHost,
+      )
+    : null;
 }

@@ -5,47 +5,52 @@ import { shelfAvailability } from "../domain/collect";
 import { Card, Button, Notice, ParcelSummary, CheckList } from "./CollectUI";
 export function StorageLocationPicker({ packageType, value, onSelect }) {
   const { state, user, fieldErrors } = useCollect();
-  const slots = shelfAvailability(state, user, packageType);
-  const zones = [...new Set(slots.map((s) => s.zoneName))];
+  const slots = shelfAvailability(state, user, packageType),
+    zones = [...new Set(slots.map((s) => s.zoneName))];
+  const renderZone = (zone) => (
+    <section key={zone} className="cl-storage-zone">
+      <h3>{zone}</h3>
+      <div className="cl-shelves">
+        {slots
+          .filter((s) => s.zoneName === zone)
+          .map((slot) => (
+            <button
+              type="button"
+              key={slot.locationId}
+              disabled={!slot.available}
+              aria-pressed={value === slot.id || value === slot.locationId}
+              onClick={() => onSelect(slot)}
+            >
+              <Archive size={22} aria-hidden="true" />
+              <strong>{slot.id}</strong> <small>{slot.reason}</small>{" "}
+              <span>
+                {slot.occupied} of {slot.capacity} slots
+              </span>
+            </button>
+          ))}
+      </div>
+    </section>
+  );
+  const suitable = zones.filter((z) =>
+      slots.some((s) => s.zoneName === z && s.compatible),
+    ),
+    other = zones.filter((z) => !suitable.includes(z));
   return (
     <div className="cl-storage-picker" data-collect-field="shelf" tabIndex={-1}>
-      <p className="cl-muted">
-        One slot holds one parcel. Occupied and unsuitable locations cannot be
-        selected.
-      </p>
-      {zones.map((zone) => (
-        <section key={zone} className="cl-storage-zone">
-          <h3>{zone}</h3>
-          <div className="cl-shelves">
-            {slots
-              .filter((s) => s.zoneName === zone)
-              .map((slot) => (
-                <button
-                  type="button"
-                  key={slot.locationId}
-                  aria-label={`${slot.id} ${slot.reason}`}
-                  disabled={!slot.available}
-                  aria-pressed={value === slot.id || value === slot.locationId}
-                  onClick={() => onSelect(slot)}
-                >
-                  <Archive size={22} aria-hidden="true" />
-                  <strong>{slot.id}</strong>
-                  <small>{slot.reason}</small>
-                  <span>
-                    {slot.occupied} of {slot.capacity} slots
-                  </span>
-                </button>
-              ))}
-          </div>
-        </section>
-      ))}
+      {suitable.map(renderZone)}
+      {!!other.length && (
+        <details className="cl-policy">
+          <summary>Other storage locations</summary>
+          {other.map(renderZone)}
+        </details>
+      )}
       {fieldErrors.shelf && (
         <p className="cl-field-error">{fieldErrors.shelf}</p>
       )}
       {!slots.some((s) => s.available) && (
         <Notice warning>
-          No suitable space is available for this package. Keep it secured in
-          receiving and contact your supervisor.
+          No suitable space is available. Keep the parcel secured and contact
+          your supervisor.
         </Notice>
       )}
     </div>

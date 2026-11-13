@@ -35,19 +35,12 @@ export function ScanHome() {
     );
   return (
     <div className="cl-home">
-      <div className="cl-home-brand">
-        <img src="/assets/courier/shopsure-wordmark.webp" alt="ShopSure" />
-        <h1>ShopSure Collect</h1>
-      </div>
-      <div className="cl-centre-row">
-        <span className="cl-avatar" aria-hidden="true">
-          <img src="/assets/avatar.webp" alt="" />
-        </span>
-        <span className="cl-location">
-          <MapPin size={19} />
-          <span>{name}</span>
-        </span>
-        <Badge>{duty ? "● Active shift" : "Off duty"}</Badge>
+      <div className="cl-home-intro">
+        <div>
+          <h1>ShopSure Collect</h1>
+          <p>{name}</p>
+        </div>
+        <Badge>{duty ? "Active shift" : "Off duty"}</Badge>
       </div>
       {receiving && (
         <Notice>
@@ -88,7 +81,7 @@ export function ScanHome() {
           <ScanQrCode size={76} strokeWidth={1.7} />
         </span>
         <h2>Verify collection</h2>
-        <p>Scan a customer's code before releasing a parcel.</p>
+        <p>Scan a customer's collection code.</p>
         <Button onClick={() => nav({ tab: "Scan", screen: "scanner" })}>
           <ScanLine size={25} />
           Open scanner
@@ -246,8 +239,8 @@ export function ParcelDetails({ parcel: p }) {
                           : "Issue reported"}
                 </strong>
                 <small>
-                  {stamp(e.at)} ·{" "}
-                  {e.seeded ? "Seeded demo history" : e.actorName}
+                  {stamp(e.at)}
+                  {!e.seeded && e.actorName ? ` \u00b7 ${e.actorName}` : ""}
                 </small>
               </div>
             </li>

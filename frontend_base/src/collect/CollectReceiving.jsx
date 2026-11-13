@@ -3,6 +3,7 @@ import { ScanLine, TriangleAlert, CircleCheck } from "lucide-react";
 import { useCollect } from "./CollectContext";
 import {
   Button,
+  TaskActions,
   Card,
   Notice,
   ParcelSummary,
@@ -71,9 +72,8 @@ export default function CollectReceiving() {
             className="cl-card cl-receive-scan"
             onClick={() => setScanning(true)}
           >
-            <ScanLine size={49} />
+            <ScanLine size={34} />
             <h2>Scan incoming parcel</h2>
-            <p>Identify the ShopSure shipment assigned to your centre.</p>
           </button>
           <form
             className="cl-form"
@@ -120,34 +120,33 @@ export default function CollectReceiving() {
                 {idError || fieldErrors.incomingCode}
               </p>
             )}
-            <Card>
-              <h2>Expected arrival</h2>
-              {parcels
-                .filter((p) => p.collectStatus === "INCOMING")
-                .map((p) => (
-                  <ParcelCard
-                    key={p.parcelId}
-                    parcel={p}
-                    onClick={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        code: p.parcelId,
-                        parcelId: p.parcelId,
-                      }))
-                    }
-                  />
-                ))}
-              {!parcels.some((p) => p.collectStatus === "INCOMING") && (
-                <p>
-                  No expected parcels. Wait for an authorized courier manifest.
-                </p>
-              )}
-            </Card>
-            <Notice>
-              Receiving requires the assigned courier, parcel identifier, seal
-              and package count to match the manifest.
-            </Notice>
             <Button disabled={busy}>Continue to inspection</Button>
+            <details className="cl-policy">
+              <summary>Expected arrivals</summary>
+              <Card>
+                {parcels
+                  .filter((p) => p.collectStatus === "INCOMING")
+                  .map((p) => (
+                    <ParcelCard
+                      key={p.parcelId}
+                      parcel={p}
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          code: p.parcelId,
+                          parcelId: p.parcelId,
+                        }))
+                      }
+                    />
+                  ))}
+                {!parcels.some((p) => p.collectStatus === "INCOMING") && (
+                  <p>
+                    No expected parcels. Wait for an authorized courier
+                    manifest.
+                  </p>
+                )}
+              </Card>
+            </details>
           </form>
         </>
       ) : !p ? (
@@ -256,7 +255,7 @@ export default function CollectReceiving() {
             </>
           ) : (
             <>
-              <h2>Choose an available shelf</h2>
+              <h2>Choose a storage location</h2>
               <p className="cl-muted">
                 Store the parcel securely and record its exact location.
               </p>
@@ -268,23 +267,9 @@ export default function CollectReceiving() {
                   setDraft((d) => ({ ...d, shelf: slot.id, stored: false }));
                 }}
               />
-              {draft.shelf && (
-                <Notice>
-                  Shelf {draft.shelf} selected. Capacity will be rechecked when
-                  saved.
-                </Notice>
-              )}
+              {draft.shelf && <Notice>Shelf {draft.shelf} selected.</Notice>}
               <Card>
-                <h2>Receiving checks</h2>
-                <CheckList
-                  labels={[
-                    ["parcel", "Correct parcel identifier"],
-                    ["seal", "Package count and seal checked"],
-                    ["courier", "Courier handoff verified"],
-                  ]}
-                  values={input}
-                  onChange={update}
-                />
+                <h2>Confirm placement</h2>
                 <CheckList
                   labels={[
                     [
@@ -296,32 +281,32 @@ export default function CollectReceiving() {
                   onChange={setDraft}
                 />
               </Card>
-              <Button
-                disabled={busy || !draft.shelf || !draft.stored}
-                onClick={async () => {
-                  const next = await act("receiveAndStore", p.parcelId, {
-                    ...input,
-                    packageType: input.packageType || p.packageType,
-                    operationId: `RECEIVE-${p.parcelId}`,
-                    shelf: draft.shelf,
-                    stored: draft.stored,
-                  });
-                  if (next) {
-                    setDraft({});
-                    message(
-                      "Parcel received and stored. One inward receipt recorded.",
-                    );
-                    nav({
-                      tab: "Parcels",
-                      screen: "detail",
-                      parcelId: p.parcelId,
+              <TaskActions>
+                <Button
+                  disabled={busy || !draft.shelf || !draft.stored}
+                  onClick={async () => {
+                    const next = await act("receiveAndStore", p.parcelId, {
+                      ...input,
+                      packageType: input.packageType || p.packageType,
+                      operationId: `RECEIVE-${p.parcelId}`,
+                      shelf: draft.shelf,
+                      stored: draft.stored,
                     });
-                  }
-                }}
-              >
-                <CircleCheck size={22} />
-                Confirm received &amp; stored
-              </Button>
+                    if (next) {
+                      setDraft({});
+                      message("Parcel received and stored.");
+                      nav({
+                        tab: "Parcels",
+                        screen: "detail",
+                        parcelId: p.parcelId,
+                      });
+                    }
+                  }}
+                >
+                  <CircleCheck size={22} />
+                  Confirm received &amp; stored
+                </Button>
+              </TaskActions>
             </>
           )}
           <Button

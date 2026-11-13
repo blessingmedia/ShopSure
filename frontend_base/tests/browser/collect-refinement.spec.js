@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 const dir = "docs/verification/collect-refinement";
 async function login(page) {
-  await page.goto("/");
+  await page.goto("/?collectDemo=1");
   await page.getByRole("button", { name: "Me", exact: true }).click();
   await page
     .getByRole("button", { name: "Partner & staff demo", exact: true })
@@ -16,6 +16,16 @@ async function login(page) {
   ).toBeVisible();
 }
 async function tab(page, name) {
+  for (
+    let depth = 0;
+    depth < 4 &&
+    !(await page
+      .getByRole("navigation", { name: "Collect navigation" })
+      .count());
+    depth++
+  ) {
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+  }
   await page
     .getByRole("navigation", { name: "Collect navigation" })
     .getByRole("button", { name, exact: true })
@@ -160,15 +170,17 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
   await page
     .getByRole("button", { name: "Continue to storage", exact: true })
     .click();
+  await page.getByText("Other storage locations", { exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "B-04 Occupied", exact: true }),
+    page.getByRole("button", { name: /^B-04 Occupied /, exact: true }),
   ).toBeDisabled();
   await expect(
     page.getByRole("button", {
-      name: "C-03 Different package size",
+      name: /^C-03 Different package size /,
       exact: true,
     }),
   ).toBeDisabled();
+  await page.getByText("Other storage locations", { exact: true }).click();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByLabel("Receiving notes (optional)")).toHaveValue(
     "Seal matched. No visible damage.",
@@ -177,7 +189,7 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
     .getByRole("button", { name: "Continue to storage", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "A-01 Available", exact: true })
+    .getByRole("button", { name: /^A-01 Available /, exact: true })
     .click();
   await page
     .getByLabel("Parcel physically placed on Shelf A-01", { exact: true })
@@ -202,15 +214,9 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
   await page
     .getByRole("button", { name: "Confirm received & stored", exact: true })
     .click();
-  await expect(
-    page
-      .getByRole("navigation", { name: "Collect navigation" })
-      .getByRole("button", { name: "Profile", exact: true }),
-  ).toBeDisabled();
-  const target = await page
-    .getByRole("navigation", { name: "Collect navigation" })
-    .getByRole("button", { name: "Profile", exact: true })
-    .boundingBox();
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  await expect(back).toBeDisabled();
+  const target = await back.boundingBox();
   await page.touchscreen.tap(
     target.x + target.width / 2,
     target.y + target.height / 2,
@@ -245,18 +251,18 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
     .getByRole("button", { name: "Use generated demo code", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Code verified", exact: true }),
+    page.getByRole("heading", { name: "Release parcel", exact: true }),
   ).toBeVisible();
   await capture(page, "00-verification");
   for (const name of [
     "Confirm parcel ID",
     "Confirm package condition",
-    "Verify recipient or authorized collector according to policy",
+    "Confirm collector authorization",
   ])
     await page.getByLabel(name, { exact: true }).check();
-  await page.getByLabel("Separate collector PIN", { exact: true }).fill("0000");
+  await page.getByLabel("Collector PIN", { exact: true }).fill("000000");
   await page
-    .getByRole("button", { name: "Confirm parcel released", exact: true })
+    .getByRole("button", { name: "Confirm handover", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toContainText(
     "Collector could not be verified",
@@ -265,10 +271,10 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
     .getByRole("dialog")
     .getByRole("button", { name: "Close", exact: true })
     .click();
-  await page.getByLabel("Separate collector PIN", { exact: true }).fill("1043");
+  await page.getByLabel("Collector PIN", { exact: true }).fill("458731");
   await context.setOffline(true);
   await page
-    .getByRole("button", { name: "Confirm parcel released", exact: true })
+    .getByRole("button", { name: "Confirm handover", exact: true })
     .click();
   expect(
     (await snapshot(page)).parcels.find((p) => p.parcelId === "PKG-1043-A")
@@ -277,7 +283,7 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
   await expect(page.getByRole("alert")).toContainText("Reconnect");
   await context.setOffline(false);
   await page
-    .getByRole("button", { name: "Confirm parcel released", exact: true })
+    .getByRole("button", { name: "Confirm handover", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Parcel released", exact: true }),
@@ -298,7 +304,7 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
     ),
   ).toHaveLength(1);
   await page
-    .getByRole("button", { name: "Scan next collection", exact: true })
+    .getByRole("button", { name: "Scan next parcel", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Enter code manually", exact: true })
@@ -317,7 +323,7 @@ test("touch journeys cover receiving, interruptions, storage, release, duplicate
     .getByRole("button", { name: "View collection record", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Custody receipt", exact: true }),
+    page.getByRole("heading", { name: "Collection receipt", exact: true }),
   ).toBeVisible();
   await tab(page, "History");
   await capture(page, "06-history");
@@ -375,12 +381,12 @@ test("physical relocation is audited and wrong-centre dialogs protect focus and 
   await login(page);
   await tab(page, "Parcels");
   await page.getByRole("searchbox").fill("PKG-1028-A");
-  await page.getByRole("button", { name: /SS-1028 Shelf B-04/ }).click();
+  await page.getByRole("button", { name: /PKG-1028-A Shelf B-04/ }).click();
   await page
     .getByRole("button", { name: "Change storage location", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "B-07 Available", exact: true })
+    .getByRole("button", { name: /^B-07 Available /, exact: true })
     .click();
   await page
     .getByLabel("I physically moved the parcel from B-04 to B-07", {

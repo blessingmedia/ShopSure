@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs/promises";
 const output = "docs/verification/collect";
 async function login(page) {
-  await page.goto("/");
+  await page.goto("/?collectDemo=1");
   await page.getByRole("button", { name: "Me", exact: true }).click();
   await page
     .getByRole("button", { name: "Partner & staff demo", exact: true })
@@ -15,6 +15,16 @@ async function login(page) {
   ).toBeVisible();
 }
 async function tab(page, name) {
+  for (
+    let depth = 0;
+    depth < 4 &&
+    !(await page
+      .getByRole("navigation", { name: "Collect navigation" })
+      .count());
+    depth++
+  ) {
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+  }
   await page
     .getByRole("navigation", { name: "Collect navigation" })
     .getByRole("button", { name, exact: true })
@@ -110,7 +120,7 @@ test("Collect receives, stores, verifies and physically releases with one receip
     .getByRole("button", { name: "Continue to storage", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "A-01 Available", exact: true })
+    .getByRole("button", { name: /^A-01 Available /, exact: true })
     .click();
   await page
     .getByLabel("Parcel physically placed on Shelf A-01", { exact: true })
@@ -137,7 +147,7 @@ test("Collect receives, stores, verifies and physically releases with one receip
   await tab(page, "Parcels");
   await shot(page, "02-parcels");
   await page.getByRole("searchbox").fill("PKG-1028-A");
-  await page.getByRole("button", { name: /SS-1028 Shelf B-04/ }).click();
+  await page.getByRole("button", { name: /PKG-1028-A Shelf B-04/ }).click();
   await page
     .getByRole("button", { name: "Scan customer collection code", exact: true })
     .click();
@@ -181,25 +191,25 @@ test("Collect receives, stores, verifies and physically releases with one receip
     buffer: png,
   });
   await expect(
-    page.getByRole("heading", { name: "Code verified", exact: true }),
+    page.getByRole("heading", { name: "Release parcel", exact: true }),
   ).toBeVisible();
   expect(
     (await snapshot(page)).parcels.find((p) => p.parcelId === "PKG-1028-A")
       .collectStatus,
   ).toBe("READY");
   await expect(
-    page.getByRole("button", { name: "Confirm parcel released", exact: true }),
+    page.getByRole("button", { name: "Confirm handover", exact: true }),
   ).toBeDisabled();
   await shot(page, "00-collection-verification");
   for (const label of [
     "Confirm parcel ID",
     "Confirm package condition",
-    "Verify recipient or authorized collector according to policy",
+    "Confirm collector authorization",
   ])
     await page.getByLabel(label, { exact: true }).check();
-  await page.getByLabel("Separate collector PIN", { exact: true }).fill("1028");
+  await page.getByLabel("Collector PIN", { exact: true }).fill("684219");
   await page
-    .getByRole("button", { name: "Confirm parcel released", exact: true })
+    .getByRole("button", { name: "Confirm handover", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Parcel released", exact: true }),
@@ -215,11 +225,9 @@ test("Collect receives, stores, verifies and physically releases with one receip
       (r) => r.parcelId === "PKG-1028-A" && r.type === "RELEASED",
     ),
   ).toHaveLength(1);
-  await page
-    .getByRole("button", { name: "View collection receipt", exact: true })
-    .click();
+  await page.getByRole("button", { name: "View receipt", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Custody receipt", exact: true }),
+    page.getByRole("heading", { name: "Collection receipt", exact: true }),
   ).toBeVisible();
   await tab(page, "History");
   await shot(page, "06-history");
@@ -227,7 +235,7 @@ test("Collect receives, stores, verifies and physically releases with one receip
   await shot(page, "07-profile");
   await tab(page, "Parcels");
   await page.getByRole("searchbox").fill("PKG-1032-A");
-  await page.getByRole("button", { name: /SS-1032 Shelf A-02/ }).click();
+  await page.getByRole("button", { name: /PKG-1032-A Shelf A-02/ }).click();
   await page
     .getByRole("button", { name: "Report parcel issue", exact: true })
     .click();
@@ -277,17 +285,13 @@ test("shift protects unfinished work; offline retry, back navigation and signout
     .click();
   await context.setOffline(true);
   await expect(
-    page.locator(".cl-operational-banner").getByText(/Offline.*drafts stay/),
+    page.locator(".cl-operational-banner").getByText(/Connection lost/),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Cancel verification without releasing" })
-    .click();
+  await page.getByRole("button", { name: "Cancel verification" }).click();
   // cancellation is safe locally, but cannot claim a shared write while disconnected
   await expect(page.getByRole("alert")).toBeVisible();
   await context.setOffline(false);
-  await page
-    .getByRole("button", { name: "Cancel verification without releasing" })
-    .click();
+  await page.getByRole("button", { name: "Cancel verification" }).click();
   await expect(
     page.getByRole("heading", { name: "ShopSure Collect", exact: true }),
   ).toBeVisible();
@@ -335,7 +339,7 @@ test("live decoder reads a simulated camera QR and stops tracks after detection"
   await login(page);
   await page.getByRole("button", { name: "Open scanner", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Code verified", exact: true }),
+    page.getByRole("heading", { name: "Release parcel", exact: true }),
   ).toBeVisible();
   await expect
     .poll(() =>
@@ -361,12 +365,12 @@ test("Customer views the same centre parcel credentials and completed release re
   for (const label of [
     "Confirm parcel ID",
     "Confirm package condition",
-    "Verify recipient or authorized collector according to policy",
+    "Confirm collector authorization",
   ])
     await page.getByLabel(label, { exact: true }).check();
-  await page.getByLabel("Separate collector PIN", { exact: true }).fill("1028");
+  await page.getByLabel("Collector PIN", { exact: true }).fill("684219");
   await page
-    .getByRole("button", { name: "Confirm parcel released", exact: true })
+    .getByRole("button", { name: "Confirm handover", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Parcel released", exact: true }),
@@ -394,7 +398,7 @@ test("Customer views the same centre parcel credentials and completed release re
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Separate demo collector PIN: 1032", { exact: true }),
+    page.getByText("Collector PIN: 391746", { exact: true }),
   ).toBeVisible();
 });
 test("permission denial gives manual fallback and cached inventory reloads with app assets available", async ({
@@ -415,8 +419,8 @@ test("permission denial gives manual fallback and cached inventory reloads with 
   await page.getByRole("button", { name: "Open scanner", exact: true }).click();
   await expect(
     page
-      .locator(".cl-operational-banner")
-      .getByText(/Camera permission denied\. Allow access/),
+      .locator(".cl-camera-unavailable")
+      .getByRole("heading", { name: "Camera unavailable", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Enter code manually", exact: true })
@@ -426,7 +430,7 @@ test("permission denial gives manual fallback and cached inventory reloads with 
     .fill("COLLECT-1028-A");
   await page.getByRole("button", { name: "Verify code", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Code verified", exact: true }),
+    page.getByRole("heading", { name: "Release parcel", exact: true }),
   ).toBeVisible();
   await tab(page, "Parcels");
   await page.addInitScript(() =>
@@ -440,10 +444,10 @@ test("permission denial gives manual fallback and cached inventory reloads with 
     page.getByRole("heading", { name: "Parcels", exact: true }),
   ).toBeVisible();
   await expect(
-    page.locator(".cl-operational-banner").getByText(/Offline.*drafts stay/),
+    page.locator(".cl-operational-banner").getByText(/Connection lost/),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /SS-1028 Shelf B-04/ }),
+    page.getByRole("button", { name: /PKG-1028-A Shelf B-04/ }),
   ).toBeVisible();
   await context.setOffline(false);
 });

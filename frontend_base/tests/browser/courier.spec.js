@@ -254,10 +254,11 @@ test("shared retailer acknowledgment, hub receiver, history and offline recovery
       await page.getByRole('button', {name:'Continue to inspection',exact:true}).click();
       for (const label of ['Correct parcel identifier','Seal intact and reference matches','No visible damage or discrepancies','Authorized courier handoff verified']) await page.getByLabel(label,{exact:true}).check();
       await page.getByRole('button', {name:'Continue to storage',exact:true}).click();
-      await page.getByRole('button', {name:'A-01 Available',exact:true}).click();
+      await page.getByRole('button', {name:/^A-01 Available /,exact:true}).click();
       await page.getByLabel('Parcel physically placed on Shelf A-01',{exact:true}).check();
       await page.getByRole('button', {name:'Confirm received & stored',exact:true}).click();
       await expect(page.getByRole('heading', {name:'Parcel details',exact:true})).toBeVisible();
+      await page.getByRole('button',{name:'Back',exact:true}).click();
       await page.getByRole('navigation',{name:'Collect navigation'}).getByRole('button',{name:'Profile',exact:true}).click();
       await page.getByRole('button',{name:'Sign out',exact:true}).click();
       await page.getByRole('button',{name:/Tawanda Moyo/}).click();

@@ -27,8 +27,22 @@ export function History() {
   const { state, user, parcels, nav, historyState, setHistoryState } =
     useCollect();
   const { search, filter, days } = historyState;
-  const all = state.custodyEvents.filter((e) => e.centreId === user.centreId);
-  const records = all
+  const custody = state.custodyEvents.filter(
+    (e) => e.centreId === user.centreId,
+  );
+  const stored = (state.parcelStorageAssignments || [])
+    .filter((a) => a.centreId === user.centreId)
+    .map((a) => ({
+      type: "STORED",
+      parcelId: a.parcelId,
+      orderId: parcels.find((p) => p.parcelId === a.parcelId)?.orderId,
+      at: a.assignedAt,
+      handoffEventId: a.assignmentId,
+      shelf: state.storageLocations.find(
+        (l) => l.locationId === a.storageLocationId,
+      )?.displayCode,
+    }));
+  const records = [...custody, ...stored]
     .filter(
       (e) =>
         (days === "all" || e.at >= Date.now() - Number(days) * 86400000) &&
@@ -38,11 +52,18 @@ export function History() {
           .includes(search.toLowerCase()),
     )
     .sort((a, b) => b.at - a.at);
+  const titles = {
+    RELEASED: "Collected",
+    RECEIVED: "Received",
+    STORED: "Stored",
+    STORAGE_RELOCATED: "Relocated",
+    EXCEPTION: "Exception reported",
+  };
+  let previousDay = "";
   return (
     <>
       <h1>Collection history</h1>
-      <p className="cl-muted">Verified centre activity and custody records.</p>
-      <label className="cl-label">
+      <label className="cl-label cl-history-range">
         Date range
         <select
           value={days}
@@ -50,36 +71,12 @@ export function History() {
             setHistoryState((s) => ({ ...s, days: e.target.value }))
           }
         >
-          <option value="1">Today / last 24 hours</option>
+          <option value="1">Last 24 hours</option>
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
           <option value="all">All dates</option>
         </select>
       </label>
-      <div className="cl-metrics">
-        <div>
-          <Tile icon={CircleCheck} />
-          <span>
-            <strong>
-              {
-                all.filter(
-                  (e) =>
-                    e.type === "RELEASED" &&
-                    dayKey(e.at) === dayKey(Date.now()),
-                ).length
-              }
-            </strong>
-            Collected today
-          </span>
-        </div>
-        <div>
-          <Tile icon={TriangleAlert} />
-          <span>
-            <strong>{all.filter((e) => e.type === "EXCEPTION").length}</strong>
-            Issues reported
-          </span>
-        </div>
-      </div>
       <Search
         value={search}
         setValue={(search) => setHistoryState((s) => ({ ...s, search }))}
@@ -90,66 +87,77 @@ export function History() {
         onChange={(filter) => setHistoryState((s) => ({ ...s, filter }))}
         options={[
           ["ALL", "All"],
-          ["RELEASED", "Collections"],
+          ["RELEASED", "Collected"],
           ["RECEIVED", "Received"],
+          ["STORED", "Stored"],
+          ["STORAGE_RELOCATED", "Relocated"],
           ["EXCEPTION", "Issues"],
         ]}
       />
-      <Card className="cl-list">
-        {records.map((e) => (
-          <button
-            key={e.handoffEventId}
-            className="cl-history-row"
-            onClick={() => {
-              const p = parcels.find((p) => p.parcelId === e.parcelId);
-              if (p)
-                nav({
-                  tab: "History",
-                  screen:
+      <div className="cl-activity-feed">
+        {records.map((e) => {
+          const date = new Date(e.at).toLocaleDateString("en-GB", {
+              timeZone: "Africa/Harare",
+              day: "numeric",
+              month: "long",
+            }),
+            showDay = date !== previousDay;
+          previousDay = date;
+          return (
+            <React.Fragment key={e.handoffEventId}>
+              {showDay && <h2 className="cl-activity-date">{date}</h2>}
+              <button
+                className="cl-history-row"
+                onClick={() => {
+                  const p = parcels.find((p) => p.parcelId === e.parcelId);
+                  if (p)
+                    nav({
+                      tab: "History",
+                      screen:
+                        e.type === "EXCEPTION"
+                          ? "exception"
+                          : ["STORED", "STORAGE_RELOCATED"].includes(e.type)
+                            ? "detail"
+                            : "receipt",
+                      parcelId: p.parcelId,
+                      receiptId: e.handoffEventId,
+                    });
+                }}
+              >
+                <Tile
+                  icon={
                     e.type === "EXCEPTION"
-                      ? "exception"
+                      ? TriangleAlert
+                      : e.type === "RELEASED"
+                        ? CircleCheck
+                        : undefined
+                  }
+                />
+                <span>
+                  <strong>{e.parcelId}</strong>
+                  <small>
+                    {titles[e.type]}
+                    {e.shelf
+                      ? ` \u00b7 Shelf ${e.shelf}`
                       : e.type === "STORAGE_RELOCATED"
-                        ? "detail"
-                        : "receipt",
-                  parcelId: p.parcelId,
-                  receiptId: e.handoffEventId,
-                });
-            }}
-          >
-            <Tile
-              icon={
-                e.type === "EXCEPTION"
-                  ? TriangleAlert
-                  : e.type === "RELEASED"
-                    ? CircleCheck
-                    : undefined
-              }
-            />
-            <span>
-              <strong>{e.orderId}</strong>
-              <small>
-                {e.type === "RELEASED"
-                  ? "Parcel released"
-                  : e.type === "RECEIVED"
-                    ? "Parcel received"
-                    : e.type === "STORAGE_RELOCATED"
-                      ? "Storage moved"
-                      : "Issue reported"}{" "}
-                · {e.handoffEventId}
-              </small>
-              <small>
-                {stamp(e.at)} · {e.seeded ? "Seeded" : "Recorded"}
-              </small>
-            </span>
-            <ChevronRight size={18} />
-          </button>
-        ))}
+                        ? ` \u00b7 ${e.fromShelf} to ${e.toShelf}`
+                        : ""}
+                  </small>
+                  <time dateTime={new Date(e.at).toISOString()}>
+                    {stamp(e.at)}
+                  </time>
+                </span>
+                <ChevronRight size={18} />
+              </button>
+            </React.Fragment>
+          );
+        })}
         {!records.length && (
           <p className="cl-empty" role="status">
             No activity matches these filters.
           </p>
         )}
-      </Card>
+      </div>
     </>
   );
 }
@@ -170,18 +178,16 @@ export function Profile() {
   } = useCollect();
   const [panel, setPanel] = useState("");
   const settings = [
-    [Bell, "Notifications", "Assignment and collection alerts"],
-    [ScanLine, "Scanner & camera", "Permissions and manual-code fallback"],
-    [ShieldCheck, "Security & verification", "Authorized release procedures"],
-    [MapPin, "Centre information", "Centre assignment and storage"],
-    [HelpCircle, "Support & guidance", "Resolve problems safely"],
+    [Bell, "Notifications", "Expected arrivals"],
+    [ScanLine, "Scanner & camera", "Camera preference"],
+    [ShieldCheck, "Security & verification", "Collection policy"],
+    [MapPin, "Centre information", "Your centre and storage"],
+    [HelpCircle, "Support & guidance", "Help with a parcel"],
   ];
   return (
     <>
       <h1>My profile</h1>
-      <p className="cl-muted">
-        Your verified staff workspace and shift settings.
-      </p>
+
       <Card>
         <div className="cl-profile-identity">
           <span className="cl-avatar cl-avatar-large" aria-hidden="true">
@@ -189,14 +195,13 @@ export function Profile() {
           </span>
           <div>
             <h2>{user.name}</h2>
-            <p>Staff ID · {user.staffReference}</p>
-            <Badge>Verified demo staff</Badge>
+            <p>Collection Centre operator</p>
+            <small>{user.staffReference}</small>
           </div>
         </div>
         <div className="cl-profile-centre">
           <MapPin size={23} />
           <strong>{name}</strong>
-          <Badge>{duty ? "Active shift" : "Off duty"}</Badge>
         </div>
       </Card>
       <h2>My shift</h2>
@@ -204,7 +209,7 @@ export function Profile() {
         <div className="cl-shift">
           <div>
             <h3>{duty ? "On duty" : "Off duty"}</h3>
-            <p>Receive parcels and verify collections.</p>
+            <p>Available for parcel handovers.</p>
           </div>
           <button
             role="switch"
@@ -278,7 +283,7 @@ export function Profile() {
                         })
                       }
                     />
-                    Show in-app expected-arrival alerts (no push service)
+                    Show expected-arrival alerts
                   </label>
                 ) : title === "Scanner & camera" ? (
                   <label className="cl-label">
@@ -300,23 +305,20 @@ export function Profile() {
                   </label>
                 ) : title === "Security & verification" ? (
                   <p>
-                    Match parcel ID and condition. Ask for the independent demo
-                    PIN and confirm recipient authorization. QR verification
-                    alone never releases goods. Only Operations can resolve a
-                    blocking issue.
+                    Match parcel ID and condition. Ask for the collector PIN and
+                    confirm recipient authorization. QR verification alone never
+                    releases goods. Only Operations can resolve a blocking
+                    issue.
                   </p>
                 ) : title === "Centre information" ? (
                   <p>
-                    {name} · Invitation-only pickup staff. Shelf capacity is one
-                    parcel per configured slot. Address and operating hours are
-                    not verified in this demo.
+                    {name} · Your assigned collection centre. Contact your
+                    supervisor for opening hours or storage changes.
                   </p>
                 ) : (
                   <p>
                     Secure the parcel and report an issue from its details.
-                    Reference the saved EX report when contacting your
-                    supervisor. This demo queues reports; it does not contact a
-                    live support team.
+                    Share the report reference with your supervisor.
                   </p>
                 )}
               </div>
@@ -342,10 +344,6 @@ export function Profile() {
         <LogOut size={20} />
         Sign out
       </Button>
-      <p className="cl-muted">
-        Role: Collection Centre operator · Demo access controls. Shared records
-        are retained when signing out.
-      </p>
     </>
   );
 }
