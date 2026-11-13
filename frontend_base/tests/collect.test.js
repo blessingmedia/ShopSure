@@ -13,7 +13,7 @@ const checks = {
   parcel: true,
   condition: true,
   recipient: true,
-  holderAnswer: "1028",
+  holderAnswer: "684219",
 };
 test("upstream order identifiers are preserved when loading Collect fixtures", () => {
   const upstream = {
@@ -228,7 +228,7 @@ test("partial collection leaves siblings and order incomplete; stale contexts/of
     s,
     user,
     "PKG-1050-A",
-    { ...checks, holderAnswer: "1050" },
+    { ...checks, holderAnswer: "761492" },
     context,
   );
   assert.equal(

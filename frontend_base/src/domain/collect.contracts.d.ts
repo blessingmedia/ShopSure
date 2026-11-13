@@ -10,6 +10,7 @@ export interface CollectionCredential {
   holderId: string;
   /** Demo-only independent challenge; replace with trusted holder authorization. */
   holderAnswer: string;
+  authorizationVersion: 2;
   expiresAt: number;
   redeemedAt: number | null;
 }

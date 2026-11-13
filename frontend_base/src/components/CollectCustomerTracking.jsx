@@ -58,9 +58,9 @@ export default function CollectCustomerTracking({ state, order }) {
                   alt={`Collection QR for ${p.parcelId}`}
                 />
               )}
-              <p>Manual demo code: {p.collectionCredential.value}</p>
+              <p>Collection code: {p.collectionCredential.value}</p>
               <p>
-                Separate demo collector PIN:{" "}
+                Collector PIN:{" "}
                 {p.collectionCredential.holderAnswer}
               </p>
               <p>

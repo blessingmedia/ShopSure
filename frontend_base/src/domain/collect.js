@@ -1,3 +1,7 @@
+import {
+  collectorPin,
+  upgradeCollectAuthorization,
+} from "./collectCredentials.js";
 import { collectError } from "./collectErrors.js";
 import {
   initializeCollectStorage,
@@ -168,7 +172,8 @@ function credential(p, now, holderId) {
     orderId: p.orderId,
     centreId: p.centreId,
     holderId,
-    holderAnswer: p.orderId.replace(/\D/g, "").slice(-4),
+    holderAnswer: collectorPin(p.parcelId),
+    authorizationVersion: 2,
     expiresAt: now + 7 * 86400000,
     redeemedAt: null,
     purpose: "CUSTOMER_COLLECTION",
@@ -229,7 +234,9 @@ export function syncCollectIncoming(state, c) {
 export function prepareCollectDemo(state, user, c) {
   staff(user);
   if (state.collectVersion === 1)
-    return initializeCollectStorage(syncCollectIncoming(state, c), time(c));
+    return upgradeCollectAuthorization(
+      initializeCollectStorage(syncCollectIncoming(state, c), time(c)),
+    );
   const s = structuredClone(state),
     now = time(c);
   s.collectVersion = 1;
@@ -403,7 +410,9 @@ export function prepareCollectDemo(state, user, c) {
       centreId: "kadoma",
     },
   ];
-  return initializeCollectStorage(syncCollectIncoming(s, c), time(c));
+  return upgradeCollectAuthorization(
+    initializeCollectStorage(syncCollectIncoming(s, c), time(c)),
+  );
 }
 export function identifyIncoming(state, user, code, c) {
   active(state, user, c);
@@ -688,7 +697,7 @@ export function releaseParcel(state, user, id, checks, c) {
   )
     throw collectError(
       "HOLDER_AUTHORIZATION",
-      "Holder authorization failed. Check the separate demo collection PIN.",
+      "Holder authorization failed. Check the collector PIN.",
     );
   const s = structuredClone(initializeCollectStorage(state, time(c))),
     target = parcel(s, user, id);
