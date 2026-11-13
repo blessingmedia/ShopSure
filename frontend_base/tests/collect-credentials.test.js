@@ -75,3 +75,15 @@ test("legacy credential migration preserves custody, storage and expiry without 
   );
   assert.ok(collected.collectionCredential.redeemedAt);
 });
+
+test("unmigrated order-derived secrets are rejected by the domain boundary", () => {
+  const s = seed();
+  const p = s.parcels.find((p) => p.parcelId === "PKG-1028-A");
+  p.collectionCredential.holderAnswer = "1028";
+  delete p.collectionCredential.authorizationVersion;
+  assert.throws(
+    () =>
+      C.verifyCollection(s, user, p.collectionCredential.value, null, clock),
+    (e) => e.code === "AUTHORIZATION_REFRESH",
+  );
+});

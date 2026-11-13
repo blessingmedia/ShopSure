@@ -662,6 +662,11 @@ export function verifyCollection(state, user, code, expectedId, c) {
       "WRONG_PARCEL",
       "Code does not match the selected parcel.",
     );
+  if (token.authorizationVersion !== 2)
+    throw collectError(
+      "AUTHORIZATION_REFRESH",
+      "Collection authorization must be refreshed before verification.",
+    );
   unblocked(state, p);
   if (p.collectStatus !== "READY" || p.custody !== "CENTRE" || !p.shelf)
     throw collectError("NOT_READY", "Parcel is not ready for collection.");

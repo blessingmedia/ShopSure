@@ -1,5 +1,10 @@
 // Domain codes are stable; operators see a task and recovery, never a stack trace.
 const messages = {
+  AUTHORIZATION_REFRESH: [
+    "toast",
+    "Refresh collection details",
+    "Close and reopen Collect, then scan again. Keep the parcel secured.",
+  ],
   CENTRE_UNAVAILABLE: [
     "dialog",
     "Centre is unavailable",
