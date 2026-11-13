@@ -34,6 +34,8 @@ export interface CentreParcel {
   inwardReceiptId?: string;
   releaseReceiptId?: string;
   collectionCredential?: CollectionCredential;
+  packageType?: PackageType;
+  storageAssignmentId?: string;
 }
 export interface ReceivingInspection {
   parcel: boolean;
@@ -44,6 +46,48 @@ export interface ReceivingInspection {
   notes?: string;
   shelf: string;
   stored: boolean;
+  packageType?: PackageType;
+  operationId?: string;
+}
+export type PackageType = "SMALL" | "STANDARD" | "MEDIUM" | "OVERSIZED";
+export interface CollectionCentre {
+  centreId: string;
+  name: string;
+  town: string;
+  operationalStatus: "ACTIVE" | "UNAVAILABLE";
+  configuredStorageLocations: string[];
+}
+export interface StorageZone {
+  zoneId: string;
+  centreId: string;
+  zoneName: string;
+  status: "ACTIVE" | "UNAVAILABLE";
+}
+export interface StorageLocation {
+  locationId: string;
+  centreId: string;
+  zoneId: string;
+  displayCode: string;
+  /** One capacity unit represents one parcel slot in this pilot. */
+  capacity: number;
+  occupiedCapacity: number;
+  acceptedPackageTypes: PackageType[];
+  status: "ACTIVE" | "UNAVAILABLE";
+  createdAt: number;
+  updatedAt: number;
+}
+export interface ParcelStorageAssignment {
+  assignmentId: string;
+  operationId: string;
+  centreId: string;
+  parcelId: string;
+  storageLocationId: string;
+  assignedBy: string;
+  assignedAt: number;
+  removedAt: number | null;
+  removedBy?: string;
+  removalReason?: "RELEASED" | "RELOCATED";
+  assignmentStatus: "ACTIVE" | "REMOVED";
 }
 export interface CollectionValidation {
   parcelId: string;

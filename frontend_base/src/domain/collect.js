@@ -1,3 +1,11 @@
+import { collectError } from "./collectErrors.js";
+import {
+  initializeCollectStorage,
+  storageAvailability,
+  placeInStorage,
+  removeFromStorage,
+  configureStorage,
+} from "./collectStorage.js";
 // Demo-only domain adapter over canonical SmartHandoff records. No client-side
 // identity, credential or storage check is a production security boundary.
 export const collectStaff = [
@@ -22,19 +30,6 @@ export const collectStaff = [
 ];
 export const centreName = (id) =>
   `${id === "kadoma" ? "Kadoma" : "Gweru"} Collection Centre`;
-export const shelfConfig = [
-  "A-01",
-  "A-02",
-  "A-03",
-  "B-03",
-  "B-04",
-  "B-05",
-  "B-06",
-  "A-04",
-  "C-01",
-  "C-02",
-  "C-03",
-].map((id) => ({ id, capacity: 1 }));
 export const issueReasons = [
   "Collector identity cannot be verified",
   "Invalid or expired collection code",
@@ -65,11 +60,18 @@ function active(s, user, c) {
     c?.online === false ||
     (typeof navigator !== "undefined" && navigator.onLine === false)
   )
-    throw Error(
+    throw collectError(
+      "OFFLINE",
       "Offline. Reconnect to validate and save custody changes. Your draft is retained.",
     );
+  const centre = s.collectionCentres?.find((c) => c.centreId === user.centreId);
+  if (centre && centre.operationalStatus !== "ACTIVE")
+    throw collectError(
+      "CENTRE_UNAVAILABLE",
+      "Collection Centre is unavailable. Contact management before handling parcels.",
+    );
   if (s.collectShifts?.[user.id] === false)
-    throw Error("Begin your shift before handling parcels.");
+    throw collectError("OFF_DUTY", "Begin your shift before handling parcels.");
 }
 export function localParcels(s, user) {
   staff(user);
@@ -80,7 +82,11 @@ function parcel(s, user, id) {
   const p = s.parcels.find(
     (p) => p.parcelId === id && p.centreId === user.centreId,
   );
-  if (!p) throw Error("Parcel is not assigned to your Collection Centre.");
+  if (!p)
+    throw collectError(
+      "WRONG_CENTRE",
+      "Parcel is not assigned to your Collection Centre.",
+    );
   return p;
 }
 const blocked = (s, p) =>
@@ -89,8 +95,10 @@ const blocked = (s, p) =>
   );
 function unblocked(s, p) {
   if (blocked(s, p))
-    throw Error(
+    throw collectError(
+      "BLOCKED_EXCEPTION",
       "Parcel on hold: an open exception requires Operations resolution.",
+      { parcelId: p.parcelId },
     );
 }
 function custody(s, p, user, type, c, extra = {}) {
@@ -220,7 +228,8 @@ export function syncCollectIncoming(state, c) {
 }
 export function prepareCollectDemo(state, user, c) {
   staff(user);
-  if (state.collectVersion === 1) return syncCollectIncoming(state, c);
+  if (state.collectVersion === 1)
+    return initializeCollectStorage(syncCollectIncoming(state, c), time(c));
   const s = structuredClone(state),
     now = time(c);
   s.collectVersion = 1;
@@ -394,7 +403,7 @@ export function prepareCollectDemo(state, user, c) {
       centreId: "kadoma",
     },
   ];
-  return syncCollectIncoming(s, c);
+  return initializeCollectStorage(syncCollectIncoming(s, c), time(c));
 }
 export function identifyIncoming(state, user, code, c) {
   active(state, user, c);
@@ -404,8 +413,22 @@ export function identifyIncoming(state, user, code, c) {
       p.incomingCode === String(code).trim() ||
       p.parcelId === String(code).trim(),
   );
+  if (
+    !p &&
+    source.parcels.some(
+      (p) =>
+        (p.incomingCode === String(code).trim() ||
+          p.parcelId === String(code).trim()) &&
+        p.centreId !== user.centreId,
+    )
+  )
+    throw collectError(
+      "WRONG_CENTRE",
+      "Wrong Collection Centre. This parcel belongs to another centre.",
+    );
   if (!p)
-    throw Error(
+    throw collectError(
+      "RECEIVING_INVALID",
       "Invalid incoming credential or parcel not on your expected manifest.",
     );
   unblocked(source, p);
@@ -427,8 +450,17 @@ export function identifyIncoming(state, user, code, c) {
     ) ||
     a.sealReference !== p.expectedSeal
   )
-    throw Error(
+    throw collectError(
+      "RECEIVING_INVALID",
       "Authorized courier arrival and matching manifest are required.",
+    );
+  if (
+    source.collectReceiving[user.id] &&
+    source.collectReceiving[user.id].parcelId !== p.parcelId
+  )
+    throw collectError(
+      "RECEIVING_UNRESOLVED",
+      "Unresolved receiving work must be completed first.",
     );
   const s = structuredClone(source);
   s.collectReceiving[user.id] = {
@@ -438,21 +470,49 @@ export function identifyIncoming(state, user, code, c) {
   };
   return s;
 }
-export function shelfAvailability(s, user) {
-  return shelfConfig
-    .map((slot) => ({
-      ...slot,
-      occupied: localParcels(s, user).filter(
-        (p) => p.shelf === slot.id && p.custody === "CENTRE",
-      ).length,
-    }))
-    .map((slot) => ({ ...slot, available: slot.occupied < slot.capacity }));
+export function shelfAvailability(s, user, type) {
+  staff(user);
+  return storageAvailability(s, user, type);
+}
+export const configureCollectStorage = configureStorage;
+export function relocateCollectParcel(state, user, id, input, c) {
+  active(state, user, c);
+  const prepared = initializeCollectStorage(state, time(c));
+  const p = parcel(prepared, user, id);
+  if (p.custody !== "CENTRE" || p.collectStatus === "COLLECTED")
+    throw Error("Only parcels still in centre custody can be relocated.");
+  if (!input.operationId || !input.physicallyMoved)
+    throw Error("Confirm the physical move before recording a relocation.");
+  const prior = prepared.parcelStorageAssignments.find(
+    (a) => a.operationId === input.operationId,
+  );
+  if (prior) {
+    if (prior.parcelId !== id || prior.storageLocationId !== input.locationId)
+      throw Error("Relocation operation conflicts with an existing record.");
+    return state;
+  }
+  const s = structuredClone(prepared),
+    target = parcel(s, user, id),
+    from = target.shelf;
+  removeFromStorage(s, target, user, time(c), "RELOCATED");
+  placeInStorage(s, target, user, input.locationId, time(c), input.operationId);
+  custody(s, target, user, "STORAGE_RELOCATED", c, {
+    fromShelf: from,
+    toShelf: target.shelf,
+    operationId: input.operationId,
+  });
+  for (const [actor, validation] of Object.entries(
+    s.collectVerifications || {},
+  ))
+    if (validation.parcelId === id) delete s.collectVerifications[actor];
+  return s;
 }
 export function receiveAndStore(state, user, id, input, c) {
   c = { ...c, now: time(c) };
   active(state, user, c);
-  const p = parcel(state, user, id);
-  unblocked(state, p);
+  const prepared = initializeCollectStorage(state, time(c));
+  const p = parcel(prepared, user, id);
+  unblocked(prepared, p);
   if (p.inwardReceiptId) return state;
   if (
     p.collectStatus !== "INCOMING" ||
@@ -468,24 +528,26 @@ export function receiveAndStore(state, user, id, input, c) {
     Number(input.count) !== p.packageCount ||
     !input.stored
   )
-    throw Error(
+    throw collectError(
+      "RECEIVING_CHECKS",
       "Complete the inspection checks and physical storage confirmation.",
     );
-  if (
-    !shelfAvailability(state, user).some(
-      (x) => x.id === input.shelf && x.available,
-    )
-  )
-    throw Error(
-      "Shelf is invalid or has no available capacity. Choose another shelf.",
-    );
-  const s = structuredClone(state),
+  const s = structuredClone(prepared),
     target = parcel(s, user, id);
+  target.packageType = input.packageType || p.packageType;
+  placeInStorage(
+    s,
+    target,
+    user,
+    input.shelf,
+    time(c),
+    input.operationId || `RECEIVE-${id}`,
+  );
   Object.assign(target, {
     collectStatus: "READY",
     status: "READY_FOR_PICKUP",
     custody: "CENTRE",
-    shelf: input.shelf,
+    shelf: target.shelf,
     receivedAt: time(c),
     seeded: false,
     inspection: { ...input, notes: String(input.notes || "").slice(0, 1000) },
@@ -499,6 +561,7 @@ export function receiveAndStore(state, user, id, input, c) {
     (a) => a.assignmentId === target.assignmentId,
   );
   target.inwardReceiptId = custody(s, target, user, "RECEIVED", c, {
+    operationId: input.operationId || `RECEIVE-${id}`,
     assignmentId: target.assignmentId,
     collectorId: target.expectedCourierId,
     collectorName:
@@ -530,6 +593,20 @@ export function receiveAndStore(state, user, id, input, c) {
   });
   delete s.collectReceiving[user.id];
   synchronize(s, target, c);
+  s.notifications ||= [];
+  const order = s.orders.find((o) => o.id === target.orderId);
+  s.notifications.push({
+    id: `READY-${id}`,
+    type: "COLLECTION_READY",
+    customerId: order.customerId,
+    parcelId: id,
+    orderId: target.orderId,
+    title: "Your parcel is ready for collection",
+    body: `${id} is ready at ${centreName(target.centreId)}. Bring your collection code and collector PIN.`,
+    at: time(c),
+    read: false,
+    demo: true,
+  });
   return s;
 }
 export function verifyCollection(state, user, code, expectedId, c) {
@@ -539,18 +616,29 @@ export function verifyCollection(state, user, code, expectedId, c) {
   const token =
     p?.collectionCredential ||
     state.collectTestCredentials?.find((x) => x.value === value);
-  if (!token || token.purpose !== "CUSTOMER_COLLECTION")
-    throw Error(
+  if (!token || token.purpose !== "CUSTOMER_COLLECTION") {
+    const incoming = state.parcels.some(
+      (p) => p.incomingCode === value || p.parcelId === value,
+    );
+    throw collectError(
+      incoming ? "WRONG_CODE_TYPE" : "INVALID_CODE",
       "Invalid customer collection code. Incoming credentials cannot authorize release.",
     );
+  }
   if (token.centreId !== user.centreId)
-    throw Error(
+    throw collectError(
+      "WRONG_CENTRE",
       "Wrong Collection Centre. This code belongs to another centre.",
     );
   if (token.redeemedAt || p?.collectStatus === "COLLECTED")
-    throw Error("This collection code has already been used.");
+    throw collectError(
+      "ALREADY_COLLECTED",
+      "This collection code has already been used.",
+      { parcelId: p?.parcelId, receiptId: p?.releaseReceiptId },
+    );
   if (token.expiresAt <= time(c))
-    throw Error(
+    throw collectError(
+      "EXPIRED_CODE",
       "Collection code expired. Ask ShopSure Operations for assistance.",
     );
   if (
@@ -561,10 +649,13 @@ export function verifyCollection(state, user, code, expectedId, c) {
       state.orders.find((o) => o.id === p.orderId)?.customerId ||
     (expectedId && p.parcelId !== expectedId)
   )
-    throw Error("Code does not match the selected parcel.");
+    throw collectError(
+      "WRONG_PARCEL",
+      "Code does not match the selected parcel.",
+    );
   unblocked(state, p);
   if (p.collectStatus !== "READY" || p.custody !== "CENTRE" || !p.shelf)
-    throw Error("Parcel is not ready for collection.");
+    throw collectError("NOT_READY", "Parcel is not ready for collection.");
   const s = structuredClone(state);
   s.collectVerifications[user.id] = {
     parcelId: p.parcelId,
@@ -582,28 +673,33 @@ export function releaseParcel(state, user, id, checks, c) {
   if (p.releaseReceiptId) return state; // idempotent retry of a persisted release
   const v = state.collectVerifications?.[user.id];
   if (!v || v.parcelId !== id || v.expiresAt <= time(c))
-    throw Error(
+    throw collectError(
+      "VALIDATION_EXPIRED",
       "Validation context missing or expired. Scan the collection code again.",
     );
   verifyCollection(state, user, v.value, id, c);
   if (!checks.parcel || !checks.condition || !checks.recipient)
-    throw Error(
+    throw collectError(
+      "RELEASE_CHECKS",
       "Complete all release safety checks before confirming physical handover.",
     );
   if (
     String(checks.holderAnswer).trim() !== p.collectionCredential.holderAnswer
   )
-    throw Error(
+    throw collectError(
+      "HOLDER_AUTHORIZATION",
       "Holder authorization failed. Check the separate demo collection PIN.",
     );
-  const s = structuredClone(state),
+  const s = structuredClone(initializeCollectStorage(state, time(c))),
     target = parcel(s, user, id);
+  removeFromStorage(s, target, user, time(c), "RELEASED");
   target.collectStatus = "COLLECTED";
   target.status = "COLLECTED";
   target.custody = "AUTHORIZED_COLLECTOR";
   target.releasedAt = time(c);
   target.collectionCredential.redeemedAt = time(c);
   target.releaseReceiptId = custody(s, target, user, "RELEASED", c, {
+    operationId: checks.operationId || `RELEASE-${id}`,
     holderId: target.collectionCredential.holderId,
     authorizationMethod: "DEMO_SEPARATE_PIN_AND_STAFF_CHECKS",
   });
@@ -659,7 +755,8 @@ export function setCollectShift(state, user, on, c) {
   if (c?.online === false) throw Error("Reconnect to update your shift.");
   const v = state.collectVerifications[user.id];
   if (!on && (state.collectReceiving[user.id] || (v && v.expiresAt > time(c))))
-    throw Error(
+    throw collectError(
+      "SHIFT_UNRESOLVED",
       "Unresolved work: complete receiving or cancel the active verification before ending your shift. Saved receiving drafts can be resumed or escalated to Operations.",
     );
   const s = structuredClone(state);

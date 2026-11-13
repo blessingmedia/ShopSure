@@ -376,7 +376,7 @@ export function CatalogProvider({ children }) {
         shipments: state.shipments || [],
         smartState: state,
         collectAction: (action, user, ...args) => {
-          if (!["prepareCollectDemo", "identifyIncoming", "receiveAndStore", "verifyCollection", "releaseParcel", "reportCollectIssue", "setCollectShift", "clearCollectValidation", "saveCollectPreferences"].includes(action))
+          if (!["prepareCollectDemo", "identifyIncoming", "receiveAndStore", "verifyCollection", "releaseParcel", "reportCollectIssue", "setCollectShift", "clearCollectValidation", "saveCollectPreferences", "relocateCollectParcel", "configureCollectStorage"].includes(action))
             return Promise.reject(Error("Unknown Collect action."));
           return commit((s) => Collect[action](s, user, ...args));
         },
