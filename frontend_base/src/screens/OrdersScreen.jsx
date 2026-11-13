@@ -1,4 +1,5 @@
 import SmartOrderTracking from "../components/SmartOrderTracking";
+import CollectCustomerTracking from "../components/CollectCustomerTracking";
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { motion } from "framer-motion";
@@ -199,6 +200,7 @@ export default function OrdersScreen({
                 </ol>
               </>
             )}
+            {smartState && <CollectCustomerTracking state={smartState} order={order}/>}
             {collection === "ready" && (
               <section className="panel text-center">
                 <h2>Your collection QR</h2>

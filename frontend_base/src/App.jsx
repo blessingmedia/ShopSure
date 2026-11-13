@@ -77,6 +77,7 @@ import {
 } from "./domain/commerce";
 
 const StudioWorkspace = React.lazy(() => import("./studio/StudioWorkspace"));
+const CollectWorkspace = React.lazy(() => import("./collect/CollectWorkspace"));
 const CourierWorkspace = React.lazy(() => import("./courier/CourierWorkspace"));
 const SmartHandoffHarness = import.meta.env.DEV
   ? React.lazy(() => import("./dev/SmartHandoffHarness"))
@@ -210,6 +211,7 @@ function App() {
   const reducedMotion = useReducedMotion();
   const [page, setPage] = useState(() => {
     const session = readDemo("customer-session", null);
+    if (session?.role === 'pickup') return {id:'collect'};
     if (session?.role === 'deliverer') return {id:'courier'};
     if (
       session?.role === "retailer" &&
@@ -398,7 +400,7 @@ function App() {
   }, []);
   useEffect(() => {
     const onKey = (e) => {
-      if (pageRef.current.id === 'courier') return;
+      if (['courier', 'collect'].includes(pageRef.current.id)) return;
       if (e.key === "Escape") {
         back();
       }
@@ -409,6 +411,7 @@ function App() {
 
   useEffect(() => {
     const listener = (event) => {
+      if (pageRef.current.id === 'collect') return;
       if (pageRef.current.id === 'courier' && event.state?.courier) return;
       setModal(null);
       setVariantRequest(null);
@@ -659,7 +662,7 @@ function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-full h-full w-full flex justify-center items-center bg-[#edf2ec] overflow-hidden">
-        {page.id !== 'courier' && <PrototypeSidebar
+        {!['courier', 'collect'].includes(page.id) && <PrototypeSidebar
           navigate={navigate}
           screen={page.id}
           product={selectedProduct}
@@ -897,7 +900,7 @@ function App() {
                             ? "account"
                             : profile.role === "retailer"
                               ? "studio"
-                              : profile.role === 'deliverer' ? 'courier' : "portal",
+                              : profile.role === 'deliverer' ? 'courier' : profile.role === 'pickup' ? 'collect' : "portal",
                         );
                       }}
                       onApply={() =>
@@ -1049,6 +1052,11 @@ function App() {
                           notify("Order updated: " + target);
                         }}
                       />
+                    </React.Suspense>
+                  )}
+                  {page.id === 'collect' && user?.role === 'pickup' && ready && (
+                    <React.Suspense fallback={<p role="status">Opening ShopSure Collect</p>}>
+                      <CollectWorkspace user={user} onLogout={() => {logout();navigate('demo-access');}}/>
                     </React.Suspense>
                   )}
                   {page.id === 'courier' && user?.role === 'deliverer' && ready && (
@@ -1315,7 +1323,7 @@ function App() {
           flight={reducedMotion ? null : flight}
           onDone={() => setFlight(null)}
         />
-        {page.id !== 'courier' && <div className="hidden xl:flex flex-col ml-9 w-[185px] self-center gap-5">
+        {!['courier', 'collect'].includes(page.id) && <div className="hidden xl:flex flex-col ml-9 w-[185px] self-center gap-5">
           <div className="w-10 h-10 rounded-xl bg-white/80 grid place-items-center text-brand-700">
             <MonitorSmartphone size={22} />
           </div>

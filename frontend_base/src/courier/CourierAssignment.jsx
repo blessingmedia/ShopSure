@@ -207,7 +207,7 @@ export default function CourierAssignment() {
                   <Notice>
                     Awaiting authorized receiving staff acknowledgment.
                   </Notice>
-                  <details className="c-demo-tools">
+                  {a.assignmentType === "PICKUP_CENTRE_DELIVERY" ? <Notice>Open ShopSure Collect with the assigned centre employee to identify, inspect and store this parcel. The receiving receipt will appear here after confirmation.</Notice> : <details className="c-demo-tools">
                     <summary>Authorized receiver demo</summary>
                     <p>
                       Simulates the assigned hub receiver. This is a local
@@ -225,7 +225,7 @@ export default function CourierAssignment() {
                     >
                       Simulate receiver acknowledgment
                     </Button>
-                  </details>
+                  </details>}
                 </>
               )}
               {a.currentStatus === "HANDOVER_COMPLETED" && itemReceipt && (

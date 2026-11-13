@@ -178,6 +178,8 @@ test("shared retailer acknowledgment, hub receiver, history and offline recovery
   await page
     .getByRole("button", { name: "Confirm received goods", exact: false })
     .click();
+  // Wait for the asynchronous handoff save before navigating to another tab.
+  await expect(page.getByText("Your confirmation is recorded.", { exact: true })).toBeVisible();
   await logout(page);
   await page.getByRole("button", { name: /Boutique Operations/ }).click();
   await page
@@ -238,13 +240,33 @@ test("shared retailer acknowledgment, hub receiver, history and offline recovery
     await page
       .getByRole("button", { name: "Parcel and seal match", exact: true })
       .click();
-    await page.getByText("Authorized receiver demo", { exact: true }).click();
-    await page
-      .getByRole("button", {
-        name: "Simulate receiver acknowledgment",
-        exact: true,
-      })
-      .click();
+    if (step === 2) {
+      const parcelId = await page.evaluate(async () => {
+        const { readStudioSnapshot } = await import('/src/studio/persistence.js');
+        const s = await readStudioSnapshot();
+        return s.deliveryAssignments.find(a => a.assignmentType === 'PICKUP_CENTRE_DELIVERY').parcelId;
+      });
+      await logout(page);
+      await page.getByRole('button', {name:/Gweru Collection Team/}).click();
+      await expect(page.getByRole('heading', {name:'ShopSure Collect',exact:true})).toBeVisible();
+      await page.getByRole('button', {name:'Receive incoming parcel',exact:true}).click();
+      await page.getByLabel('Or enter parcel ID').fill(parcelId);
+      await page.getByRole('button', {name:'Continue to inspection',exact:true}).click();
+      for (const label of ['Correct parcel identifier','Seal intact and reference matches','No visible damage or discrepancies','Authorized courier handoff verified']) await page.getByLabel(label,{exact:true}).check();
+      await page.getByRole('button', {name:'Continue to storage',exact:true}).click();
+      await page.getByRole('button', {name:'A-01 Available',exact:true}).click();
+      await page.getByLabel('Parcel physically placed on Shelf A-01',{exact:true}).check();
+      await page.getByRole('button', {name:'Confirm received & stored',exact:true}).click();
+      await expect(page.getByRole('heading', {name:'Parcel details',exact:true})).toBeVisible();
+      await page.getByRole('navigation',{name:'Collect navigation'}).getByRole('button',{name:'Profile',exact:true}).click();
+      await page.getByRole('button',{name:'Sign out',exact:true}).click();
+      await page.getByRole('button',{name:/Tawanda Moyo/}).click();
+      await tab(page,'Tasks');
+      await page.locator('.c-assignment').filter({hasText:'Gweru pickup-centre delivery'}).click();
+    } else {
+      await page.getByText("Authorized receiver demo", { exact: true }).click();
+      await page.getByRole("button", { name: "Simulate receiver acknowledgment", exact: true }).click();
+    }
     await expect(
       page.getByRole("button", { name: "View receiver receipt", exact: true }),
     ).toBeVisible();
