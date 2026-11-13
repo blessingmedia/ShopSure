@@ -269,7 +269,7 @@ test("retailer onboarding review, catalog approval, scoped invitations, storage 
   await expect(
     ops.getByRole("dialog", { name: "Retailer application", exact: true }),
   ).toBeVisible();
-  await ops.screenshot({ path: `${output}/partner-approvals-mobile.png` });
+  await ops.screenshot({ path: `${output}/partner-approvals-mobile.png`, animations: 'disabled' });
   await ops.keyboard.press("Escape");
   // Return to the customer fixture; approved application must unlock the actual Studio.
   await page.goto("/?operationsLogin=1");
