@@ -79,6 +79,7 @@ import {
 const StudioWorkspace = React.lazy(() => import("./studio/StudioWorkspace"));
 const CollectWorkspace = React.lazy(() => import("./collect/CollectWorkspace"));
 const CourierWorkspace = React.lazy(() => import("./courier/CourierWorkspace"));
+const OperationsWorkspace = React.lazy(() => import("./operations/OperationsWorkspace"));
 const SmartHandoffHarness = import.meta.env.DEV
   ? React.lazy(() => import("./dev/SmartHandoffHarness"))
   : null;
@@ -210,6 +211,7 @@ function App() {
   } = useCatalog();
   const reducedMotion = useReducedMotion();
   const [page, setPage] = useState(() => {
+    if (new URLSearchParams(window.location.search).has('operationsLogin')) return {id:'demo-access'};
     const session = readDemo("customer-session", null);
     if (session?.role === 'pickup') return {id:'collect'};
     if (session?.role === 'deliverer') return {id:'courier'};
@@ -263,14 +265,14 @@ function App() {
         sellerId: application.id,
       };
     if (record?.role === "customer") return registerCustomer(record);
-    return (
-      profiles.find(
+    const profile = profiles.find(
         (p) =>
           p.id === record?.id &&
           p.role === record?.role &&
           p.sellerId === record?.sellerId,
-      ) || null
-    );
+      );
+    if (!profile || (record.expiresAt != null && !Number.isFinite(record.expiresAt))) return null;
+    return record.expiresAt == null ? profile : {...profile, expiresAt: record.expiresAt};
   });
   useEffect(() => {
     // Capture the current tab's identity, including existing tabs updated in place.
@@ -291,10 +293,11 @@ function App() {
       ["customer", "retailer"].includes(user?.role) && o.customerId === user.id,
   );
   const collectionAlerts=(smartState.notifications||[]).filter(n=>n.type==='COLLECTION_READY'&&n.customerId===user?.id);
+  const applicationAlerts=(smartState.notifications||[]).filter(n=>user?.id&&n.type==='RETAILER_REVIEW'&&n.customerId===user.id);
   const unreadUpdates = customerUpdates.filter(
     (o) =>
       Math.max(o.createdAt, ...o.events.map((e) => e.at), ...collectionAlerts.filter(n=>n.orderId===o.id).map(n=>n.at)) > notificationsReadAt,
-  ).length;
+  ).length + applicationAlerts.filter(n=>n.at>notificationsReadAt).length;
   const showNotifications = () => {
     const now = Date.now();
     setNotificationsReadAt(now);
@@ -305,6 +308,20 @@ function App() {
   const [operations, setOperations] = useState(() =>
     readDemo("operations", initialOperations),
   );
+  const [operationsBlocked, setOperationsBlocked] = useState(false);
+  useEffect(() => {
+    const sync = (e) => {
+      if (!e || e.key === 'shopsure-demo-v2-operations')
+        setOperations(readDemo('operations', initialOperations));
+      if (e?.key === 'shopsure-demo-v2-customer-session' && e.newValue === 'null') {
+        sessionStorage.setItem('shopsure-demo-v2-customer-session', 'null');
+        setUser(null);
+      }
+    };
+    window.addEventListener('storage', sync);
+    window.addEventListener('focus', sync);
+    return () => {window.removeEventListener('storage', sync);window.removeEventListener('focus', sync);};
+  }, []);
   useEffect(() => {
     if (!writeDemo("cart", cart))
       notify("Demo storage is unavailable; your bag will not survive refresh.");
@@ -401,6 +418,7 @@ function App() {
   }, []);
   useEffect(() => {
     const onKey = (e) => {
+      if (window.location.pathname.startsWith('/operations')) return;
       if (['courier', 'collect'].includes(pageRef.current.id)) return;
       if (e.key === "Escape") {
         back();
@@ -412,6 +430,7 @@ function App() {
 
   useEffect(() => {
     const listener = (event) => {
+      if (window.location.pathname.startsWith('/operations')) return;
       if (pageRef.current.id === 'collect') return;
       if (pageRef.current.id === 'courier' && event.state?.courier) return;
       setModal(null);
@@ -531,6 +550,11 @@ function App() {
     writeDemo("workspace", "shopping");
     setUser(null);
     notify("Logged out of the demo profile");
+  };
+  const openOperations = () => {
+    const tab = window.open('/operations', '_blank');
+    if (tab) {tab.opener = null;setOperationsBlocked(false);}
+    else setOperationsBlocked(true);
   };
   const beginCheckout = () => {
     const errors = validateCart(cart, products);
@@ -660,9 +684,15 @@ function App() {
       ? "account"
       : null;
 
+  if (window.location.pathname === '/operations' || window.location.pathname.startsWith('/operations/')) return (
+    <React.Suspense fallback={<div role="status" style={{padding:32}}>Opening ShopSure Operations…</div>}>
+      <OperationsWorkspace user={user} operations={operations} onOperations={setOperations} onLogout={logout}/>
+    </React.Suspense>
+  );
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-full h-full w-full flex justify-center items-center bg-[#edf2ec] overflow-hidden">
+        {operationsBlocked && <div role="alert" className="fixed top-4 z-[999] bg-white border rounded-xl p-4 shadow-lg"><p>Your browser blocked the Operations tab.</p><button className="primary" onClick={openOperations}>Open Operations</button><a href="/operations" className="ml-4 underline">Continue in this tab</a></div>}
         {!['courier', 'collect'].includes(page.id) && <PrototypeSidebar
           navigate={navigate}
           screen={page.id}
@@ -892,6 +922,11 @@ function App() {
                         }
                         setUser(profile);
                         writeDemo("customer-session", profile);
+                        if (profile.role === 'admin') {
+                          openOperations();
+                          navigate('home');
+                          return;
+                        }
                         writeDemo(
                           "workspace",
                           profile.role === "retailer" ? "studio" : "shopping",
@@ -1065,7 +1100,8 @@ function App() {
                       <CourierWorkspace user={user} onLogout={() => {logout();navigate('demo-access');}}/>
                     </React.Suspense>
                   )}
-                  {page.id === "portal" && (
+                  {page.id === 'portal' && user?.role === 'admin' && <div className="workflow-body"><h1>ShopSure Operations</h1><p>Open your dedicated administrative workspace.</p><button className="primary" onClick={openOperations}>Open Operations</button><button className="secondary" onClick={()=>navigate('home')}>Back to marketplace</button></div>}
+                  {page.id === "portal" && user?.role !== 'admin' && (
                     <PortalScreen
                       user={user}
                       orders={orders}
@@ -1255,6 +1291,7 @@ function App() {
                   Order updates from this device's demo records. No
                   push-notification service is connected.
                 </p>
+                {applicationAlerts.map(n=><button className="panel text-left w-full" key={n.id} onClick={()=>{setModal(null);navigate('retailer-application');}}><strong>{n.title}</strong><p>{n.body}</p></button>)}
                 {customerUpdates.length ? (
                   customerUpdates.map((o) => (
                     <button
@@ -1270,7 +1307,7 @@ function App() {
                     </button>
                   ))
                 ) : (
-                  <p className="empty">No order updates yet.</p>
+                  !applicationAlerts.length && <p className="empty">No order updates yet.</p>
                 )}
               </Sheet>
               <CustomerSupport

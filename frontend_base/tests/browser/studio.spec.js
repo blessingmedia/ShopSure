@@ -1,3 +1,4 @@
+import {openAdmin, approveListing, exitAdmin} from './fixtures/operations.js';
 import { test, expect } from "./fixtures/shared-demo.js";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
@@ -172,9 +173,9 @@ test("D E: fulfillment follows permitted transitions and analytics date ranges w
     }),
   ).toHaveCount(0);
   await studioTab(page, "Insights");
-  const first = await page.locator(".studio-insight-metrics").innerText();
+  const first = await page.locator(".studio-dashboard-metrics").innerText();
   await page.getByLabel("Insights date range").selectOption("30");
-  expect(await page.locator(".studio-insight-metrics").innerText()).not.toEqual(
+  expect(await page.locator(".studio-dashboard-metrics").innerText()).not.toEqual(
     first,
   );
   await expect(page.locator(".studio-chart")).toBeVisible();
@@ -188,15 +189,10 @@ test("C: staff approval publishes the shared listing and stock edits reach Shopp
   await page
     .getByRole("button", { name: "Partner & staff demo", exact: false })
     .click();
-  await page
-    .getByRole("button", { name: "Platform Operations", exact: false })
-    .click();
-  await page.getByRole("button", { name: "Listings", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Approve Studio Review Sample", exact: true })
-    .click();
-  await expect(page.getByRole("status")).toContainText("visible in Shopping");
-  await page.getByRole("button", { name: "Exit", exact: true }).click();
+  const ops = await openAdmin(page,()=>page.getByRole("button", {name:"Platform Operations",exact:false}).click());
+  await approveListing(ops,"Studio Review Sample");
+  await exitAdmin(ops,page);
+  await page.getByRole("button", {name:"Me",exact:true}).click();
   await page
     .getByRole("button", { name: "Partner & staff demo", exact: false })
     .click();

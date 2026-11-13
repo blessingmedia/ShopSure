@@ -134,7 +134,7 @@ test("F G: retailer fulfillment, customer registration boundary and staff operat
     .click();
   await expect(
     page.getByText(
-      "ShopSure handles customer communication, packaging, labeling and delivery.",
+      "Confirm stock. ShopSure handles fulfillment.",
       { exact: false },
     ),
   ).toBeVisible();
@@ -160,7 +160,9 @@ test("F G: retailer fulfillment, customer registration boundary and staff operat
     .getByRole("button", { name: "Save published changes", exact: true })
     .click();
   await page.getByRole("button", { name: "Retailer profile menu" }).click();
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).focus();
+  await page.keyboard.press('Enter');
   await page
     .getByRole("button", { name: "Log in / Sign up", exact: false })
     .click();
@@ -186,16 +188,14 @@ test("F G: retailer fulfillment, customer registration boundary and staff operat
     .getByRole("button", { name: "Partner & staff demo", exact: false })
     .click();
   await page
-    .getByRole("button", { name: "Corridor Courier", exact: false })
+    .getByRole("button", { name: "Tawanda Moyo", exact: false })
     .click();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Confirm physical pickup (demo)" }),
   ).toHaveCount(0);
   await expect(
-    page.getByText("This legacy portal cannot transfer its custody", {
-      exact: false,
-    }),
+    page.getByRole('navigation', {name:'Courier navigation'}),
   ).toBeVisible();
 });
 for (const [width, height] of [
@@ -314,64 +314,22 @@ test("separate origins, color requirement and address validation", async ({
     }),
   ).toBeVisible();
 });
-test("admin approvals, configuration and superadmin audit management", async ({
-  page,
-}) => {
-  await home(page);
-  await access(page, "Platform Operations");
-  await page.getByRole("button", { name: "Retailers", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Approve demo retailer", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Approve demo retailer", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Invitations", exact: true }).click();
-  await page.getByLabel("Invitee demo label").fill("Demo Courier 2");
-  await page.getByRole("button", { name: "Create local invitation" }).click();
-  await expect(
-    page.getByText("Demo Courier 2 · deliverer · pending (not sent)", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Centres", exact: true }).click();
-  await page
-    .getByRole("combobox", { name: "Centre town", exact: true })
-    .selectOption("Norton");
-  await page
-    .getByLabel("Centre name", { exact: true })
-    .fill("Demo Norton East");
-  await page
-    .getByLabel("Collection address", { exact: true })
-    .fill("Fictional Collection Street");
-  await page
-    .getByLabel("Road-route km from Harare", { exact: true })
-    .fill("44");
-  await page.getByRole("button", { name: "Save approved demo centre" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Demo Norton East" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Exit", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Partner & staff demo", exact: false })
-    .click();
-  await page
-    .getByRole("button", { name: "Platform Oversight", exact: false })
-    .click();
-  await page.getByRole("button", { name: "Audit", exact: true }).click();
-  await expect(
-    page.getByText("Configured approved demo collection point", {
-      exact: false,
-    }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Admins", exact: true }).click();
-  await page.getByRole("button", { name: "Suspend demo admin" }).click();
-  await expect(
-    page.getByRole("button", { name: "Restore demo admin" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Pause demo ordering" }).click();
-  await expect(
-    page.getByRole("button", { name: "Resume demo ordering" }),
-  ).toBeVisible();
+test("admin workspace remains separate from superadmin governance", async ({page}) => {
+  await page.goto('/?operationsLogin=1');
+  const pending=page.waitForEvent('popup');
+  await page.getByRole('button',{name:/Platform Operations/}).click();
+  const ops=await pending;
+  await expect(ops.getByRole('heading',{name:'Operations overview',exact:true})).toBeVisible();
+  await ops.goto('/operations/retailers/new-retailer');
+  await expect(ops.getByRole('button',{name:'Approve retailer',exact:true})).toBeDisabled();
+  await expect(ops.getByRole('button',{name:'Suspend demo admin'})).toHaveCount(0);
+  await page.goto('/?operationsLogin=1');
+  await page.getByRole('button',{name:/Platform Oversight/}).click();
+  await page.getByRole('button',{name:'Admins',exact:true}).click();
+  await page.getByRole('button',{name:'Suspend demo admin'}).click();
+  await expect(page.getByRole('button',{name:'Restore demo admin'})).toBeVisible();
+  await expect(ops.getByRole('heading',{name:'Access restricted',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'Pause demo ordering'}).click();
+  await expect(page.getByRole('button',{name:'Resume demo ordering'})).toBeVisible();
 });

@@ -54,7 +54,7 @@ export default function RetailerApplication({
               <p>
                 {application.status === "Pending"
                   ? "Review target: 48 hours. Approval requires a ShopSure review; it is never automatic."
-                  : "Demo administrator review recorded. Your Studio is available."}
+                  : application.status === 'Approved' ? "Demo administrator review recorded. Your Studio is available." : "Your application was reviewed. See the decision message in your notifications."}
               </p>
               <p>
                 {application.documentStatus} · {application.identityStatus}

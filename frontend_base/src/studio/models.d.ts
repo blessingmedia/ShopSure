@@ -35,6 +35,7 @@ export type ListingStatus =
   | "Submitted for Review"
   | "Published"
   | "Changes Required"
+  | "Rejected"
   | "Archived";
 export interface Product extends CommerceProduct {
   status: ListingStatus;

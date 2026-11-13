@@ -307,6 +307,15 @@ export function prepareCollectDemo(state, user, c) {
     };
     p.collectionCredential = credential(p, now, "customer-demo");
     if (collected) p.collectionCredential.redeemedAt = p.releasedAt;
+    // Operations may configure the shared layout before this optional demo is
+    // first loaded. Place fixtures through the same capacity/type rules rather
+    // than relying on the one-time legacy layout migration.
+    if (s.collectStorageVersion === 1 && !incoming && !collected) {
+      p.packageType = shelf.startsWith('B-') ? 'MEDIUM' : shelf.startsWith('C-') ? 'OVERSIZED' : 'SMALL';
+      const slot = storageAvailability(s, user, p.packageType).find(l => l.displayCode === shelf);
+      if (!slot?.available) continue;
+      p.storageAssignmentId = placeInStorage(s, p, user, slot.locationId, now, `DEMO-STORAGE-${parcelId}`).assignmentId;
+    }
     s.parcels.push(p);
     if (!s.orders.some((o) => o.id === orderId))
       s.orders.push({

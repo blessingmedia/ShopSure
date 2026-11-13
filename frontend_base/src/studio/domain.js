@@ -3,6 +3,7 @@ export const listingStatuses = [
   "Submitted for Review",
   "Published",
   "Changes Required",
+  "Rejected",
   "Archived",
 ];
 export const lowStockVariants = (p) =>

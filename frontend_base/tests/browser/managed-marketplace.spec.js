@@ -1,3 +1,4 @@
+import {openAdmin, approveApplication, approveListing, exitAdmin} from './fixtures/operations.js';
 import { test, expect } from "./fixtures/shared-demo.js";
 import path from "node:path";
 test.setTimeout(180000);
@@ -6,6 +7,7 @@ async function access(page, name) {
   await page
     .getByRole("button", { name: "Partner & staff demo", exact: false })
     .click();
+  if(name === "Platform Operations") return openAdmin(page,()=>page.getByRole("button", { name, exact: false }).click());
   await page.getByRole("button", { name, exact: false }).click();
 }
 async function shopping(page) {
@@ -54,21 +56,9 @@ for (const width of [360, 412])
       path: `docs/verification/retailer-application-${width}.png`,
     });
     await page.reload();
-    await access(page, "Platform Operations");
-    await page.getByRole("button", { name: "Retailers", exact: true }).click();
-    const application = page.locator(".panel").filter({
-      has: page.getByRole("heading", {
-        name: "Demo Independent Fashion",
-        exact: true,
-      }),
-    });
-    await application
-      .getByRole("button", { name: "Approve demo retailer" })
-      .click();
-    await expect(
-      application.getByText("Approved", { exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Exit", exact: true }).click();
+    const opsReview = await access(page, "Platform Operations");
+    await approveApplication(opsReview,"Demo Independent Fashion");
+    await exitAdmin(opsReview,page);
     await access(page, "Tariro Demo");
     await page
       .getByRole("button", { name: "Apply as a retailer", exact: true })
@@ -124,21 +114,9 @@ for (const width of [360, 412])
       path: `docs/verification/retailer-stock-${width}.png`,
     });
     await shopping(page);
-    await access(page, "Platform Operations");
-    await page.getByRole("button", { name: "Listings", exact: true }).click();
-    await page
-      .getByRole("button", {
-        name: "Approve Independent Demo Dress",
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByText(
-        "Independent Demo Dress approved and visible in Shopping.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Exit", exact: true }).click();
+    const opsListing = await access(page, "Platform Operations");
+    await approveListing(opsListing,"Independent Demo Dress");
+    await exitAdmin(opsListing,page);
     await access(page, "Tariro Demo");
     await page.getByRole("button", { name: "Shop", exact: true }).click();
     await page
@@ -207,12 +185,12 @@ for (const width of [360, 412])
       .click();
     await page.getByRole("button", { name: /Collection PB-0001/ }).click();
     await expect(
-      page.getByText("Awaiting a ShopSure collector and collection window.", {
+      page.getByText("The courier scans this code and checks the goods first.", {
         exact: false,
       }),
     ).toBeVisible();
     await expect(
       page.getByRole("img", { name: "Pickup QR for PB-0001", exact: true }),
-    ).toHaveCount(0);
+    ).toHaveCount(1);
     expect(errors).toEqual([]);
   });

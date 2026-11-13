@@ -1,6 +1,7 @@
 import * as Smart from "../domain/smartHandoff.js";
 import * as Courier from "../domain/courier.js";
 import * as Collect from "../domain/collect.js";
+import { operationsAction } from "../operations/domain.js";
 import { createStudioOrders } from "./seed";
 import {
   inventoryVariant,
@@ -239,11 +240,12 @@ export function CatalogProvider({ children }) {
     }));
     return nextProduct;
   }
-  async function moderateProduct(user, id, decision) {
+  async function moderateProduct(user, id, decision, reason = '') {
     if (!["admin", "superadmin"].includes(user?.role))
       throw Error("ShopSure moderation profile required.");
-    if (!["Published", "Changes Required"].includes(decision))
+    if (!["Published", "Changes Required", "Rejected"].includes(decision))
       throw Error("Choose an allowed moderation result.");
+    if (decision === 'Rejected' && !reason.trim()) throw Error('Give a reason for rejecting this listing.');
     await commit((s) => {
       const product = s.catalog.find((p) => p.id === id);
       if (product?.status !== "Submitted for Review")
@@ -251,7 +253,7 @@ export function CatalogProvider({ children }) {
       return {
         ...s,
         catalog: s.catalog.map((p) =>
-          p.id === id ? { ...p, status: decision, updatedAt: Date.now() } : p,
+          p.id === id ? { ...p, status: decision, moderationReason: reason.trim().slice(0,500), updatedAt: Date.now() } : p,
         ),
         notifications: [
           {
@@ -260,8 +262,8 @@ export function CatalogProvider({ children }) {
             title:
               decision === "Published"
                 ? "Product approved"
-                : "Product changes requested",
-            body: product.name,
+                : decision === 'Rejected' ? 'Product rejected' : "Product changes requested",
+            body: product.name + (reason.trim() ? ': ' + reason.trim().slice(0,500) : ''),
             route: { tab: "Products", productId: id },
             at: Date.now(),
             read: false,
@@ -375,6 +377,13 @@ export function CatalogProvider({ children }) {
         custodyReceipts: state.custodyReceipts || [],
         shipments: state.shipments || [],
         smartState: state,
+        operationsAction: (user, action, input) => commit((s) => {
+          const session = readDemo('customer-session', null);
+          const access = readDemo('operations', {admins: []});
+          if (session?.id !== user?.id || session?.role !== 'admin' || (session?.expiresAt != null && session.expiresAt <= Date.now()) || !access.admins?.some(a => a.id === user.id && a.active))
+            throw Error('Your Operations session is no longer authorized. Sign in again.');
+          return operationsAction(s, user, action, input);
+        }),
         collectAction: (action, user, ...args) => {
           if (!["prepareCollectDemo", "identifyIncoming", "receiveAndStore", "verifyCollection", "releaseParcel", "reportCollectIssue", "setCollectShift", "clearCollectValidation", "saveCollectPreferences", "relocateCollectParcel", "configureCollectStorage", "saveCollectEmployeeProfile", "markCollectNotificationsRead"].includes(action))
             return Promise.reject(Error("Unknown Collect action."));
