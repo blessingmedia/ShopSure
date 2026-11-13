@@ -21,9 +21,27 @@ import {
 import { issueReasons } from "../domain/collect";
 import { readImageFiles } from "../studio/persistence";
 export function Verification({ parcel: p }) {
-  const { act, nav, busy, verification } = useCollect();
-  const [checks, setChecks] = useState({}),
-    [holderAnswer, setHolderAnswer] = useState("");
+  const {
+    act,
+    nav,
+    busy,
+    verification,
+    fieldErrors,
+    clearField,
+    draft,
+    setDraft,
+  } = useCollect();
+  const checks =
+    draft.release?.parcelId === p.parcelId &&
+    draft.release?.verifiedAt === verification?.at
+      ? draft.release.checks
+      : {};
+  const setChecks = (checks) =>
+    setDraft((d) => ({
+      ...d,
+      release: { parcelId: p.parcelId, verifiedAt: verification.at, checks },
+    }));
+  const [holderAnswer, setHolderAnswer] = useState("");
   const valid =
     verification?.parcelId === p.parcelId &&
     verification.expiresAt > Date.now() &&
@@ -98,13 +116,26 @@ export function Verification({ parcel: p }) {
       <label className="cl-label">
         Separate collector PIN
         <input
+          data-collect-field="holderAnswer"
+          aria-invalid={!!fieldErrors.holderAnswer}
+          aria-describedby={
+            fieldErrors.holderAnswer ? "cl-holder-error" : undefined
+          }
           inputMode="numeric"
           autoComplete="off"
           value={holderAnswer}
-          onChange={(e) => setHolderAnswer(e.target.value)}
+          onChange={(e) => {
+            setHolderAnswer(e.target.value);
+            clearField("holderAnswer");
+          }}
           placeholder="Ask the collector for their PIN"
         />
       </label>
+      {fieldErrors.holderAnswer && (
+        <p className="cl-field-error" id="cl-holder-error">
+          {fieldErrors.holderAnswer}
+        </p>
+      )}
       <details className="cl-demo">
         <summary>Demo authorization policy</summary>
         <p>
@@ -130,6 +161,7 @@ export function Verification({ parcel: p }) {
           const next = await act("releaseParcel", p.parcelId, {
             ...checks,
             holderAnswer,
+            operationId: `RELEASE-${p.parcelId}`,
           });
           if (next)
             nav({

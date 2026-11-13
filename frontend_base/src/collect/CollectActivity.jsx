@@ -1,3 +1,4 @@
+import { StorageLayout } from "./CollectStorage";
 import React, { useState } from "react";
 import {
   Bell,
@@ -104,7 +105,12 @@ export function History() {
               if (p)
                 nav({
                   tab: "History",
-                  screen: e.type === "EXCEPTION" ? "exception" : "receipt",
+                  screen:
+                    e.type === "EXCEPTION"
+                      ? "exception"
+                      : e.type === "STORAGE_RELOCATED"
+                        ? "detail"
+                        : "receipt",
                   parcelId: p.parcelId,
                   receiptId: e.handoffEventId,
                 });
@@ -126,7 +132,9 @@ export function History() {
                   ? "Parcel released"
                   : e.type === "RECEIVED"
                     ? "Parcel received"
-                    : "Issue reported"}{" "}
+                    : e.type === "STORAGE_RELOCATED"
+                      ? "Storage moved"
+                      : "Issue reported"}{" "}
                 · {e.handoffEventId}
               </small>
               <small>
@@ -155,12 +163,12 @@ export function Profile() {
     preferences,
     onLogout,
     receiving,
+    showDialog,
     verification,
     nav,
     state,
   } = useCollect();
-  const [panel, setPanel] = useState(""),
-    [logoutWarning, setLogoutWarning] = useState(false);
+  const [panel, setPanel] = useState("");
   const settings = [
     [Bell, "Notifications", "Assignment and collection alerts"],
     [ScanLine, "Scanner & camera", "Permissions and manual-code fallback"],
@@ -177,7 +185,7 @@ export function Profile() {
       <Card>
         <div className="cl-profile-identity">
           <span className="cl-avatar cl-avatar-large" aria-hidden="true">
-            CO
+            <img src="/assets/avatar.webp" alt="" />
           </span>
           <div>
             <h2>{user.name}</h2>
@@ -236,6 +244,10 @@ export function Profile() {
           </button>
         </Notice>
       )}
+      <details className="cl-storage-profile">
+        <summary>Centre storage layout</summary>
+        <StorageLayout />
+      </details>
       <h2>Workspace settings</h2>
       <Card className="cl-list">
         {settings.map(([Icon, title, subtitle]) => (
@@ -315,34 +327,21 @@ export function Profile() {
       <Button
         secondary
         onClick={() => {
-          if (receiving || verification) setLogoutWarning(true);
+          if (receiving || verification)
+            showDialog({
+              title: "Unfinished work is saved",
+              body: "Signing out keeps receiving drafts and parcel records. Active collection verification will be cancelled without releasing the parcel.",
+              actionLabel: "Sign out and keep saved work",
+              onAction: async () => {
+                if (await act("clearCollectValidation")) onLogout();
+              },
+            });
           else onLogout();
         }}
       >
         <LogOut size={20} />
         Sign out
       </Button>
-      {logoutWarning && (
-        <Card>
-          <h2>Unfinished work is saved</h2>
-          <p>
-            No receipt or release will be created by signing out. Receiving
-            remains assigned for your next session. Active collection
-            verification will be cancelled.
-          </p>
-          <Button
-            disabled={busy}
-            onClick={async () => {
-              if (await act("clearCollectValidation")) onLogout();
-            }}
-          >
-            Sign out and keep saved work
-          </Button>
-          <Button secondary onClick={() => setLogoutWarning(false)}>
-            Continue working
-          </Button>
-        </Card>
-      )}
       <p className="cl-muted">
         Role: Collection Centre operator · Demo access controls. Shared records
         are retained when signing out.

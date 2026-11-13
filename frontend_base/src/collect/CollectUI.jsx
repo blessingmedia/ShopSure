@@ -69,6 +69,7 @@ export function Badge({ status, children }) {
 export function ParcelCard({ parcel: p, onClick, compact }) {
   return (
     <button
+      type="button"
       className={`cl-parcel ${compact ? "cl-compact" : ""}`}
       onClick={onClick}
     >
@@ -81,8 +82,12 @@ export function ParcelCard({ parcel: p, onClick, compact }) {
         </span>
         {!compact && (
           <small>
-            {p.collectStatus === "COLLECTED" ? "Collected" : "Received"} ·{" "}
-            {stamp(p.releasedAt || p.receivedAt)}
+            {p.collectStatus === "INCOMING"
+              ? "Expected arrival"
+              : p.collectStatus === "COLLECTED"
+                ? "Collected"
+                : "Received"}{" "}
+            · {stamp(p.releasedAt || p.receivedAt)}
           </small>
         )}
       </span>

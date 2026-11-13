@@ -1,3 +1,4 @@
+import FeedbackToast from "./FeedbackToast";
 import FashionIcon from "./FashionIcon";
 import React, { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -162,19 +163,8 @@ export function Toast({ message }) {
   return (
     <AnimatePresence mode="wait">
       {message && (
-        <motion.div
-          key={message.id}
-          initial={{ y: 35, opacity: 0, scale: 0.95 }}
-          animate={{ y: 0, opacity: 1, scale: 1 }}
-          exit={{ y: 18, opacity: 0, scale: 0.95 }}
-          transition={{ type: "spring", stiffness: 350, damping: 28 }}
-          role="status"
-          aria-live="polite"
-          className="absolute left-5 right-5 bottom-[99px] z-[85] bg-[#143d2a] text-white text-[12px] px-4 py-3 flex items-center gap-2.5 rounded-2xl shadow-float pointer-events-none"
-        >
-          <CheckCircle2 size={18} className="text-[#b4f1bf] shrink-0" />
-          <span className="leading-5 font-medium">{message.text}</span>
-        </motion.div>
+        <FeedbackToast key={message.id} feedback={{title:message.text,severity:'success'}} className="absolute left-5 right-5 bottom-[99px] z-[85] bg-[#143d2a] text-white text-[12px] px-4 py-3 flex items-center gap-2.5 rounded-2xl shadow-float pointer-events-none" motionProps={{initial:{y:35,opacity:0,scale:.95},animate:{y:0,opacity:1,scale:1},exit:{y:18,opacity:0,scale:.95},transition:{type:'spring',stiffness:350,damping:28}}}/>
+
       )}
     </AnimatePresence>
   );

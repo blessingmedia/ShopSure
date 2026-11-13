@@ -194,6 +194,14 @@ export function ParcelDetails({ parcel: p }) {
             handoffEventId: `stored-${p.parcelId}`,
             type: "STORED",
             at: p.receivedAt,
+            shelf:
+              state.storageLocations?.find(
+                (l) =>
+                  l.locationId ===
+                  state.parcelStorageAssignments?.find(
+                    (a) => a.parcelId === p.parcelId,
+                  )?.storageLocationId,
+              )?.displayCode || p.shelf,
             actorName: "Staff confirmation",
             seeded: p.seeded,
           },
@@ -232,8 +240,10 @@ export function ParcelDetails({ parcel: p }) {
                     : e.type === "RELEASED"
                       ? "Released to authorized collector"
                       : e.type === "STORED"
-                        ? `Stored on Shelf ${p.shelf}`
-                        : "Issue reported"}
+                        ? `Stored on Shelf ${e.shelf}`
+                        : e.type === "STORAGE_RELOCATED"
+                          ? `Moved from ${e.fromShelf} to ${e.toShelf}`
+                          : "Issue reported"}
                 </strong>
                 <small>
                   {stamp(e.at)} ·{" "}
@@ -282,6 +292,16 @@ export function ParcelDetails({ parcel: p }) {
           }
         >
           Continue receiving
+        </Button>
+      )}
+      {p.custody === "CENTRE" && p.collectStatus !== "COLLECTED" && (
+        <Button
+          secondary
+          onClick={() =>
+            nav({ tab: "Parcels", screen: "relocate", parcelId: p.parcelId })
+          }
+        >
+          Change storage location
         </Button>
       )}
       {p.collectStatus === "COLLECTED" ? (

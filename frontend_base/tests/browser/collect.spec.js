@@ -94,7 +94,7 @@ test("Collect receives, stores, verifies and physically releases with one receip
   await page
     .getByRole("button", { name: "Continue to inspection", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText("expected manifest");
+  await expect(page.getByRole("alert")).toContainText("receiving manifest");
   await page.getByLabel("Or enter parcel ID").fill("PKG-1043-A");
   await page
     .getByRole("button", { name: "Continue to inspection", exact: true })
@@ -149,10 +149,10 @@ test("Collect receives, stores, verifies and physically releases with one receip
     .getByRole("button", { name: "Enter code manually", exact: true })
     .click();
   for (const [code, error] of [
-    ["bad", "Invalid customer"],
+    ["bad", "Code not recognized"],
     ["COLLECT-FOREIGN-A", "Wrong Collection Centre"],
     ["COLLECT-EXPIRED", "expired"],
-    ["INCOMING-1043-A", "Invalid customer"],
+    ["INCOMING-1043-A", "Wrong code type"],
   ]) {
     await page
       .getByLabel("Customer collection code", { exact: true })
@@ -160,7 +160,15 @@ test("Collect receives, stores, verifies and physically releases with one receip
     await page
       .getByRole("button", { name: "Verify code", exact: true })
       .click();
-    await expect(page.getByRole("alert")).toContainText(error);
+    if (code === "COLLECT-FOREIGN-A") {
+      await expect(page.getByRole("dialog")).toContainText(
+        "Wrong Collection Centre",
+      );
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+    } else await expect(page.getByRole("alert")).toContainText(error);
   }
   await page.getByText("Demo scan tools", { exact: true }).click();
   const png = await QRCode.toBuffer("COLLECT-1028-A", {
@@ -260,10 +268,17 @@ test("shift protects unfinished work; offline retry, back navigation and signout
     .click();
   await tab(page, "Profile");
   await page.getByRole("switch", { name: "On duty" }).click();
-  await expect(page.getByRole("alert")).toContainText("Unresolved work");
-  await page.getByRole("button", { name: "Resume unfinished work" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Finish the active handover",
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Resume unfinished work" })
+    .click();
   await context.setOffline(true);
-  await expect(page.getByText(/Offline · drafts saved/)).toBeVisible();
+  await expect(
+    page.locator(".cl-operational-banner").getByText(/Offline.*drafts stay/),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Cancel verification without releasing" })
     .click();
@@ -399,7 +414,9 @@ test("permission denial gives manual fallback and cached inventory reloads with 
   await login(page);
   await page.getByRole("button", { name: "Open scanner", exact: true }).click();
   await expect(
-    page.getByText(/Camera permission denied\. Allow access/),
+    page
+      .locator(".cl-operational-banner")
+      .getByText(/Camera permission denied\. Allow access/),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Enter code manually", exact: true })
@@ -422,7 +439,9 @@ test("permission denial gives manual fallback and cached inventory reloads with 
   await expect(
     page.getByRole("heading", { name: "Parcels", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/Offline · drafts saved locally/)).toBeVisible();
+  await expect(
+    page.locator(".cl-operational-banner").getByText(/Offline.*drafts stay/),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /SS-1028 Shelf B-04/ }),
   ).toBeVisible();

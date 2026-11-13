@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ScanLine, TriangleAlert, CircleCheck, Archive } from "lucide-react";
+import { ScanLine, TriangleAlert, CircleCheck } from "lucide-react";
 import { useCollect } from "./CollectContext";
 import {
   Button,
@@ -10,7 +10,7 @@ import {
   Stepper,
   ParcelCard,
 } from "./CollectUI";
-import { shelfAvailability } from "../domain/collect";
+import { StorageLocationPicker } from "./CollectStorage";
 import ScanCamera from "./ScanCamera";
 export default function CollectReceiving() {
   const {
@@ -25,21 +25,38 @@ export default function CollectReceiving() {
     draft,
     setDraft,
     message,
+    fieldErrors,
+    clearField,
   } = useCollect();
-  const [scanning, setScanning] = useState(false);
+  const [scanning, setScanning] = useState(false),
+    [idError, setIdError] = useState("");
   const p = parcels.find(
     (p) =>
       p.parcelId === (receiving?.parcelId || route.parcelId || draft.parcelId),
   );
-  const step = receiving ? (route.screen === "storage" ? 2 : 1) : 0;
+  const step =
+    receiving && route.stage !== "identify"
+      ? route.screen === "storage"
+        ? 2
+        : 1
+      : 0;
   const input = draft.inspection || { count: 1 };
   const update = (inspection) =>
-    setDraft((d) => ({ ...d, parcelId: p?.parcelId, inspection }));
+    setDraft((d) => ({
+      ...d,
+      parcelId: p?.parcelId,
+      inspection,
+      stored: false,
+    }));
   const identify = async (code) => {
     const next = await act("identifyIncoming", code);
     if (!next) return false;
     const id = next.collectReceiving[user.id].parcelId;
-    setDraft((d) => ({ ...d, parcelId: id }));
+    setDraft((d) =>
+      d.parcelId === id
+        ? { ...d, parcelId: id }
+        : { parcelId: id, code, inspection: { count: 1 } },
+    );
     setScanning(false);
     nav({ tab: "Parcels", screen: "receive", parcelId: id });
     return true;
@@ -60,9 +77,19 @@ export default function CollectReceiving() {
           </button>
           <form
             className="cl-form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              identify(draft.code || p?.parcelId || "");
+              const code = (draft.code ?? p?.parcelId ?? "").trim();
+              if (!code) {
+                setIdError("Enter a parcel ID.");
+                document
+                  .querySelector('[data-collect-field="incomingCode"]')
+                  ?.focus();
+                return;
+              }
+              setIdError("");
+              identify(code);
             }}
           >
             <label>
@@ -70,15 +97,29 @@ export default function CollectReceiving() {
               <input
                 placeholder="PKG-1043-A"
                 required
+                data-collect-field="incomingCode"
+                aria-invalid={!!(fieldErrors.incomingCode || idError)}
+                aria-describedby={
+                  fieldErrors.incomingCode || idError
+                    ? "cl-incoming-error"
+                    : undefined
+                }
                 value={
                   draft.code ??
                   (p?.collectStatus === "INCOMING" ? p.parcelId : "")
                 }
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, code: e.target.value }))
-                }
+                onChange={(e) => {
+                  setIdError("");
+                  clearField("incomingCode");
+                  setDraft((d) => ({ ...d, code: e.target.value }));
+                }}
               />
             </label>
+            {(fieldErrors.incomingCode || idError) && (
+              <p className="cl-field-error" id="cl-incoming-error">
+                {idError || fieldErrors.incomingCode}
+              </p>
+            )}
             <Card>
               <h2>Expected arrival</h2>
               {parcels
@@ -140,11 +181,43 @@ export default function CollectReceiving() {
                   <input
                     type="number"
                     min="1"
+                    max={p.packageCount}
+                    aria-invalid={Number(input.count) !== p.packageCount}
+                    aria-describedby={
+                      Number(input.count) !== p.packageCount
+                        ? "cl-count-error"
+                        : undefined
+                    }
                     value={input.count}
                     onChange={(e) =>
                       update({ ...input, count: e.target.value })
                     }
                   />
+                </label>
+                {Number(input.count) !== p.packageCount && (
+                  <p id="cl-count-error" className="cl-field-error">
+                    Expected {p.packageCount} package. Check any difference with
+                    the courier before continuing.
+                  </p>
+                )}
+                <label className="cl-label">
+                  Package size
+                  <select
+                    value={input.packageType || p.packageType || "SMALL"}
+                    onChange={(e) => {
+                      update({ ...input, packageType: e.target.value });
+                      setDraft((d) => ({
+                        ...d,
+                        shelf: undefined,
+                        stored: false,
+                      }));
+                    }}
+                  >
+                    <option value="SMALL">Small parcel</option>
+                    <option value="STANDARD">Standard sealed parcel</option>
+                    <option value="MEDIUM">Medium parcel</option>
+                    <option value="OVERSIZED">Oversized parcel</option>
+                  </select>
                 </label>
                 <label className="cl-label">
                   Receiving notes (optional)
@@ -187,22 +260,14 @@ export default function CollectReceiving() {
               <p className="cl-muted">
                 Store the parcel securely and record its exact location.
               </p>
-              <div className="cl-shelves">
-                {shelfAvailability(state, user).map((slot) => (
-                  <button
-                    disabled={!slot.available}
-                    aria-pressed={draft.shelf === slot.id}
-                    key={slot.id}
-                    onClick={() =>
-                      setDraft((d) => ({ ...d, shelf: slot.id, stored: false }))
-                    }
-                  >
-                    <Archive size={20} aria-hidden="true" />
-                    <strong>{slot.id}</strong>
-                    <small>{slot.available ? "Available" : "Occupied"}</small>
-                  </button>
-                ))}
-              </div>
+              <StorageLocationPicker
+                packageType={input.packageType || p.packageType || "SMALL"}
+                value={draft.shelf}
+                onSelect={(slot) => {
+                  clearField("shelf");
+                  setDraft((d) => ({ ...d, shelf: slot.id, stored: false }));
+                }}
+              />
               {draft.shelf && (
                 <Notice>
                   Shelf {draft.shelf} selected. Capacity will be rechecked when
@@ -236,6 +301,8 @@ export default function CollectReceiving() {
                 onClick={async () => {
                   const next = await act("receiveAndStore", p.parcelId, {
                     ...input,
+                    packageType: input.packageType || p.packageType,
+                    operationId: `RECEIVE-${p.parcelId}`,
                     shelf: draft.shelf,
                     stored: draft.stored,
                   });

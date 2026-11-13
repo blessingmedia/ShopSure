@@ -4,22 +4,36 @@ import { Flashlight, ScanLine, KeyRound } from "lucide-react";
 import { Button, Notice, Card } from "./CollectUI";
 import { useCollect } from "./CollectContext";
 export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
-  const { busy, parcels, preferences } = useCollect();
+  const {
+    busy,
+    parcels,
+    preferences,
+    notify,
+    fieldErrors,
+    clearField,
+    setCondition,
+  } = useCollect();
   const videoHost = useRef(null),
+    codeInput = useRef(null),
     scanner = useRef(null),
     handler = useRef(onVerify),
     locked = useRef(false);
   const [error, setError] = useState(""),
     [live, setLive] = useState(false),
+    [starting, setStarting] = useState(true),
     [retry, setRetry] = useState(0),
     [manual, setManual] = useState(false),
     [code, setCode] = useState(""),
+    [codeError, setCodeError] = useState(""),
     [flash, setFlash] = useState(false),
     [hasFlash, setHasFlash] = useState(false);
   handler.current = onVerify;
   useEffect(() => {
     let alive = true;
     locked.current = false;
+    setStarting(true);
+    setFlash(false);
+    setHasFlash(false);
     // Each effect owns a video node: qr-scanner's delayed stop must not clear
     // a newer stream during Strict Mode cleanup, retries or camera changes.
     const media = document.createElement("video");
@@ -30,13 +44,12 @@ export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
     const q = new QrScanner(
       media,
       async (result) => {
-        if (locked.current) return;
+        if (!alive || locked.current) return;
         locked.current = true;
         q.stop();
         setLive(false);
         try {
-          if (!(await handler.current(result.data)) && alive)
-            setError("Code rejected. Check the code and retry scanning.");
+          await handler.current(result.data);
         } finally {
           if (alive) locked.current = false;
         }
@@ -58,6 +71,7 @@ export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
             q.destroy();
             return;
           }
+          setStarting(false);
           setLive(true);
           setError("");
           const available = await q.hasFlash();
@@ -70,6 +84,7 @@ export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
             ?.query({ name: "camera" })
             .catch(() => null);
           if (alive) {
+            setStarting(false);
             setLive(false);
             setError(
               permission?.state === "denied" ||
@@ -86,6 +101,29 @@ export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
       scanner.current = null;
     };
   }, [retry, preferences.camera]);
+  useEffect(() => {
+    if (error) {
+      notify(
+        /permission/i.test(error)
+          ? "Camera permission disabled"
+          : "Scanner needs attention",
+        /camera|permission|HTTPS|flashlight/i.test(error)
+          ? "Manual entry is available. Check browser camera settings to scan."
+          : error,
+      );
+      setCondition(
+        /camera|permission|HTTPS|flashlight/i.test(error) ? error : "",
+      );
+    }
+    return () => setCondition("");
+  }, [error]);
+  useEffect(() => {
+    if (manual)
+      requestAnimationFrame(() => {
+        codeInput.current?.focus({ preventScroll: true });
+        codeInput.current?.scrollIntoView({ block: "nearest" });
+      });
+  }, [manual]);
   const demo = parcels.find(
     (p) =>
       (!expectedId || p.parcelId === expectedId) &&
@@ -98,12 +136,12 @@ export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
           ? "Identify the incoming shipping credential. A customer collection code cannot be used for receiving."
           : "Verify the customer code before checking the parcel and releasing it."}
       </Notice>
-      <div className="cl-camera">
+      <div className={`cl-camera ${manual ? "cl-camera-manual" : ""}`}>
         <div ref={videoHost} />
         <div className="cl-camera-overlay">
           <strong>Align the QR code within the frame</strong>
           <div className={`cl-camera-frame ${live ? "cl-camera-ready" : ""}`}>
-            <ScanLine size={38} />
+            {!live && <ScanLine size={38} />}
           </div>
           <span role="status">
             {live
@@ -132,30 +170,46 @@ export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
         Only valid, unused {incoming ? "shipping" : "collection"} credentials
         for this centre can proceed.
       </p>
-      {error && (
-        <Notice warning>
-          {error}
-          <button
-            className="cl-text-button"
-            onClick={() => {
-              setError("");
-              setRetry((n) => n + 1);
-            }}
-          >
-            Retry camera
-          </button>
-        </Notice>
+      {!live && !starting && (
+        <Button
+          secondary
+          onClick={() => {
+            setError("");
+            setStarting(true);
+            setManual(false);
+            setRetry((n) => n + 1);
+          }}
+        >
+          Retry camera
+        </Button>
       )}
-      <Button secondary onClick={() => setManual(!manual)}>
+      <Button
+        secondary
+        onClick={() => {
+          if (!manual) {
+            scanner.current?.stop();
+            setLive(false);
+          }
+          setManual(!manual);
+        }}
+      >
         <KeyRound size={20} />
         Enter code manually
       </Button>
       {manual && (
         <form
           className="cl-form"
+          noValidate
           onSubmit={async (e) => {
             e.preventDefault();
             if (busy) return;
+            if (!code.trim()) {
+              setCodeError("Enter a collection code.");
+              codeInput.current?.focus();
+              return;
+            }
+            setCodeError("");
+            clearField("code");
             scanner.current?.stop();
             setLive(false);
             await onVerify(code);
@@ -164,12 +218,26 @@ export default function ScanCamera({ incoming = false, onVerify, expectedId }) {
           <label>
             {incoming ? "Incoming shipping code" : "Customer collection code"}
             <input
-              required
+              ref={codeInput}
+              data-collect-field="code"
+              aria-invalid={!!(codeError || fieldErrors.code)}
+              aria-describedby={
+                codeError || fieldErrors.code ? "cl-code-error" : undefined
+              }
               autoComplete="off"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setCodeError("");
+                clearField("code");
+              }}
             />
           </label>
+          {(codeError || fieldErrors.code) && (
+            <p className="cl-field-error" id="cl-code-error">
+              {codeError || fieldErrors.code}
+            </p>
+          )}
           <Button disabled={busy}>Verify code</Button>
         </form>
       )}

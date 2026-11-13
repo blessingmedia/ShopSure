@@ -290,9 +290,10 @@ function App() {
     (o) =>
       ["customer", "retailer"].includes(user?.role) && o.customerId === user.id,
   );
+  const collectionAlerts=(smartState.notifications||[]).filter(n=>n.type==='COLLECTION_READY'&&n.customerId===user?.id);
   const unreadUpdates = customerUpdates.filter(
     (o) =>
-      Math.max(o.createdAt, ...o.events.map((e) => e.at)) > notificationsReadAt,
+      Math.max(o.createdAt, ...o.events.map((e) => e.at), ...collectionAlerts.filter(n=>n.orderId===o.id).map(n=>n.at)) > notificationsReadAt,
   ).length;
   const showNotifications = () => {
     const now = Date.now();
@@ -1206,7 +1207,7 @@ function App() {
                   cartCount={cartCount}
                 />
               )}
-              <Toast message={toast} />
+              <Toast message={page.id === "collect" ? null : toast} />
               <Sheet
                 open={modal === "location"}
                 onClose={() => setModal(null)}
@@ -1262,6 +1263,7 @@ function App() {
                       onClick={() => navigate("orders", { orderId: o.id })}
                     >
                       <strong>{o.id}</strong>
+                      {collectionAlerts.filter(n=>n.orderId===o.id).map(n=><p key={n.id}>{n.title}: {n.parcelId}</p>)}
                       <p>
                         {trackingStatus(o.status)} · {o.town}
                       </p>
