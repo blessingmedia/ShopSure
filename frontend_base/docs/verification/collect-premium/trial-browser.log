@@ -1,0 +1,312 @@
+
+Running 30 tests using 1 worker
+
+node.exe : (node:18032) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:18032) Wa... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\browser\collect-premium.spec.js:34:1 › wrong receiving code gives actionable feedback in the current scrolled viewport (7.3s)
+  x   2 tests\browser\collect-premium.spec.js:121:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen (26.5s)
+(node:19580) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  3 tests\browser\collect-premium.spec.js:397:1 › physical relocation is audited and wrong-centre dialogs protect focus and custody (16.6s)
+  ok  4 tests\browser\collect-premium.spec.js:451:1 › real Chrome 67 percent review remains separate from touch emulation (22.9s)
+  x   5 tests\browser\collect-premium.spec.js:505:1 › ordinary staff see no demo secrets; short PIN cannot enable handover; tabs preserve list position (27.7s)
+(node:9148) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  6 tests\browser\collect-refinement.spec.js:34:1 › wrong receiving code gives actionable feedback in the current scrolled viewport (8.0s)
+  x   7 tests\browser\collect-refinement.spec.js:121:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen (27.7s)
+(node:14580) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  8 tests\browser\collect-refinement.spec.js:376:1 › physical relocation is audited and wrong-centre dialogs protect focus and custody (15.9s)
+  ok  9 tests\browser\collect-refinement.spec.js:426:1 › real Chrome 67 percent review remains separate from touch emulation (14.4s)
+  x  10 tests\browser\collect.spec.js:66:1 › Collect receives, stores, verifies and physically releases with one receipt; all screens and sizes (3.0m)
+(node:19212) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  11 tests\browser\collect.spec.js:259:1 › shift protects unfinished work; offline retry, back navigation and signout preserve records (1.5m)
+(node:7148) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 12 tests\browser\collect.spec.js:313:1 › live decoder reads a simulated camera QR and stops tracks after detection (9.6s)
+  ok 13 tests\browser\collect.spec.js:360:1 › Customer views the same centre parcel credentials and completed release receipt (12.3s)
+  x  14 tests\browser\collect.spec.js:408:1 › permission denial gives manual fallback and cached inventory reloads with app assets available (22.8s)
+(node:15992) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 15 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 360 (20.2s)
+  ok 16 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 375 (15.0s)
+  ok 17 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 390 (13.9s)
+  ok 18 tests\browser\courier.spec.js:101:3 › courier mobile tabs, scan, inspection, refresh and accessibility 412 (16.8s)
+  x  19 tests\browser\courier.spec.js:152:1 › shared retailer acknowledgment, hub receiver, history and offline recovery (3.1m)
+(node:18952) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 20 tests\browser\courier.spec.js:295:1 › fictional carrier, duty safety, issue drafts, keyboard and desktop view (21.3s)
+  ok 21 tests\browser\customer-orders.spec.js:12:1 › normal customer tracking shows assigned QR without development controls (6.2s)
+  ok 22 tests\browser\customer-orders.spec.js:34:1 › expired collection code provides ShopSure fallback and policy-neutral support (6.4s)
+  ok 23 tests\browser\customer-orders.spec.js:63:1 › local cancellation is restricted to early states and remains in order history (10.3s)
+  ok 24 tests\browser\customer-orders.spec.js:83:1 › wishlist persists and moves to bag through selected variant options (10.9s)
+  ok 25 tests\browser\smart-handoff-persistence.spec.js:3:1 › SmartHandoff storage serializes competing transactions and rolls back a failed change (4.6s)
+  ok 26 tests\browser\studio-back.spec.js:16:1 › product editor back exits every step and Products tab clears the editor route (7.9s)
+  ok 27 tests\browser\studio-back.spec.js:61:1 › order details, collections and public preview return to their named parent screens (8.7s)
+  ok 28 tests\browser\studio-back.spec.js:108:1 › editor Previous and customer preview back preserve the open editor (7.9s)
+  ok 29 tests\browser\studio-back.spec.js:144:1 › browser Back and refreshed-editor back return reliably to parent routes (8.9s)
+  ok 30 tests\browser\studio-back.spec.js:172:1 › all Store settings and collection editor dismiss to the screen underneath (9.5s)
+
+
+  1) tests\browser\collect-premium.spec.js:121:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator: getByRole('button', { name: 'B-04 Occupied', exact: true })
+    Expected: disabled
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeDisabled" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms
+      - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })
+
+
+      173 |   await expect(
+      174 |     page.getByRole("button", { name: "B-04 Occupied", exact: true }),
+    > 175 |   ).toBeDisabled();
+          |     ^
+      176 |   await expect(
+      177 |     page.getByRole("button", {
+      178 |       name: "C-03 Different package size",
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect-premium.spec.js:175:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-premium-touch-jour-05a98--and-every-reference-screen\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-premium-touch-jour-05a98--and-every-reference-screen\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-premium-touch-jour-05a98--and-every-reference-screen\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-premium-touch-jour-05a98--and-every-reference-screen\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) tests\browser\collect-premium.spec.js:505:1 › ordinary staff see no demo secrets; short PIN cannot enable handover; tabs preserve list position 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByRole('searchbox')
+    Expected: "PKG-1028-A"
+    Received: ""
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveValue" getByRole('searchbox') with timeout 15000ms
+      - waiting for getByRole('searchbox')
+        33 × locator resolved to <input value="" type="search" class="cl-search" aria-label="Search order or parcel ID" placeholder="Search order or parcel ID"/>
+           - unexpected value ""
+
+
+      557 |   await expect(page.getByText("Verified by", { exact: true })).toBeVisible();
+      558 |   await tab(page, "Parcels");
+    > 559 |   await expect(page.getByRole("searchbox")).toHaveValue("PKG-1028-A");
+          |                                             ^
+      560 |   await page.getByRole("button", { name: "Clear search", exact: true }).click();
+      561 |   const scroll = page.locator(".cl-scroll");
+      562 |   await scroll.evaluate((e) => (e.scrollTop = 300));
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect-premium.spec.js:559:45
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-premium-ordinary-s-bb840-tabs-preserve-list-position\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-premium-ordinary-s-bb840-tabs-preserve-list-position\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-premium-ordinary-s-bb840-tabs-preserve-list-position\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-premium-ordinary-s-bb840-tabs-preserve-list-position\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) tests\browser\collect-refinement.spec.js:121:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator: getByRole('button', { name: 'B-04 Occupied', exact: true })
+    Expected: disabled
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeDisabled" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms
+      - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })
+
+
+      173 |   await expect(
+      174 |     page.getByRole("button", { name: "B-04 Occupied", exact: true }),
+    > 175 |   ).toBeDisabled();
+          |     ^
+      176 |   await expect(
+      177 |     page.getByRole("button", {
+      178 |       name: "C-03 Different package size",
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect-refinement.spec.js:175:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-refinement-touch-j-9657b--and-every-reference-screen\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-refinement-touch-j-9657b--and-every-reference-screen\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-refinement-touch-j-9657b--and-every-reference-screen\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-refinement-touch-j-9657b--and-every-reference-screen\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) tests\browser\collect.spec.js:66:1 › Collect receives, stores, verifies and physically releases with one receipt; all screens and sizes 
+
+    Test timeout of 180000ms exceeded.
+
+    Error: locator.click: Test timeout of 180000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: /SS-1032 Shelf A-02/ })
+
+
+      236 |   await tab(page, "Parcels");
+      237 |   await page.getByRole("searchbox").fill("PKG-1032-A");
+    > 238 |   await page.getByRole("button", { name: /PKG-1032-A Shelf A-02/ }).click();
+          |                                                                  ^
+      239 |   await page
+      240 |     .getByRole("button", { name: "Report parcel issue", exact: true })
+      241 |     .click();
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect.spec.js:238:66
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-Collect-receives-s-646cf-ceipt-all-screens-and-sizes\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-Collect-receives-s-646cf-ceipt-all-screens-and-sizes\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-Collect-receives-s-646cf-ceipt-all-screens-and-sizes\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-Collect-receives-s-646cf-ceipt-all-screens-and-sizes\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) tests\browser\collect.spec.js:259:1 › shift protects unfinished work; offline retry, back navigation and signout preserve records 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.click: Test timeout of 90000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Cancel verification without releasing' })
+
+
+      290 |   await page
+      291 |     .getByRole("button", { name: "Cancel verification without releasing" })
+    > 292 |     .click();
+          |      ^
+      293 |   // cancellation is safe locally, but cannot claim a shared write while disconnected
+      294 |   await expect(page.getByRole("alert")).toBeVisible();
+      295 |   await context.setOffline(false);
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect.spec.js:292:6
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-shift-protects-unf-1b4b4-nd-signout-preserve-records\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-shift-protects-unf-1b4b4-nd-signout-preserve-records\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-shift-protects-unf-1b4b4-nd-signout-preserve-records\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-shift-protects-unf-1b4b4-nd-signout-preserve-records\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) tests\browser\collect.spec.js:408:1 › permission denial gives manual fallback and cached inventory reloads with app assets available 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.cl-operational-banner').getByText(/Camera permission denied\. Allow access/)
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.cl-operational-banner').getByText(/Camera permission denied\. Allow access/) with timeout 15000ms
+      - waiting for locator('.cl-operational-banner').getByText(/Camera permission denied\. Allow access/)
+
+
+      426 |     .getByRole("button", { name: "Enter code manually", exact: true })
+      427 |     .click();
+    > 428 |   await page
+          |     ^
+      429 |     .getByLabel("Customer collection code", { exact: true })
+      430 |     .fill("COLLECT-1028-A");
+      431 |   await page.getByRole("button", { name: "Verify code", exact: true }).click();
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect.spec.js:428:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-permission-denial--bbe89-s-with-app-assets-available\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-permission-denial--bbe89-s-with-app-assets-available\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-permission-denial--bbe89-s-with-app-assets-available\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-permission-denial--bbe89-s-with-app-assets-available\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) tests\browser\courier.spec.js:152:1 › shared retailer acknowledgment, hub receiver, history and offline recovery 
+
+    Test timeout of 180000ms exceeded.
+
+    Error: locator.click: Test timeout of 180000ms exceeded.
+    Call log:
+      - waiting for getByRole('navigation', { name: 'Collect navigation' }).getByRole('button', { name: 'Profile', exact: true })
+
+
+      259 |       await page.getByRole('button', {name:'Confirm received & stored',exact:true}).click();
+      260 |       await expect(page.getByRole('heading', {name:'Parcel details',exact:true})).toBeVisible();
+    > 261 |       await page.getByRole('button',{name:'Back',exact:true}).click();
+          |                                                                       ^
+      262 |       await page.getByRole('navigation',{name:'Collect navigation'}).getByRole('button',{name:'Profile',exact:true}).click();
+      263 |       await page.getByRole('button',{name:'Sign out',exact:true}).click();
+      264 |       await page.getByRole('button',{name:/Tawanda Moyo/}).click();
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\courier.spec.js:261:118
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\courier-shared-retailer-ac-40ca8-istory-and-offline-recovery\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\courier-shared-retailer-ac-40ca8-istory-and-offline-recovery\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\courier-shared-retailer-ac-40ca8-istory-and-offline-recovery\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\courier-shared-retailer-ac-40ca8-istory-and-offline-recovery\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7 failed
+    tests\browser\collect-premium.spec.js:121:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen 
+    tests\browser\collect-premium.spec.js:505:1 › ordinary staff see no demo secrets; short PIN cannot enable handover; tabs preserve list position 
+    tests\browser\collect-refinement.spec.js:121:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen 
+    tests\browser\collect.spec.js:66:1 › Collect receives, stores, verifies and physically releases with one receipt; all screens and sizes 
+    tests\browser\collect.spec.js:259:1 › shift protects unfinished work; offline retry, back navigation and signout preserve records 
+    tests\browser\collect.spec.js:408:1 › permission denial gives manual fallback and cached inventory reloads with app assets available 
+    tests\browser\courier.spec.js:152:1 › shared retailer acknowledgment, hub receiver, history and offline recovery 
+  23 passed (14.6m)

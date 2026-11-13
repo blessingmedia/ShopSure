@@ -1,5 +1,8 @@
 # Collect UX audit and refinement
 
+The subsequent [premium experience pass](COLLECT_PREMIUM_EXPERIENCE.md) updates focused navigation, credential issuance and the verification/completion UI. Historical counts and captures below describe the earlier refinement.
+
+
 Verified locally on 13 November 2026. This work refines the existing Collect workspace against the supplied 11-screen reference set; the emerald/mint/ivory identity, official logo and existing role layouts are retained.
 
 ## Defects and causes

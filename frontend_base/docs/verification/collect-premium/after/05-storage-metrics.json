@@ -1,0 +1,24 @@
+{
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "dpr": 3,
+    "touch": 1
+  },
+  "scroll": {
+    "height": 660,
+    "contentHeight": 1193
+  },
+  "wordCount": 73,
+  "actionBounds": {
+    "x": 0,
+    "y": 766,
+    "width": 390,
+    "height": 77,
+    "top": 766,
+    "right": 390,
+    "bottom": 843,
+    "left": 0
+  },
+  "navigationVisible": false
+}

@@ -1,0 +1,1446 @@
+{
+  "config": {
+    "argv": [
+      "C:\\nvm4w\\nodejs\\node.exe",
+      "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "tests/browser/collect-premium.spec.js",
+      "tests/browser/collect.spec.js",
+      "tests/browser/collect-refinement.spec.js",
+      "tests/browser/courier.spec.js",
+      "tests/browser/customer-orders.spec.js",
+      "tests/browser/studio-back.spec.js",
+      "tests/browser/smart-handoff-persistence.spec.js",
+      "--reporter=list,json"
+    ],
+    "configFile": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\playwright.config.js",
+    "rootDir": "C:/Users/User/Documents/aiDo/ShopSure/frontend_base/tests/browser",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/User/Documents/aiDo/ShopSure/frontend_base/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "C:/Users/User/Documents/aiDo/ShopSure/frontend_base/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 90000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser",
+        "snapshotDir": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 90000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5173",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "launchOptions": {
+            "executablePath": "C:/Program Files/Google/Chrome/Application/chrome.exe"
+          },
+          "screenshot": "only-on-failure",
+          "trace": "retain-on-failure"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "collect-premium.spec.js",
+      "file": "collect-premium.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "wrong receiving code gives actionable feedback in the current scrolled viewport",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7278,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:23:24.088Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "acab3ae93a774d45c4d3-93a88ca3e6d98924d349",
+          "file": "collect-premium.spec.js",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 26503,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeDisabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'B-04 Occupied', exact: true })\nExpected: disabled\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeDisabled\" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeDisabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'B-04 Occupied', exact: true })\nExpected: disabled\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeDisabled\" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })\u001b[22m\n\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js:175:5",
+                    "location": {
+                      "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js",
+                      "column": 5,
+                      "line": 175
+                    },
+                    "snippet": "  173 |   await expect(\n  174 |     page.getByRole(\"button\", { name: \"B-04 Occupied\", exact: true }),\n> 175 |   ).toBeDisabled();\n      |     ^\n  176 |   await expect(\n  177 |     page.getByRole(\"button\", {\n  178 |       name: \"C-03 Different package size\","
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js",
+                        "column": 5,
+                        "line": 175
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeDisabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'B-04 Occupied', exact: true })\nExpected: disabled\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeDisabled\" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })\u001b[22m\n\n\n  173 |   await expect(\n  174 |     page.getByRole(\"button\", { name: \"B-04 Occupied\", exact: true }),\n> 175 |   ).toBeDisabled();\n      |     ^\n  176 |   await expect(\n  177 |     page.getByRole(\"button\", {\n  178 |       name: \"C-03 Different package size\",\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js:175:5"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:23:31.753Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-premium-touch-jour-05a98--and-every-reference-screen\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-premium-touch-jour-05a98--and-every-reference-screen\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-premium-touch-jour-05a98--and-every-reference-screen\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js",
+                    "column": 5,
+                    "line": 175
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "acab3ae93a774d45c4d3-bff4dba1ed5bab955d06",
+          "file": "collect-premium.spec.js",
+          "line": 121,
+          "column": 1
+        },
+        {
+          "title": "physical relocation is audited and wrong-centre dialogs protect focus and custody",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 16644,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:24:01.813Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "acab3ae93a774d45c4d3-e2f009252ac0093da1d4",
+          "file": "collect-premium.spec.js",
+          "line": 397,
+          "column": 1
+        },
+        {
+          "title": "real Chrome 67 percent review remains separate from touch emulation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 22937,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:24:19.008Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "acab3ae93a774d45c4d3-7b8c952580408b5b0df5",
+          "file": "collect-premium.spec.js",
+          "line": 451,
+          "column": 1
+        },
+        {
+          "title": "ordinary staff see no demo secrets; short PIN cannot enable handover; tabs preserve list position",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 27654,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('searchbox')\nExpected: \u001b[32m\"PKG-1028-A\"\u001b[39m\nReceived: \u001b[31m\"\"\u001b[39m\nTimeout:  15000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" getByRole('searchbox') with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('searchbox')\u001b[22m\n\u001b[2m    33 × locator resolved to <input value=\"\" type=\"search\" class=\"cl-search\" aria-label=\"Search order or parcel ID\" placeholder=\"Search order or parcel ID\"/>\u001b[22m\n\u001b[2m       - unexpected value \"\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('searchbox')\nExpected: \u001b[32m\"PKG-1028-A\"\u001b[39m\nReceived: \u001b[31m\"\"\u001b[39m\nTimeout:  15000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" getByRole('searchbox') with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('searchbox')\u001b[22m\n\u001b[2m    33 × locator resolved to <input value=\"\" type=\"search\" class=\"cl-search\" aria-label=\"Search order or parcel ID\" placeholder=\"Search order or parcel ID\"/>\u001b[22m\n\u001b[2m       - unexpected value \"\"\u001b[22m\n\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js:559:45",
+                    "location": {
+                      "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js",
+                      "column": 45,
+                      "line": 559
+                    },
+                    "snippet": "  557 |   await expect(page.getByText(\"Verified by\", { exact: true })).toBeVisible();\n  558 |   await tab(page, \"Parcels\");\n> 559 |   await expect(page.getByRole(\"searchbox\")).toHaveValue(\"PKG-1028-A\");\n      |                                             ^\n  560 |   await page.getByRole(\"button\", { name: \"Clear search\", exact: true }).click();\n  561 |   const scroll = page.locator(\".cl-scroll\");\n  562 |   await scroll.evaluate((e) => (e.scrollTop = 300));"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js",
+                        "column": 45,
+                        "line": 559
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('searchbox')\nExpected: \u001b[32m\"PKG-1028-A\"\u001b[39m\nReceived: \u001b[31m\"\"\u001b[39m\nTimeout:  15000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" getByRole('searchbox') with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('searchbox')\u001b[22m\n\u001b[2m    33 × locator resolved to <input value=\"\" type=\"search\" class=\"cl-search\" aria-label=\"Search order or parcel ID\" placeholder=\"Search order or parcel ID\"/>\u001b[22m\n\u001b[2m       - unexpected value \"\"\u001b[22m\n\n\n  557 |   await expect(page.getByText(\"Verified by\", { exact: true })).toBeVisible();\n  558 |   await tab(page, \"Parcels\");\n> 559 |   await expect(page.getByRole(\"searchbox\")).toHaveValue(\"PKG-1028-A\");\n      |                                             ^\n  560 |   await page.getByRole(\"button\", { name: \"Clear search\", exact: true }).click();\n  561 |   const scroll = page.locator(\".cl-scroll\");\n  562 |   await scroll.evaluate((e) => (e.scrollTop = 300));\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js:559:45"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:24:41.989Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-premium-ordinary-s-bb840-tabs-preserve-list-position\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-premium-ordinary-s-bb840-tabs-preserve-list-position\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-premium-ordinary-s-bb840-tabs-preserve-list-position\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-premium.spec.js",
+                    "column": 45,
+                    "line": 559
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "acab3ae93a774d45c4d3-3be87bddfe70310f5f2e",
+          "file": "collect-premium.spec.js",
+          "line": 505,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "collect-refinement.spec.js",
+      "file": "collect-refinement.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "wrong receiving code gives actionable feedback in the current scrolled viewport",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8036,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:25:12.628Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "7686f6de705ec8d3e849-97863bce1d75e046852e",
+          "file": "collect-refinement.spec.js",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 27725,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeDisabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'B-04 Occupied', exact: true })\nExpected: disabled\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeDisabled\" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeDisabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'B-04 Occupied', exact: true })\nExpected: disabled\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeDisabled\" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })\u001b[22m\n\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-refinement.spec.js:175:5",
+                    "location": {
+                      "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-refinement.spec.js",
+                      "column": 5,
+                      "line": 175
+                    },
+                    "snippet": "  173 |   await expect(\n  174 |     page.getByRole(\"button\", { name: \"B-04 Occupied\", exact: true }),\n> 175 |   ).toBeDisabled();\n      |     ^\n  176 |   await expect(\n  177 |     page.getByRole(\"button\", {\n  178 |       name: \"C-03 Different package size\","
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-refinement.spec.js",
+                        "column": 5,
+                        "line": 175
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeDisabled\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'B-04 Occupied', exact: true })\nExpected: disabled\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeDisabled\" getByRole('button', { name: 'B-04 Occupied', exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'B-04 Occupied', exact: true })\u001b[22m\n\n\n  173 |   await expect(\n  174 |     page.getByRole(\"button\", { name: \"B-04 Occupied\", exact: true }),\n> 175 |   ).toBeDisabled();\n      |     ^\n  176 |   await expect(\n  177 |     page.getByRole(\"button\", {\n  178 |       name: \"C-03 Different package size\",\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-refinement.spec.js:175:5"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:25:21.838Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-refinement-touch-j-9657b--and-every-reference-screen\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-refinement-touch-j-9657b--and-every-reference-screen\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-refinement-touch-j-9657b--and-every-reference-screen\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect-refinement.spec.js",
+                    "column": 5,
+                    "line": 175
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "7686f6de705ec8d3e849-b98192ee411a5ffb2cee",
+          "file": "collect-refinement.spec.js",
+          "line": 121,
+          "column": 1
+        },
+        {
+          "title": "physical relocation is audited and wrong-centre dialogs protect focus and custody",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 15869,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:25:51.558Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "7686f6de705ec8d3e849-c5f914641b0db4ee80ad",
+          "file": "collect-refinement.spec.js",
+          "line": 376,
+          "column": 1
+        },
+        {
+          "title": "real Chrome 67 percent review remains separate from touch emulation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 14407,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:26:08.004Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "7686f6de705ec8d3e849-739aaec2cd9cf5bb76a5",
+          "file": "collect-refinement.spec.js",
+          "line": 426,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "collect.spec.js",
+      "file": "collect.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Collect receives, stores, verifies and physically releases with one receipt; all screens and sizes",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 182110,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 180000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 180000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 180000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js",
+                        "column": 66,
+                        "line": 238
+                      },
+                      "message": "Error: locator.click: Test timeout of 180000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /SS-1032 Shelf A-02/ })\u001b[22m\n\n\n  236 |   await tab(page, \"Parcels\");\n  237 |   await page.getByRole(\"searchbox\").fill(\"PKG-1032-A\");\n> 238 |   await page.getByRole(\"button\", { name: /PKG-1032-A Shelf A-02/ }).click();\n      |                                                                  ^\n  239 |   await page\n  240 |     .getByRole(\"button\", { name: \"Report parcel issue\", exact: true })\n  241 |     .click();\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js:238:66"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:26:22.524Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-Collect-receives-s-646cf-ceipt-all-screens-and-sizes\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-Collect-receives-s-646cf-ceipt-all-screens-and-sizes\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-Collect-receives-s-646cf-ceipt-all-screens-and-sizes\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "c7e470fad65338c2854e-70473881b635aff7e415",
+          "file": "collect.spec.js",
+          "line": 66,
+          "column": 1
+        },
+        {
+          "title": "shift protects unfinished work; offline retry, back navigation and signout preserve records",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 91190,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 90000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 90000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 90000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js",
+                        "column": 6,
+                        "line": 292
+                      },
+                      "message": "Error: locator.click: Test timeout of 90000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Cancel verification without releasing' })\u001b[22m\n\n\n  290 |   await page\n  291 |     .getByRole(\"button\", { name: \"Cancel verification without releasing\" })\n> 292 |     .click();\n      |      ^\n  293 |   // cancellation is safe locally, but cannot claim a shared write while disconnected\n  294 |   await expect(page.getByRole(\"alert\")).toBeVisible();\n  295 |   await context.setOffline(false);\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js:292:6"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:29:29.017Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-shift-protects-unf-1b4b4-nd-signout-preserve-records\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-shift-protects-unf-1b4b4-nd-signout-preserve-records\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-shift-protects-unf-1b4b4-nd-signout-preserve-records\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "c7e470fad65338c2854e-c8dce495dad150253177",
+          "file": "collect.spec.js",
+          "line": 259,
+          "column": 1
+        },
+        {
+          "title": "live decoder reads a simulated camera QR and stops tracks after detection",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 9584,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:31:04.442Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "c7e470fad65338c2854e-c674ab1847ac502137d6",
+          "file": "collect.spec.js",
+          "line": 313,
+          "column": 1
+        },
+        {
+          "title": "Customer views the same centre parcel credentials and completed release receipt",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12268,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:31:15.020Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "c7e470fad65338c2854e-1e29cae3905a3a8192c6",
+          "file": "collect.spec.js",
+          "line": 360,
+          "column": 1
+        },
+        {
+          "title": "permission denial gives manual fallback and cached inventory reloads with app assets available",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 22788,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/)\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/)\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/)\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/)\u001b[22m\n\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js:428:5",
+                    "location": {
+                      "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js",
+                      "column": 5,
+                      "line": 428
+                    },
+                    "snippet": "  426 |     .getByRole(\"button\", { name: \"Enter code manually\", exact: true })\n  427 |     .click();\n> 428 |   await page\n      |     ^\n  429 |     .getByLabel(\"Customer collection code\", { exact: true })\n  430 |     .fill(\"COLLECT-1028-A\");\n  431 |   await page.getByRole(\"button\", { name: \"Verify code\", exact: true }).click();"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js",
+                        "column": 5,
+                        "line": 428
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/)\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for locator('.cl-operational-banner').getByText(/Camera permission denied\\. Allow access/)\u001b[22m\n\n\n  426 |     .getByRole(\"button\", { name: \"Enter code manually\", exact: true })\n  427 |     .click();\n> 428 |   await page\n      |     ^\n  429 |     .getByLabel(\"Customer collection code\", { exact: true })\n  430 |     .fill(\"COLLECT-1028-A\");\n  431 |   await page.getByRole(\"button\", { name: \"Verify code\", exact: true }).click();\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js:428:5"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:31:27.320Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-permission-denial--bbe89-s-with-app-assets-available\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-permission-denial--bbe89-s-with-app-assets-available\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\collect-permission-denial--bbe89-s-with-app-assets-available\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\collect.spec.js",
+                    "column": 5,
+                    "line": 428
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "c7e470fad65338c2854e-c03e8db9db05933757dd",
+          "file": "collect.spec.js",
+          "line": 408,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "courier.spec.js",
+      "file": "courier.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "courier mobile tabs, scan, inspection, refresh and accessibility 360",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 20190,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:31:52.639Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b472d21f4a2be296e321-d6ab3d22e42521b32c0e",
+          "file": "courier.spec.js",
+          "line": 101,
+          "column": 3
+        },
+        {
+          "title": "courier mobile tabs, scan, inspection, refresh and accessibility 375",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 15004,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:32:13.852Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b472d21f4a2be296e321-a39a659afb872331e455",
+          "file": "courier.spec.js",
+          "line": 101,
+          "column": 3
+        },
+        {
+          "title": "courier mobile tabs, scan, inspection, refresh and accessibility 390",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 13890,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:32:28.887Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b472d21f4a2be296e321-f3d5b0020b05d303132d",
+          "file": "courier.spec.js",
+          "line": 101,
+          "column": 3
+        },
+        {
+          "title": "courier mobile tabs, scan, inspection, refresh and accessibility 412",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 16810,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:32:42.808Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b472d21f4a2be296e321-536141752b45146def78",
+          "file": "courier.spec.js",
+          "line": 101,
+          "column": 3
+        },
+        {
+          "title": "shared retailer acknowledgment, hub receiver, history and offline recovery",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 183009,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 180000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 180000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 180000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\courier.spec.js",
+                        "column": 118,
+                        "line": 261
+                      },
+                      "message": "Error: locator.click: Test timeout of 180000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('navigation', { name: 'Collect navigation' }).getByRole('button', { name: 'Profile', exact: true })\u001b[22m\n\n\n  259 |       await page.getByRole('button', {name:'Confirm received & stored',exact:true}).click();\n  260 |       await expect(page.getByRole('heading', {name:'Parcel details',exact:true})).toBeVisible();\n> 261 |       await page.getByRole('button',{name:'Back',exact:true}).click();\n      |                                                                       ^\n  262 |       await page.getByRole('navigation',{name:'Collect navigation'}).getByRole('button',{name:'Profile',exact:true}).click();\n  263 |       await page.getByRole('button',{name:'Sign out',exact:true}).click();\n  264 |       await page.getByRole('button',{name:/Tawanda Moyo/}).click();\n    at C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\tests\\browser\\courier.spec.js:261:118"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:32:59.644Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\courier-shared-retailer-ac-40ca8-istory-and-offline-recovery\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\courier-shared-retailer-ac-40ca8-istory-and-offline-recovery\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "C:\\Users\\User\\Documents\\aiDo\\ShopSure\\frontend_base\\test-results\\courier-shared-retailer-ac-40ca8-istory-and-offline-recovery\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "b472d21f4a2be296e321-79cb9032db844d7c76a5",
+          "file": "courier.spec.js",
+          "line": 152,
+          "column": 1
+        },
+        {
+          "title": "fictional carrier, duty safety, issue drafts, keyboard and desktop view",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 180000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 21256,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:36:09.364Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b472d21f4a2be296e321-9e0a4c42514bd2c09b6c",
+          "file": "courier.spec.js",
+          "line": 295,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "customer-orders.spec.js",
+      "file": "customer-orders.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "normal customer tracking shows assigned QR without development controls",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6177,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:36:31.977Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4181ff5e5564510a9a75-065d0ae5c5aee90c5163",
+          "file": "customer-orders.spec.js",
+          "line": 12,
+          "column": 1
+        },
+        {
+          "title": "expired collection code provides ShopSure fallback and policy-neutral support",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6372,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:36:38.193Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4181ff5e5564510a9a75-42b79f08ccfd2c8811ba",
+          "file": "customer-orders.spec.js",
+          "line": 34,
+          "column": 1
+        },
+        {
+          "title": "local cancellation is restricted to early states and remains in order history",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 10313,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:36:44.591Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4181ff5e5564510a9a75-2e6363d3423a5970712d",
+          "file": "customer-orders.spec.js",
+          "line": 63,
+          "column": 1
+        },
+        {
+          "title": "wishlist persists and moves to bag through selected variant options",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 10935,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:36:54.934Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4181ff5e5564510a9a75-bed8e77dafa406c3411c",
+          "file": "customer-orders.spec.js",
+          "line": 83,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "smart-handoff-persistence.spec.js",
+      "file": "smart-handoff-persistence.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "SmartHandoff storage serializes competing transactions and rolls back a failed change",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4636,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:37:05.910Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a3835eeb5b000948b945-2650770bbb3be1acfffb",
+          "file": "smart-handoff-persistence.spec.js",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "studio-back.spec.js",
+      "file": "studio-back.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "product editor back exits every step and Products tab clears the editor route",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7908,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:37:10.619Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "803c5ae8fc5165dffc0d-60c6dbec075fbe1d650c",
+          "file": "studio-back.spec.js",
+          "line": 16,
+          "column": 1
+        },
+        {
+          "title": "order details, collections and public preview return to their named parent screens",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8719,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:37:18.561Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "803c5ae8fc5165dffc0d-60749cc5e052c7c3eac1",
+          "file": "studio-back.spec.js",
+          "line": 61,
+          "column": 1
+        },
+        {
+          "title": "editor Previous and customer preview back preserve the open editor",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7936,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:37:27.319Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "803c5ae8fc5165dffc0d-71f94a8119d6ba6cf673",
+          "file": "studio-back.spec.js",
+          "line": 108,
+          "column": 1
+        },
+        {
+          "title": "browser Back and refreshed-editor back return reliably to parent routes",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8925,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:37:35.288Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "803c5ae8fc5165dffc0d-cf453a2faf82a24edef5",
+          "file": "studio-back.spec.js",
+          "line": 144,
+          "column": 1
+        },
+        {
+          "title": "all Store settings and collection editor dismiss to the screen underneath",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 9545,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-13T08:37:44.244Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "803c5ae8fc5165dffc0d-e8a556b6bb7f8b0b2e00",
+          "file": "studio-back.spec.js",
+          "line": 172,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-13T08:23:21.815Z",
+    "duration": 873377.693,
+    "expected": 23,
+    "skipped": 0,
+    "unexpected": 7,
+    "flaky": 0
+  }
+}

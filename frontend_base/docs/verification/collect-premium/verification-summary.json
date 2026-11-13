@@ -1,0 +1,155 @@
+{
+  "unitTests": {
+    "passed": 85,
+    "failed": 0
+  },
+  "uniqueBrowserScenarios": 31,
+  "finalScenarioStatuses": {
+    "collect-premium.spec.js :: wrong receiving code gives actionable feedback in the current scrolled viewport": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-premium.spec.js :: touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-premium.spec.js :: physical relocation is audited and wrong-centre dialogs protect focus and custody": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-premium.spec.js :: real Chrome 67 percent review remains separate from touch emulation": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-premium.spec.js :: ordinary staff see no demo secrets; short PIN cannot enable handover; tabs preserve list position": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-premium.spec.js :: camera switching and manual entry stop previous streams without claiming a read": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-refinement.spec.js :: wrong receiving code gives actionable feedback in the current scrolled viewport": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-refinement.spec.js :: touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-refinement.spec.js :: physical relocation is audited and wrong-centre dialogs protect focus and custody": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect-refinement.spec.js :: real Chrome 67 percent review remains separate from touch emulation": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect.spec.js :: Collect receives, stores, verifies and physically releases with one receipt; all screens and sizes": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect.spec.js :: shift protects unfinished work; offline retry, back navigation and signout preserve records": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect.spec.js :: live decoder reads a simulated camera QR and stops tracks after detection": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect.spec.js :: Customer views the same centre parcel credentials and completed release receipt": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "collect.spec.js :: permission denial gives manual fallback and cached inventory reloads with app assets available": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "courier.spec.js :: courier mobile tabs, scan, inspection, refresh and accessibility 360": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "courier.spec.js :: courier mobile tabs, scan, inspection, refresh and accessibility 375": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "courier.spec.js :: courier mobile tabs, scan, inspection, refresh and accessibility 390": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "courier.spec.js :: courier mobile tabs, scan, inspection, refresh and accessibility 412": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "courier.spec.js :: shared retailer acknowledgment, hub receiver, history and offline recovery": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "courier.spec.js :: fictional carrier, duty safety, issue drafts, keyboard and desktop view": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "customer-orders.spec.js :: normal customer tracking shows assigned QR without development controls": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "customer-orders.spec.js :: expired collection code provides ShopSure fallback and policy-neutral support": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "customer-orders.spec.js :: local cancellation is restricted to early states and remains in order history": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "customer-orders.spec.js :: wishlist persists and moves to bag through selected variant options": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "smart-handoff-persistence.spec.js :: SmartHandoff storage serializes competing transactions and rolls back a failed change": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "studio-back.spec.js :: product editor back exits every step and Products tab clears the editor route": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "studio-back.spec.js :: order details, collections and public preview return to their named parent screens": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "studio-back.spec.js :: editor Previous and customer preview back preserve the open editor": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "studio-back.spec.js :: browser Back and refreshed-editor back return reliably to parent routes": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    },
+    "studio-back.spec.js :: all Store settings and collection editor dismiss to the screen underneath": {
+      "status": "passed",
+      "expectedStatus": "passed"
+    }
+  },
+  "fullRun": {
+    "startTime": "2026-11-13T08:46:00.453Z",
+    "duration": 497484.25299999997,
+    "expected": 30,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  },
+  "targetedRun": {
+    "startTime": "2026-11-13T08:56:03.018Z",
+    "duration": 83712.154,
+    "expected": 2,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "retryReason": "Windows UNKNOWN error opening courier-profile-375.png during screenshot writing. The complete Courier 375 scenario passed in isolation. Collect touch journey rerun after the legacy-authorization guard also passed.",
+  "applicationRuntime": {
+    "errors": [],
+    "failedRequests": []
+  },
+  "buildPassed": true
+}

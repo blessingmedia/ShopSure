@@ -1,5 +1,8 @@
 # ShopSure Collect
 
+The subsequent [premium experience pass](COLLECT_PREMIUM_EXPERIENCE.md) updates focused navigation, credential issuance and the verification/completion UI. Historical counts and captures below describe the earlier refinement.
+
+
 The November UX refinement supersedes the original shared shelf implementation. See [storage architecture](COLLECT_STORAGE_MODEL.md), [UX audit](COLLECT_UX_AUDIT.md), [feedback](COLLECT_ERROR_HANDLING.md), and [verification](COLLECT_E2E_QA.md).
 
 Open **Me → Partner & staff demo → Collect Operator** for Kadoma, or **Gweru Collection Team** for the existing courier corridor. Run `npm run dev` inside `frontend_base`. The workspace is lazy loaded inside the existing React app.
@@ -35,7 +38,7 @@ Shift end is blocked while receiving or active verification remains unresolved. 
 
 On the first Collect initialization, explicit canonical upstream fixtures provide eight ready parcels, five seeded historical collections, two expected incoming parcels, and a two-package order. Existing order/parcel IDs are preserved. Fixtures are loaded once; recorded actions never reset them. Seed history is labelled separately from subsequent operations. Fresh fixtures use the current execution date; historical counts naturally change with dates.
 
-Test credentials: `COLLECT-1028-A` with separate PIN `1028`; incoming `PKG-1043-A` or `INCOMING-1043-A`; negative tests `COLLECT-EXPIRED`, `COLLECT-FOREIGN-A`. The camera prefers the rear lens, supports torch where exposed, suppresses duplicate detections and stops its tracks on exit. Camera, image decoding and manual entry call the same domain validator. Each scanner instance owns its video element so the library's delayed cleanup cannot stop a replacement stream. Other received parcels receive credentials for their actual order holder.
+Test credentials: `COLLECT-1028-A` with independent fixture PIN `684219`; incoming `PKG-1043-A` or `INCOMING-1043-A`; negative tests `COLLECT-EXPIRED`, `COLLECT-FOREIGN-A`. The camera prefers the rear lens, supports torch where exposed, suppresses duplicate detections and stops its tracks on exit. Camera, image decoding and manual entry call the same domain validator. Each scanner instance owns its video element so the library's delayed cleanup cannot stop a replacement stream. Other received parcels receive credentials for their actual order holder.
 
 Offline browsing uses the existing cached snapshot once the app is loaded. Cached data can also reload when app assets remain available but the data service is disconnected. There is no service worker/app-shell cache, so a cold launch with every network request blocked is not supported. Receiving/verification/release cannot finalize offline. Form drafts remain local; failed saves retain inputs and offer an explicit retry. No offline custody event is presented as confirmed. Reconnection refreshes shared state; final actions revalidate against the latest snapshot. Production static builds fall back to browser-local demo persistence when the shared endpoint is unavailable, so separate devices are not synchronized in that mode.
 

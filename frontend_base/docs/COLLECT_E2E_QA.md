@@ -1,5 +1,8 @@
 # Collect E2E QA - 13 November 2026
 
+The subsequent [premium experience pass](COLLECT_PREMIUM_EXPERIENCE.md) updates focused navigation, credential issuance and the verification/completion UI. Historical counts and captures below describe the earlier refinement.
+
+
 ## Environment and evidence
 
 Windows Chrome driven through Playwright against the running Vite application at port 5173, with an isolated shared demo workspace per test. Actions use rendered buttons/inputs; read-only snapshot inspection verifies persisted custody, assignment and notification records. Tests do not replace the receiving/release service with a success stub.

@@ -1,5 +1,8 @@
 # Collect operational feedback
 
+The subsequent [premium experience pass](COLLECT_PREMIUM_EXPERIENCE.md) updates focused navigation, credential issuance and the verification/completion UI. Historical counts and captures below describe the earlier refinement.
+
+
 The domain throws stable `collectError` codes. `collectErrorPresentation.js` maps these to plain task/recovery text. `CollectFeedback.jsx` uses the shared `FeedbackToast` renderer; Collect suppresses the competing legacy app toast while its workspace is open. No raw exception or stack trace is rendered to staff.
 
 | Surface | Use and behavior |

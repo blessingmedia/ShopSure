@@ -1,0 +1,23 @@
+
+Running 31 tests using 1 worker
+
+node.exe : (node:18884) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:18884) Wa... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\browser\collect-premium.spec.js:39:1 › wrong receiving code gives actionable feedback in the current scrolled viewport (7.6s)
+  x   2 tests\browser\collect-premium.spec.js:155:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen (21.1s)
+(node:8144) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  3 tests\browser\collect-premium.spec.js:433:1 › physical relocation is audited and wrong-centre dialogs protect focus and custody (18.0s)
+  ok  4 tests\browser\collect-premium.spec.js:487:1 › real Chrome 67 percent review remains separate from touch emulation (16.0s)
+  ok  5 tests\browser\collect-premium.spec.js:541:1 › ordinary staff see no demo secrets; short PIN cannot enable handover; tabs preserve list position (15.6s)
+  ok  6 tests\browser\collect-premium.spec.js:609:1 › camera switching and manual entry stop previous streams without claiming a read (10.3s)
+  ok  7 tests\browser\collect-refinement.spec.js:34:1 › wrong receiving code gives actionable feedback in the current scrolled viewport (8.9s)
+  x   8 tests\browser\collect-refinement.spec.js:121:1 › touch journeys cover receiving, interruptions, storage, release, duplicate collection and every reference screen (30.7s)
+(node:18500) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
