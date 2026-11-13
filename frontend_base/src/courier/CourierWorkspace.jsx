@@ -403,7 +403,7 @@ export default function CourierWorkspace({ user, onLogout }) {
                 "Offline · saved tasks available. Reconnect to verify goods."}
             </div>
           )}
-          <main className="c-scroll" ref={scroll}>
+          <div className="c-scroll" ref={scroll}>
             {message && (
               <div className="c-error" role="alert">
                 {message}
@@ -483,7 +483,7 @@ export default function CourierWorkspace({ user, onLogout }) {
               />
             )}
             <CourierReceipt />
-          </main>
+          </div>
           <nav className="c-bottom-nav" aria-label="Courier navigation">
             {tabs.map(([tab, Icon]) => (
               <button

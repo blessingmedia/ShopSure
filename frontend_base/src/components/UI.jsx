@@ -83,7 +83,7 @@ export function TopButton({
   );
 }
 
-export function Sheet({ open, onClose, title, children }) {
+export function Sheet({ open, onClose, title, children, className = "" }) {
   const dialog = useRef(null);
   useEffect(() => {
     if (!open) return;
@@ -91,16 +91,25 @@ export function Sheet({ open, onClose, title, children }) {
     const focusable = () =>
       Array.from(
         dialog.current?.querySelectorAll(
-          'button:not(:disabled),input,select,[tabindex="0"]',
+          'button:not(:disabled),input,textarea,select,[tabindex="0"]',
         ) || [],
-      );
+      ).filter((el) => !el.disabled && el.getClientRects().length);
     const timer = setTimeout(() => focusable()[0]?.focus(), 80);
     const trap = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
       if (e.key === "Tab") {
         const elements = focusable(),
           first = elements[0],
           last = elements.at(-1);
-        if (e.shiftKey && document.activeElement === first) {
+        if (!dialog.current?.contains(document.activeElement)) {
+          e.preventDefault();
+          first?.focus();
+        } else if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last?.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
@@ -109,11 +118,10 @@ export function Sheet({ open, onClose, title, children }) {
         }
       }
     };
-    const node = dialog.current;
-    node?.addEventListener("keydown", trap);
+    window.addEventListener("keydown", trap, true);
     return () => {
       clearTimeout(timer);
-      node?.removeEventListener("keydown", trap);
+      window.removeEventListener("keydown", trap, true);
       previous?.isConnected && previous.focus();
     };
   }, [open]);
@@ -138,7 +146,7 @@ export function Sheet({ open, onClose, title, children }) {
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "spring", stiffness: 360, damping: 35 }}
-            className="relative bg-white w-full rounded-t-[28px] px-5 pt-3 pb-[32px] max-h-[83%] overflow-y-auto sheet-shadow"
+            className={`relative bg-white w-full rounded-t-[28px] px-5 pt-3 pb-[32px] max-h-[83%] overflow-y-auto sheet-shadow ${className}`}
           >
             <div className="w-10 h-1 bg-[#dce1dd] rounded-full mx-auto mb-4" />
             <div className="flex items-center justify-between mb-4">
@@ -163,8 +171,17 @@ export function Toast({ message }) {
   return (
     <AnimatePresence mode="wait">
       {message && (
-        <FeedbackToast key={message.id} feedback={{title:message.text,severity:'success'}} className="absolute left-5 right-5 bottom-[99px] z-[85] bg-[#143d2a] text-white text-[12px] px-4 py-3 flex items-center gap-2.5 rounded-2xl shadow-float pointer-events-none" motionProps={{initial:{y:35,opacity:0,scale:.95},animate:{y:0,opacity:1,scale:1},exit:{y:18,opacity:0,scale:.95},transition:{type:'spring',stiffness:350,damping:28}}}/>
-
+        <FeedbackToast
+          key={message.id}
+          feedback={{ title: message.text, severity: "success" }}
+          className="absolute left-5 right-5 bottom-[99px] z-[85] bg-[#143d2a] text-white text-[12px] px-4 py-3 flex items-center gap-2.5 rounded-2xl shadow-float pointer-events-none"
+          motionProps={{
+            initial: { y: 35, opacity: 0, scale: 0.95 },
+            animate: { y: 0, opacity: 1, scale: 1 },
+            exit: { y: 18, opacity: 0, scale: 0.95 },
+            transition: { type: "spring", stiffness: 350, damping: 28 },
+          }}
+        />
       )}
     </AnimatePresence>
   );

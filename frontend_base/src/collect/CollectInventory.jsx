@@ -1,3 +1,4 @@
+import DashboardMetric from "../components/DashboardMetric";
 import React from "react";
 import {
   ScanLine,
@@ -87,19 +88,19 @@ export function ScanHome() {
           Open scanner
         </Button>
       </Card>
-      <div className="cl-metrics">
-        <button onClick={() => nav({ tab: "Parcels", filter: "READY" })}>
-          <Tile />
-          <span>
-            <strong>{ready.length}</strong>Ready for collection
-          </span>
-        </button>
-        <button onClick={() => nav({ tab: "History", filter: "RELEASED" })}>
-          <Tile icon={CircleCheck} />
-          <span>
-            <strong>{today.length}</strong>Collected today
-          </span>
-        </button>
+      <div className="dashboard-metrics">
+        <DashboardMetric
+          value={ready.length}
+          label="Ready for collection"
+          icon={Package}
+          onClick={() => nav({ tab: "Parcels", filter: "READY" })}
+        />
+        <DashboardMetric
+          value={today.length}
+          label="Collected today"
+          icon={CircleCheck}
+          onClick={() => nav({ tab: "History", filter: "RELEASED" })}
+        />
       </div>
       <h2>Parcels awaiting collection</h2>
       <div className="cl-home-parcels">

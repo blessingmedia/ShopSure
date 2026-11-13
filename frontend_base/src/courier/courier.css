@@ -252,53 +252,6 @@
   color: #006b45;
   flex-shrink: 0;
 }
-.c-metrics {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 0 0 16px;
-}
-.c-metrics > button {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 96px;
-  background: #fff;
-  border: 1px solid #e5ebe5;
-  box-shadow: 0 2px 4px #142b1e03;
-  border-radius: 16px;
-  padding: 16px 12px;
-  text-align: left;
-}
-.c-metrics > button:nth-child(2) {
-  background: #fff;
-}
-.c-metrics .c-tile {
-  width: 36px;
-  height: 40px;
-  border-radius: 12px;
-}
-.c-metrics > button > div {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-.c-metrics strong {
-  font-size: 30px;
-  font-weight: 650;
-  letter-spacing: -0.05em;
-  line-height: 1.1;
-}
-.c-metrics span:not(.c-tile) {
-  font-size: 12px;
-  line-height: 1.4;
-  margin-top: 4px;
-}
-.c-metrics > button > svg {
-  color: #006b3e;
-  width: 14px;
-  flex-shrink: 0;
-}
 .c-section-heading {
   display: flex;
   align-items: center;
@@ -1245,9 +1198,6 @@
   .c-details > div {
     grid-template-columns: 92px 1fr;
   }
-  .c-metrics > button {
-    gap: 6px;
-  }
   .c-profile-facts {
     gap: 6px;
   }
@@ -1300,10 +1250,6 @@
 }
 
 /* Shared finishing details: one spacing rhythm across tasks, forms and receipts. */
-.c-metrics .c-tile svg {
-  width: 23px;
-  height: 23px;
-}
 .c-priority {
   border-color: #c7ddcf;
 }
@@ -1403,9 +1349,6 @@
   .c-assignment:hover {
     color: var(--c-green);
   }
-  .c-metrics > button:hover {
-    border-color: #b8d1c4;
-  }
   .c-header-actions button:hover {
     background: #eaf2eb;
     border-radius: 12px;
@@ -1415,16 +1358,6 @@
   .c-scroll {
     padding-left: 12px;
     padding-right: 12px;
-  }
-  .c-metrics > button {
-    padding: 14px 10px;
-    gap: 8px;
-  }
-  .c-metrics .c-tile {
-    width: 30px;
-  }
-  .c-metrics span:not(.c-tile) {
-    font-size: 11px;
   }
   .c-profile-identity h2 {
     font-size: 19px;

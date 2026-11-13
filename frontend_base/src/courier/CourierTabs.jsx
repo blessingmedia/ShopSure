@@ -1,3 +1,4 @@
+import DashboardMetric from "../components/DashboardMetric";
 import React from "react";
 import { Package, Truck, ChevronRight, TriangleAlert } from "lucide-react";
 import {
@@ -41,28 +42,21 @@ export default function CourierTabs() {
     <>
       {!view.screen && view.tab === "Tasks" && (
         <>
-          <div className="c-metrics">
-            <button onClick={() => setSheet("Assigned tasks")}>
-              <Tile />
-              <div>
-                <strong>{active.length}</strong>
-                <span>Assigned tasks</span>
-              </div>
-              <ChevronRight size={16} />
-            </button>
-            <button onClick={() => setSheet("In transit")}>
-              <Tile icon={Truck} />
-              <div>
-                <strong>
-                  {
-                    active.filter((a) => a.currentStatus === "IN_TRANSIT")
-                      .length
-                  }
-                </strong>
-                <span>In transit</span>
-              </div>
-              <ChevronRight size={16} />
-            </button>
+          <div className="dashboard-metrics">
+            <DashboardMetric
+              value={active.length}
+              label="Assigned tasks"
+              icon={Package}
+              onClick={() => setSheet("Assigned tasks")}
+            />
+            <DashboardMetric
+              value={
+                active.filter((a) => a.currentStatus === "IN_TRANSIT").length
+              }
+              label="In transit"
+              icon={Truck}
+              onClick={() => setSheet("In transit")}
+            />
           </div>
           {next ? (
             <AssignmentCard assignment={next} priority onOpen={open} />
@@ -145,26 +139,21 @@ export default function CourierTabs() {
       {!view.screen && view.tab === "Route" && (
         <>
           <RouteTimeline next={next?.origin} />
-          <div className="c-metrics">
-            <button onClick={() => nav({ tab: "Tasks" })}>
-              <Tile />
-              <div>
-                <strong>{active.length}</strong>
-                <span>tasks</span>
-              </div>
-            </button>
-            <button onClick={() => setSheet("In transit")}>
-              <Tile icon={Truck} />
-              <div>
-                <strong>
-                  {
-                    active.filter((a) => a.currentStatus === "IN_TRANSIT")
-                      .length
-                  }
-                </strong>
-                <span>in transit</span>
-              </div>
-            </button>
+          <div className="dashboard-metrics">
+            <DashboardMetric
+              value={active.length}
+              label="Assigned tasks"
+              icon={Package}
+              onClick={() => nav({ tab: "Tasks" })}
+            />
+            <DashboardMetric
+              value={
+                active.filter((a) => a.currentStatus === "IN_TRANSIT").length
+              }
+              label="In transit"
+              icon={Truck}
+              onClick={() => setSheet("In transit")}
+            />
           </div>
           <h2 className="c-list-heading">
             Route schedule ({active.length}{" "}
@@ -224,25 +213,19 @@ export default function CourierTabs() {
               <option value="3650">All time</option>
             </select>
           </label>
-          <div className="c-metrics">
-            <button onClick={() => setFilter("Handoffs")}>
-              <Tile />
-              <div>
-                <strong>
-                  {records.filter((r) => r.kind === "Handoffs").length}
-                </strong>
-                <span>Handoffs completed</span>
-              </div>
-            </button>
-            <button onClick={() => setFilter("Deliveries")}>
-              <Tile icon={Truck} />
-              <div>
-                <strong>
-                  {records.filter((r) => r.kind === "Deliveries").length}
-                </strong>
-                <span>Deliveries completed</span>
-              </div>
-            </button>
+          <div className="dashboard-metrics">
+            <DashboardMetric
+              value={records.filter((r) => r.kind === "Handoffs").length}
+              label="Handoffs completed"
+              icon={Package}
+              onClick={() => setFilter("Handoffs")}
+            />
+            <DashboardMetric
+              value={records.filter((r) => r.kind === "Deliveries").length}
+              label="Deliveries completed"
+              icon={Truck}
+              onClick={() => setFilter("Deliveries")}
+            />
           </div>
           <div className="c-filters">
             {["All", "Handoffs", "Deliveries", "Exceptions"].map((f) => (

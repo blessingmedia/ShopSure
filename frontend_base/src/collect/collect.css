@@ -311,44 +311,6 @@
   font-size: 19px !important;
   min-height: 46px;
 }
-.cl-metrics {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.cl-metrics > button,
-.cl-metrics > div {
-  background: white;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  border: 1px solid var(--cl-border);
-  border-radius: 15px;
-  padding: 13px 12px;
-  text-align: left;
-  box-shadow: 0 3px 7px #143a2010;
-}
-.cl-metrics .cl-tile {
-  width: 49px;
-  height: 52px;
-  border-radius: 13px;
-  flex-shrink: 0;
-}
-.cl-metrics > button > span:last-child,
-.cl-metrics > div > span:last-child {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.13;
-  color: #626a64;
-  font-size: 13px;
-}
-.cl-metrics strong {
-  font-size: 29px;
-  color: #202420;
-  line-height: 1.1;
-  font-weight: 800;
-  margin-bottom: 3px;
-}
 .cl-home > h2 {
   margin-top: 3px;
   font-size: 21px;
@@ -1070,15 +1032,6 @@
     font-size: 9px;
     padding: 5px;
   }
-  .cl-metrics > button,
-  .cl-metrics > div {
-    padding: 11px 9px;
-    gap: 8px;
-  }
-  .cl-metrics .cl-tile {
-    width: 41px;
-    height: 48px;
-  }
   .cl-verify-hero h2 {
     font-size: 26px;
   }
@@ -1122,9 +1075,6 @@
 }
 .cl-verify-hero p {
   margin-bottom: 6px;
-}
-.cl-home .cl-metrics > button {
-  padding: 11px 12px;
 }
 .cl-home .cl-compact {
   padding: 7px 10px;
@@ -1454,22 +1404,6 @@
 .cl-verify-hero .cl-button {
   min-height: 52px;
   font-size: 18px !important;
-}
-.cl-metrics {
-  gap: 12px;
-}
-.cl-home .cl-metrics > button,
-.cl-metrics > div {
-  padding: 15px 12px;
-  gap: 10px;
-}
-.cl-metrics > button > span:last-child,
-.cl-metrics > div > span:last-child {
-  font-size: 14px;
-  line-height: 1.35;
-}
-.cl-metrics strong {
-  font-size: 30px;
 }
 .cl-home > h2 {
   font-size: 23px;
@@ -1929,15 +1863,6 @@
   .cl-home > h2 {
     font-size: 22px;
   }
-  .cl-metrics > button,
-  .cl-metrics > div {
-    padding: 14px 9px !important;
-    gap: 8px !important;
-  }
-  .cl-metrics .cl-tile {
-    width: 37px;
-    height: 46px;
-  }
   .cl-parcel-copy > strong {
     font-size: 17px;
   }
@@ -2182,22 +2107,6 @@
 .cl-card {
   box-shadow: none;
   border-radius: 16px;
-}
-.cl-metrics > button,
-.cl-metrics > div {
-  border-radius: 14px;
-  box-shadow: none;
-  padding: 16px 12px !important;
-}
-.cl-metrics strong {
-  font-size: 29px !important;
-}
-.cl-metrics .cl-tile {
-  width: 40px;
-  height: 46px;
-}
-.cl-metrics span {
-  font-size: 14px;
 }
 .cl-verified-badge {
   display: flex;
@@ -2702,4 +2611,202 @@
 }
 .cl-release-parcel + .cl-content {
   gap: 14px;
+}
+.cl-employee-initials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: #e2f2e8;
+  color: #006b3e;
+  font-size: 19px;
+  font-weight: 750;
+}
+.cl-avatar > svg {
+  color: #006b3e;
+}
+.cl-avatar:has(> svg) {
+  display: grid;
+  place-items: center;
+  background: #e8f3ec;
+}
+.cl-employee-form {
+  display: grid;
+  gap: 20px;
+}
+.cl-employee-photo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+}
+.cl-employee-photo > .cl-avatar {
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+}
+.cl-photo-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  min-height: 44px;
+  color: #006b3e;
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cl-photo-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+}
+.cl-photo-picker:focus-within {
+  outline: 3px solid #309c63;
+  outline-offset: 4px;
+}
+.cl-optional {
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--cl-muted);
+  margin-left: 6px;
+}
+.cl-employee-assignment {
+  border-top: 1px solid var(--cl-border);
+  padding-top: 20px;
+  margin-top: 8px;
+}
+.cl-employee-assignment h2 {
+  font-size: 18px;
+}
+.cl-employee-assignment > p {
+  font-size: 14px;
+  color: var(--cl-muted);
+  line-height: 1.5;
+  margin-top: 14px;
+}
+.cl-edit-profile {
+  align-self: flex-start;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.cl-task-actions > .cl-text-button {
+  min-height: 40px;
+}
+.cl-notifications-sheet {
+  font-family: "Inter Variable", Inter, sans-serif;
+  padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+}
+.cl-notifications-sheet [aria-label="Close"] {
+  width: 44px;
+  height: 44px;
+}
+.cl-notification-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.cl-notification-toolbar > p {
+  font-size: 14px;
+  color: var(--cl-muted);
+}
+.cl-notification-toolbar > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #006b3e;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+}
+.cl-notification-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 18px 0;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid var(--cl-border);
+  background: transparent;
+}
+.cl-notification-item > span:nth-child(2) {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+.cl-notification-item strong {
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cl-notification-item > span > span {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #53665b;
+}
+.cl-notification-item time {
+  font-size: 13px;
+  color: var(--cl-muted);
+}
+.cl-notification-icon {
+  width: 36px;
+  height: 40px;
+  border-radius: 10px;
+  background: #edf6f0;
+  color: #006b3e;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.cl-notification-item > svg {
+  flex-shrink: 0;
+  color: #63796b;
+  margin-top: 9px;
+}
+.cl-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00844b;
+  flex-shrink: 0;
+}
+.cl-notification-item:active {
+  background: #f0f7f2;
+}
+.cl-notifications-empty {
+  padding: 30px 0 40px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  color: #52695b;
+}
+.cl-notifications-empty h4 {
+  font-size: 19px;
+  color: #17271e;
+  font-weight: 700;
+}
+.cl-notifications-empty p {
+  font-size: 15px;
+  line-height: 1.6;
+  max-width: 28ch;
+}
+
+.cl-field-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }

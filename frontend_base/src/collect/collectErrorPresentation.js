@@ -1,5 +1,29 @@
 // Domain codes are stable; operators see a task and recovery, never a stack trace.
 const messages = {
+  PROFILE_NAME: [
+    "toast",
+    "Check your name",
+    "Enter your full name, between 2 and 80 characters.",
+    "fullName",
+  ],
+  PROFILE_EMAIL: [
+    "toast",
+    "Check your email",
+    "Enter a valid email address.",
+    "email",
+  ],
+  PROFILE_PHONE: [
+    "toast",
+    "Check your phone number",
+    "Enter a valid phone number with country or local dialing code.",
+    "phone",
+  ],
+  PROFILE_PHOTO: [
+    "toast",
+    "Choose another photo",
+    "Use a JPEG, PNG or WebP profile photo.",
+    "avatarUrl",
+  ],
   AUTHORIZATION_REFRESH: [
     "toast",
     "Refresh collection details",

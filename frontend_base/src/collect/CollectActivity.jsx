@@ -1,3 +1,4 @@
+import { EmployeeAvatar } from "./CollectEmployeeProfile";
 import { StorageLayout } from "./CollectStorage";
 import React, { useState } from "react";
 import {
@@ -14,6 +15,7 @@ import {
 import { useCollect } from "./CollectContext";
 import {
   Card,
+  Fields,
   Button,
   Notice,
   Tile,
@@ -191,25 +193,43 @@ export function Profile() {
       <Card>
         <div className="cl-profile-identity">
           <span className="cl-avatar cl-avatar-large" aria-hidden="true">
-            <img src="/assets/avatar.webp" alt="" />
+            <EmployeeAvatar employee={user} />
           </span>
           <div>
-            <h2>{user.name}</h2>
+            <h2>{user.fullName || "Your employee profile"}</h2>
             <p>Collection Centre operator</p>
             <small>{user.staffReference}</small>
           </div>
         </div>
+        <button
+          className="cl-text-button cl-edit-profile"
+          onClick={() => nav({ tab: "Profile", screen: "employee" })}
+        >
+          Edit profile
+        </button>
         <div className="cl-profile-centre">
           <MapPin size={23} />
           <strong>{name}</strong>
         </div>
       </Card>
+      {(user.email || user.phone) && (
+        <Fields
+          rows={[
+            ["Email", user.email || "Not added"],
+            ["Phone", user.phone || "Not added"],
+          ]}
+        />
+      )}
       <h2>My shift</h2>
       <Card>
         <div className="cl-shift">
           <div>
             <h3>{duty ? "On duty" : "Off duty"}</h3>
-            <p>Available for parcel handovers.</p>
+            <p>
+              {duty
+                ? "Available for parcel handovers."
+                : "You are not available for handovers."}
+            </p>
           </div>
           <button
             role="switch"

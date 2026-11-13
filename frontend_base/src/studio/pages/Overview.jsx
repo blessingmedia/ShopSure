@@ -1,3 +1,4 @@
+import DashboardMetric from "../../components/DashboardMetric";
 import React from "react";
 import { Box, ClipboardList, AlertTriangle, ChevronRight } from "lucide-react";
 import {
@@ -42,7 +43,7 @@ export default function Overview({
           description="Here’s what’s happening with your store."
         />
       </div>
-      <div className="studio-overview-metrics">
+      <div className="dashboard-metrics studio-dashboard-metrics">
         {[
           {
             label: "Active products",
@@ -78,18 +79,14 @@ export default function Overview({
             amber: true,
           },
         ].map(({ label, count, Icon, tab, filter, amber }) => (
-          <button
-            className="studio-overview-stat"
+          <DashboardMetric
             key={label}
+            value={count}
+            label={label}
+            icon={Icon}
+            warning={amber}
             onClick={() => onNavigate({ tab, filter })}
-          >
-            <span className={`studio-metric-icon ${amber ? "amber" : ""}`}>
-              <Icon size={22} />
-            </span>
-            <strong>{count}</strong>
-            <span className="studio-stat-label">{label}</span>
-            <ChevronRight className="studio-metric-chevron" size={15} />
-          </button>
+          />
         ))}
       </div>
       <PrimaryButton onClick={() => onEdit(null)}>Add product</PrimaryButton>

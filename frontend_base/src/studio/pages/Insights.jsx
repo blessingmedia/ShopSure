@@ -1,3 +1,4 @@
+import DashboardMetric from "../../components/DashboardMetric";
 import React, { useMemo } from "react";
 import {
   BarChart3,
@@ -135,16 +136,16 @@ export default function Insights({
           </select>
         }
       />
-      <div className="studio-insight-metrics">
+      <div className="dashboard-metrics studio-dashboard-metrics">
         {kpis.map(({ label, value, Icon, caption, amber }) => (
-          <div className="studio-metric" key={label}>
-            <span className={`studio-metric-icon ${amber ? "amber" : ""}`}>
-              <Icon size={22} />
-            </span>
-            <span>{label}</span>
-            <strong>{value}</strong>
-            <p>{caption}</p>
-          </div>
+          <DashboardMetric
+            key={label}
+            value={value}
+            label={label}
+            icon={Icon}
+            description={caption}
+            warning={amber}
+          />
         ))}
       </div>
       <Panel title="Revenue trend">

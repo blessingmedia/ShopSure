@@ -1,9 +1,19 @@
+import CollectEmployeeProfile, {
+  EmployeeAvatar,
+} from "./CollectEmployeeProfile";
+import CollectNotifications from "./CollectNotifications";
 import CollectBottomNavigation from "./CollectBottomNavigation";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeft, MapPin, Bell } from "lucide-react";
 import { useCatalog } from "../studio/CatalogProvider";
-import { collectStaff, localParcels, centreName } from "../domain/collect";
+import {
+  collectStaff,
+  localParcels,
+  centreName,
+  employeeProfile,
+  collectNotifications,
+} from "../domain/collect";
 import { readDemo, writeDemo } from "../domain/commerce";
 import { CollectContext } from "./CollectContext";
 import { Badge, Notice } from "./CollectUI";
@@ -21,6 +31,7 @@ import { feedbackFor } from "./collectErrorPresentation";
 import { RelocateParcel } from "./CollectStorage";
 import "./collect.css";
 const titles = {
+  employee: "Edit profile",
   scanner: "Scan collection code",
   detail: "Parcel details",
   receive: "Receive incoming parcel",
@@ -46,6 +57,7 @@ export default function CollectWorkspace({ user, onLogout }) {
   );
   const routeKey = `collect-route-${user.id}`,
     draftKey = `collect-draft-${user.id}`;
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [actionHost, setActionHost] = useState(null);
   const [route, setRoute] = useState(() => readDemo(routeKey, { tab: "Scan" })),
     [draft, setDraft] = useState(() => readDemo(draftKey, {})),
@@ -101,8 +113,12 @@ export default function CollectWorkspace({ user, onLogout }) {
         ? previous
         : { id: crypto.randomUUID(), kind: "toast", severity, title, body },
     );
-  const clearField = (field) =>
+  const clearField = (field) => {
     setFieldErrors((e) => ({ ...e, [field]: undefined }));
+    setFeedback((previous) =>
+      previous?.kind === "toast" && previous.field === field ? null : previous,
+    );
+  };
   const reject = (e, action) => {
     const next = feedbackFor(e);
     const context = next.context;
@@ -132,6 +148,10 @@ export default function CollectWorkspace({ user, onLogout }) {
   };
   const act = async (action, ...args) => {
     if (lock.current) return null;
+    if (!navigator.onLine) {
+      reject({ code: "OFFLINE" }, action);
+      return null;
+    }
     lock.current = true;
     setBusy(true);
     setError("");
@@ -313,7 +333,8 @@ export default function CollectWorkspace({ user, onLogout }) {
   const ctx = {
     state,
     actionHost,
-    user: collectStaff.find((p) => p.id === user.id),
+    user: employeeProfile(state, user),
+    notifications: collectNotifications(state, user),
     parcels,
     nav,
     route,
@@ -393,15 +414,15 @@ export default function CollectWorkspace({ user, onLogout }) {
               <strong>Collect</strong>
             </div>
             <button
-              aria-label="Expected parcel notifications"
-              onClick={() => {
-                setListState({ search: "", filter: "INCOMING" });
-                nav({ tab: "Parcels" });
-              }}
+              aria-label="Notifications"
+              disabled={busy}
+              aria-haspopup="dialog"
+              aria-expanded={notificationsOpen}
+              onClick={() => setNotificationsOpen(true)}
             >
               <Bell size={23} />
               {preferences.notifications !== false &&
-                parcels.some((p) => p.collectStatus === "INCOMING") && (
+                ctx.notifications.some((n) => !n.read) && (
                   <span className="cl-alert-dot" />
                 )}
             </button>
@@ -410,7 +431,7 @@ export default function CollectWorkspace({ user, onLogout }) {
               aria-label="My profile"
               onClick={() => nav({ tab: "Profile" })}
             >
-              <img src="/assets/avatar.webp" alt="" />
+              <EmployeeAvatar employee={ctx.user} />
             </button>
           </header>
         )}
@@ -459,6 +480,7 @@ export default function CollectWorkspace({ user, onLogout }) {
             {!route.screen && route.tab === "Parcels" && <Parcels />}
             {!route.screen && route.tab === "History" && <History />}
             {!route.screen && route.tab === "Profile" && <Profile />}
+            {route.screen === "employee" && <CollectEmployeeProfile />}
             {scanner && (
               <ScanCamera
                 expectedId={route.parcelId}
@@ -512,6 +534,10 @@ export default function CollectWorkspace({ user, onLogout }) {
           </motion.div>
         </div>
         <div className="cl-task-action-host" ref={setActionHost} />
+        <CollectNotifications
+          open={notificationsOpen}
+          onClose={() => setNotificationsOpen(false)}
+        />
         <CollectFeedback
           feedback={feedback}
           onClose={() => setFeedback(null)}
