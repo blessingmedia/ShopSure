@@ -1,0 +1,18 @@
+
+Running 5 tests using 1 worker
+
+node.exe : (node:15288) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:15288) Wa... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\browser\collect-employee.spec.js:60:1 › Collect dashboard metrics and notification drawer (28.1s)
+  ok 2 tests\browser\collect-employee.spec.js:119:1 › Courier dashboard metric review (11.9s)
+  ok 3 tests\browser\collect-employee.spec.js:142:1 › Retailer dashboard metric review (11.5s)
+  ok 4 tests\browser\collect-employee.spec.js:163:1 › employee can edit personal profile while off duty, cancel safely and retain details after refresh (18.8s)
+  ok 5 tests\browser\collect-employee.spec.js:228:1 › employee inbox has an honest empty state at another centre (8.1s)
+
+  5 passed (1.5m)

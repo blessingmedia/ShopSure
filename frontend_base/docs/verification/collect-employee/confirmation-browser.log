@@ -1,0 +1,183 @@
+
+Running 5 tests using 1 worker
+
+node.exe : (node:7908) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:7908) War... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\browser\collect-employee.spec.js:60:1 › Collect dashboard metrics and notification drawer (17.6s)
+  x  2 tests\browser\collect-employee.spec.js:119:1 › Courier dashboard metric review (18.6s)
+(node:15420) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 3 tests\browser\collect-employee.spec.js:142:1 › Retailer dashboard metric review (18.9s)
+  x  4 tests\browser\collect-employee.spec.js:163:1 › employee can edit personal profile while off duty, cancel safely and retain details after refresh (1.5m)
+(node:1264) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 5 tests\browser\collect-employee.spec.js:228:1 › employee inbox has an honest empty state at another centre (7.5s)
+
+
+  1) tests\browser\collect-employee.spec.js:119:1 › Courier dashboard metric review ────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 77
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "description": "Ensure the main landmark is at top level",
+    +     "help": "Main landmark should not be contained in another landmark",
+    +     "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-main-is-top-level?application=playwright",
+    +     "id": "landmark-main-is-top-level",
+    +     "impact": "moderate",
+    +     "nodes": Array [
+    +       Object {
+    +         "all": Array [],
+    +         "any": Array [
+    +           Object {
+    +             "data": Object {
+    +               "role": "main",
+    +             },
+    +             "id": "landmark-is-top-level",
+    +             "impact": "moderate",
+    +             "message": "The main landmark is contained in another landmark.",
+    +             "relatedNodes": Array [],
+    +           },
+    +         ],
+    +         "failureSummary": "Fix any of the following:
+    +   The main landmark is contained in another landmark.",
+    +         "html": "<main class=\"c-scroll\">",
+    +         "impact": "moderate",
+    +         "none": Array [],
+    +         "target": Array [
+    +           ".c-scroll",
+    +         ],
+    +       },
+    +     ],
+    +     "tags": Array [
+    +       "cat.semantics",
+    +       "best-practice",
+    +     ],
+    +   },
+    +   Object {
+    +     "description": "Ensure the document has at most one main landmark",
+    +     "help": "Document should not have more than one main landmark",
+    +     "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-no-duplicate-main?application=playwright",
+    +     "id": "landmark-no-duplicate-main",
+    +     "impact": "moderate",
+    +     "nodes": Array [
+    +       Object {
+    +         "all": Array [],
+    +         "any": Array [
+    +           Object {
+    +             "data": null,
+    +             "id": "page-no-duplicate-main",
+    +             "impact": "moderate",
+    +             "message": "Document has more than one main landmark",
+    +             "relatedNodes": Array [
+    +               Object {
+    +                 "html": "<main class=\"device-shell\" aria-label=\"Interactive ShopSure Android phone preview\">",
+    +                 "target": Array [
+    +                   ".device-shell",
+    +                 ],
+    +               },
+    +             ],
+    +           },
+    +         ],
+    +         "failureSummary": "Fix any of the following:
+    +   Document has more than one main landmark",
+    +         "html": "<main class=\"c-scroll\">",
+    +         "impact": "moderate",
+    +         "none": Array [],
+    +         "target": Array [
+    +           ".c-scroll",
+    +         ],
+    +       },
+    +     ],
+    +     "tags": Array [
+    +       "cat.semantics",
+    +       "best-practice",
+    +     ],
+    +   },
+    + ]
+
+      137 |       (await new AxeBuilder({ page }).include(".courier-workspace").analyze())
+      138 |         .violations,
+    > 139 |     ).toEqual([]);
+          |       ^
+      140 |   }
+      141 | });
+      142 | test("Retailer dashboard metric review", async ({ page }) => {
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect-employee.spec.js:139:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-employee-Courier-dashboard-metric-review\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-employee-Courier-dashboard-metric-review\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-employee-Courier-dashboard-metric-review\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-employee-Courier-dashboard-metric-review\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) tests\browser\collect-employee.spec.js:163:1 › employee can edit personal profile while off duty, cancel safely and retain details after refresh 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.click: Test timeout of 90000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Save profile', exact: true })
+        - locator resolved to <button disabled tabindex="0" type="submit" class="cl-button  " form="collect-employee-form">Save profile</button>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is not enabled
+        - retrying click action
+        - waiting 20ms
+        2 × waiting for element to be visible, enabled and stable
+          - element is not enabled
+        - retrying click action
+          - waiting 100ms
+        5 × waiting for element to be visible, enabled and stable
+          - element is not enabled
+        - retrying click action
+          - waiting 500ms
+        - waiting for element to be visible, enabled and stable
+      - element was detached from the DOM, retrying
+
+
+      201 |   await expect(page.getByRole("alert")).toBeVisible();
+      202 |   await context.setOffline(false);
+    > 203 |   await page.getByRole("button", { name: "Save profile", exact: true }).click();
+          |                                                                         ^
+      204 |   await expect(
+      205 |     page.getByRole("heading", { name: "Rudo Ncube", exact: true }),
+      206 |   ).toBeVisible();
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect-employee.spec.js:203:73
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-employee-employee--60e97-etain-details-after-refresh\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-employee-employee--60e97-etain-details-after-refresh\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-employee-employee--60e97-etain-details-after-refresh\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-employee-employee--60e97-etain-details-after-refresh\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    tests\browser\collect-employee.spec.js:119:1 › Courier dashboard metric review ─────────────────
+    tests\browser\collect-employee.spec.js:163:1 › employee can edit personal profile while off duty, cancel safely and retain details after refresh 
+  3 passed (3.0m)

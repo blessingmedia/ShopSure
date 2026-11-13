@@ -1,5 +1,7 @@
 # ShopSure Collect
 
+The latest [employee workspace follow-up](COLLECT_EMPLOYEE_WORKSPACE.md) adds the staff notification drawer, editable personal profiles and shared readable dashboard metrics.
+
 The subsequent [premium experience pass](COLLECT_PREMIUM_EXPERIENCE.md) updates focused navigation, credential issuance and the verification/completion UI. Historical counts and captures below describe the earlier refinement.
 
 

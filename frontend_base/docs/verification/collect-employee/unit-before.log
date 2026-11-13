@@ -1,0 +1,45 @@
+✖ employee edits personal details while off duty without changing their assignment (49.9971ms)
+✔ employee contact fields and photo sources are validated before persistence (4.7082ms)
+✖ staff notifications are centre scoped, private customer notifications stay private, read status is per employee (3.0277ms)
+✖ new custody events record the employee name without rewriting earlier receipts (3.2237ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 1
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1228.1376
+
+✖ failing tests:
+
+test at tests\collect-employee.test.js:7:1
+✖ employee edits personal details while off duty without changing their assignment (49.9971ms)
+  TypeError: C.saveCollectEmployeeProfile is not a function
+      at TestContext.<anonymous> (file:///C:/Users/User/Documents/aiDo/ShopSure/frontend_base/tests/collect-employee.test.js:9:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.start (node:internal/test_runner/test:1096:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17)
+
+test at tests\collect-employee.test.js:18:1
+✖ staff notifications are centre scoped, private customer notifications stay private, read status is per employee (3.0277ms)
+  TypeError: C.collectNotifications is not a function
+      at TestContext.<anonymous> (file:///C:/Users/User/Documents/aiDo/ShopSure/frontend_base/tests/collect-employee.test.js:20:15)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7)
+
+test at tests\collect-employee.test.js:24:1
+✖ new custody events record the employee name without rewriting earlier receipts (3.2237ms)
+  TypeError: C.saveCollectEmployeeProfile is not a function
+      at TestContext.<anonymous> (file:///C:/Users/User/Documents/aiDo/ShopSure/frontend_base/tests/collect-employee.test.js:25:69)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7)

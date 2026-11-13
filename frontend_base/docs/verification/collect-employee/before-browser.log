@@ -1,0 +1,58 @@
+
+Running 3 tests using 1 worker
+
+node.exe : (node:18812) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:18812) Wa... env being set.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(Use `node --trace-warnings ...` to show where the warning was created)
+  x  1 tests\browser\collect-employee.spec.js:9:1 › Collect dashboard metrics and notification drawer (49.5s)
+(node:2128) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 2 tests\browser\collect-employee.spec.js:10:1 › Courier dashboard metric review (25.0s)
+  ok 3 tests\browser\collect-employee.spec.js:11:1 › Retailer dashboard metric review (22.0s)
+
+
+  1) tests\browser\collect-employee.spec.js:9:1 › Collect dashboard metrics and notification drawer 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: 'Notifications', exact: true })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Notifications', exact: true }) with timeout 15000ms
+      - waiting for getByRole('dialog', { name: 'Notifications', exact: true })
+
+
+       7 | async function capture(page,name){await fs.mkdir(dir,{recursive:true});for(const [width,height] of [[360,800],[375,667],[390,844],[412,915]]){await page.setViewportSize({width,height});await page.screenshot({path:`${dir}/${name}-${width}.png`,scale:'css'});}await page.setViewportSize({width:390,height:844});}
+       8 | async function collectTab(page,name){await page.getByRole('navigation',{name:'Collect navigation'}).getByRole('button',{name,exact:true}).click();}
+    >  9 | test('Collect dashboard metrics and notification drawer',async({page})=>{await login(page,'Collect Operator');await expect(page.getByRole('heading',{name:'ShopSure Collect',exact:true})).toBeVisible();await capture(page,'collect-dashboard');await page.getByRole('button',{name:audit?'Expected parcel notifications':'Notifications',exact:true}).click();await expect(page.getByRole('dialog',{name:'Notifications',exact:true})).toBeVisible();});
+         |                                                                                                                                                                                                                                                                                                                                                                                                                                          ^
+      10 | test('Courier dashboard metric review',async({page})=>{await login(page,'Tawanda Moyo');const load=page.getByRole('button',{name:'Load shared courier demo',exact:true});if(await load.isVisible())await load.click();await expect(page.locator('.c-metrics')).toBeVisible();await capture(page,'courier-tasks');});
+      11 | test('Retailer dashboard metric review',async({page})=>{await login(page,'Boutique Operations');await expect(page.getByRole('heading',{name:/Good (morning|afternoon|evening)/})).toBeVisible();await capture(page,'studio-overview');await page.getByRole('navigation',{name:'Studio navigation'}).getByRole('button',{name:'Insights',exact:true}).click();await capture(page,'studio-insights');});
+      12 |
+        at C:\Users\User\Documents\aiDo\ShopSure\frontend_base\tests\browser\collect-employee.spec.js:9:426
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\collect-employee-Collect-d-3c9ac-ics-and-notification-drawer\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\collect-employee-Collect-d-3c9ac-ics-and-notification-drawer\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\collect-employee-Collect-d-3c9ac-ics-and-notification-drawer\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\collect-employee-Collect-d-3c9ac-ics-and-notification-drawer\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    tests\browser\collect-employee.spec.js:9:1 › Collect dashboard metrics and notification drawer ─
+  2 passed (3.1m)
