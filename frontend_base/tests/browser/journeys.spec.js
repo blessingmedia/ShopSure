@@ -50,7 +50,7 @@ test("A C D E: required variant, cart persistence, auth gate, quotation and trut
   await page.getByRole("button", { name: "Confirm variant" }).click();
   await page.getByRole("button", { name: "Continue to Checkout" }).click();
   await expect(
-    page.getByText("Sign in or create a customer demo account", {
+    page.getByText("Your bag is waiting. Sign in to finish checkout.", {
       exact: false,
     }),
   ).toBeVisible();

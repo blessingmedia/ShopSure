@@ -1,0 +1,53 @@
+/* ReUI's additive semantic tokens. Existing commerce and custody styles remain scoped. */
+:root {
+  --background: 48 23% 96%;
+  --foreground: 156 16% 13%;
+  --card: 0 0% 100%;
+  --card-foreground: 156 16% 13%;
+  --primary: 158 83% 24%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 150 14% 92%;
+  --secondary-foreground: 156 16% 20%;
+  --muted: 145 12% 93%;
+  --muted-foreground: 152 8% 39%;
+  --accent: 150 24% 91%;
+  --accent-foreground: 158 70% 22%;
+  --border: 146 13% 86%;
+  --input: 146 13% 86%;
+  --ring: 158 83% 30%;
+  --success: 158 70% 35%;
+  --success-foreground: 158 74% 22%;
+  --warning: 36 89% 48%;
+  --warning-foreground: 30 80% 27%;
+  --info: 213 65% 50%;
+  --info-foreground: 213 65% 30%;
+  --destructive: 5 65% 48%;
+  --destructive-foreground: 5 65% 31%;
+  --invert: 155 17% 15%;
+  --invert-foreground: 45 25% 96%;
+  --focus: 158 83% 24%;
+  --focus-foreground: 0 0% 100%;
+}
+.dark {
+  --background: 154 13% 10%;
+  --foreground: 80 15% 92%;
+  --card: 155 10% 14%;
+  --card-foreground: 80 15% 92%;
+  --primary: 157 56% 61%;
+  --primary-foreground: 157 65% 10%;
+  --secondary: 152 10% 20%;
+  --secondary-foreground: 80 15% 92%;
+  --muted: 154 10% 19%;
+  --muted-foreground: 143 10% 69%;
+  --accent: 157 18% 21%;
+  --accent-foreground: 157 60% 74%;
+  --border: 151 8% 26%;
+  --input: 151 8% 26%;
+  --ring: 157 56% 61%;
+  --success: 155 55% 64%;
+  --warning: 39 85% 69%;
+  --info: 213 78% 73%;
+  --destructive: 7 75% 73%;
+  --invert: 144 12% 79%;
+  --invert-foreground: 155 17% 12%;
+}

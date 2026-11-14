@@ -1,246 +1,364 @@
+﻿import React, { useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Mail,
+  LockKeyhole,
+  UserRound,
+  ShieldCheck,
+  LoaderCircle,
+} from "lucide-react";
 import {
   validateCustomerForm,
   requestDemoRecovery,
 } from "../services/authMock";
-import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Eye,
-  EyeOff,
-  LockKeyhole,
-  Mail,
-  UserRound,
-  ChevronRight,
-} from "lucide-react";
 import { ASSET } from "../data/catalog";
-import { tap } from "../components/UI";
-
+import { Button } from "../components/ui/button";
+import { ThemeToggle } from "../theme/ThemeProvider";
+import "./auth.css";
+function GoogleMark() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285f4"
+        d="M21.8 12.2c0-.7-.1-1.5-.2-2.2H12v4.2h5.5a4.8 4.8 0 0 1-2 3.1V20h3.4c2-1.9 2.9-4.5 2.9-7.8Z"
+      />
+      <path
+        fill="#34a853"
+        d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.7a6.4 6.4 0 0 1-9.5-3.4H2.5v2.8A10.4 10.4 0 0 0 12 22Z"
+      />
+      <path
+        fill="#fbbc05"
+        d="M6 13.4a6.2 6.2 0 0 1 0-3.8V6.8H2.5a10.2 10.2 0 0 0 0 9.4L6 13.4Z"
+      />
+      <path
+        fill="#ea4335"
+        d="M12 5.2c1.6 0 3 .6 4.1 1.6l3.1-3.1A10.1 10.1 0 0 0 2.5 6.8L6 9.6A6.2 6.2 0 0 1 12 5.2Z"
+      />
+    </svg>
+  );
+}
 export default function AuthScreen({
   onBack,
   onSignIn,
-  onSocial,
-  onToast,
   pendingCheckout,
   onPartner,
 }) {
-  const [mode, setMode] = useState("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(false);
-  const [recovery, setRecovery] = useState("");
-  const [error, setError] = useState("");
-  const [name, setName] = useState("");
-  const submit = (e) => {
-    e.preventDefault();
+  const [mode, setMode] = useState("login"),
+    [email, setEmail] = useState(""),
+    [password, setPassword] = useState(""),
+    [name, setName] = useState(""),
+    [showPassword, setShowPassword] = useState(false),
+    [remember, setRemember] = useState(false),
+    [error, setError] = useState(""),
+    [recovery, setRecovery] = useState(""),
+    [busy, setBusy] = useState(false),
+    [googleNotice, setGoogleNotice] = useState("");
+  const form = useRef(null),
+    lock = useRef(false);
+  function changeMode(next) {
+    setMode(next);
     setError("");
+    setRecovery("");
+    setGoogleNotice("");
+  }
+  async function submit(e) {
+    e.preventDefault();
+    if (lock.current) return;
+    setError("");
+    setRecovery("");
     try {
       validateCustomerForm({ email, password, name }, mode);
-      if (mode === "reset") {
-        setRecovery(requestDemoRecovery(email));
-        return;
-      }
-    } catch (error) {
-      setError(error.message);
+    } catch (err) {
+      setError(err.message);
+      const field = !email.trim()
+        ? "email"
+        : mode === "signup" && !name.trim()
+          ? "name"
+          : "password";
+      form.current?.elements.namedItem(field)?.focus();
       return;
     }
-    onSignIn({ email, name: name.trim() || "ShopSure Shopper", remember });
-  };
+    if (mode === "reset") {
+      setRecovery(requestDemoRecovery(email));
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
+    try {
+      await onSignIn({
+        email,
+        name: name.trim() || "ShopSure Shopper",
+        remember,
+        mode,
+      });
+    } catch (err) {
+      setError(err.message || "Could not sign in. Please try again.");
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  function google() {
+    const configured = import.meta.env.VITE_GOOGLE_AUTH_URL;
+    if (!configured) {
+      setGoogleNotice(
+        "Google sign-in is not connected to this demo yet. Continue with email below; no Google account has been signed in.",
+      );
+      return;
+    }
+    try {
+      const target = new URL(configured, location.origin);
+      if (target.protocol !== "https:" && target.origin !== location.origin)
+        throw Error();
+      location.assign(target.href);
+    } catch {
+      setGoogleNotice(
+        "The Google sign-in connection needs attention. Continue with email or contact ShopSure support.",
+      );
+    }
+  }
   return (
-    <div className="h-full bg-white flex flex-col min-h-0">
-      <div className="scroll-area flex-1 overflow-y-auto pb-8">
-        <div className="auth-hero">
-          <img
-            src={`${ASSET}editorial.webp`}
-            alt="ShopSure emerald fashion edit"
-          />
-          <button aria-label="Go back" onClick={onBack}>
-            ← Back
+    <div className="ss-auth">
+      <div className="ss-auth-main">
+        <header className="ss-auth-header">
+          <button
+            type="button"
+            className="ss-auth-back"
+            onClick={onBack}
+            aria-label="Back"
+          >
+            <ArrowLeft size={18} />
+            <span>Back</span>
           </button>
           <img
-            className="auth-logo"
-            src={`${ASSET}logo-header.webp`}
+            src={`${ASSET}shopsure_logo_transparent_background.png`}
             alt="ShopSure"
           />
-        </div>
-        <motion.div
-          initial={{ y: 18, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="bg-white relative z-10 rounded-t-[28px] -mt-[13px] px-5 pt-5 pb-5"
-        >
-          <>
-            <motion.div
-              key={mode}
-              initial={false}
-              animate={{ opacity: 1, x: 0 }}
-
-              transition={{ duration: 0.2 }}
-            >
-              <h1 className="text-[30px] leading-none font-black tracking-[-.055em] text-[#111a2c]">
-                {mode === "login" ? (
-                  <>
-                    Welcome <span className="text-brand-700">Back</span>
-                  </>
-                ) : mode === "signup" ? (
-                  <>
-                    Join <span className="text-brand-700">ShopSure</span>
-                  </>
-                ) : (
-                  <>
-                    Reset <span className="text-brand-700">Password</span>
-                  </>
-                )}
-              </h1>
-              <p className="text-[13px] text-[#808591] leading-[19px] mt-2 mb-5">
-                {mode === "login"
-                  ? "Sign in to continue shopping your favorite looks."
-                  : mode === "signup"
-                    ? "Your next favorite find is just a tap away."
-                    : "Enter your email or phone to start account recovery."}
-              </p>
-            </motion.div>
-          </>
-          {pendingCheckout && (
-            <p className="demo-note">
-              Sign in or create a customer demo account to continue checkout.
-              Your bag is saved.
-            </p>
-          )}
-          {recovery && (
-            <p role="status" className="demo-note">
-              {recovery}
-            </p>
-          )}
-          <form onSubmit={submit} className="space-y-3" noValidate>
-            {mode === "signup" && (
-              <label className="auth-input">
-                <UserRound size={19} className="shrink-0" />
-                <input
-                  type="text"
-                  placeholder="Your name"
-                  aria-label="Your name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-            )}
-            <label className="auth-input">
-              <Mail size={19} className="shrink-0" />
-              <input
-                type="text"
-                inputMode="email"
-                autoComplete="username"
-                placeholder="Email or phone number"
-                aria-label="Email or phone number"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  setError("");
-                }}
-              />
-            </label>
-            {mode !== "reset" && (
-              <label className="auth-input">
-                <LockKeyhole size={19} className="shrink-0" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Password"
-                  autoComplete={
-                    mode === "signup" ? "new-password" : "current-password"
-                  }
-                  aria-label="Password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError("");
-                  }}
-                />
-                <button
-                  type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword((p) => !p)}
-                  className="text-[#77808b]"
-                >
-                  {showPassword ? <Eye size={19} /> : <EyeOff size={19} />}
-                </button>
-              </label>
-            )}
-            {error && (
-              <p
-                role="alert"
-                className="text-[#cf3642] text-[11px] font-medium"
-              >
-                {error}
-              </p>
-            )}
-            {mode === "login" && (
-              <div className="flex items-center justify-between gap-1 py-1">
-                <label className="text-[11px] flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                  />
-                  <span
-                    className={`w-[20px] h-[20px] rounded-[5px] grid place-items-center border ${remember ? "bg-brand-600 border-brand-600 text-white" : "border-[#d5dbe0]"}`}
-                  >
-                    {remember && <Check size={16} />}
-                  </span>
-                  <span>Remember demo profile</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("reset");
-                    setError("");
-                  }}
-                  className="text-[11px] font-semibold text-brand-700"
-                >
-                  Forgot Password?
-                </button>
-              </div>
-            )}
-            <motion.button
-              {...tap}
-              type="submit"
-              className="w-full rounded-full h-[49px] flex items-center justify-center gap-3 text-white font-extrabold text-[17px] bg-gradient-to-r from-brand-700 via-[#008044] to-[#54bd2c] shadow-[0_7px_16px_rgba(0,120,40,.15)]"
-            >
-              {mode === "login"
-                ? "Log In"
-                : mode === "signup"
-                  ? "Create Account"
-                  : "Request demo recovery"}
-              <ArrowRight size={21} />
-            </motion.button>
-          </form>
-          <div className="flex justify-center items-center gap-1 mt-6 text-[12px] text-[#848994]">
-            {mode === "login"
-              ? "Don't have an account?"
-              : mode === "signup"
-                ? "Already have an account?"
-                : "Remember your password?"}
-            <button
-              className="text-brand-700 font-semibold"
-              onClick={() => {
-                setMode(mode === "login" ? "signup" : "login");
-                setError("");
-              }}
-            >
-              {mode === "login" ? "Sign Up" : "Log In"}
-            </button>
+          <ThemeToggle />
+        </header>
+        <div className="ss-auth-content">
+          <div className="ss-auth-mobile-image">
+            <img src={`${ASSET}editorial.webp`} alt="ShopSure fashion edit" />
+            <span>Your next good find.</span>
           </div>
-          <button className="secondary" onClick={onPartner}>
-            Partner & staff demo access
-          </button>
-          <p className="text-center mt-4 text-[10px] text-[#9fa9a3]">
-            DEMO • Use fictional credentials. No password is stored.
-          </p>
-        </motion.div>
+          <div className="ss-auth-form">
+            <h1>
+              {mode === "signup"
+                ? "A little more you."
+                : mode === "reset"
+                  ? "Let’s get you back."
+                  : "Welcome back."}
+            </h1>
+            <p className="ss-auth-description">
+              {mode === "signup"
+                ? "Make space for your next favourite find."
+                : mode === "reset"
+                  ? "Enter your email or phone number to request recovery."
+                  : pendingCheckout
+                    ? "Your bag is waiting. Sign in to finish checkout."
+                    : "Your favourites. Your finds. All right here."}
+            </p>
+            {mode !== "reset" && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={google}
+                >
+                  <GoogleMark />
+                  Continue with Google
+                </Button>
+                {googleNotice && (
+                  <p className="ss-auth-notice" role="status">
+                    {googleNotice}
+                  </p>
+                )}
+                <div className="ss-auth-divider">
+                  <span>or continue with email</span>
+                </div>
+              </>
+            )}
+            <form ref={form} onSubmit={submit} noValidate>
+              {mode === "signup" && (
+                <label className="ss-auth-field">
+                  <span>Your name</span>
+                  <div>
+                    <UserRound size={18} />
+                    <input
+                      name="name"
+                      autoComplete="name"
+                      aria-label="Your name"
+                      placeholder="How should we call you?"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      maxLength={80}
+                    />
+                  </div>
+                </label>
+              )}
+              <label className="ss-auth-field">
+                <span>Email or phone number</span>
+                <div>
+                  <Mail size={18} />
+                  <input
+                    name="email"
+                    type="text"
+                    inputMode="email"
+                    autoComplete="username"
+                    aria-label="Email or phone number"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setError("");
+                    }}
+                    maxLength={120}
+                  />
+                </div>
+              </label>
+              {mode !== "reset" && (
+                <label className="ss-auth-field">
+                  <span>Password</span>
+                  <div>
+                    <LockKeyhole size={18} />
+                    <input
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={
+                        mode === "signup" ? "new-password" : "current-password"
+                      }
+                      aria-label="Password"
+                      placeholder={
+                        mode === "signup"
+                          ? "At least 6 characters"
+                          : "Your password"
+                      }
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setError("");
+                      }}
+                      maxLength={128}
+                    />
+                    <button
+                      type="button"
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </label>
+              )}
+              {mode === "login" && (
+                <div className="ss-auth-options">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={(e) => setRemember(e.target.checked)}
+                    />
+                    <span>Remember demo profile</span>
+                  </label>
+                  <button type="button" onClick={() => changeMode("reset")}>
+                    Forgot Password?
+                  </button>
+                </div>
+              )}
+              {mode === "signup" && (
+                <p className="ss-auth-helper">
+                  Demo account only. Your password is never stored.
+                </p>
+              )}
+              {error && (
+                <p className="ss-auth-error" role="alert">
+                  {error}
+                </p>
+              )}
+              {recovery && (
+                <p className="ss-auth-notice" role="status">
+                  {recovery}
+                </p>
+              )}
+              <Button type="submit" size="lg" disabled={busy}>
+                <span>
+                  {busy
+                    ? "Signing you in…"
+                    : mode === "login"
+                      ? "Log In"
+                      : mode === "signup"
+                        ? "Create Account"
+                        : "Request demo recovery"}
+                </span>
+                {busy ? (
+                  <LoaderCircle className="ss-auth-spinner" size={18} />
+                ) : (
+                  <ArrowRight className="ss-auth-submit-arrow" size={18} />
+                )}
+              </Button>
+            </form>
+            <div className="ss-auth-switch">
+              <span>
+                {mode === "login"
+                  ? "New to ShopSure?"
+                  : mode === "signup"
+                    ? "Already found us?"
+                    : "Remember your password?"}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  changeMode(mode === "login" ? "signup" : "login")
+                }
+              >
+                {mode === "login" ? "Sign Up" : "Log In"}
+              </button>
+            </div>
+            <button
+              className="ss-auth-partner"
+              type="button"
+              onClick={onPartner}
+            >
+              Partner & staff demo access
+              <ArrowRight size={16} />
+            </button>
+            <p className="ss-auth-demo">
+              <ShieldCheck size={14} />
+              Demo workspace · use fictional details
+            </p>
+          </div>
+        </div>
+        <footer className="ss-auth-footer">
+          <span>ShopSure · Zimbabwe</span>
+          <span>Find your kind of good.</span>
+        </footer>
       </div>
+      <aside className="ss-auth-editorial" aria-label="ShopSure fashion edit">
+        <img
+          src={`${ASSET}editorial.webp`}
+          alt="A ShopSure fashion look in emerald and ivory"
+        />
+        <div className="ss-auth-editorial-copy">
+          <span>THE SHOPSURE EDIT</span>
+          <h2>
+            Good finds.
+            <br />
+            Great days.
+          </h2>
+          <p>A wardrobe that feels like you.</p>
+          <div>
+            <span>Harare</span>
+            <span>Gweru</span>
+            <span>And the towns in between.</span>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

@@ -1,0 +1,1 @@
+frontend_base/src/App.jsx:122:        duration: 0.78,

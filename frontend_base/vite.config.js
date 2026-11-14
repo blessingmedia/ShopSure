@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { sharedDemoPlugin } from "./dev/sharedDemoStore.js";
 
 export default defineConfig({
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     react(),
     sharedDemoPlugin(

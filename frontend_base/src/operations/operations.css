@@ -14,7 +14,7 @@
 .op-app {
   height: 100dvh;
   display: flex;
-  background: #f8f9f7;
+  background: var(--op-background);
   width: 100%;
   overflow: hidden;
 }
@@ -23,11 +23,7 @@
 .op-dialog button,
 .op-dialog a {
   -webkit-tap-highlight-color: transparent;
-  transition:
-    background 0.18s,
-    color 0.18s,
-    box-shadow 0.18s,
-    transform 0.18s;
+  transition: background-color 200ms, color 200ms;
 }
 .op-app button:active,
 .op-dialog button:active {
@@ -51,7 +47,7 @@
   flex-direction: column;
   border-right: 1px solid var(--op-border);
   padding: 30px 16px 20px;
-  background: #fcfdfa;
+  background: var(--op-sidebar-surface);
 }
 .op-logo {
   display: flex;
@@ -74,7 +70,7 @@
   margin-top: 4px;
 }
 .op-nav-label {
-  color: #59695d;
+  color: var(--op-muted);
   font-size: 10px;
   letter-spacing: 0.15em;
   font-weight: 650;
@@ -94,7 +90,7 @@
   gap: 16px;
   padding: 13px 15px;
   border-radius: 9px;
-  color: #35453b;
+  color: var(--op-ink);
   font-weight: 550;
   text-decoration: none;
   min-height: 48px;
@@ -106,7 +102,7 @@
 .op-sidebar nav a:hover,
 .op-sidebar-bottom > a:hover,
 .op-drawer nav a:hover {
-  background: #edf3ed;
+  background: var(--op-hover);
 }
 .op-sidebar nav a[aria-current],
 .op-drawer nav a[aria-current] {
@@ -201,11 +197,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid #cbd4cc;
-  background: #ffffffb0;
+  border: 1px solid var(--op-border);
+  background: var(--op-surface);
   border-radius: 10px;
   padding: 12px 14px;
-  color: #6a746e;
+  color: var(--op-muted);
   font-size: 12px;
 }
 .op-global-search kbd {
@@ -223,7 +219,7 @@
   justify-content: center;
   border: 1px solid var(--op-border);
   border-radius: 9px;
-  background: white;
+  background: var(--op-surface);
   flex-shrink: 0;
 }
 .op-icon:hover {
@@ -259,7 +255,7 @@
   justify-content: space-between;
   align-items: center;
   margin: 0 0 20px;
-  color: #59695d;
+  color: var(--op-muted);
   font-size: 10px;
   letter-spacing: 0.08em;
 }
@@ -284,10 +280,10 @@
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  color: #59695d;
+  color: var(--op-muted);
 }
 .op-card {
-  background: white;
+  background: var(--op-surface);
   border: 1px solid var(--op-border);
   box-shadow: 0 2px 5px #183a2410;
   border-radius: 12px;
@@ -356,7 +352,7 @@
 }
 .op-metric > span > span {
   font-size: 12px;
-  color: #5a685e;
+  color: var(--op-muted);
   display: block;
 }
 .op-metric-icon {
@@ -404,13 +400,13 @@ button.op-metric:hover .op-metric-arrow {
   align-items: center;
   gap: 12px;
   width: 100%;
-  border: 1px solid #e8ece8;
+  border: 1px solid var(--op-border);
   border-radius: 10px;
   padding: 16px 12px;
   text-align: left;
 }
 .op-task:hover {
-  background: #f8fbf8;
+  background: var(--op-hover);
 }
 .op-task-icon {
   display: grid;
@@ -452,7 +448,7 @@ button.op-metric:hover .op-metric-arrow {
 .op-chart text {
   font-family: inherit;
   font-size: 11px;
-  fill: #637368;
+  fill: var(--op-muted);
 }
 .op-corridor {
   display: grid;
@@ -471,7 +467,7 @@ button.op-metric:hover .op-metric-arrow {
 .op-corridor > div:before {
   content: "";
   height: 2px;
-  background: #d8e4da;
+  background: var(--op-border);
   position: absolute;
   left: -50%;
   right: 50%;
@@ -489,7 +485,7 @@ button.op-metric:hover .op-metric-arrow {
   border-radius: 50%;
   background: #eef2ee;
   color: #75867a;
-  border: 1px solid #dbe4dc;
+  border: 1px solid var(--op-border);
 }
 .op-corridor > div > span.active {
   background: var(--op-green);
@@ -518,10 +514,10 @@ button.op-metric:hover .op-metric-arrow {
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid #cdd7cf;
+  border: 1px solid var(--op-border);
   border-radius: 8px;
   padding: 0 12px;
-  background: white;
+  background: var(--op-surface);
   flex: 1;
   min-width: 160px;
   color: #647468;
@@ -547,9 +543,9 @@ button.op-metric:hover .op-metric-arrow {
 .op-dialog select,
 .op-field input,
 .op-field textarea {
-  border: 1px solid #cdd7cf;
+  border: 1px solid var(--op-border);
   border-radius: 8px;
-  background: white;
+  background: var(--op-surface);
   padding: 10px 12px;
   font: inherit;
   font-size: 12px;
@@ -591,9 +587,9 @@ button.op-metric:hover .op-metric-arrow {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid #cad5cd;
+  border: 1px solid var(--op-border);
   border-radius: 8px;
-  background: white;
+  background: var(--op-surface);
   padding: 10px 16px;
   font-size: 12px;
   font-weight: 600;
@@ -602,7 +598,7 @@ button.op-metric:hover .op-metric-arrow {
   color: var(--op-ink);
 }
 .op-button:hover {
-  background: #f0f6f1;
+  background: var(--op-mint);
 }
 .op-button.primary {
   color: white;
@@ -650,7 +646,7 @@ button.op-metric:hover .op-metric-arrow {
   white-space: normal;
 }
 .op-badge.green {
-  background: #e5f5e8;
+  background: var(--op-mint);
   color: #155c34;
 }
 .op-badge.amber {
@@ -662,8 +658,8 @@ button.op-metric:hover .op-metric-arrow {
   color: #a02c23;
 }
 .op-badge.neutral {
-  background: #edf1ee;
-  color: #526359;
+  background: var(--op-hover);
+  color: var(--op-muted);
 }
 .op-table-wrap {
   width: 100%;
@@ -676,9 +672,9 @@ button.op-metric:hover .op-metric-arrow {
 }
 .op-table th {
   font-size: 11px;
-  color: #536258;
+  color: var(--op-muted);
   font-weight: 650;
-  background: #f0f6f1;
+  background: var(--op-mint);
   padding: 13px 10px;
 }
 .op-table th:first-child {
@@ -694,7 +690,7 @@ button.op-metric:hover .op-metric-arrow {
   text-align: left;
 }
 .op-table td {
-  border-bottom: 1px solid #e6ebe6;
+  border-bottom: 1px solid var(--op-border);
   padding: 17px 10px;
   overflow-wrap: anywhere;
   max-width: 240px;
@@ -703,7 +699,7 @@ button.op-metric:hover .op-metric-arrow {
   border-bottom: 0;
 }
 .op-table tbody tr:hover {
-  background: #f9fcf9;
+  background: var(--op-hover);
 }
 .op-row-action {
   width: 30px;
@@ -766,7 +762,7 @@ button.op-metric:hover .op-metric-arrow {
   gap: 10px;
   padding: 13px 15px;
   border: 1px solid #dcebdd;
-  background: #f0f7f0;
+  background: var(--op-mint);
   border-radius: 8px;
   font-size: 11px;
   color: #40634c;
@@ -795,7 +791,7 @@ button.op-metric:hover .op-metric-arrow {
 .op-empty h3 {
   font-size: 15px;
   font-weight: 600;
-  color: #475b4e;
+  color: var(--op-ink);
   margin: 5px 0;
 }
 .op-empty p {
@@ -874,7 +870,7 @@ button.op-metric:hover .op-metric-arrow {
 .op-tabs {
   display: flex;
   gap: 12px;
-  border-bottom: 1px solid #d6dfd7;
+  border-bottom: 1px solid var(--op-border);
   margin-bottom: 24px;
   flex-wrap: wrap;
 }
@@ -899,7 +895,7 @@ button.op-metric:hover .op-metric-arrow {
   font-weight: 650;
 }
 .op-tabs > button:hover {
-  background: #f1f6f1;
+  background: var(--op-hover);
 }
 .op-approval-grid {
   display: grid;
@@ -947,12 +943,12 @@ button.op-metric:hover .op-metric-arrow {
   overflow-wrap: anywhere;
 }
 .op-applications > button:hover {
-  background: #f0f7f1;
+  background: var(--op-mint);
 }
 .op-business-meta {
   display: flex;
   gap: 15px;
-  background: #f0f7f1;
+  background: var(--op-mint);
   border-radius: 8px;
   padding: 14px;
   margin-top: 17px;
@@ -963,7 +959,7 @@ button.op-metric:hover .op-metric-arrow {
   gap: 10px;
   flex: 1;
   min-width: 0;
-  border-right: 1px solid #d8e7dc;
+  border-right: 1px solid var(--op-border);
   padding-right: 10px;
 }
 .op-business-meta > div:last-child {
@@ -992,7 +988,7 @@ button.op-metric:hover .op-metric-arrow {
   margin-top: 14px;
 }
 .op-documents > button {
-  background: #fafcf9;
+  background: var(--op-hover);
   border: 1px solid var(--op-border);
   border-radius: 9px;
   padding: 12px;
@@ -1006,8 +1002,8 @@ button.op-metric:hover .op-metric-arrow {
   align-items: center;
   justify-content: center;
   color: #6b9178;
-  background: #f0f5ed;
-  border: 1px solid #e2eadd;
+  background: var(--op-mint);
+  border: 1px solid var(--op-border);
   border-radius: 4px;
   margin-bottom: 12px;
 }
@@ -1086,12 +1082,12 @@ button.op-metric:hover .op-metric-arrow {
   display: none;
 }
 .op-dialog {
-  border: 1px solid #d8e2da;
+  border: 1px solid var(--op-border);
   border-radius: 15px;
   width: min(540px, calc(100% - 32px));
   max-height: calc(100dvh - 48px);
   padding: 0;
-  background: #fff;
+  background: var(--op-surface);
   box-shadow: 0 25px 80px #12351c25;
   margin: auto;
   overflow: auto;
@@ -1104,7 +1100,7 @@ button.op-metric:hover .op-metric-arrow {
   backdrop-filter: blur(2px);
 }
 .op-dialog[open] {
-  animation: op-enter 0.18s ease-out;
+  animation: op-enter 200ms cubic-bezier(0.22,1,0.36,1);
 }
 .op-dialog-head {
   display: flex;
@@ -1115,7 +1111,7 @@ button.op-metric:hover .op-metric-arrow {
   border-bottom: 1px solid var(--op-border);
   position: sticky;
   top: 0;
-  background: white;
+  background: var(--op-surface);
   z-index: 2;
 }
 .op-dialog-head > h2 {
@@ -1125,7 +1121,7 @@ button.op-metric:hover .op-metric-arrow {
 }
 .op-dialog-head > .op-icon {
   border: 0;
-  background: #f3f6f1;
+  background: var(--op-hover);
   width: 34px;
   height: 34px;
 }
@@ -1241,7 +1237,7 @@ button.op-metric:hover .op-metric-arrow {
   left: calc(50% + 118px);
   transform: translateX(-50%);
   max-width: calc(100% - 280px);
-  background: #fff;
+  background: var(--op-surface);
   border: 1px solid #c8ddce;
   border-left: 4px solid var(--op-green);
   box-shadow: 0 8px 25px #173e2020;
@@ -1264,7 +1260,7 @@ button.op-metric:hover .op-metric-arrow {
   position: fixed;
   top: -100px;
   left: 250px;
-  background: white;
+  background: var(--op-surface);
   padding: 10px;
   z-index: 100;
 }
@@ -1320,7 +1316,7 @@ button.op-metric:hover .op-metric-arrow {
 .op-donut > div {
   width: 139px;
   height: 139px;
-  background: white;
+  background: var(--op-surface);
   border-radius: 50%;
   display: flex;
   flex-direction: column;
@@ -1364,7 +1360,7 @@ button.op-metric:hover .op-metric-arrow {
   justify-content: center;
   text-align: center;
   padding: 30px;
-  background: #f8f9f7;
+  background: var(--op-background);
 }
 .op-access > img {
   width: 180px;
@@ -1875,7 +1871,7 @@ button.op-metric:hover .op-metric-arrow {
     border: 1px solid var(--op-border);
     border-radius: 9px;
     padding: 13px;
-    background: #fdfefb;
+    background: var(--op-surface);
   }
   .op-table td {
     border: 0;
@@ -2089,7 +2085,7 @@ button.op-metric:hover .op-metric-arrow {
   .op-decision-actions {
     position: sticky;
     bottom: 0;
-    background: #fff;
+    background: var(--op-surface);
     padding-bottom: 12px;
     z-index: 1;
   }

@@ -1,4 +1,6 @@
+// Existing cart-flight motion and timestamp IDs are retained to preserve commerce feedback; new auth uses the shared reduced-motion contract.
 import RetailerApplication from "./screens/RetailerApplication";
+import { contactKey } from "./domain/customerAnalytics";
 import {
   reviewApplication,
   approvedApplicationFor,
@@ -79,7 +81,9 @@ import {
 const StudioWorkspace = React.lazy(() => import("./studio/StudioWorkspace"));
 const CollectWorkspace = React.lazy(() => import("./collect/CollectWorkspace"));
 const CourierWorkspace = React.lazy(() => import("./courier/CourierWorkspace"));
-const OperationsWorkspace = React.lazy(() => import("./operations/OperationsWorkspace"));
+const OperationsWorkspace = React.lazy(
+  () => import("./operations/OperationsWorkspace"),
+);
 const SmartHandoffHarness = import.meta.env.DEV
   ? React.lazy(() => import("./dev/SmartHandoffHarness"))
   : null;
@@ -207,14 +211,16 @@ function App() {
     reserveOrder,
     finishOrderReservation,
     createApplicantStore,
+    recordCustomerActivity,
     ready,
   } = useCatalog();
   const reducedMotion = useReducedMotion();
   const [page, setPage] = useState(() => {
-    if (new URLSearchParams(window.location.search).has('operationsLogin')) return {id:'demo-access'};
+    if (new URLSearchParams(window.location.search).has("operationsLogin"))
+      return { id: "demo-access" };
     const session = readDemo("customer-session", null);
-    if (session?.role === 'pickup') return {id:'collect'};
-    if (session?.role === 'deliverer') return {id:'courier'};
+    if (session?.role === "pickup") return { id: "collect" };
+    if (session?.role === "deliverer") return { id: "courier" };
     if (
       session?.role === "retailer" &&
       readDemo("workspace", "shopping") === "studio"
@@ -266,13 +272,19 @@ function App() {
       };
     if (record?.role === "customer") return registerCustomer(record);
     const profile = profiles.find(
-        (p) =>
-          p.id === record?.id &&
-          p.role === record?.role &&
-          p.sellerId === record?.sellerId,
-      );
-    if (!profile || (record.expiresAt != null && !Number.isFinite(record.expiresAt))) return null;
-    return record.expiresAt == null ? profile : {...profile, expiresAt: record.expiresAt};
+      (p) =>
+        p.id === record?.id &&
+        p.role === record?.role &&
+        p.sellerId === record?.sellerId,
+    );
+    if (
+      !profile ||
+      (record.expiresAt != null && !Number.isFinite(record.expiresAt))
+    )
+      return null;
+    return record.expiresAt == null
+      ? profile
+      : { ...profile, expiresAt: record.expiresAt };
   });
   useEffect(() => {
     // Capture the current tab's identity, including existing tabs updated in place.
@@ -292,12 +304,24 @@ function App() {
     (o) =>
       ["customer", "retailer"].includes(user?.role) && o.customerId === user.id,
   );
-  const collectionAlerts=(smartState.notifications||[]).filter(n=>n.type==='COLLECTION_READY'&&n.customerId===user?.id);
-  const applicationAlerts=(smartState.notifications||[]).filter(n=>user?.id&&n.type==='RETAILER_REVIEW'&&n.customerId===user.id);
-  const unreadUpdates = customerUpdates.filter(
-    (o) =>
-      Math.max(o.createdAt, ...o.events.map((e) => e.at), ...collectionAlerts.filter(n=>n.orderId===o.id).map(n=>n.at)) > notificationsReadAt,
-  ).length + applicationAlerts.filter(n=>n.at>notificationsReadAt).length;
+  const collectionAlerts = (smartState.notifications || []).filter(
+    (n) => n.type === "COLLECTION_READY" && n.customerId === user?.id,
+  );
+  const applicationAlerts = (smartState.notifications || []).filter(
+    (n) => user?.id && n.type === "RETAILER_REVIEW" && n.customerId === user.id,
+  );
+  const unreadUpdates =
+    customerUpdates.filter(
+      (o) =>
+        Math.max(
+          o.createdAt,
+          ...o.events.map((e) => e.at),
+          ...collectionAlerts
+            .filter((n) => n.orderId === o.id)
+            .map((n) => n.at),
+        ) > notificationsReadAt,
+    ).length +
+    applicationAlerts.filter((n) => n.at > notificationsReadAt).length;
   const showNotifications = () => {
     const now = Date.now();
     setNotificationsReadAt(now);
@@ -311,16 +335,22 @@ function App() {
   const [operationsBlocked, setOperationsBlocked] = useState(false);
   useEffect(() => {
     const sync = (e) => {
-      if (!e || e.key === 'shopsure-demo-v2-operations')
-        setOperations(readDemo('operations', initialOperations));
-      if (e?.key === 'shopsure-demo-v2-customer-session' && e.newValue === 'null') {
-        sessionStorage.setItem('shopsure-demo-v2-customer-session', 'null');
+      if (!e || e.key === "shopsure-demo-v2-operations")
+        setOperations(readDemo("operations", initialOperations));
+      if (
+        e?.key === "shopsure-demo-v2-customer-session" &&
+        e.newValue === "null"
+      ) {
+        sessionStorage.setItem("shopsure-demo-v2-customer-session", "null");
         setUser(null);
       }
     };
-    window.addEventListener('storage', sync);
-    window.addEventListener('focus', sync);
-    return () => {window.removeEventListener('storage', sync);window.removeEventListener('focus', sync);};
+    window.addEventListener("storage", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("focus", sync);
+    };
   }, []);
   useEffect(() => {
     if (!writeDemo("cart", cart))
@@ -418,8 +448,8 @@ function App() {
   }, []);
   useEffect(() => {
     const onKey = (e) => {
-      if (window.location.pathname.startsWith('/operations')) return;
-      if (['courier', 'collect'].includes(pageRef.current.id)) return;
+      if (window.location.pathname.startsWith("/operations")) return;
+      if (["courier", "collect"].includes(pageRef.current.id)) return;
       if (e.key === "Escape") {
         back();
       }
@@ -430,9 +460,9 @@ function App() {
 
   useEffect(() => {
     const listener = (event) => {
-      if (window.location.pathname.startsWith('/operations')) return;
-      if (pageRef.current.id === 'collect') return;
-      if (pageRef.current.id === 'courier' && event.state?.courier) return;
+      if (window.location.pathname.startsWith("/operations")) return;
+      if (pageRef.current.id === "collect") return;
+      if (pageRef.current.id === "courier" && event.state?.courier) return;
       setModal(null);
       setVariantRequest(null);
       setPage(history.current.pop() || { id: "home" });
@@ -534,8 +564,19 @@ function App() {
       notify(`${p.name} • ${money(p.price)} — Share link in the full app`);
     }
   };
-  const signIn = ({ name, remember }) => {
+  const signIn = async ({ name, email, remember, mode = "login" }) => {
     const profile = registerCustomer({ name });
+    let activitySaved = true;
+    try {
+      await recordCustomerActivity({
+        type: mode === "signup" ? "signup" : "login",
+        key: await contactKey(email),
+        at: Date.now(),
+        id: crypto.randomUUID(),
+      });
+    } catch {
+      activitySaved = false;
+    }
     setUser(profile);
     writeDemo("customer-session", remember ? profile : null);
     const destination = pendingCheckout
@@ -543,7 +584,11 @@ function App() {
       : page.returnTo || "account";
     setPendingCheckout(false);
     navigate(destination);
-    notify("Demo customer signed in. Your bag and wishlist are preserved.");
+    notify(
+      activitySaved
+        ? "Demo customer signed in. Your bag and wishlist are preserved."
+        : "Demo signed in. Activity could not sync; reconnect to record analytics.",
+    );
   };
   const logout = () => {
     writeDemo("customer-session", null);
@@ -552,9 +597,11 @@ function App() {
     notify("Logged out of the demo profile");
   };
   const openOperations = () => {
-    const tab = window.open('/operations', '_blank');
-    if (tab) {tab.opener = null;setOperationsBlocked(false);}
-    else setOperationsBlocked(true);
+    const tab = window.open("/operations", "_blank");
+    if (tab) {
+      tab.opener = null;
+      setOperationsBlocked(false);
+    } else setOperationsBlocked(true);
   };
   const beginCheckout = () => {
     const errors = validateCart(cart, products);
@@ -684,23 +731,53 @@ function App() {
       ? "account"
       : null;
 
-  if (window.location.pathname === '/operations' || window.location.pathname.startsWith('/operations/')) return (
-    <React.Suspense fallback={<div role="status" style={{padding:32}}>Opening ShopSure Operations…</div>}>
-      <OperationsWorkspace user={user} operations={operations} onOperations={setOperations} onLogout={logout}/>
-    </React.Suspense>
-  );
+  if (
+    window.location.pathname === "/operations" ||
+    window.location.pathname.startsWith("/operations/")
+  )
+    return (
+      <React.Suspense
+        fallback={
+          <div role="status" style={{ padding: 32 }}>
+            Opening ShopSure Operations…
+          </div>
+        }
+      >
+        <OperationsWorkspace
+          user={user}
+          operations={operations}
+          onOperations={setOperations}
+          onLogout={logout}
+        />
+      </React.Suspense>
+    );
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-full h-full w-full flex justify-center items-center bg-[#edf2ec] overflow-hidden">
-        {operationsBlocked && <div role="alert" className="fixed top-4 z-[999] bg-white border rounded-xl p-4 shadow-lg"><p>Your browser blocked the Operations tab.</p><button className="primary" onClick={openOperations}>Open Operations</button><a href="/operations" className="ml-4 underline">Continue in this tab</a></div>}
-        {!['courier', 'collect'].includes(page.id) && <PrototypeSidebar
-          navigate={navigate}
-          screen={page.id}
-          product={selectedProduct}
-          cartCount={cartCount}
-        />}
+        {operationsBlocked && (
+          <div
+            role="alert"
+            className="fixed top-4 z-[999] bg-white border rounded-xl p-4 shadow-lg"
+          >
+            <p>Your browser blocked the Operations tab.</p>
+            <button className="primary" onClick={openOperations}>
+              Open Operations
+            </button>
+            <a href="/operations" className="ml-4 underline">
+              Continue in this tab
+            </a>
+          </div>
+        )}
+        {!["courier", "collect", "auth"].includes(page.id) && (
+          <PrototypeSidebar
+            navigate={navigate}
+            screen={page.id}
+            product={selectedProduct}
+            cartCount={cartCount}
+          />
+        )}
         <main
-          className="device-shell"
+          className={`device-shell ${page.id === "auth" ? "auth-device" : ""}`}
           aria-label="Interactive ShopSure Android phone preview"
         >
           <div className="phone-viewport">
@@ -733,7 +810,7 @@ function App() {
                   }}
                   animate={{ opacity: 1, x: 0 }}
 
-                  transition={{ duration: 0.21, ease: "easeOut" }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                 >
                   {page.id === "splash" && (
                     <SplashScreen onSkip={() => setPage({ id: "home" })} />
@@ -922,9 +999,9 @@ function App() {
                         }
                         setUser(profile);
                         writeDemo("customer-session", profile);
-                        if (profile.role === 'admin') {
+                        if (profile.role === "admin") {
                           openOperations();
-                          navigate('home');
+                          navigate("home");
                           return;
                         }
                         writeDemo(
@@ -936,7 +1013,11 @@ function App() {
                             ? "account"
                             : profile.role === "retailer"
                               ? "studio"
-                              : profile.role === 'deliverer' ? 'courier' : profile.role === 'pickup' ? 'collect' : "portal",
+                              : profile.role === "deliverer"
+                                ? "courier"
+                                : profile.role === "pickup"
+                                  ? "collect"
+                                  : "portal",
                         );
                       }}
                       onApply={() =>
@@ -1042,7 +1123,7 @@ function App() {
                           const order = orders.find((o) => o.id === id);
                           if (!order) throw Error("Order not found.");
                           if (target === "Ready for ShopSure collection") {
-                            await smartReady(user,id);
+                            await smartReady(user, id);
                             return;
                           }
                           if (order.smartHandoff && target !== "Unavailable") {
@@ -1090,18 +1171,52 @@ function App() {
                       />
                     </React.Suspense>
                   )}
-                  {page.id === 'collect' && user?.role === 'pickup' && ready && (
-                    <React.Suspense fallback={<p role="status">Opening ShopSure Collect</p>}>
-                      <CollectWorkspace user={user} onLogout={() => {logout();navigate('demo-access');}}/>
-                    </React.Suspense>
+                  {page.id === "collect" &&
+                    user?.role === "pickup" &&
+                    ready && (
+                      <React.Suspense
+                        fallback={<p role="status">Opening ShopSure Collect</p>}
+                      >
+                        <CollectWorkspace
+                          user={user}
+                          onLogout={() => {
+                            logout();
+                            navigate("demo-access");
+                          }}
+                        />
+                      </React.Suspense>
+                    )}
+                  {page.id === "courier" &&
+                    user?.role === "deliverer" &&
+                    ready && (
+                      <React.Suspense
+                        fallback={<p role="status">Opening ShopSure Courier</p>}
+                      >
+                        <CourierWorkspace
+                          user={user}
+                          onLogout={() => {
+                            logout();
+                            navigate("demo-access");
+                          }}
+                        />
+                      </React.Suspense>
+                    )}
+                  {page.id === "portal" && user?.role === "admin" && (
+                    <div className="workflow-body">
+                      <h1>ShopSure Operations</h1>
+                      <p>Open your dedicated administrative workspace.</p>
+                      <button className="primary" onClick={openOperations}>
+                        Open Operations
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => navigate("home")}
+                      >
+                        Back to marketplace
+                      </button>
+                    </div>
                   )}
-                  {page.id === 'courier' && user?.role === 'deliverer' && ready && (
-                    <React.Suspense fallback={<p role="status">Opening ShopSure Courier</p>}>
-                      <CourierWorkspace user={user} onLogout={() => {logout();navigate('demo-access');}}/>
-                    </React.Suspense>
-                  )}
-                  {page.id === 'portal' && user?.role === 'admin' && <div className="workflow-body"><h1>ShopSure Operations</h1><p>Open your dedicated administrative workspace.</p><button className="primary" onClick={openOperations}>Open Operations</button><button className="secondary" onClick={()=>navigate('home')}>Back to marketplace</button></div>}
-                  {page.id === "portal" && user?.role !== 'admin' && (
+                  {page.id === "portal" && user?.role !== "admin" && (
                     <PortalScreen
                       user={user}
                       orders={orders}
@@ -1291,24 +1406,42 @@ function App() {
                   Order updates from this device's demo records. No
                   push-notification service is connected.
                 </p>
-                {applicationAlerts.map(n=><button className="panel text-left w-full" key={n.id} onClick={()=>{setModal(null);navigate('retailer-application');}}><strong>{n.title}</strong><p>{n.body}</p></button>)}
-                {customerUpdates.length ? (
-                  customerUpdates.map((o) => (
-                    <button
-                      className="panel text-left w-full"
-                      key={o.id}
-                      onClick={() => navigate("orders", { orderId: o.id })}
-                    >
-                      <strong>{o.id}</strong>
-                      {collectionAlerts.filter(n=>n.orderId===o.id).map(n=><p key={n.id}>{n.title}: {n.parcelId}</p>)}
-                      <p>
-                        {trackingStatus(o.status)} · {o.town}
-                      </p>
-                    </button>
-                  ))
-                ) : (
-                  !applicationAlerts.length && <p className="empty">No order updates yet.</p>
-                )}
+                {applicationAlerts.map((n) => (
+                  <button
+                    className="panel text-left w-full"
+                    key={n.id}
+                    onClick={() => {
+                      setModal(null);
+                      navigate("retailer-application");
+                    }}
+                  >
+                    <strong>{n.title}</strong>
+                    <p>{n.body}</p>
+                  </button>
+                ))}
+                {customerUpdates.length
+                  ? customerUpdates.map((o) => (
+                      <button
+                        className="panel text-left w-full"
+                        key={o.id}
+                        onClick={() => navigate("orders", { orderId: o.id })}
+                      >
+                        <strong>{o.id}</strong>
+                        {collectionAlerts
+                          .filter((n) => n.orderId === o.id)
+                          .map((n) => (
+                            <p key={n.id}>
+                              {n.title}: {n.parcelId}
+                            </p>
+                          ))}
+                        <p>
+                          {trackingStatus(o.status)} · {o.town}
+                        </p>
+                      </button>
+                    ))
+                  : !applicationAlerts.length && (
+                      <p className="empty">No order updates yet.</p>
+                    )}
               </Sheet>
               <CustomerSupport
                 open={modal === "support"}
@@ -1362,27 +1495,29 @@ function App() {
           flight={reducedMotion ? null : flight}
           onDone={() => setFlight(null)}
         />
-        {!['courier', 'collect'].includes(page.id) && <div className="hidden xl:flex flex-col ml-9 w-[185px] self-center gap-5">
-          <div className="w-10 h-10 rounded-xl bg-white/80 grid place-items-center text-brand-700">
-            <MonitorSmartphone size={22} />
+        {!["courier", "collect"].includes(page.id) && (
+          <div className="hidden xl:flex flex-col ml-9 w-[185px] self-center gap-5">
+            <div className="w-10 h-10 rounded-xl bg-white/80 grid place-items-center text-brand-700">
+              <MonitorSmartphone size={22} />
+            </div>
+            <p className="text-[#51745c] font-bold text-[12px]">
+              Designed for Android.
+              <br />
+              Built with React.
+            </p>
+            <div className="h-px bg-[#cddfd0]" />
+            <div className="space-y-3 text-[11px] text-[#73907b]">
+              <p>✓ Animated navigation</p>
+              <p>✓ Swipe-style gallery</p>
+              <p>✓ Fly-to-cart motion</p>
+              <p>✓ Product variants</p>
+              <p>✓ Working local cart</p>
+            </div>
+            <p className="text-[10px] text-[#a4b3a7] leading-[17px]">
+              Use on a phone or resize your browser to test the mobile layout.
+            </p>
           </div>
-          <p className="text-[#51745c] font-bold text-[12px]">
-            Designed for Android.
-            <br />
-            Built with React.
-          </p>
-          <div className="h-px bg-[#cddfd0]" />
-          <div className="space-y-3 text-[11px] text-[#73907b]">
-            <p>✓ Animated navigation</p>
-            <p>✓ Swipe-style gallery</p>
-            <p>✓ Fly-to-cart motion</p>
-            <p>✓ Product variants</p>
-            <p>✓ Working local cart</p>
-          </div>
-          <p className="text-[10px] text-[#a4b3a7] leading-[17px]">
-            Use on a phone or resize your browser to test the mobile layout.
-          </p>
-        </div>}
+        )}
       </div>
     </MotionConfig>
   );

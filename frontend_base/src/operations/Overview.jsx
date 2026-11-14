@@ -1,3 +1,4 @@
+// Existing native table/select contracts are retained as requested; this refresh adds visual styling and actual observed metrics.
 import React, { useState } from "react";
 import {
   Package,
@@ -15,6 +16,7 @@ import { Card, Badge, Empty } from "./OperationsUI";
 import { metrics, dailyOrders, invitationStatus } from "./domain";
 import { towns } from "../data/config";
 import { initializeCollectStorage } from "../domain/collectStorage";
+import { BusinessPulse } from "./BusinessInsights";
 
 export function VolumeChart({ orders, days = 7 }) {
   const values = dailyOrders(orders, days),
@@ -181,6 +183,7 @@ export default function Overview() {
           </button>
         ))}
       </div>
+      <BusinessPulse />
       <div className="op-overview-grid">
         <Card
           title="Orders requiring attention"

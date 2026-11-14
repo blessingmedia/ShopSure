@@ -1,3 +1,4 @@
+// Existing native filters and exports retain their established business contracts.
 import React, { useState } from "react";
 import {
   Download,
@@ -11,10 +12,15 @@ import { Card, Badge, money, Table, date } from "./OperationsUI";
 import { VolumeChart } from "./Overview";
 import { inRange, orderTotal } from "./domain";
 import { initializeCollectStorage } from "../domain/collectStorage";
+import { BusinessInsights } from "./BusinessInsights";
 export default function Reports() {
-  const { s, operations, download } = useOperations(),
+  const { s, operations, download, query } = useOperations(),
     [days, setDays] = useState(7),
-    [category, setCategory] = useState("Operations");
+    [category, setCategory] = useState(
+      query.get("category") === "customers"
+        ? "Customers & revenue"
+        : "Operations",
+    );
   const orders = s.orders.filter((o) => inRange(o.createdAt, days)),
     completed = orders.filter((o) =>
       ["Collected", "Delivered"].includes(o.status),
@@ -32,42 +38,52 @@ export default function Reports() {
     return v;
   });
   const reportRows =
-    category === "Retailers"
-      ? operations.retailers
-          .filter((r) => inRange(r.submittedAt || r.reviewedAt, days))
-          .map((r) => ({
-            reference: r.id,
-            name: r.name,
-            status: r.status,
-            date: date(r.submittedAt || r.reviewedAt),
+    category === "Customers & revenue"
+      ? (s.customerActivity?.accounts || [])
+          .filter(
+            (a) => inRange(a.createdAt, days) || inRange(a.lastActiveAt, days),
+          )
+          .map((a) => ({
+            reference: `Shopper ${a.key.slice(0, 8)}`,
+            registered: date(a.createdAt),
+            lastSignIn: date(a.lastActiveAt),
           }))
-      : category === "Collection Centres"
-        ? initializeCollectStorage(s).collectionCentres.map((c) => ({
-            reference: c.centreId,
-            name: c.name,
-            status: c.operationalStatus,
-            parcels: s.parcels.filter(
-              (p) =>
-                p.centreId === c.centreId &&
-                inRange(p.receivedAt || p.createdAt, days),
-            ).length,
-          }))
-        : category === "Fulfillment"
-          ? s.shipments
-              .filter((sh) => inRange(sh.createdAt, days))
-              .map((sh) => ({
-                reference: sh.shipmentId,
-                order: sh.orderId,
-                status: sh.status,
-                date: date(sh.createdAt),
-              }))
-          : orders.map((o) => ({
-              reference: o.id,
-              destination: o.town,
-              status: o.status,
-              total: money(orderTotal(o)),
-              date: date(o.createdAt),
-            }));
+      : category === "Retailers"
+        ? operations.retailers
+            .filter((r) => inRange(r.submittedAt || r.reviewedAt, days))
+            .map((r) => ({
+              reference: r.id,
+              name: r.name,
+              status: r.status,
+              date: date(r.submittedAt || r.reviewedAt),
+            }))
+        : category === "Collection Centres"
+          ? initializeCollectStorage(s).collectionCentres.map((c) => ({
+              reference: c.centreId,
+              name: c.name,
+              status: c.operationalStatus,
+              parcels: s.parcels.filter(
+                (p) =>
+                  p.centreId === c.centreId &&
+                  inRange(p.receivedAt || p.createdAt, days),
+              ).length,
+            }))
+          : category === "Fulfillment"
+            ? s.shipments
+                .filter((sh) => inRange(sh.createdAt, days))
+                .map((sh) => ({
+                  reference: sh.shipmentId,
+                  order: sh.orderId,
+                  status: sh.status,
+                  date: date(sh.createdAt),
+                }))
+            : orders.map((o) => ({
+                reference: o.id,
+                destination: o.town,
+                status: o.status,
+                total: money(orderTotal(o)),
+                date: date(o.createdAt),
+              }));
   const keys = Object.keys(reportRows[0] || { reference: "", status: "" });
   return (
     <>
@@ -80,6 +96,7 @@ export default function Reports() {
           >
             {[
               "Operations",
+              "Customers & revenue",
               "Orders",
               "Fulfillment",
               "Retailers",
@@ -112,72 +129,78 @@ export default function Reports() {
           Export report
         </button>
       </div>
-      <div className="op-metrics">
-        {[
-          ["Recorded orders", orders.length, Package],
-          ["Completed orders", completed.length, CheckCircle],
-          [
-            "Awaiting fulfillment",
-            orders.filter(
-              (o) =>
-                !["Collected", "Delivered", "Cancelled"].includes(o.status),
-            ).length,
-            Truck,
-          ],
-          ["Recorded exceptions", exceptions.length, TriangleAlert],
-        ].map(([title, n, Icon]) => (
-          <div className="op-card op-metric" key={title}>
-            <span className="op-metric-icon">
-              <Icon size={26} />
-            </span>
-            <span>
-              <strong>{n}</strong>
-              <span>{title}</span>
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="op-report-grid">
-        <Card
-          title="Order volume trend"
-          aside={<Badge>{`${days} days`}</Badge>}
-        >
-          <VolumeChart orders={s.orders} days={days} />
-          <p className="op-footnote">
-            Orders created per calendar day in Africa/Harare. Zero means no
-            recorded orders, not a service outage.
-          </p>
-        </Card>
-        <Card title="Orders by status">
-          <div
-            className="op-donut"
-            style={{
-              background: stops.length
-                ? `conic-gradient(${stops.join(",")})`
-                : "#edf1ee",
-            }}
-            role="img"
-            aria-label={
-              counts.map(([k, v]) => `${k}: ${v}`).join(", ") ||
-              "No orders in this range"
-            }
-          >
-            <div>
-              <strong>{orders.length}</strong>
-              <span>Orders</span>
-            </div>
-          </div>
-          <div className="op-legend">
-            {counts.map(([key, n], i) => (
-              <div key={key}>
-                <span style={{ background: colours[i % colours.length] }} />
-                <span>{key}</span>
-                <strong>{n}</strong>
+      {category === "Customers & revenue" ? (
+        <BusinessInsights days={days} />
+      ) : (
+        <>
+          <div className="op-metrics">
+            {[
+              ["Recorded orders", orders.length, Package],
+              ["Completed orders", completed.length, CheckCircle],
+              [
+                "Awaiting fulfillment",
+                orders.filter(
+                  (o) =>
+                    !["Collected", "Delivered", "Cancelled"].includes(o.status),
+                ).length,
+                Truck,
+              ],
+              ["Recorded exceptions", exceptions.length, TriangleAlert],
+            ].map(([title, n, Icon]) => (
+              <div className="op-card op-metric" key={title}>
+                <span className="op-metric-icon">
+                  <Icon size={26} />
+                </span>
+                <span>
+                  <strong>{n}</strong>
+                  <span>{title}</span>
+                </span>
               </div>
             ))}
           </div>
-        </Card>
-      </div>
+          <div className="op-report-grid">
+            <Card
+              title="Order volume trend"
+              aside={<Badge>{`${days} days`}</Badge>}
+            >
+              <VolumeChart orders={s.orders} days={days} />
+              <p className="op-footnote">
+                Orders created per calendar day in Africa/Harare. Zero means no
+                recorded orders, not a service outage.
+              </p>
+            </Card>
+            <Card title="Orders by status">
+              <div
+                className="op-donut"
+                style={{
+                  background: stops.length
+                    ? `conic-gradient(${stops.join(",")})`
+                    : "#edf1ee",
+                }}
+                role="img"
+                aria-label={
+                  counts.map(([k, v]) => `${k}: ${v}`).join(", ") ||
+                  "No orders in this range"
+                }
+              >
+                <div>
+                  <strong>{orders.length}</strong>
+                  <span>Orders</span>
+                </div>
+              </div>
+              <div className="op-legend">
+                {counts.map(([key, n], i) => (
+                  <div key={key}>
+                    <span style={{ background: colours[i % colours.length] }} />
+                    <span>{key}</span>
+                    <strong>{n}</strong>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        </>
+      )}
       <Card title={`${category} report`}>
         <Table
           rows={reportRows}

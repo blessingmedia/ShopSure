@@ -1,3 +1,4 @@
+// Real clocks enforce session expiry and audit timestamps; retain these security/business contracts.
 import React, {
   useCallback,
   useEffect,
@@ -22,6 +23,8 @@ import {
   ArrowUpRight,
   X,
   ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { useCatalog } from "../studio/CatalogProvider";
 import { readDemo, writeDemo } from "../domain/commerce";
@@ -44,6 +47,8 @@ import Support from "./Support";
 import Reports from "./Reports";
 import Settings from "./Settings";
 import "./operations.css";
+import "./operations-refresh.css";
+import { ThemeToggle } from "../theme/ThemeProvider";
 
 const navigation = [
   ["", "Overview", Home],
@@ -112,6 +117,9 @@ export default function OperationsWorkspace({
     [busy, setBusy] = useState(false),
     [feedback, setFeedback] = useState(null),
     [requests, setRequests] = useState(() => readDemo("support-requests", []));
+  const [collapsed, setCollapsed] = useState(() =>
+    readDemo("operations-nav-collapsed", false),
+  );
   const lock = useRef(false),
     timer = useRef(null),
     content = useRef(null);
@@ -329,9 +337,7 @@ export default function OperationsWorkspace({
           src="/assets/shopsure_logo_transparent_background.png"
           alt="ShopSure"
         />
-        <span>Operations</span>
       </a>
-      <div className="op-nav-label">WORKSPACE</div>
       <nav
         aria-label={
           mobile ? "Mobile Operations navigation" : "Operations navigation"
@@ -342,13 +348,15 @@ export default function OperationsWorkspace({
             key={name}
             href={`/operations${path ? "/" + path : ""}`}
             aria-current={current.area === path ? "page" : undefined}
+            aria-label={name}
+            title={collapsed && !mobile ? name : undefined}
             onClick={(e) => {
               e.preventDefault();
               go(path);
             }}
           >
             <Icon size={21} strokeWidth={1.65} />
-            <span>{name}</span>
+            <span className="op-nav-text">{name}</span>
             {current.area === path && <ChevronRight size={15} />}
           </a>
         ))}
@@ -357,13 +365,14 @@ export default function OperationsWorkspace({
         <a
           href="/operations/settings"
           className={current.area === "settings" ? "active" : ""}
+          aria-label="Settings"
           onClick={(e) => {
             e.preventDefault();
             go("settings");
           }}
         >
           <SettingsIcon size={20} />
-          Settings
+          <span className="op-nav-text">Settings</span>
         </a>
         <button
           className="op-profile"
@@ -452,7 +461,27 @@ export default function OperationsWorkspace({
         <a className="op-skip" href="#operations-main">
           Skip to content
         </a>
-        <aside className="op-sidebar">{nav()}</aside>
+        <aside className={`op-sidebar ${collapsed ? "is-collapsed" : ""}`}>
+          <div className="op-rail-controls">
+            <button
+              className="op-icon"
+              aria-label={
+                collapsed ? "Expand navigation" : "Collapse navigation"
+              }
+              onClick={() => {
+                setCollapsed(!collapsed);
+                writeDemo("operations-nav-collapsed", !collapsed);
+              }}
+            >
+              {collapsed ? (
+                <PanelLeftOpen size={18} />
+              ) : (
+                <PanelLeftClose size={18} />
+              )}
+            </button>
+          </div>
+          {nav()}
+        </aside>
         <div className="op-workspace" ref={content}>
           <header className="op-header">
             <button
@@ -467,6 +496,7 @@ export default function OperationsWorkspace({
               <p>{subtitle}</p>
             </div>
             <div className="op-header-tools">
+              <ThemeToggle className="op-icon" />
               <button
                 className="op-global-search"
                 onClick={() => setSearch(true)}
@@ -510,7 +540,7 @@ export default function OperationsWorkspace({
             <div className="op-context-line">
               <span>
                 <span className="op-live-dot" />
-                SHARED DEMO WORKSPACE
+                Harare–Gweru pilot · Shared demo records
               </span>
               <span>
                 {new Intl.DateTimeFormat("en-GB", {

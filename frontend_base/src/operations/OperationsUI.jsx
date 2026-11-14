@@ -1,3 +1,4 @@
+// Native accessible tables/selects preserve established filtering and keyboard contracts in this additive ReUI refresh.
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   Search,
@@ -9,6 +10,7 @@ import {
   Download,
 } from "lucide-react";
 import { OperationsContext } from "./OperationsContext";
+import { Badge as RegistryBadge } from "../components/reui/badge";
 
 export const label = (value) =>
   String(value || "Not recorded")
@@ -39,7 +41,20 @@ export function Badge({ children }) {
           )
         ? "green"
         : "neutral";
-  return <span className={`op-badge ${type}`}>{label(text)}</span>;
+  return (
+    <RegistryBadge
+      variant={
+        {
+          red: "destructive-light",
+          amber: "warning-light",
+          green: "success-light",
+          neutral: "outline",
+        }[type]
+      }
+    >
+      {label(text)}
+    </RegistryBadge>
+  );
 }
 export function Card({ title, aside, children, className = "" }) {
   return (
