@@ -23,3 +23,11 @@ Do not migrate frameworks or replace working workflows to satisfy a style rule.
 Customer authentication is demo-only until a real identity backend is configured;
 never describe a local demo login or an unconnected Google button as real OAuth.
 Never invent signup, churn, payment or revenue records for the dashboard.
+
+## Progress backup
+
+For every ShopSure coding task, read and apply
+`.agents/skills/github-checkpoint/SKILL.md`. The user authorizes regular scoped
+commits and pushes to this repository's GitHub remote. Push coherent feature
+checkpoints during implementation; verify and push the completed work before
+handoff. Preserve unrelated changes and exclude secrets/runtime state.
