@@ -1,4 +1,5 @@
 import { organizations, courierProfiles } from "../domain/courier.js";
+import { hasPlatformAccess } from "../domain/platformAccess.js";
 import { assignPickup } from "../domain/smartHandoff.js";
 import {
   initializeCollectStorage,
@@ -14,8 +15,17 @@ export const reviewChecks = {
   category: "Business category is appropriate",
   products: "Proposed product categories are suitable",
 };
-export function authorizeAdmin(user) {
-  if (!user?.id || user.role !== "admin")
+export function authorizeAdmin(user, state = {}) {
+  const provisioned =
+    user?.id === "admin-demo" ||
+    state.control?.accounts?.[user?.id]?.role === "admin" ||
+    state.operations?.invitations?.some(
+      (i) =>
+        i.status === "Accepted" &&
+        i.role === "admin" &&
+        i.accountId === user?.id,
+    );
+  if (!provisioned || !hasPlatformAccess(state, user, "admin"))
     throw Error("An authorized Operations administrator is required.");
 }
 export function reviewRetailer(
@@ -25,8 +35,9 @@ export function reviewRetailer(
   checks,
   reason,
   notes = "",
+  state = {},
 ) {
-  authorizeAdmin(user);
+  authorizeAdmin(user, state);
   if (
     !application ||
     !["Pending", "In review", "Changes requested"].includes(application.status)
@@ -85,7 +96,7 @@ const uid = (prefix) =>
 export const invitationStatus = (i, now = Date.now()) =>
   i.status === "Pending" && i.expiresAt <= now ? "Expired" : i.status;
 export function operationsAction(state, user, action, input = {}) {
-  authorizeAdmin(user);
+  authorizeAdmin(user, state);
   let s = structuredClone(initializeCollectStorage(state));
   s.operations ||= {
     invitations: [],
@@ -160,6 +171,10 @@ export function operationsAction(state, user, action, input = {}) {
     });
   } else if (["revoke", "resend"].includes(action)) {
     const i = op.invitations.find((i) => i.id === input.id);
+    if (i && !["retailer", "deliverer", "pickup"].includes(i.role))
+      throw Error(
+        "Privileged administrator invitations are managed in ShopSure Control.",
+      );
     if (!i || !["Pending", "Expired"].includes(invitationStatus(i)))
       throw Error("Only pending or expired invitations can be changed.");
     previous = invitationStatus(i);

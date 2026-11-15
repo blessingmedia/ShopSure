@@ -1,4 +1,4 @@
-import {configuration} from '../../control/domain';
+import { configuration } from "../../control/domain";
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Eye, Save, Send } from "lucide-react";
 import { useCatalog } from "../CatalogProvider";
@@ -24,7 +24,8 @@ export default function ProductEditor({
   onPreview,
   stockOnly = false,
 }) {
-  const { saveProduct, stores, reportStockDiscrepancy, smartState } = useCatalog(),
+  const { saveProduct, stores, reportStockDiscrepancy, smartState } =
+      useCatalog(),
     [step, setStep] = useState(stockOnly ? 1 : 0),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
@@ -183,7 +184,12 @@ export default function ProductEditor({
           throw Error(
             "On-hand stock cannot be below reserved units. Report a stock discrepancy for ShopSure review.",
           );
-        const p = validateListing(input, user, "Draft");
+        const p = validateListing(
+          input,
+          user,
+          "Draft",
+          configuration(smartState).categories,
+        );
         setDraft({ ...p, status: draft.status });
       }
       setError("");

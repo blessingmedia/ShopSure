@@ -1,7 +1,8 @@
+import { configuration } from "../control/domain";
 import { useCatalog } from "../studio/CatalogProvider";
 import { CurrencyNotice } from "../components/Currency";
 import React, { useEffect } from "react";
-import { ASSET, categories} from "../data/catalog";
+import { ASSET, categories } from "../data/catalog";
 import { CategoryIcon, ScreenHeading } from "../components/UI";
 import ProductCard from "../components/ProductCard";
 import ProductImage from "../components/ProductImage";
@@ -10,12 +11,36 @@ import CatalogFilters from "../components/CatalogFilters";
 import { emptyFilters, filterCatalog } from "../domain/discovery";
 import useScreenState from "../hooks/useScreenState";
 const categoryPhotography = {
-  Women: { image: "clean-dress.webp", alt: "Emerald dress with flowing sleeves", position: "50% 40%" },
-  Men: { image: "supplied-royal-blazer.webp", alt: "Man styled in a tailored royal blue blazer and white trousers", position: "50% 28%" },
-  Jewelry: { image: "accessory-necklace.webp", alt: "Gold-tone pendant necklace", position: "50% 50%" },
-  Bags: { image: "clean-bag.webp", alt: "Structured black fashion handbag", position: "50% 50%" },
-  Shoes: { image: "clean-other.webp", alt: "Black leather loafers", position: "50% 65%" },
-  Accessories: { image: "accessory-sunglasses.webp", alt: "Classic fashion sunglasses", position: "50% 50%" },
+  Women: {
+    image: "clean-dress.webp",
+    alt: "Emerald dress with flowing sleeves",
+    position: "50% 40%",
+  },
+  Men: {
+    image: "supplied-royal-blazer.webp",
+    alt: "Man styled in a tailored royal blue blazer and white trousers",
+    position: "50% 28%",
+  },
+  Jewelry: {
+    image: "accessory-necklace.webp",
+    alt: "Gold-tone pendant necklace",
+    position: "50% 50%",
+  },
+  Bags: {
+    image: "clean-bag.webp",
+    alt: "Structured black fashion handbag",
+    position: "50% 50%",
+  },
+  Shoes: {
+    image: "clean-other.webp",
+    alt: "Black leather loafers",
+    position: "50% 65%",
+  },
+  Accessories: {
+    image: "accessory-sunglasses.webp",
+    alt: "Classic fashion sunglasses",
+    position: "50% 50%",
+  },
 };
 export default function BrowseScreen({
   type,
@@ -28,7 +53,11 @@ export default function BrowseScreen({
   onGo,
   newOnly = false,
 }) {
-  const { products } = useCatalog();
+  const { products, smartState } = useCatalog();
+  const configuredCategories = configuration(smartState).categories.map(
+    (id) =>
+      categories.find((c) => c.id === id) || { id, label: id, icon: "Women" },
+  );
   const [filters, setFilters] = useScreenState("browse-" + type, {
     ...emptyFilters,
   });
@@ -58,7 +87,7 @@ export default function BrowseScreen({
               description="Discover fashion from Zimbabwe’s local sellers, curated for your everyday and every occasion."
             />
             <div className="category-grid">
-              {categories.map((c, index) => (
+              {configuredCategories.map((c, index) => (
                 <button
                   key={c.id}
                   aria-label={`Shop ${c.label}`}
@@ -66,18 +95,47 @@ export default function BrowseScreen({
                   className="category-tile"
                 >
                   <ProductImage
-                    src={ASSET + categoryPhotography[c.id].image}
-                    alt={categoryPhotography[c.id].alt}
+                    src={
+                      ASSET +
+                      (
+                        categoryPhotography[c.id] || {
+                          image: "clean-blazer.webp",
+                          alt: "Vintage fashion collection",
+                          position: "center",
+                        }
+                      ).image
+                    }
+                    alt={
+                      (
+                        categoryPhotography[c.id] || {
+                          image: "clean-blazer.webp",
+                          alt: "Vintage fashion collection",
+                          position: "center",
+                        }
+                      ).alt
+                    }
                     width="400"
                     height="500"
                     loading={index < 2 ? "eager" : "lazy"}
-                    style={{ objectPosition: categoryPhotography[c.id].position }}
+                    style={{
+                      objectPosition: (
+                        categoryPhotography[c.id] || {
+                          image: "clean-blazer.webp",
+                          alt: "Vintage fashion collection",
+                          position: "center",
+                        }
+                      ).position,
+                    }}
                   />
                   <span className="category-caption">
                     <CategoryIcon name={c.icon} size={23} />
                     <strong>{c.label}</strong>
                   </span>
-                  <ArrowRight className="category-arrow" size={21} aria-hidden="true" />
+                  <ArrowRight
+                    className="category-arrow"
+                    size={21}
+                    aria-hidden="true"
+                  />
                 </button>
               ))}
             </div>

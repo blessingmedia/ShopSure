@@ -26,7 +26,19 @@ export function mediaUrl(image) {
     ? image
     : (import.meta.env?.BASE_URL || "/") + "assets/" + image;
 }
-export function validateListing(input, user, target = "Draft") {
+export function validateListing(
+  input,
+  user,
+  target = "Draft",
+  allowedCategories = [
+    "Women",
+    "Men",
+    "Jewelry",
+    "Bags",
+    "Shoes",
+    "Accessories",
+  ],
+) {
   if (user?.role !== "retailer" || input.sellerId !== user.sellerId)
     throw Error("You can edit only your own listings.");
   if (
@@ -38,11 +50,7 @@ export function validateListing(input, user, target = "Draft") {
   const name = String(input.name || "").trim();
   if (!name || name.length > 100)
     throw Error("Enter a product name of 1–100 characters.");
-  if (
-    !["Women", "Men", "Jewelry", "Bags", "Shoes", "Accessories"].includes(
-      input.category,
-    )
-  )
+  if (!allowedCategories.includes(input.category))
     throw Error("Choose a fashion category.");
   if (
     !Number.isInteger(input.priceCents) ||

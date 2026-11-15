@@ -1,5 +1,13 @@
-import {controlAction,configuration,accounts as controlAccounts} from '../control/domain.js';
-import {requirePlatformAccess,hasPlatformAccess} from '../domain/platformAccess.js';
+import {
+  controlAction,
+  configuration,
+  initializeControl,
+  accounts as controlAccounts,
+} from "../control/domain.js";
+import {
+  requirePlatformAccess,
+  hasPlatformAccess,
+} from "../domain/platformAccess.js";
 // Timestamped persistence, audit and session guards are business/security logic, not illustrative UI data.
 import * as Smart from "../domain/smartHandoff.js";
 import * as Courier from "../domain/courier.js";
@@ -29,6 +37,17 @@ import { validateListing, validateCollection } from "./domain";
 import { readStudioSnapshot, updateStudioSnapshot } from "./persistence";
 
 const Context = createContext(null);
+function migrateGovernance(snapshot) {
+  if (snapshot.control?.configuration) return snapshot;
+  const next = initializeControl(snapshot);
+  next.control.configuration.values.marketplaceStatus = readDemo(
+    "operations",
+    {},
+  ).settings?.maintenance
+    ? "Paused"
+    : "Active";
+  return next;
+}
 export function CatalogProvider({ children }) {
   const [state, setState] = useState(() =>
       createStudioSeed(readDemo("studio-seed-at", Date.now())),
@@ -65,11 +84,14 @@ export function CatalogProvider({ children }) {
             ...migrated,
             orders: storedOrders,
           });
+          migrated = migrateGovernance(migrated);
           // Cached browsing must not depend on an online migration write.
           if (navigator.onLine)
             migrated = await updateStudioSnapshot(
               (latest) =>
-                latest.smartHandoffVersion === 1 ? latest : migrated,
+                migrateGovernance(
+                  latest.smartHandoffVersion === 1 ? latest : migrated,
+                ),
               migrated,
             );
           if (!active) return;
@@ -93,7 +115,10 @@ export function CatalogProvider({ children }) {
             orders: storedOrders,
           });
           migrated = await updateStudioSnapshot(
-            (latest) => (latest.smartHandoffVersion === 1 ? latest : migrated),
+            (latest) =>
+              migrateGovernance(
+                latest.smartHandoffVersion === 1 ? latest : migrated,
+              ),
             migrated,
           );
           if (!active) return;
@@ -194,7 +219,11 @@ export function CatalogProvider({ children }) {
   const products = useMemo(
     () =>
       allProducts
-        .filter((p) => p.status === "Published" && configuration(state).categories.includes(p.category))
+        .filter(
+          (p) =>
+            p.status === "Published" &&
+            configuration(state).categories.includes(p.category),
+        )
         .map((p) => ({
           ...p,
           variants: p.variants.map((v) => ({
@@ -218,8 +247,14 @@ export function CatalogProvider({ children }) {
       !approvals.some((r) => r.id === user?.sellerId && r.status === "Approved")
     )
       throw Error("Approved retailer required.");
-    if(!configuration(current.current).categories.includes(product.category))throw Error('This category is not enabled in platform configuration.');
-    const validated = validateListing(product, user, target),
+    if (!configuration(current.current).categories.includes(product.category))
+      throw Error("This category is not enabled in platform configuration.");
+    const validated = validateListing(
+        product,
+        user,
+        target,
+        configuration(current.current).categories,
+      ),
       now = Date.now();
     if (
       current.current.catalog.some(
@@ -255,6 +290,7 @@ export function CatalogProvider({ children }) {
     if (decision === "Rejected" && !reason.trim())
       throw Error("Give a reason for rejecting this listing.");
     await commit((s) => {
+      requirePlatformAccess(s, user);
       const product = s.catalog.find((p) => p.id === id);
       if (product?.status !== "Submitted for Review")
         throw Error("Only submitted listings can be reviewed.");
@@ -377,6 +413,9 @@ export function CatalogProvider({ children }) {
       const seed = migrateInventorySnapshot(createStudioSeed());
       return Smart.initializeSmartHandoff({
         ...seed,
+        control: snapshot.control,
+        operations: snapshot.operations,
+        customerActivity: snapshot.customerActivity,
         orders: snapshot.orders,
         handoffAudit: snapshot.handoffAudit,
         audit: appendAudit(
@@ -396,7 +435,13 @@ export function CatalogProvider({ children }) {
         custodyReceipts: state.custodyReceipts || [],
         shipments: state.shipments || [],
         smartState: state,
-        controlAction: (user, action, input) => commit(s => { const session=readDemo('customer-session',null); if(session?.id!==user?.id || session?.role!==user?.role)throw Error('Your session changed. Sign in again.'); return controlAction(s,user,action,input); }),
+        controlAction: (user, action, input) =>
+          commit((s) => {
+            const session = readDemo("customer-session", null);
+            if (session?.id !== user?.id || session?.role !== user?.role)
+              throw Error("Your session changed. Sign in again.");
+            return controlAction(s, user, action, input);
+          }),
         recordCustomerActivity: (input) =>
           commit((s) => recordCustomerEvent(s, input)),
         operationsAction: (user, action, input) =>
@@ -407,7 +452,13 @@ export function CatalogProvider({ children }) {
               session?.id !== user?.id ||
               session?.role !== "admin" ||
               (session?.expiresAt != null && session.expiresAt <= Date.now()) ||
-              !hasPlatformAccess(s,user,'admin') || !controlAccounts(s,access).some(a=>a.id===user.id&&a.role==='admin'&&a.status==='Active')
+              !hasPlatformAccess(s, user, "admin") ||
+              !controlAccounts(s, access).some(
+                (a) =>
+                  a.id === user.id &&
+                  a.role === "admin" &&
+                  a.status === "Active",
+              )
             )
               throw Error(
                 "Your Operations session is no longer authorized. Sign in again.",
@@ -433,7 +484,10 @@ export function CatalogProvider({ children }) {
             ].includes(action)
           )
             return Promise.reject(Error("Unknown Collect action."));
-          return commit((s) => {requirePlatformAccess(s,user); return Collect[action](s, user, ...args);});
+          return commit((s) => {
+            requirePlatformAccess(s, user);
+            return Collect[action](s, user, ...args);
+          });
         },
         courierAction: (action, user, ...args) => {
           if (
@@ -454,10 +508,19 @@ export function CatalogProvider({ children }) {
             ].includes(action)
           )
             return Promise.reject(Error("Unknown courier action."));
-          return commit((s) => {requirePlatformAccess(s,user); return Courier[action](s, user, ...args);});
+          return commit((s) => {
+            requirePlatformAccess(s, user);
+            return Courier[action](s, user, ...args);
+          });
         },
         smartPlaceOrder: (order) =>
-          commit((s) => {if(configuration(s).marketplaceStatus!=='Active')throw Error('The marketplace is paused. Please return when ordering reopens.');return Smart.createSmartOrder(s, order);}),
+          commit((s) => {
+            if (configuration(s).marketplaceStatus !== "Active")
+              throw Error(
+                "The marketplace is paused. Please return when ordering reopens.",
+              );
+            return Smart.createSmartOrder(s, order);
+          }),
         smartCancelOrder: (user, id) =>
           commit((s) => Smart.cancelSmartOrder(s, user, id)),
         smartConfirm: (user, id) =>
@@ -493,7 +556,14 @@ export function CatalogProvider({ children }) {
           commit((s) => ({ ...s, orders: updater(s.orders || []) })),
         products,
         allProducts,
-        reserveOrder: (order) => commit((s) => {if(configuration(s).marketplaceStatus!=='Active')throw Error('The marketplace is paused. Please return when ordering reopens.');return reserveInventory(s, order);}),
+        reserveOrder: (order) =>
+          commit((s) => {
+            if (configuration(s).marketplaceStatus !== "Active")
+              throw Error(
+                "The marketplace is paused. Please return when ordering reopens.",
+              );
+            return reserveInventory(s, order);
+          }),
         finishOrderReservation: (id, outcome, unavailableSku) =>
           commit((s) => finishReservation(s, id, outcome, unavailableSku)),
         createApplicantStore: (application) =>

@@ -9,15 +9,23 @@ export function ThemeProvider({ children }) {
       return "light";
     }
   });
-  const [systemDark,setSystemDark]=useState(()=>window.matchMedia('(prefers-color-scheme: dark)').matches);
-  useEffect(()=>{const media=window.matchMedia('(prefers-color-scheme: dark)');const update=()=>setSystemDark(media.matches);media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);},[]);
-  const resolvedTheme=theme==='system'?(systemDark?'dark':'light'):theme;
+  const [systemDark, setSystemDark] = useState(
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemDark(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const resolvedTheme =
+    theme === "system" ? (systemDark ? "dark" : "light") : theme;
   useEffect(() => {
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
     try {
       localStorage.setItem("shopsure-ui-theme", theme);
     } catch {}
-  }, [theme,resolvedTheme]);
+  }, [theme, resolvedTheme]);
   useEffect(() => {
     const sync = (e) => {
       if (
@@ -32,7 +40,9 @@ export function ThemeProvider({ children }) {
   return (
     <Context.Provider
       value={{
-        theme, resolvedTheme, setTheme,
+        theme,
+        resolvedTheme,
+        setTheme,
         toggle: () => setTheme(resolvedTheme === "light" ? "dark" : "light"),
       }}
     >
@@ -41,7 +51,7 @@ export function ThemeProvider({ children }) {
   );
 }
 export function ThemeToggle({ className = "" }) {
-  const { resolvedTheme:theme, toggle } = useContext(Context);
+  const { resolvedTheme: theme, toggle } = useContext(Context);
   return (
     <button
       type="button"
@@ -55,4 +65,4 @@ export function ThemeToggle({ className = "" }) {
   );
 }
 
-export const useTheme=()=>useContext(Context);
+export const useTheme = () => useContext(Context);

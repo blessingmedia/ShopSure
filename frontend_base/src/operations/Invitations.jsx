@@ -18,10 +18,12 @@ export default function Invitations() {
     [create, setCreate] = useState(query.has("create")),
     [role, setRole] = useState(query.has("centre") ? "pickup" : "deliverer"),
     [revoke, setRevoke] = useState(null);
-  const rows = (s.operations?.invitations || []).map((i) => ({
-      ...i,
-      status: invitationStatus(i),
-    })),
+  const rows = (s.operations?.invitations || [])
+      .filter((i) => ["retailer", "deliverer", "pickup"].includes(i.role))
+      .map((i) => ({
+        ...i,
+        status: invitationStatus(i),
+      })),
     selected = rows.find((i) => i.id === id),
     centres = initializeCollectStorage(s).collectionCentres;
   const scopeName = (i) =>

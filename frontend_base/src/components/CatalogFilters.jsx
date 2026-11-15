@@ -1,4 +1,6 @@
-﻿import React from "react";
+import { useCatalog } from "../studio/CatalogProvider";
+import { configuration } from "../control/domain";
+import React from "react";
 import { categories } from "../data/catalog";
 import { emptyFilters } from "../domain/discovery";
 export default function CatalogFilters({
@@ -10,6 +12,11 @@ export default function CatalogFilters({
   allowCategory = false,
   featuredLabel = "ShopSure edit",
 }) {
+  const configuredCategories = configuration(
+    useCatalog().smartState,
+  ).categories.map(
+    (id) => categories.find((c) => c.id === id) || { id, label: id },
+  );
   const scoped =
       category === "All" ? items : items.filter((p) => p.category === category),
     colors = [...new Set(scoped.flatMap((p) => p.colors.map((c) => c.name)))],
@@ -56,7 +63,7 @@ export default function CatalogFilters({
                 onChange={(e) => change("category", e.target.value)}
               >
                 <option>All</option>
-                {categories.map((c) => (
+                {configuredCategories.map((c) => (
                   <option key={c.id}>{c.id}</option>
                 ))}
               </select>

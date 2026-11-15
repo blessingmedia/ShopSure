@@ -133,10 +133,9 @@ test("F G: retailer fulfillment, customer registration boundary and staff operat
     .locator(`[data-studio-order="${assignedOrderId}"] .studio-order-main`)
     .click();
   await expect(
-    page.getByText(
-      "Confirm stock. ShopSure handles fulfillment.",
-      { exact: false },
-    ),
+    page.getByText("Confirm stock. ShopSure handles fulfillment.", {
+      exact: false,
+    }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Confirm available", exact: true })
@@ -160,9 +159,11 @@ test("F G: retailer fulfillment, customer registration boundary and staff operat
     .getByRole("button", { name: "Save published changes", exact: true })
     .click();
   await page.getByRole("button", { name: "Retailer profile menu" }).click();
-  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign out", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).focus();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press("Enter");
   await page
     .getByRole("button", { name: "Log in / Sign up", exact: false })
     .click();
@@ -195,7 +196,7 @@ test("F G: retailer fulfillment, customer registration boundary and staff operat
     page.getByRole("button", { name: "Confirm physical pickup (demo)" }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole('navigation', {name:'Courier navigation'}),
+    page.getByRole("navigation", { name: "Courier navigation" }),
   ).toBeVisible();
 });
 for (const [width, height] of [
@@ -314,22 +315,40 @@ test("separate origins, color requirement and address validation", async ({
     }),
   ).toBeVisible();
 });
-test("admin workspace remains separate from superadmin governance", async ({page}) => {
-  await page.goto('/?operationsLogin=1');
-  const pending=page.waitForEvent('popup');
-  await page.getByRole('button',{name:/Platform Operations/}).click();
-  const ops=await pending;
-  await expect(ops.getByRole('heading',{name:'Operations overview',exact:true})).toBeVisible();
-  await ops.goto('/operations/retailers/new-retailer');
-  await expect(ops.getByRole('button',{name:'Approve retailer',exact:true})).toBeDisabled();
-  await expect(ops.getByRole('button',{name:'Suspend demo admin'})).toHaveCount(0);
-  await page.goto('/?operationsLogin=1');
-  await page.getByRole('button',{name:/Platform Oversight/}).click();
-  await page.getByRole('button',{name:'Admins',exact:true}).click();
-  await page.getByRole('button',{name:'Suspend demo admin'}).click();
-  await expect(page.getByRole('button',{name:'Restore demo admin'})).toBeVisible();
-  await expect(ops.getByRole('heading',{name:'Access restricted',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.getByRole('button',{name:'Pause demo ordering'}).click();
-  await expect(page.getByRole('button',{name:'Resume demo ordering'})).toBeVisible();
+test("admin workspace remains separate from superadmin governance", async ({
+  page,
+}) => {
+  await page.goto("/?operationsLogin=1");
+  const pending = page.waitForEvent("popup");
+  await page.getByRole("button", { name: /Platform Operations/ }).click();
+  const ops = await pending;
+  await expect(
+    ops.getByRole("heading", { name: "Operations overview", exact: true }),
+  ).toBeVisible();
+  await ops.goto("/control");
+  await expect(
+    ops.getByRole("heading", { name: "Access restricted", exact: true }),
+  ).toBeVisible();
+  await page.goto("/?controlLogin=1");
+  const controlPending = page.waitForEvent("popup");
+  await page.getByRole("button", { name: /Platform Oversight/ }).click();
+  const control = await controlPending;
+  await expect(
+    control.getByRole("heading", { name: "Platform overview", exact: true }),
+  ).toBeVisible();
+  await control.goto("/control/administrators");
+  await control
+    .getByRole("button", { name: "Suspend access", exact: true })
+    .click();
+  await control
+    .getByRole("textbox", { name: "Reason", exact: true })
+    .fill("Fictional access review");
+  await control.getByRole("button", { name: "Confirm change" }).click();
+  await expect(
+    control.getByRole("button", { name: "Reactivate access", exact: true }),
+  ).toBeVisible();
+  await ops.goto("/operations");
+  await expect(
+    ops.getByRole("heading", { name: "Access restricted", exact: true }),
+  ).toBeVisible();
 });
