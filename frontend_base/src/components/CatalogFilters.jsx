@@ -1,3 +1,4 @@
+// Existing native filters preserve keyboard/mobile selection while reading shared category policy.
 import { useCatalog } from "../studio/CatalogProvider";
 import { configuration } from "../control/domain";
 import React from "react";

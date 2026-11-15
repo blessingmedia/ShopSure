@@ -86,6 +86,51 @@ export function Panel({
     </Card>
   );
 }
+export function DetailPanel({
+  selectedKey,
+  onClose,
+  title,
+  description,
+  action,
+  children,
+  ...props
+}) {
+  const [mobile, setMobile] = useState(
+    () => matchMedia("(max-width:767px)").matches,
+  );
+  React.useEffect(() => {
+    const media = matchMedia("(max-width:767px)");
+    const change = () => setMobile(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  if (mobile && selectedKey)
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+      >
+        <DialogContent className="ct-layer ct-record-sheet">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              {description ||
+                "Review the selected record and its available actions."}
+            </DialogDescription>
+          </DialogHeader>
+          {action && <div>{action}</div>}
+          {children}
+        </DialogContent>
+      </Dialog>
+    );
+  return (
+    <Panel title={title} description={description} action={action} {...props}>
+      {children}
+    </Panel>
+  );
+}
 export function Field({ label, children }) {
   const id = React.useId();
   return (

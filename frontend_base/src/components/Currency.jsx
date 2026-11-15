@@ -1,3 +1,4 @@
+// Existing native currency picker is retained for keyboard/mobile continuity.
 import {useCatalog} from '../studio/CatalogProvider';
 import {configuration} from '../control/domain';
 import React, { createContext, useContext, useState } from "react";

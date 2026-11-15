@@ -699,3 +699,7 @@ button {
 .category-tile:hover::after{background:linear-gradient(transparent,rgba(8,22,15,.9))}
 .category-tile:active{transform:scale(.98)}
 .category-tile:focus-visible{outline:3px solid #006536;outline-offset:3px}
+
+/* Access recovery uses the same installed Card/Button family as Control. */
+.workspace-access{min-height:100dvh;width:100%;display:flex;align-items:center;justify-content:center;padding:24px;background:hsl(var(--background));color:hsl(var(--foreground));font-family:Inter,"Segoe UI",sans-serif;line-height:1.5}
+.workspace-access>div{width:min(440px,100%)}

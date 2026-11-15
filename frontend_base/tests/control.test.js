@@ -9,6 +9,8 @@ import { hasPlatformAccess } from "../src/domain/platformAccess.js";
 import { operationsAction } from "../src/operations/domain.js";
 import { refreshMonitoring } from "../src/control/monitoring.js";
 import { validateApplication } from "../src/domain/retailerApplication.js";
+import { validateListing } from "../src/studio/domain.js";
+import { createStudioSeed } from "../src/studio/seed.js";
 const owner = {
     id: "superadmin-demo",
     role: "superadmin",
@@ -17,6 +19,18 @@ const owner = {
   admin = { id: "admin-demo", role: "admin" },
   now = 1794740000000;
 const act = (s, a, input = {}, u = owner) => controlAction(s, u, a, input, now);
+test("Studio accepts an enabled fashion category and rejects the same category by default", () => {
+  const product = { ...createStudioSeed(now).catalog[0], category: "Vintage" },
+    seller = { role: "retailer", sellerId: product.sellerId };
+  assert.throws(() => validateListing(product, seller, "Draft"), /category/);
+  assert.equal(
+    validateListing(product, seller, "Draft", [
+      ...configuration({}).categories,
+      "Vintage",
+    ]).category,
+    "Vintage",
+  );
+});
 test("ordinary Admin cannot mutate privileged invitations or use an old role grant", () => {
   let s = act({}, "invite", {
     name: "Fictional Admin",

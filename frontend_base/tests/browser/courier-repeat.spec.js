@@ -108,6 +108,12 @@ test("retailer readiness and repeat demos create new courier tasks across consec
     await page
       .getByRole("button", { name: "Confirm received goods", exact: false })
       .click();
+    // The click dispatches an async save. Wait for its acknowledgement before reload.
+    await expect(
+      page.getByText("Awaiting retailer confirmation in Retailer Studio.", {
+        exact: false,
+      }),
+    ).toBeVisible();
     await page.reload();
     await expect(
       page.getByText("Awaiting retailer confirmation in Retailer Studio.", {
@@ -233,6 +239,12 @@ test("previously ready Retailer fixtures can be sent to Courier and expired demo
     page.locator("p").filter({ hasText: /^Short pickup code:/ }),
   ).not.toHaveText(oldCode);
   await expect(page.getByRole("img", { name: /Pickup QR/ })).toBeVisible();
+  // Signing out this identity in the other tab invalidates the shared demo session.
+  // Reauthenticate explicitly before checking the changed credential's recovery UI.
+  await courierPage
+    .getByRole("button", { name: "Choose another profile", exact: true })
+    .click();
+  await courierPage.getByRole("button", { name: /Tawanda Moyo/ }).click();
   await expect(
     courierPage.getByRole("button", {
       name: "I’m at pickup · begin verification",

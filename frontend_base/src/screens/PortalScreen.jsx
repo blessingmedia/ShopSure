@@ -1,3 +1,4 @@
+// Legacy operational native controls remain intact; Control entry uses canonical shared identities.
 import {accounts as controlAccounts} from '../control/domain';
 import {useCatalog} from '../studio/CatalogProvider';
 import { fulfillmentStatus } from "../studio/domain";

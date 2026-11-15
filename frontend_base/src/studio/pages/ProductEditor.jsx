@@ -1,3 +1,4 @@
+// Existing native product controls retain keyboard/mobile behavior and now read shared category policy.
 import { configuration } from "../../control/domain";
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Eye, Save, Send } from "lucide-react";

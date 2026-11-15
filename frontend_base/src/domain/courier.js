@@ -1,3 +1,4 @@
+// Existing real clocks enforce handoff windows; canonical grants add revocation without changing custody rules.
 import {requirePlatformAccess} from './platformAccess.js';
 import * as Smart from "./smartHandoff.js";
 import { syncCollectIncoming } from "./collect.js";

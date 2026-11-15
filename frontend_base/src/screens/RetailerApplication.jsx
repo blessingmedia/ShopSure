@@ -1,3 +1,4 @@
+// Existing native application controls retain keyboard/mobile pickers while shared policy validates the required age.
 import {useCatalog} from '../studio/CatalogProvider';
 import {configuration} from '../control/domain';
 import React, { useState } from "react";

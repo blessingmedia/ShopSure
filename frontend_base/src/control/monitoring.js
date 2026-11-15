@@ -1,3 +1,4 @@
+// Clock values timestamp actual refresh attempts or explicitly identified demo fixtures, never fabricated live telemetry.
 export const services = [
   ["Authentication", "Sign-in, sessions and access control"],
   ["Catalog", "Products, categories and listings"],

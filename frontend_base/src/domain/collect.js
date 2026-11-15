@@ -1,3 +1,4 @@
+// Existing real clocks enforce credential/parcel deadlines; canonical grant checks preserve assigned-centre custody.
 import {requirePlatformAccess} from './platformAccess.js';
 import {
   collectorPin,

@@ -1071,30 +1071,6 @@
   }
 }
 @media (max-width: 1023px) {
-  .ct-sidebar {
-    width: 76px;
-    padding-inline: 10px;
-  }
-  .ct-sidebar .ct-workspace-label,
-  .ct-sidebar nav > a > span,
-  .ct-sidebar-bottom > a > span,
-  .ct-profile > span:last-child {
-    display: none;
-  }
-  .ct-sidebar .ct-logo {
-    padding: 6px 0 18px;
-  }
-  .ct-sidebar .ct-logo img {
-    width: 55px;
-    height: 35px;
-  }
-  .ct-sidebar nav > a {
-    justify-content: center;
-    padding: 12px;
-  }
-  .ct-collapse {
-    visibility: hidden;
-  }
   .ct-master-detail,
   .ct-overview-grid {
     grid-template-columns: 1fr;
@@ -1373,5 +1349,45 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-layer,
+  .ct-drawer,
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.ct-profile strong,
+.ct-person strong,
+.ct-person h3 {
+  overflow-wrap: anywhere;
+}
+.ct-profile strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  .ct-record-sheet {
+    top: 0;
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100% !important;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+  }
+  .ct-record-sheet h3 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 16px 0 10px;
   }
 }

@@ -1,3 +1,4 @@
+// Existing real timestamps represent order transitions and analytics windows, with injectable clocks for tests.
 export const listingStatuses = [
   "Draft",
   "Submitted for Review",

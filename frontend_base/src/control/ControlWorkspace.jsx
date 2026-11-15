@@ -1,3 +1,4 @@
+// Real clocks enforce session expiry, audit export cleanup and display preferences; feedback follows the existing single-message Operations pattern.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Home,
@@ -88,7 +89,7 @@ export default function ControlWorkspace({ user, operations, onLogout }) {
     s = catalog.smartState,
     [route, setRoute] = useState(readRoute),
     [collapsed, setCollapsed] = useState(() =>
-      readDemo("control-collapsed", false),
+      readDemo("control-collapsed", matchMedia("(max-width:1023px)").matches),
     ),
     [drawer, setDrawer] = useState(false),
     [overlay, setOverlay] = useState(null),
@@ -114,6 +115,14 @@ export default function ControlWorkspace({ user, operations, onLogout }) {
   const refreshMonitor = useCallback(async (fixture) => {
     const next = await refreshMonitoring({ fixture });
     setMonitor(next);
+  }, []);
+  useEffect(() => {
+    const media = matchMedia("(max-width:1023px)");
+    const sync = () =>
+      setCollapsed(readDemo("control-collapsed", media.matches));
+    media.addEventListener("change", sync);
+    sync();
+    return () => media.removeEventListener("change", sync);
   }, []);
   useEffect(() => {
     refreshMonitor(false);

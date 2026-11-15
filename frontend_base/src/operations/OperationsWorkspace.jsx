@@ -1,5 +1,5 @@
-import {accounts as controlAccounts} from '../control/domain.js';
-import {hasPlatformAccess} from '../domain/platformAccess.js';
+import { accounts as controlAccounts } from "../control/domain.js";
+import { hasPlatformAccess } from "../domain/platformAccess.js";
 // Real clocks enforce session expiry and audit timestamps; retain these security/business contracts.
 import React, {
   useCallback,
@@ -137,8 +137,10 @@ export default function OperationsWorkspace({
   const expired = user?.expiresAt != null && user.expiresAt <= Date.now();
   const allowed =
     user?.role === "admin" &&
-    hasPlatformAccess(s,user,'admin') &&
-    controlAccounts(s,operations).some(a=>a.id===user.id&&a.role==='admin'&&a.status==='Active') &&
+    hasPlatformAccess(s, user, "admin") &&
+    controlAccounts(s, operations).some(
+      (a) => a.id === user.id && a.role === "admin" && a.status === "Active",
+    ) &&
     (user.expiresAt == null || user.expiresAt > Date.now());
   const go = useCallback((path) => {
     history.pushState({}, "", `/operations${path ? "/" + path : ""}`);
@@ -182,10 +184,11 @@ export default function OperationsWorkspace({
     setBusy(true);
     setFeedback(null);
     try {
-      authorizeAdmin(readDemo("customer-session", null));
+      authorizeAdmin(readDemo("customer-session", null), s);
       if (
-        !readDemo("operations", initialOperations).admins.some(
-          (a) => a.id === user.id && a.active,
+        !controlAccounts(s, readDemo("operations", initialOperations)).some(
+          (a) =>
+            a.id === user.id && a.role === "admin" && a.status === "Active",
         )
       )
         throw Error("This administrator has been suspended.");

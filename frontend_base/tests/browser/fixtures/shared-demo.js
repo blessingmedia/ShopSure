@@ -8,7 +8,9 @@ export const test = base.extend({
   },
   context: async ({ context, demoWorkspace }, use) => {
     await context.addInitScript((workspace) => {
-      localStorage.setItem("shopsure-shared-workspace", workspace);
+      // Opaque QR/image frames have no storage origin; seed only app documents.
+      if (["http:", "https:"].includes(location.protocol))
+        localStorage.setItem("shopsure-shared-workspace", workspace);
     }, demoWorkspace);
     await use(context);
   },

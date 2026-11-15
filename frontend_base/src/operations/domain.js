@@ -1,3 +1,4 @@
+// Existing real clocks enforce invitation expiry, audit timestamps and reporting windows; native workflows remain unchanged.
 import { organizations, courierProfiles } from "../domain/courier.js";
 import { hasPlatformAccess } from "../domain/platformAccess.js";
 import { assignPickup } from "../domain/smartHandoff.js";

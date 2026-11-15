@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+// Native choices retain Operations-style keyboard/mobile pickers; clocks label real invitation expiry, not invented activity.
+import React, { useState, useEffect } from "react";
 import {
   Users,
   ShieldCheck,
@@ -11,6 +12,7 @@ import {
 import { useControl } from "./ControlContext";
 import {
   Panel,
+  DetailPanel,
   Button,
   Input,
   Field,
@@ -208,7 +210,9 @@ export function Administrators() {
         </Panel>
         <div className="ct-stack">
           {account ? (
-            <Panel
+            <DetailPanel
+              selectedKey={selected}
+              onClose={() => setSelected(null)}
               title={account.name}
               icon={ShieldCheck}
               action={<Status>{account.status}</Status>}
@@ -272,7 +276,7 @@ export function Administrators() {
                   </p>
                 )}
               </div>
-            </Panel>
+            </DetailPanel>
           ) : (
             <Empty
               title="No administrators selected"
@@ -752,6 +756,7 @@ export function Reviews() {
       ),
     review = rows.find((r) => r.id === selected) || rows[0],
     account = people.find((p) => p.id === review?.accountId);
+  useEffect(() => setNotes(review?.notes || ""), [review?.id]);
   const choose = (id) => {
     setSelected(id);
     setNotes(reviews.find((r) => r.id === id)?.notes || "");
@@ -848,7 +853,12 @@ export function Reviews() {
           />
         </Panel>
         {review && account ? (
-          <Panel title="Review access" icon={ShieldCheck}>
+          <DetailPanel
+            selectedKey={selected}
+            onClose={() => setSelected(null)}
+            title="Review access"
+            icon={ShieldCheck}
+          >
             <div className="ct-person">
               <Avatar name={account.name} />
               <div>
@@ -876,7 +886,7 @@ export function Reviews() {
             <Field label="Review notes">
               <textarea
                 key={review.id}
-                defaultValue={review.notes}
+                value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 maxLength={500}
               />
@@ -932,7 +942,7 @@ export function Reviews() {
             ) : (
               <p className="ct-muted">No decisions recorded.</p>
             )}
-          </Panel>
+          </DetailPanel>
         ) : (
           <Panel title="Review access" icon={ShieldCheck}>
             <Empty
@@ -990,7 +1000,7 @@ export function Reviews() {
           onClose={() => setDialog(null)}
           description={`Decision: ${dialog.decision}. ${account?.name || "This account"}’s review history will be updated.`}
         >
-          <p>{notes || review?.notes || "No additional notes."}</p>
+          <p>{notes || "No additional notes."}</p>
           <DialogActions
             confirm="Record decision"
             destructive={dialog.decision === "Access revoked"}
@@ -1000,11 +1010,10 @@ export function Reviews() {
                 await act("review", {
                   id: dialog.id,
                   decision: dialog.decision,
-                  notes: notes || review?.notes || "",
+                  notes,
                 })
               ) {
                 setDialog(null);
-                setNotes("");
               }
             }}
           />

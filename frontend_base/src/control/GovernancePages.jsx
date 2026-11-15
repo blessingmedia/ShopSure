@@ -1,3 +1,4 @@
+// Native choices preserve browser keyboard/mobile pickers; date windows filter actual shared demo events.
 import React, { useEffect, useState } from "react";
 import {
   Users,
@@ -25,6 +26,7 @@ import { configuration, configurationDefaults, auditEvents } from "./domain";
 import { useTheme } from "../theme/ThemeProvider";
 import {
   Panel,
+  DetailPanel,
   Button,
   Input,
   Field,
@@ -707,7 +709,12 @@ export function AuditLogs() {
             }
           />
         </Panel>
-        <Panel title="Event details" icon={FileText}>
+        <DetailPanel
+          selectedKey={selected}
+          onClose={() => setSelected(null)}
+          title="Event details"
+          icon={FileText}
+        >
           {event ? (
             <>
               <h3>{event.action}</h3>
@@ -767,7 +774,7 @@ export function AuditLogs() {
               }
             />
           )}
-        </Panel>
+        </DetailPanel>
       </div>
     </>
   );

@@ -1,5 +1,13 @@
 import { accounts as controlAccounts, configuration } from "./control/domain";
 import { hasPlatformAccess } from "./domain/platformAccess";
+import {
+  Card as AccessCard,
+  CardHeader as AccessHeader,
+  CardTitle as AccessTitle,
+  CardDescription as AccessDescription,
+  CardContent as AccessContent,
+} from "./components/ui/card";
+import { Button as AccessButton } from "./components/ui/button";
 // Existing cart-flight motion and timestamp IDs are retained to preserve commerce feedback; new auth uses the shared reduced-motion contract.
 import RetailerApplication from "./screens/RetailerApplication";
 import { contactKey } from "./domain/customerAnalytics";
@@ -199,6 +207,38 @@ function PrototypeSidebar({ navigate, screen, product, cartCount }) {
   );
 }
 
+function WorkspaceAccess({ title, copy, onChoose, onHome }) {
+  return (
+    <div className="workspace-access">
+      <div>
+        <AccessCard>
+          <AccessHeader>
+            <ShieldCheck size={30} className="text-primary" />
+            <AccessTitle>
+              <h1>{title}</h1>
+            </AccessTitle>
+            <AccessDescription>{copy}</AccessDescription>
+          </AccessHeader>
+          <AccessContent>
+            <div className="flex flex-col gap-3">
+              <AccessButton type="button" size="lg" onClick={onChoose}>
+                Choose another profile
+              </AccessButton>
+              <AccessButton
+                type="button"
+                size="lg"
+                variant="outline"
+                onClick={onHome}
+              >
+                Return to marketplace
+              </AccessButton>
+            </div>
+          </AccessContent>
+        </AccessCard>
+      </div>
+    </div>
+  );
+}
 function App() {
   const {
     products,
@@ -777,27 +817,33 @@ function App() {
         />
       </React.Suspense>
     );
+  if (!user && ["courier", "collect", "studio"].includes(page.id))
+    return (
+      <WorkspaceAccess
+        title="Session ended"
+        copy="Sign in with an authorized demo profile to reopen this workspace. Your saved work is preserved."
+        onChoose={() => navigate("demo-access")}
+        onHome={() => navigate("home")}
+      />
+    );
   if (
     user &&
     ["pickup", "deliverer"].includes(user.role) &&
     !hasPlatformAccess(smartState, user)
   )
     return (
-      <div className="op-access">
-        <h1>Access restricted</h1>
-        <p>
-          Your workspace assignment has changed. Choose an authorized demo
-          profile.
-        </p>
-        <button
-          onClick={() => {
-            logout();
-            navigate("demo-access");
-          }}
-        >
-          Choose another profile
-        </button>
-      </div>
+      <WorkspaceAccess
+        title="Access restricted"
+        copy="Your workspace assignment has changed. Choose an authorized demo profile."
+        onChoose={() => {
+          logout();
+          navigate("demo-access");
+        }}
+        onHome={() => {
+          logout();
+          navigate("home");
+        }}
+      />
     );
   if (
     window.location.pathname === "/operations" ||

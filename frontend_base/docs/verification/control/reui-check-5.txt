@@ -1,0 +1,84 @@
+frontend_base/src/App.jsx:46:} from "framer-motion";
+frontend_base/src/App.jsx:382:    const now = Date.now();
+frontend_base/src/App.jsx:430:          at: Date.now(),
+frontend_base/src/App.jsx:439:    setToast({ id: Date.now() + Math.random(), text });
+frontend_base/src/App.jsx:576:          key: Date.now(),
+frontend_base/src/App.jsx:630:        at: Date.now(),
+frontend_base/src/App.jsx:710:    const id = "SS-" + Date.now().toString(36).toUpperCase();
+frontend_base/src/App.jsx:715:      createdAt: Date.now(),
+frontend_base/src/App.jsx:718:      events: [{ status: "Placed", at: Date.now() }],
+frontend_base/src/App.jsx:1059:                                key: Date.now(),
+frontend_base/src/App.jsx:1291:                            Date.now(),
+frontend_base/src/App.jsx:1401:                                at: Date.now(),
+frontend_base/src/App.jsx:1413:                              { actor: user.role, message, at: Date.now() },
+frontend_base/src/App.jsx:1629:                        key: Date.now(),
+frontend_base/src/domain/courier.js:258:    at: c?.now ?? Date.now(),
+frontend_base/src/domain/courier.js:312:  const now = c?.now ?? Date.now();
+frontend_base/src/domain/courier.js:362:      b.credential?.expiresAt < (c?.now ?? Date.now())
+frontend_base/src/domain/courier.js:377:  const now = c?.now ?? Date.now();
+frontend_base/src/domain/courier.js:394:  const now = c?.now ?? Date.now(),
+frontend_base/src/domain/courier.js:546:    now = c?.now ?? Date.now();
+frontend_base/src/domain/courier.js:711:        at: c?.now ?? Date.now(),
+frontend_base/src/operations/Invitations.jsx:182:                <select value={role} onChange={(e) => setRole(e.target.value)}>
+frontend_base/src/operations/Invitations.jsx:191:                <select
+frontend_base/src/operations/Invitations.jsx:227:                <select name="days" defaultValue="7">
+frontend_base/src/studio/domain.js:187:  now = Date.now(),
+frontend_base/src/studio/domain.js:258:export function confirmCourierReceipt(order, user, now = Date.now()) {
+frontend_base/src/studio/domain.js:305:export function transitionShipment(order, user, target, now = Date.now()) {
+frontend_base/src/studio/domain.js:351:export function calculateInsights(orders, sellerId, days, now = Date.now()) {
+frontend_base/src/studio/domain.js:445:export function scheduleCollection(order, user, mode, now = Date.now()) {
+frontend_base/src/operations/domain.js:63:    at: Date.now(),
+frontend_base/src/operations/domain.js:96:export const invitationStatus = (i, now = Date.now()) =>
+frontend_base/src/operations/domain.js:109:    now = Date.now();
+frontend_base/src/operations/domain.js:409:export const inRange = (at, days, now = Date.now()) =>
+frontend_base/src/operations/domain.js:415:export function metrics(s, retailers, now = Date.now()) {
+frontend_base/src/operations/domain.js:441:export function dailyOrders(orders, days, now = Date.now()) {
+frontend_base/src/studio/CatalogProvider.jsx:53:      createStudioSeed(readDemo("studio-seed-at", Date.now())),
+frontend_base/src/studio/CatalogProvider.jsx:237:    [{ actor: user.id, message, at: Date.now() }, ...state.audit].slice(0, 100);
+frontend_base/src/studio/CatalogProvider.jsx:258:      now = Date.now();
+frontend_base/src/studio/CatalogProvider.jsx:305:                updatedAt: Date.now(),
+frontend_base/src/studio/CatalogProvider.jsx:323:            at: Date.now(),
+frontend_base/src/studio/CatalogProvider.jsx:454:              (session?.expiresAt != null && session.expiresAt <= Date.now()) ||
+frontend_base/src/domain/collect.js:49:const time = (c) => c?.now ?? Date.now();
+frontend_base/src/control/GovernancePages.jsx:313:                  <select
+frontend_base/src/control/GovernancePages.jsx:326:                  <select
+frontend_base/src/control/GovernancePages.jsx:334:                  <select
+frontend_base/src/control/GovernancePages.jsx:429:                  <select
+frontend_base/src/control/GovernancePages.jsx:598:        (days === "All" || e.at >= Date.now() - Number(days) * 86400000) &&
+frontend_base/src/control/GovernancePages.jsx:636:          <select value={days} onChange={(e) => setDays(e.target.value)}>
+frontend_base/src/control/GovernancePages.jsx:645:          <select value={actor} onChange={(e) => setActor(e.target.value)}>
+frontend_base/src/control/GovernancePages.jsx:653:          <select value={type} onChange={(e) => setType(e.target.value)}>
+frontend_base/src/control/GovernancePages.jsx:661:          <select value={result} onChange={(e) => setResult(e.target.value)}>
+frontend_base/src/control/GovernancePages.jsx:1199:                <select
+frontend_base/src/control/GovernancePages.jsx:1208:                <select
+frontend_base/src/screens/RetailerApplication.jsx:114:                  <select
+frontend_base/src/screens/RetailerApplication.jsx:143:                  <select
+frontend_base/src/control/monitoring.js:12:  now = Date.now(),
+frontend_base/src/domain/retailerApplication.js:48:    reviewedAt: Date.now(),
+frontend_base/src/control/ControlWorkspace.jsx:135:      Math.max(0, user.expiresAt - Date.now() + 1),
+frontend_base/src/domain/platformAccess.js:9:    (user.expiresAt != null && user.expiresAt <= Date.now())
+frontend_base/src/operations/OperationsWorkspace.jsx:133:      Math.max(0, user.expiresAt - Date.now() + 1),
+frontend_base/src/operations/OperationsWorkspace.jsx:137:  const expired = user?.expiresAt != null && user.expiresAt <= Date.now();
+frontend_base/src/operations/OperationsWorkspace.jsx:144:    (user.expiresAt == null || user.expiresAt > Date.now());
+frontend_base/src/operations/OperationsWorkspace.jsx:250:          at: Date.now(),
+frontend_base/src/operations/OperationsWorkspace.jsx:556:                }).format(Date.now())}
+frontend_base/src/screens/PortalScreen.jsx:328:                                    <select
+frontend_base/src/screens/PortalScreen.jsx:521:              <select
+frontend_base/src/screens/PortalScreen.jsx:608:                <select
+frontend_base/src/studio/pages/ProductEditor.jsx:246:              <select
+frontend_base/src/studio/pages/ProductEditor.jsx:341:            <select
+frontend_base/src/studio/pages/ProductEditor.jsx:423:                <select
+frontend_base/src/control/domain.js:182:  now = Date.now(),
+frontend_base/src/components/CatalogFilters.jsx:42:          <select
+frontend_base/src/components/CatalogFilters.jsx:61:              <select
+frontend_base/src/components/CatalogFilters.jsx:113:            <select
+frontend_base/src/components/CatalogFilters.jsx:126:            <select
+frontend_base/src/control/AccessPages.jsx:152:              <select
+frontend_base/src/control/AccessPages.jsx:300:                    {i.expiresAt <= Date.now()
+frontend_base/src/control/AccessPages.jsx:305:                    {i.expiresAt <= Date.now() ? "Expired" : i.status}
+frontend_base/src/control/AccessPages.jsx:516:                <select value={role} onChange={(e) => setRole(e.target.value)}>
+frontend_base/src/control/AccessPages.jsx:643:            <select value={target} onChange={(e) => setTarget(e.target.value)}>
+frontend_base/src/control/AccessPages.jsx:658:            <select
+frontend_base/src/control/AccessPages.jsx:809:              <select
+frontend_base/src/control/AccessPages.jsx:966:            <select value={target} onChange={(e) => setTarget(e.target.value)}>
+frontend_base/src/components/Currency.jsx:41:      <select

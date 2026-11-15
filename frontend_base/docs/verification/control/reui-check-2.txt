@@ -1,0 +1,2 @@
+frontend_base/src/styles.css:685::root{--font-caption:12px;--font-body:14px;--font-heading:22px;--space-section:24px;--motion-fast:160ms;--radius-card:14px;--shadow-card:0 2px 10px #123c2008}
+frontend_base/src/App.jsx:133:        duration: 0.78,
