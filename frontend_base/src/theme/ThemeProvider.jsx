@@ -9,17 +9,20 @@ export function ThemeProvider({ children }) {
       return "light";
     }
   });
+  const [systemDark,setSystemDark]=useState(()=>window.matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(()=>{const media=window.matchMedia('(prefers-color-scheme: dark)');const update=()=>setSystemDark(media.matches);media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);},[]);
+  const resolvedTheme=theme==='system'?(systemDark?'dark':'light'):theme;
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
     try {
       localStorage.setItem("shopsure-ui-theme", theme);
     } catch {}
-  }, [theme]);
+  }, [theme,resolvedTheme]);
   useEffect(() => {
     const sync = (e) => {
       if (
         e.key === "shopsure-ui-theme" &&
-        ["light", "dark"].includes(e.newValue)
+        ["light", "dark", "system"].includes(e.newValue)
       )
         setTheme(e.newValue);
     };
@@ -29,8 +32,8 @@ export function ThemeProvider({ children }) {
   return (
     <Context.Provider
       value={{
-        theme,
-        toggle: () => setTheme((t) => (t === "light" ? "dark" : "light")),
+        theme, resolvedTheme, setTheme,
+        toggle: () => setTheme(resolvedTheme === "light" ? "dark" : "light"),
       }}
     >
       {children}
@@ -38,7 +41,7 @@ export function ThemeProvider({ children }) {
   );
 }
 export function ThemeToggle({ className = "" }) {
-  const { theme, toggle } = useContext(Context);
+  const { resolvedTheme:theme, toggle } = useContext(Context);
   return (
     <button
       type="button"
@@ -51,3 +54,5 @@ export function ThemeToggle({ className = "" }) {
     </button>
   );
 }
+
+export const useTheme=()=>useContext(Context);

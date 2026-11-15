@@ -51,3 +51,6 @@
   --invert: 144 12% 79%;
   --invert-foreground: 155 17% 12%;
 }
+
+
+:root{--popover:var(--card);--popover-foreground:var(--card-foreground);--radius:0.75rem;}

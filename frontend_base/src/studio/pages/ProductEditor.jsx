@@ -1,3 +1,4 @@
+import {configuration} from '../../control/domain';
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Eye, Save, Send } from "lucide-react";
 import { useCatalog } from "../CatalogProvider";
@@ -23,7 +24,7 @@ export default function ProductEditor({
   onPreview,
   stockOnly = false,
 }) {
-  const { saveProduct, stores, reportStockDiscrepancy } = useCatalog(),
+  const { saveProduct, stores, reportStockDiscrepancy, smartState } = useCatalog(),
     [step, setStep] = useState(stockOnly ? 1 : 0),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
@@ -242,14 +243,7 @@ export default function ProductEditor({
                   if (!product) setSizes(sizesFor(e.target.value).join(", "));
                 }}
               >
-                {[
-                  "Women",
-                  "Men",
-                  "Jewelry",
-                  "Bags",
-                  "Shoes",
-                  "Accessories",
-                ].map((c) => (
+                {configuration(smartState).categories.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>

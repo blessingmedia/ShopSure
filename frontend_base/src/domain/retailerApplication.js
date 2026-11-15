@@ -1,4 +1,4 @@
-export function validateApplication(input, now = new Date()) {
+export function validateApplication(input, now = new Date(), minimumAge = 18) {
   if (
     !input.name?.trim() ||
     !input.origin ||
@@ -10,7 +10,7 @@ export function validateApplication(input, now = new Date()) {
   const dob = new Date(input.dob + "T00:00:00Z");
   const today = now.toISOString().slice(0, 10);
   const cutoff = new Date(today + "T00:00:00Z");
-  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 18);
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - minimumAge);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(input.dob || "") ||
     !Number.isFinite(dob.getTime()) ||
@@ -19,7 +19,7 @@ export function validateApplication(input, now = new Date()) {
     dob.getUTCFullYear() < 1900
   )
     throw Error(
-      "The accepted identity document must show a valid date of birth confirming adulthood (18+).",
+      `The accepted identity document must show a valid date of birth confirming eligibility (${minimumAge}+).`,
     );
   // Persist only business data and mock results. Never persist DOB or uploaded files.
   return {

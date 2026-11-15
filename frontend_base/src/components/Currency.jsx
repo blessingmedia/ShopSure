@@ -1,12 +1,16 @@
-﻿import React, { createContext, useContext, useState } from "react";
+import {useCatalog} from '../studio/CatalogProvider';
+import {configuration} from '../control/domain';
+import React, { createContext, useContext, useState } from "react";
 import { displayCurrencies, formatCurrency } from "../domain/currency";
 import { readDemo, writeDemo } from "../domain/commerce";
 const Context = createContext({ currency: "USD", setCurrency: () => {} });
 export function CurrencyProvider({ children }) {
-  const [currency, setCode] = useState(() => {
-    const code = readDemo("display-currency", "USD");
-    return displayCurrencies[code] ? code : "USD";
+  const platformCurrency=configuration(useCatalog().smartState).currency;
+  const [chosen, setCode] = useState(() => {
+    const code = readDemo("display-currency", null);
+    return displayCurrencies[code] ? code : null;
   });
+  const currency=chosen||platformCurrency;
   const setCurrency = (code) => {
     if (displayCurrencies[code]) {
       setCode(code);

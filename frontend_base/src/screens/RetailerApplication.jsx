@@ -1,4 +1,6 @@
-﻿import React, { useState } from "react";
+import {useCatalog} from '../studio/CatalogProvider';
+import {configuration} from '../control/domain';
+import React, { useState } from "react";
 import { towns } from "../data/config";
 import { validateApplication } from "../domain/retailerApplication";
 export default function RetailerApplication({
@@ -8,6 +10,7 @@ export default function RetailerApplication({
   onSubmit,
   onStudio,
 }) {
+  const policy=configuration(useCatalog().smartState);
   const [step, setStep] = useState(0),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -249,7 +252,7 @@ export default function RetailerApplication({
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    const safe = validateApplication(draft);
+                    const safe = validateApplication(draft, new Date(), policy.minimumAge);
                     await onSubmit(safe);
                     setDraft((d) => ({
                       ...d,

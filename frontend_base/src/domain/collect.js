@@ -1,3 +1,4 @@
+import {requirePlatformAccess} from './platformAccess.js';
 import {
   collectorPin,
   upgradeCollectAuthorization,
@@ -59,6 +60,7 @@ function staff(user) {
   return p;
 }
 function active(s, user, c) {
+  requirePlatformAccess(s,user);
   staff(user);
   if (
     c?.online === false ||
@@ -78,6 +80,7 @@ function active(s, user, c) {
     throw collectError("OFF_DUTY", "Begin your shift before handling parcels.");
 }
 export function localParcels(s, user) {
+  requirePlatformAccess(s,user);
   staff(user);
   return (s.parcels || []).filter((p) => p.centreId === user.centreId);
 }

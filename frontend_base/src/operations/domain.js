@@ -15,7 +15,7 @@ export const reviewChecks = {
   products: "Proposed product categories are suitable",
 };
 export function authorizeAdmin(user) {
-  if (user?.id !== "admin-demo" || user.role !== "admin")
+  if (!user?.id || user.role !== "admin")
     throw Error("An authorized Operations administrator is required.");
 }
 export function reviewRetailer(

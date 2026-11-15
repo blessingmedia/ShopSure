@@ -11,9 +11,9 @@ import {ThemeProvider} from './theme/ThemeProvider';
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <ThemeProvider><CurrencyProvider>
-        <CatalogProvider><App /></CatalogProvider>
-      </CurrencyProvider></ThemeProvider>
+      <ThemeProvider><CatalogProvider><CurrencyProvider>
+        <App />
+      </CurrencyProvider></CatalogProvider></ThemeProvider>
     </ErrorBoundary>
   </React.StrictMode>,
 );

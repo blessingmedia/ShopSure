@@ -1,9 +1,12 @@
+import {accounts as controlAccounts} from '../control/domain';
+import {useCatalog} from '../studio/CatalogProvider';
 import { fulfillmentStatus } from "../studio/domain";
 import StudioModeration from "../studio/StudioModeration";
 import React, { useRef, useState, useEffect } from "react";
 import { products, cents } from "../data/catalog";
 import { profiles } from "../data/config";
 export function DemoAccess({ onProfile, onBack, onApply, onSmartHandoff }) {
+  const identities=controlAccounts(useCatalog().smartState);
   return (
     <div className="workflow">
       <header>
@@ -20,7 +23,7 @@ export function DemoAccess({ onProfile, onBack, onApply, onSmartHandoff }) {
             SmartHandoff development test harness
           </button>
         )}
-        {profiles.map((p) => (
+        {identities.map((p) => (
           <button
             key={p.id}
             className="panel w-full text-left"

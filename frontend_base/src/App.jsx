@@ -1,3 +1,5 @@
+import {accounts as controlAccounts,configuration} from './control/domain';
+import {hasPlatformAccess} from './domain/platformAccess';
 // Existing cart-flight motion and timestamp IDs are retained to preserve commerce feedback; new auth uses the shared reduced-motion contract.
 import RetailerApplication from "./screens/RetailerApplication";
 import { contactKey } from "./domain/customerAnalytics";
@@ -81,6 +83,7 @@ import {
 const StudioWorkspace = React.lazy(() => import("./studio/StudioWorkspace"));
 const CollectWorkspace = React.lazy(() => import("./collect/CollectWorkspace"));
 const CourierWorkspace = React.lazy(() => import("./courier/CourierWorkspace"));
+const ControlWorkspace=React.lazy(()=>import('./control/ControlWorkspace'));
 const OperationsWorkspace = React.lazy(
   () => import("./operations/OperationsWorkspace"),
 );
@@ -216,7 +219,7 @@ function App() {
   } = useCatalog();
   const reducedMotion = useReducedMotion();
   const [page, setPage] = useState(() => {
-    if (new URLSearchParams(window.location.search).has("operationsLogin"))
+    if (new URLSearchParams(window.location.search).has("operationsLogin") || new URLSearchParams(window.location.search).has("controlLogin"))
       return { id: "demo-access" };
     const session = readDemo("customer-session", null);
     if (session?.role === "pickup") return { id: "collect" };
@@ -271,6 +274,9 @@ function App() {
         sellerId: application.id,
       };
     if (record?.role === "customer") return registerCustomer(record);
+    // Retain the pending demo identity while the canonical grant loads; each
+    // privileged workspace validates it against the shared snapshot before use.
+    if(record && ['admin','superadmin'].includes(record.role) && (profiles.some(p=>p.id===record.id)||/^invited-INV-[a-f0-9-]+$/i.test(record.id)) && (record.expiresAt==null||Number.isFinite(record.expiresAt)))return record;
     const profile = profiles.find(
       (p) =>
         p.id === record?.id &&
@@ -603,7 +609,9 @@ function App() {
       setOperationsBlocked(false);
     } else setOperationsBlocked(true);
   };
+  const openControl=()=>{const tab=window.open('/control','_blank');if(tab){tab.opener=null;}else {notify('Your browser blocked the Control tab. Open Control from your workspace link.');navigate('portal');}};
   const beginCheckout = () => {
+    if(configuration(smartState).marketplaceStatus!=='Active'){notify('The marketplace is paused. Please return when ordering reopens.');return;}
     const errors = validateCart(cart, products);
     if (errors.length) {
       notify(errors[0]);
@@ -731,6 +739,8 @@ function App() {
       ? "account"
       : null;
 
+  if(window.location.pathname==='/control'||window.location.pathname.startsWith('/control/'))return <React.Suspense fallback={<div role='status'>Opening ShopSure Control...</div>}><ControlWorkspace user={user} operations={operations} onLogout={logout}/></React.Suspense>;
+  if(user && ['pickup','deliverer'].includes(user.role) && !hasPlatformAccess(smartState,user))return <div className='op-access'><h1>Access restricted</h1><p>Your workspace assignment has changed. Choose an authorized demo profile.</p><button onClick={()=>{logout();navigate('demo-access');}}>Choose another profile</button></div>;
   if (
     window.location.pathname === "/operations" ||
     window.location.pathname.startsWith("/operations/")
@@ -991,14 +1001,15 @@ function App() {
                       onProfile={(profile) => {
                         if (
                           profile.role === "admin" &&
-                          !operations.admins.find((a) => a.id === profile.id)
-                            ?.active
+                          !controlAccounts(smartState,operations).some(a=>a.id===profile.id&&a.status==='Active'&&a.role==='admin')
                         ) {
                           notify("This demo admin is suspended.");
                           return;
                         }
+                        if(!hasPlatformAccess(smartState,profile)){notify('This demo account no longer has active workspace access.');return;}
                         setUser(profile);
                         writeDemo("customer-session", profile);
+                        if(profile.role==='superadmin'){openControl();navigate('home');return;}
                         if (profile.role === "admin") {
                           openOperations();
                           navigate("home");
@@ -1079,6 +1090,7 @@ function App() {
                           role: "retailer",
                           sellerId: application.id,
                         };
+                        if(!hasPlatformAccess(smartState,profile)){notify('This demo account no longer has active workspace access.');return;}
                         setUser(profile);
                         writeDemo("customer-session", profile);
                         navigate("studio");
@@ -1216,7 +1228,8 @@ function App() {
                       </button>
                     </div>
                   )}
-                  {page.id === "portal" && user?.role !== "admin" && (
+                  {page.id==='portal' && user?.role==='superadmin' && <div className='workflow-body'><h1>ShopSure Control</h1><button onClick={openControl}>Open Control</button><a href='/control' target='_blank' rel='noopener noreferrer'>Continue to Control</a><button onClick={()=>navigate('home')}>Back to marketplace</button></div>}
+                  {page.id === "portal" && !['admin','superadmin'].includes(user?.role) && (
                     <PortalScreen
                       user={user}
                       orders={orders}

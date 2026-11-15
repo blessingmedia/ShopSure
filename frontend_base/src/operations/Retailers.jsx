@@ -1,3 +1,4 @@
+import {configuration} from '../control/domain';
 import React, { useEffect, useState } from "react";
 import {
   Store,
@@ -285,7 +286,7 @@ export default function Retailers() {
         <div className="op-approval-grid">
           <Card title="Retailer applications">
             <p className="op-muted">
-              Businesses applying to become ShopSure retailers.
+              Businesses applying to become ShopSure retailers. Review target: {configuration(s).reviewHours} hours.
             </p>
             <SearchInput
               value={q}

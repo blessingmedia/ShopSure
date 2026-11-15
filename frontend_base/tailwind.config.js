@@ -10,6 +10,7 @@ export default {
             "background",
             "foreground",
             "card",
+          "popover",
             "primary",
             "secondary",
             "muted",

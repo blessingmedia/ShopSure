@@ -1,3 +1,4 @@
+import {requirePlatformAccess} from './platformAccess.js';
 import * as Smart from "./smartHandoff.js";
 import { syncCollectIncoming } from "./collect.js";
 import { inventoryVariant } from "./inventory.js";
@@ -72,6 +73,7 @@ export function profileFor(user) {
   return p;
 }
 export function authorize(s, user, id) {
+  requirePlatformAccess(s,user);
   const p = profileFor(user),
     org = (s.deliveryOrganizations || organizations).find(
       (o) => o.organizationId === p.organizationId,
@@ -93,6 +95,7 @@ export function authorize(s, user, id) {
   return a;
 }
 export function assignmentsFor(s, user) {
+  requirePlatformAccess(s,user);
   const p = profileFor(user);
   const pickups = (s.pickupBatches || [])
     .filter(

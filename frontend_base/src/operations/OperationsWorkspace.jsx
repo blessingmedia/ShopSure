@@ -1,3 +1,5 @@
+import {accounts as controlAccounts} from '../control/domain.js';
+import {hasPlatformAccess} from '../domain/platformAccess.js';
 // Real clocks enforce session expiry and audit timestamps; retain these security/business contracts.
 import React, {
   useCallback,
@@ -135,8 +137,8 @@ export default function OperationsWorkspace({
   const expired = user?.expiresAt != null && user.expiresAt <= Date.now();
   const allowed =
     user?.role === "admin" &&
-    user.id === "admin-demo" &&
-    operations.admins?.some((a) => a.id === user.id && a.active) &&
+    hasPlatformAccess(s,user,'admin') &&
+    controlAccounts(s,operations).some(a=>a.id===user.id&&a.role==='admin'&&a.status==='Active') &&
     (user.expiresAt == null || user.expiresAt > Date.now());
   const go = useCallback((path) => {
     history.pushState({}, "", `/operations${path ? "/" + path : ""}`);

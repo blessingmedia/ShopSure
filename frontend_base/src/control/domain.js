@@ -3,7 +3,7 @@
 import {profiles} from '../data/config.js';
 import {hasPlatformAccess} from '../domain/platformAccess.js';
 export const DAY=86400000;
-export const configurationDefaults={marketplaceStatus:'Active',corridor:'Harare–Gweru',currency:'USD',reviewHours:48,minimumAge:18,approvalRequired:true,verificationRequired:true,invitationDays:7,platformUpdates:false};
+export const configurationDefaults={marketplaceStatus:'Active',categories:['Women','Men','Jewelry','Bags','Shoes','Accessories'],corridor:'Harare–Gweru',currency:'USD',reviewHours:48,minimumAge:18,approvalRequired:true,verificationRequired:true,invitationDays:7,platformUpdates:false};
 export function configuration(s){return {...configurationDefaults,...s.control?.configuration?.values};}
 export function accounts(s,legacy={admins:[]}) {
   const invitations=s.operations?.invitations||[];
@@ -16,9 +16,11 @@ function audit(s,user,action,target,previous,next,now){s.control.audit.unshift({
 function targetAccount(s,id){const a=accounts(s).find(a=>a.id===id);if(!a)throw Error('This account is no longer available.');return a;}
 function guardRemoval(s,user,a){if(a.id===user.id)throw Error('You cannot suspend, revoke or change your own privileged access.');if(a.role==='superadmin'&&a.status==='Active'&&accounts(s).filter(a=>a.role==='superadmin'&&a.status==='Active').length<=1)throw Error('You cannot remove the last active Superadmin.');}
 export function validateConfiguration(s,values){
+  if(!Array.isArray(values.categories)||!values.categories.length||values.categories.some(c=>!['Women','Men','Jewelry','Bags','Shoes','Accessories','Vintage'].includes(c))||new Set(values.categories).size!==values.categories.length)throw Error('Choose supported product categories.');
+  if((s.catalog||[]).some(p=>p.status!=='Archived'&&!values.categories.includes(p.category)))throw Error('An actively used category cannot be removed without a migration plan.');
   if(Object.keys(values).some(k=>!Object.hasOwn(configurationDefaults,k)))throw Error('This configuration field is not supported.');
   if(!['Active','Paused'].includes(values.marketplaceStatus)||values.corridor!=='Harare–Gweru')throw Error('Choose the supported Harare–Gweru pilot corridor and a valid marketplace state.');
-  if(!['USD','ZAR','ZiG'].includes(values.currency))throw Error('Choose a supported currency.');
+  if(!['USD','ZAR','ZWG'].includes(values.currency))throw Error('Choose a supported currency.');
   if(!Number.isInteger(values.reviewHours)||values.reviewHours<1||values.reviewHours>168)throw Error('Review target must be 1–168 hours.');
   if(!Number.isInteger(values.minimumAge)||values.minimumAge<18||values.minimumAge>100)throw Error('Minimum retailer age must be 18–100.');
   if(values.approvalRequired!==true||values.verificationRequired!==true)throw Error('Retailer approval and custody verification are mandatory safety policies.');
