@@ -68,3 +68,9 @@ uptime, payment connection, Google authentication or email delivery is claimed.
 
 The original request and eight reference images are backed up in
 `CONTROL_SPEC.md` and `verification/control/references`.
+
+## Final integration details
+
+Selected Administrator, Audit and Access Review records use full-screen Radix detail sheets on mobile and inline detail panels on desktop. The rail scrolls independently on short screens; tablet expansion and persisted collapse remain operable. Shared pending-state guards prevent conflicting confirmation/preferences submissions.
+
+The installed tailwindcss-animate plugin enables the registry's original 100ms overlay animations on Tailwind 3. Permission matrix columns scroll inside their own region without widening the page. Vite was patched to 6.4.6 to remove the development-server advisory; the full dependency audit is clean. Final verification and retained ReUI exceptions are recorded in CONTROL_QA.md.

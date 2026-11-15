@@ -32,3 +32,7 @@ States: existing shared loading/error/retry/empty contracts retained. Auth cover
 
 Final checks: nine selected browser scenarios passed across the confirmation/regression runs, including the rerun checkout journey. All nine Operations screens passed axe on desktop and mobile; Settings also passed in both themes. UI refresh confirmation passed both browser tests. Build and all 100 unit tests passed; the final analytics empty-feed refinement passed its three targeted tests. Review covered metric semantics, auth boundaries, shared-store serialization, expiry guards, focus/scroll behavior and secret-free installer configuration.
 
+
+## ReUI connection update - 15 November 2026
+
+Browser authorization subsequently succeeded and Codex reports ReUI enabled with OAuth. Live MCP tools were still absent from this session's available tool inventory, so Control used the documented public registry fallback and locally installed skill/checklists. The timeout described above is historical. Current implementation and verification: CONTROL_IMPLEMENTATION.md and CONTROL_QA.md.

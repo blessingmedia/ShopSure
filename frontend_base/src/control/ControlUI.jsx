@@ -133,10 +133,14 @@ export function DetailPanel({
 }
 export function Field({ label, children }) {
   const id = React.useId();
+  const { busy = false } = useControl() || {};
   return (
     <div className="ct-field">
       <label htmlFor={id}>{label}</label>
-      {React.cloneElement(children, { id })}
+      {React.cloneElement(children, {
+        id,
+        disabled: busy || children.props.disabled,
+      })}
     </div>
   );
 }
@@ -228,6 +232,7 @@ export function RecordList({
   onSelect,
   label = "Records",
   emptyAction,
+  tableClassName = "",
 }) {
   const [page, setPage] = useState(0),
     [sorting, setSorting] = useState([]);
@@ -240,6 +245,7 @@ export function RecordList({
         accessorKey: c.key,
         header: c.title,
         size: c.width || 150,
+        meta: c.meta,
         cell: ({ row }) =>
           i === 0 && onSelect ? (
             <button
@@ -276,6 +282,7 @@ export function RecordList({
           table={table}
           recordCount={data.length}
           tableLayout={{ width: "auto", headerBackground: true }}
+          tableClassNames={{ base: tableClassName }}
         >
           <DataGridContainer>
             <DataGridScrollArea>

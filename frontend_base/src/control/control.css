@@ -1376,6 +1376,8 @@
 
 @media (max-width: 767px) {
   .ct-record-sheet {
+    display: flex;
+    flex-direction: column;
     top: 0;
     left: 0;
     transform: none;

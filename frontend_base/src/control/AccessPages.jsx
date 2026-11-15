@@ -441,7 +441,8 @@ const capabilityRoles = {
   superadmin: [6, 7],
 };
 export function Roles() {
-  const { s, people, user, query, go, act, date, feedback } = useControl(),
+  const { s, people, user, query, go, act, date, feedback, busy } =
+      useControl(),
     [role, setRole] = useState("customer"),
     [dialog, setDialog] = useState(null),
     [target, setTarget] = useState(
@@ -488,10 +489,12 @@ export function Roles() {
               <RecordList
                 rows={matrix}
                 label="Permission matrix"
+                tableClassName="min-w-[1040px]"
                 columns={[
                   {
                     key: "role",
                     title: "Role",
+                    meta: { cellClassName: "whitespace-nowrap min-w-[140px]" },
                     render: (r) => <strong>{r.role}</strong>,
                   },
                   ...capabilityNames.map((title, i) => ({
@@ -505,7 +508,7 @@ export function Roles() {
                           <span className="sr-only">Allowed</span>
                         </>
                       ) : (
-                        <span aria-label="Not granted">?</span>
+                        <span aria-label="Not granted">&#8212;</span>
                       ),
                   })),
                 ]}
@@ -705,6 +708,7 @@ export function Roles() {
             <Button
               type="button"
               variant="outline"
+              disabled={busy}
               onClick={() => setDialog(null)}
             >
               Cancel
@@ -713,7 +717,7 @@ export function Roles() {
               <Button
                 key={decision}
                 type="button"
-                disabled={dialog.accountId === user.id}
+                disabled={busy || dialog.accountId === user.id}
                 variant={decision === "Approved" ? "default" : "outline"}
                 onClick={async () => {
                   if (await act("decide-role", { id: dialog.id, decision }))

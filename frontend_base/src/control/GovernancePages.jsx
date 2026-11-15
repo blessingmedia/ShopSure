@@ -1047,7 +1047,7 @@ function ClockIcon(props) {
   return <Activity {...props} />;
 }
 export function Settings() {
-  const { s, user, act, onLogout } = useControl(),
+  const { s, user, act, onLogout, busy } = useControl(),
     theme = useTheme(),
     saved = s.control?.preferences?.[user.id],
     defaults = {
@@ -1148,6 +1148,7 @@ export function Settings() {
               <button
                 type="button"
                 key={value}
+                disabled={busy}
                 aria-pressed={draft.appearance === value}
                 onClick={() => {
                   set("appearance", value);
@@ -1173,7 +1174,7 @@ export function Settings() {
         </Panel>
         <Panel title="Preferences" icon={SlidersHorizontal}>
           <div id="ct-setting-Notifications" className="ct-form-grid">
-            <fieldset className="ct-notification-options">
+            <fieldset className="ct-notification-options" disabled={busy}>
               <legend>Notifications</legend>
               {[
                 ["securityAlerts", "Security alerts"],
@@ -1222,7 +1223,12 @@ export function Settings() {
               Production password, MFA and active-session controls require the
               identity backend. This prototype stores no password.
             </p>
-            <Button type="button" variant="outline" onClick={onLogout}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onLogout}
+            >
               Sign out of demo
             </Button>
           </div>
@@ -1231,6 +1237,7 @@ export function Settings() {
           <Button
             type="button"
             variant="outline"
+            disabled={busy}
             onClick={() => {
               const restore = { ...defaults, ...saved };
               setDraft(restore);
@@ -1241,6 +1248,7 @@ export function Settings() {
           </Button>
           <Button
             type="button"
+            disabled={busy}
             onClick={async () => {
               await act("preferences", draft);
             }}
