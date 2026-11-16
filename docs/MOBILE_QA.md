@@ -1,7 +1,8 @@
 # Native migration verification
 
-Device acceptance is in progress; this record separates verified behavior from
-checks still pending. Never infer physical camera success from a compiled bundle.
+The core Android acceptance journey and the resumed account, gallery and browser
+checks are verified below. This record separates physical evidence from automated
+coverage and untested environments.
 
 ## Automated checks
 
@@ -48,15 +49,50 @@ The following were exercised through normal native UI taps:
 - Correct PIN plus safety checks recorded physical release; repeat redemption was blocked.
 - Customer tracking showed Collected and the same release receipt.
 
-Gallery, local signup/sign-in and phone-browser launcher checks remain pending
-completion of the final device pass. Denied-camera handling is covered by a native
-component test; the physical permission prompt was accepted, not denied.
-The resumed pass stopped automatically when the phone left Expo Go; no taps were
-sent to another application. These remaining checks are not reported as passed.
+- Created a fictional local Customer account on the phone using the native form;
+  signed out, rejected a wrong password, and signed back in with the correct password.
+- Created Native QA Blazer in Retailer Studio, configured one M/Emerald variant
+  with three available units, and selected a supplied ShopSure image from the
+  Android photo picker's dedicated ShopSure-QA album. The image rendered in the
+  native form. Saved Draft, submitted the same listing for review, and returned
+  to its saved product record; approval was still required for publication.
+  After a full Expo Go force-stop/relaunch, the retailer session, submitted listing,
+  copied photo and three available M/Emerald units were restored.
+- Native Operations launcher opened Chrome at the configured LAN web server.
+  Verified the independent web sign-in gate, selected the provisioned web Admin
+  fixture, opened the overview/navigation drawer/Orders, and returned to native.
+- Native Control launcher opened the correct web workspace. The existing Admin
+  browser session was rejected; selecting the provisioned Superadmin fixture
+  opened the overview, navigation drawer and Administrators view. Backend service
+  monitoring remained explicitly unconnected. Returned to the native app.
+
+Denied-camera handling is covered by a native component test; the physical
+permission prompt was accepted, not denied. Phone automation stopped whenever its
+foreground guard failed; it did not send test taps into another application.
 
 Screenshots under [verification/mobile](verification/mobile/) are actual physical
 phone captures or explicitly named `web-*` browser captures. Do not label browser
 screenshots as native-device evidence.
+
+### Resumed physical acceptance evidence
+
+| Check | Physical phone capture |
+| --- | --- |
+| Local Customer signup | [Profile](verification/mobile/android-local-signup.png) |
+| Wrong-password rejection | [Inline error](verification/mobile/android-wrong-password.png) |
+| Gallery-backed listing submission | [Submitted listing](verification/mobile/android-listing-submitted.png) |
+| Saved photo and stock reopened | [Native editor](verification/mobile/android-listing-reopened.png) |
+| Photo, listing status and stock after full restart | [Restored product](verification/mobile/android-listing-after-restart.png) |
+| Independent Operations browser access | [Sign-in gate](verification/mobile/android-operations-browser-gate.png) |
+| Operations overview and Orders | [Overview](verification/mobile/android-operations-browser.png), [Orders](verification/mobile/android-operations-orders.png) |
+| Admin denied Control access | [Role boundary](verification/mobile/android-control-browser-gate.png) |
+| Authorized Control overview and Administrators | [Overview](verification/mobile/android-control-browser.png), [Administrators](verification/mobile/android-control-administrators.png) |
+
+The `android-*-browser*`, `android-operations-orders` and
+`android-control-administrators` images are Chrome on the physical phone, not
+React Native screens. All captures listed here were visually inspected before
+commit. This pass changed documentation/evidence only; application source is the
+same revision that passed the automated checks below.
 
 ## Findings fixed during verification
 
@@ -82,6 +118,10 @@ No production OAuth, payment processing, trusted identity verification, push
 delivery or phone/browser synchronization exists. Boutique owns only its assigned
 listings; other retailers require their own provisioning. Hub acknowledgments and
 dispatch are explicit local demo actions. See the backend readiness document.
+Physical acceptance used Android Expo Go. iOS, TalkBack, signed APK installation
+and the EAS development-build path were not exercised in this pass. Camera denial
+was tested at component level, and the broad Operations viewport sweep timed out
+as recorded above. These limits do not imply a successful test of those environments.
 
 ## Final review checkpoint (16 November 2026)
 
@@ -108,7 +148,7 @@ the explicit migration boundary.
 
 States: native empty actions, loading skeletons, inline errors/retry and persistent
 mutation failures are implemented. Physical screenshots cover the core journey;
-remaining gallery/account/browser phone states are unverified.
+gallery/account/browser captures were also reviewed in the resumed device pass.
 
 Checks: C1 and C3 clean; C2 dynamic-duration check clean; C4 reviewed. Audit
 checklist and anti-pattern review completed, TypeScript and native lint passed.
