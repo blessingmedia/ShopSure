@@ -138,6 +138,55 @@ export function localSignin(s, contact, hash) {
     },
   };
 }
+export function updateCustomerAccount(s, input) {
+  const account = s.accounts.find((a) => a.id === s.session?.id);
+  if (s.session?.role !== "customer" || !account)
+    throw Error(
+      "A local customer account is required to edit personal details.",
+    );
+  const name = String(input.name || "").trim(),
+    contact = String(input.contact || "")
+      .trim()
+      .toLowerCase();
+  if (!name || name.length > 80)
+    throw Error("Enter a name between 1 and 80 characters.");
+  validateCustomerForm({ email: contact }, "reset");
+  if (s.accounts.some((a) => a.id !== account.id && a.contact === contact))
+    throw Error("Another local account already uses this contact.");
+  return {
+    ...s,
+    accounts: s.accounts.map((a) =>
+      a.id === account.id ? { ...a, name, contact } : a,
+    ),
+    session: { ...s.session, name, contact },
+  };
+}
+export function recordCustomerSupport(s, input, context) {
+  if (!s.session || !["customer", "retailer"].includes(s.session.role))
+    throw Error("Sign in to a customer account before recording a request.");
+  const message = String(input.message || "").trim();
+  if (message.length < 8 || message.length > 500)
+    throw Error(
+      "Describe your request in 8 characters or more, up to 500 characters.",
+    );
+  if (
+    input.orderId &&
+    !s.orders.some(
+      (o) => o.id === input.orderId && o.customerId === s.session.id,
+    )
+  )
+    throw Error("Choose your own order for this request.");
+  const request = {
+    id: context.id("SUP"),
+    customerId: s.session.id,
+    topic: String(input.topic || "General help").slice(0, 80),
+    message,
+    orderId: input.orderId || null,
+    status: "Recorded locally",
+    createdAt: context.now,
+  };
+  return { ...s, supportRequests: [request, ...(s.supportRequests || [])] };
+}
 export function checkout(s, destination, method, address, context) {
   if (!s.session || !["customer", "retailer"].includes(s.session.role))
     throw Error("Sign in to a customer demo account before checkout.");
@@ -198,7 +247,25 @@ export function checkout(s, destination, method, address, context) {
       sellerId: s.catalog.find((p) => p.id === l.id).sellerId,
     })),
   };
-  return setBasket(createSmartOrder(s, input, context), []);
+  const next = setBasket(createSmartOrder(s, input, context), []);
+  if (s.preferences[s.session.id]?.orderUpdates === false) return next;
+  return {
+    ...next,
+    notifications: [
+      {
+        id: `PLACED-${id}`,
+        type: "ORDER_PLACED",
+        customerId: s.session.id,
+        orderId: id,
+        title: "Demo order placed",
+        body: `Your order ${id} has been recorded. No money was processed.`,
+        at: context.now,
+        read: false,
+        demo: true,
+      },
+      ...(next.notifications || []),
+    ],
+  };
 }
 export function saveListing(s, input, target, context) {
   const user = s.session;

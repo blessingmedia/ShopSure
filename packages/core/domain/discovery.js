@@ -43,7 +43,7 @@ export function filterCatalog(items, f = {}) {
       (v) =>
         (!f.color || v.color === f.color) &&
         (!f.size || v.size === f.size) &&
-        (!f.inStock || v.stock > 0),
+        (!f.inStock || (v.stock > 0 && !v.stockHold)),
     );
   });
   return result.sort((a, b) =>
