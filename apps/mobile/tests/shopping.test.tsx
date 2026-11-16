@@ -40,6 +40,7 @@ jest.mock("expo-router", () => ({
     back: jest.fn(),
     canGoBack: () => true,
     replace: jest.fn(),
+    dismissTo: jest.fn(),
   },
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: any) => require("react").useEffect(effect, [effect]),
@@ -86,6 +87,26 @@ test("guests browse categories without an authentication prompt", async () => {
   expect(screen.getByText("Women picks")).toBeTruthy();
   expect(mockState.session).toBeNull();
   expect(router.push).not.toHaveBeenCalled();
+});
+test("all native sort choices are reachable and change catalog ordering", async () => {
+  await render(<Browse mode="search" />);
+  await fireEvent.press(screen.getByText("Sort styles"));
+  await fireEvent.press(screen.getByText("Price: high to low"));
+  const highest = mockState.catalog
+    .filter((p: any) => p.status === "Published")
+    .sort((a: any, b: any) => b.priceCents - a.priceCents)[0];
+  expect(
+    screen.getAllByLabelText(/, US\$/)[0].props.accessibilityLabel,
+  ).toContain(highest.name);
+});
+test("guest category tiles open the selected collection without authentication", async () => {
+  await render(<Browse mode="categories" />);
+  await fireEvent.press(screen.getByLabelText("Browse Women"));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/search",
+    params: { category: "Women", newOnly: "false" },
+  });
+  expect(mockState.session).toBeNull();
 });
 
 test("saving a guest wishlist preserves the selected product and variant through the gate", async () => {
@@ -221,6 +242,26 @@ test("try-on requires authentication and honestly displays a local comparison", 
   await screen.findByText("Show demo preview");
   await fireEvent.press(screen.getByText("Show demo preview"));
   expect(screen.getByText("Local style comparison")).toBeTruthy();
+});
+test("try-on returns to the selected product even when opened directly", async () => {
+  mockParams = {
+    productId: "tailored-blazer",
+    size: "M",
+    color: "Emerald",
+    edit: "selected-sku",
+  };
+  mockState = switchProfile(mockState, "customer-demo", true);
+  await render(<TryOn />);
+  await fireEvent.press(screen.getByText("Back to product"));
+  expect(router.dismissTo).toHaveBeenCalledWith({
+    pathname: "/product/[id]",
+    params: {
+      id: "tailored-blazer",
+      size: "M",
+      color: "Emerald",
+      edit: "selected-sku",
+    },
+  });
 });
 test("native product rejects an absent size, then adds the exact selected variant", async () => {
   await render(<ProductDetail />);

@@ -18,10 +18,11 @@ import {
 } from "../src/ui";
 
 export default function TryOn() {
-  const { productId, size, color } = useLocalSearchParams<{
+  const { productId, size, color, edit } = useLocalSearchParams<{
     productId: string;
     size?: string;
     color?: string;
+    edit?: string;
   }>();
   const { state } = useDemo(),
     media = useCustomerPhoto(),
@@ -29,7 +30,9 @@ export default function TryOn() {
   useEffect(() => setPreview(false), [media.photo]);
   if (!canShop(state))
     return (
-      <CustomerAccess intent={{ next: "try-on", productId, size, color }} />
+      <CustomerAccess
+        intent={{ next: "try-on", productId, size, color, edit }}
+      />
     );
   const product = state?.catalog.find(
     (p) => p.id === productId && eligibleForPreview(p),
@@ -51,16 +54,15 @@ export default function TryOn() {
         <Button
           title="Back to product"
           onPress={() =>
-            router.canGoBack()
-              ? router.back()
-              : router.replace({
-                  pathname: "/product/[id]",
-                  params: {
-                    id: product.id,
-                    size: size || "",
-                    color: color || "",
-                  },
-                })
+            router.dismissTo({
+              pathname: "/product/[id]",
+              params: {
+                id: product.id,
+                size: size || "",
+                color: color || "",
+                edit: edit || "",
+              },
+            })
           }
         />
       }

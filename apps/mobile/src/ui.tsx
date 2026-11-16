@@ -32,6 +32,7 @@ const light = {
   accent: "#e4efe8",
   info: "#2869ba",
   danger: "#9c332b",
+  overlay: "rgba(0, 0, 0, 0.38)",
 };
 const dark = {
   scheme: "dark" as const,
@@ -45,6 +46,7 @@ const dark = {
   accent: "#253d30",
   info: "#8bbaff",
   danger: "#ffaaa0",
+  overlay: "rgba(0, 0, 0, 0.6)",
 };
 export function useTokens() {
   const system = useColorScheme(),
@@ -378,7 +380,9 @@ export function Screen({
         {list ? (
           <FlatList
             data={list.data}
-            renderItem={list.renderItem}
+            renderItem={(info) => (
+              <View style={{ width: "48%" }}>{list.renderItem(info)}</View>
+            )}
             keyExtractor={(item) => item.id}
             numColumns={2}
             columnWrapperStyle={{ gap: 12 }}

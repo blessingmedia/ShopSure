@@ -169,12 +169,19 @@ See [visual audit](NATIVE_CUSTOMER_VISUAL_AUDIT.md) and
 The previous device acceptance above remains a baseline; it is not substituted
 for the new screen-by-screen acceptance.
 
-Current automated checks: 113 web tests, 13 shared-core tests and 22 native tests
-passed; native TypeScript/lint passed. Android Hermes export passed (1,470 modules,
-3.4 MB, 68 assets). Current Doctor: 19/20, remote Expo configuration-schema fetch
-blocked by TLS/socket failures on two attempts. This is not reported as 20/20.
+Current checks: 113 web unit tests, 13 shared-core tests, 26 native tests,
+native TypeScript/lint and focused native-migration browser test passed.
+Latest Android Hermes export: 1,470 modules, 3.4 MB, 68 assets. Final Expo Doctor
+passed 20/20 after earlier schema-fetch network failures cleared.
 
-New physical checks include exact guest M/Emerald bag restoration through sign-in,
-US$53 Harare–Gweru demo checkout, native image-search gallery/crop/results, honest
-local style-board comparison, account/support UI and measurement/storefront entry.
-Final light/dark sweep, restart and new-order operational progression are pending.
+Physical acceptance now includes exact guest M/Emerald checkout restoration,
+US$53 configured Harare-Gweru demo order, image-search gallery/crop/results,
+honest local photo comparison and the new order's complete shared-system journey:
+retailer -> courier -> hub movements -> Gweru centre storage -> authorized collection.
+Wrong PIN and reused credential were rejected. Customer My Orders and receipt
+showed Collected. See the acceptance report for references and image links.
+
+Dark Home/Wishlist/sort and a force-stop/reopen Home check passed. Remaining
+restart/account/notification checks paused when Android stopped responding to
+the foreground check. Full per-screen light/dark and accessibility/orientation
+review remains open; Dashboard A is not yet certified complete.

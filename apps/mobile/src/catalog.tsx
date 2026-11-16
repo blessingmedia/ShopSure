@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { View, ScrollView, Pressable, Text, Alert } from "react-native";
+import { View, ScrollView, Pressable, Text, Modal } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
@@ -9,6 +10,7 @@ import { owner, toggleWish } from "@shopsure/core/demo/native.js";
 import { useDemo, Product } from "./state";
 import {
   Screen,
+  Card,
   Heading,
   Label,
   Button,
@@ -31,6 +33,14 @@ const categoryIcons: Record<string, IconName> = {
   Bags: "bag-handle-outline",
   Shoes: "footsteps-outline",
   Accessories: "glasses-outline",
+};
+const categoryPhotography: Record<string, string> = {
+  Women: "clean-dress.webp",
+  Men: "supplied-royal-blazer.webp",
+  Jewelry: "accessory-necklace.webp",
+  Bags: "clean-bag.webp",
+  Shoes: "clean-other.webp",
+  Accessories: "accessory-sunglasses.webp",
 };
 export function IconAction({
   name,
@@ -253,6 +263,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
     [category, setCategory] = useState(params.category || "All");
   const [sort, setSort] = useState(mode === "trends" ? "newest" : "featured"),
     [inStock, setInStock] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   useEffect(() => {
     if (params.category !== undefined) setCategory(params.category);
   }, [params.category]);
@@ -284,6 +295,76 @@ export function Browse({ mode = "home" }: { mode?: string }) {
       pathname: "/search",
       params: { category, newOnly: String(newOnly) },
     });
+  if (mode === "categories")
+    return (
+      <Screen
+        title="Categories"
+        back={false}
+        header={
+          <View
+            style={{
+              paddingHorizontal: 16,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Image
+              source={assets["shopsure_logo_transparent_background.png"]}
+              contentFit="contain"
+              style={{ width: 140, height: 52 }}
+              accessibilityLabel="ShopSure"
+            />
+            <IconAction
+              name="search-outline"
+              label="Search products"
+              onPress={() => router.push("/search")}
+            />
+          </View>
+        }
+      >
+        <View style={{ gap: 8 }}>
+          <Label meta>FIND YOUR FIT</Label>
+          <Heading>Shop by category</Heading>
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {categories.map((c) => (
+            <View key={c.id} style={{ width: "48%", gap: 8 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Browse ${c.label}`}
+                onPress={() => more(c.id)}
+              >
+                <Photo
+                  name={categoryPhotography[c.id]}
+                  label={`${c.label} collection`}
+                  aspectRatio={0.83}
+                  fit="contain"
+                />
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingVertical: 12,
+                  }}
+                >
+                  <Ionicons
+                    name={categoryIcons[c.id]}
+                    size={20}
+                    color={t.primary}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Label strong>{c.label}</Label>
+                  </View>
+                  <Ionicons name="arrow-forward" size={20} color={t.primary} />
+                </View>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      </Screen>
+    );
   const homeHeader = (
     <View
       style={{
@@ -490,19 +571,12 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           <Button
             title="Sort styles"
             variant="secondary"
-            onPress={() =>
-              Alert.alert("Sort styles", undefined, [
-                ...sortChoices.map((option) => ({
-                  text: (sort === option.value ? "✓ " : "") + option.text,
-                  onPress: () => setSort(option.value),
-                })),
-                { text: "Cancel", style: "cancel" },
-              ])
-            }
+            onPress={() => setSortOpen(true)}
           />
           <Button
             title={inStock ? "In stock only ✓" : "In stock only"}
             variant={inStock ? "primary" : "secondary"}
+            selected={inStock}
             onPress={() => setInStock(!inStock)}
           />
         </Row>
@@ -589,6 +663,46 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           </View>
         </>
       )}
+      <Modal
+        visible={sortOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSortOpen(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: t.overlay }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close sort choices"
+            style={{ flex: 1 }}
+            onPress={() => setSortOpen(false)}
+          />
+          <SafeAreaView
+            edges={["bottom", "left", "right"]}
+            style={{ padding: 16 }}
+          >
+            <Card>
+              <Heading>Sort styles</Heading>
+              {sortChoices.map((option) => (
+                <Button
+                  key={option.value}
+                  title={option.text}
+                  selected={sort === option.value}
+                  variant={sort === option.value ? "primary" : "secondary"}
+                  onPress={() => {
+                    setSort(option.value);
+                    setSortOpen(false);
+                  }}
+                />
+              ))}
+              <Button
+                title="Cancel"
+                variant="secondary"
+                onPress={() => setSortOpen(false)}
+              />
+            </Card>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </Screen>
   );
 }

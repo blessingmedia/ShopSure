@@ -501,11 +501,10 @@ export function Orders() {
                 .filter((p: any) => p.orderId === o.id)
                 .map((p: any) => (
                   <View key={p.parcelId} style={{ gap: 12 }}>
-                    <Label strong>
-                      {p.parcelId} · {p.collectStatus || p.status}
-                    </Label>
+                    <Label meta>Parcel {p.parcelId}</Label>
                     {p.collectStatus === "READY" && (
                       <>
+                        <Label strong>Ready for collection</Label>
                         <CredentialQR
                           value={p.collectionCredential.value}
                           label="Customer collection QR"

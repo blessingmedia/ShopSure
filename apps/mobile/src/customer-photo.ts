@@ -51,6 +51,7 @@ export function useCustomerPhoto() {
     [picking, setPicking] = useState(false);
   const current = useRef<string | null>(null),
     active = useRef(true),
+    focused = useRef(true),
     lock = useRef(false);
   useEffect(() => {
     active.current = true;
@@ -64,8 +65,10 @@ export function useCustomerPhoto() {
     };
   }, []);
   useFocusEffect(
-    useCallback(
-      () => () => {
+    useCallback(() => {
+      focused.current = true;
+      return () => {
+        focused.current = false;
         try {
           discardCustomerPhoto(current.current);
           current.current = null;
@@ -74,9 +77,8 @@ export function useCustomerPhoto() {
           if (active.current)
             setError("Could not remove the temporary photo. Please retry.");
         }
-      },
-      [],
-    ),
+      };
+    }, []),
   );
   const choose = async (source: PhotoSource) => {
     if (lock.current) return;
@@ -87,7 +89,7 @@ export function useCustomerPhoto() {
     try {
       selected = await selectCustomerPhoto(source);
       if (!selected) return;
-      if (!active.current) {
+      if (!active.current || !focused.current) {
         discardCustomerPhoto(selected);
         return;
       }

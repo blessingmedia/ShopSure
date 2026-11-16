@@ -358,6 +358,7 @@ export default function ProductDetail() {
                 productId: p.id,
                 size,
                 color,
+                edit,
               })
             }
           />

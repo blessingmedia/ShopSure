@@ -1,4 +1,4 @@
-# Customer acceptance — in progress
+# Customer acceptance - device evidence
 
 16 November 2026. Physical Samsung SM-S928N, Android 17, Expo Go SDK 58;
 USB ADB / Metro 8081. No demo database reset and no direct runtime-state edits.
@@ -15,28 +15,81 @@ Dashboard A is **not yet certified complete**.
 | First order | Existing Ochre bag: US$96 items + US$3.92 configured Kadoma–Gweru shipping (135 km). Recorded order `ORDER-e5c46fab-08ca-4aca-aaec-db815a8c6c59`, status Placed. [Confirmation](verification/native-customer/after/order-confirmation-light.png) |
 | Guest checkout restoration | Signed out. Browsed blazer, selected M/Emerald, added to guest bag. Checkout opened Auth. Local sign-in restored exact bag to Checkout. [Gate](verification/native-customer/after/guest-checkout-gate.png), [restored](verification/native-customer/after/guest-checkout-restored.png) |
 | Investor blazer order | US$45 + US$8 configured Harare–Gweru shipping (276 km), total US$53. Reference `ORDER-c2f4298c-a589-4e09-8f74-67f899256782`. No payment collected. [Confirmation](verification/native-customer/after/blazer-order-confirmation.png) |
-| Image Search | Native guidance and gallery picker opened. Photo selection/results pending. |
+| Image Search | Gallery -> native crop of blazer fixture -> actual local color/texture results (blazer first, dress second) -> product. [Results](verification/native-customer/after/image-search-results.png) |
+| Try It On Me | M/Emerald -> gallery/crop -> explicitly labeled local side-by-side comparison -> selected product. No personal photo is retained in QA evidence. [Guidance](verification/native-customer/after/try-on-guidance.png), [return](verification/native-customer/after/try-on-return-product.png) |
+| Sizing/storefront | cm/in conversion and retailer storefront opened. [Guide](verification/native-customer/after/size-guide-inches.png), [store](verification/native-customer/after/storefront.png) |
+| Dark appearance | Saved Dark preference, Home, Wishlist, four-choice native sort sheet; descending price and stock filter tapped. Odd last product remains one column wide. [Sort](verification/native-customer/after/sort-sheet-dark.png), [grid](verification/native-customer/after/wishlist-odd-grid-dark.png) |
 
 No physical claim is made here for a journey that only passed automated tests.
 
-## Automated coverage at the current checkpoint
+## New blazer: complete shared-system collection
 
-- 113 original web tests passed in the baseline rerun.
-- 12 shared-core tests passed: original custody/home delivery/repository tests,
-  plus profile scope, support scope, guest merge/wishlist and concurrent checkout.
-- 20 native component/service tests passed before the pending sizing/store tests.
-  Coverage includes guest browse, auth destination/variant preservation, exact
-  variants, one-size, unavailable sizes, provider notices, password visibility,
-  owner-scoped appearance, honest preview, camera denial and picker cancellation.
-- TypeScript and native platform/text lint passed at that checkpoint.
-- Final complete regression, Doctor and Android export remain pending.
+Order `ORDER-c2f4298c-a589-4e09-8f74-67f899256782`, M/Emerald x1.
+Normal native taps and existing development-only account switches performed:
+
+1. Boutique Operations confirmed availability, ready items and requested dispatch.
+   [Retailer](verification/native-customer/after/blazer-retailer-ready.png).
+2. Tawanda Moyo arrived, verified pickup, inspected exact goods and confirmed receipt.
+   Independent retailer acknowledgment completed handoff.
+   [Courier](verification/native-customer/after/blazer-courier-verified.png),
+   [handoff](verification/native-customer/after/blazer-retailer-handoff.png).
+3. Existing demo hub acknowledgments and valid next-movement controls progressed
+   Harare hub, packaged collection, Kwekwe transfer and Gweru centre delivery.
+   Identifier, seal and count checks were completed on appropriate legs.
+   [Final leg](verification/native-customer/after/blazer-final-courier-leg.png).
+4. Gweru Collection Team checked incoming identifier, seal, condition and courier,
+   counted one parcel and confirmed physical storage in configured available A-01.
+   Receiving receipt `IN-E4D5657C`. Customer returned to actual Ready tracking and
+   separate collection credential.
+   [Received](verification/native-customer/after/blazer-centre-received.png),
+   [tracking](verification/native-customer/after/blazer-tracking-ready.png).
+5. Customer-credential verification alone did not release the parcel. Wrong PIN
+   was rejected after physical checks. Correct authorization released it.
+   Reuse of the credential was rejected.
+   [Unreleased](verification/native-customer/after/blazer-verified-not-released.png),
+   [wrong PIN](verification/native-customer/after/blazer-wrong-pin-rejected.png),
+   [released](verification/native-customer/after/blazer-released.png),
+   [reuse blocked](verification/native-customer/after/blazer-repeat-release-blocked.png).
+6. Signed back into the same customer. My Orders showed Collected; detail showed
+   actual event history and receipt `HO-6F2BAF8C`, parcel
+   `PA-70cc807a-7838-4120-8e28-c7f8d4d573d2`.
+   [Orders](verification/native-customer/after/orders-collected.png),
+   [receipt](verification/native-customer/after/blazer-collection-receipt.png).
+
+No direct state edits, fake GPS, invented milestones or real payment were used.
+Other-role screens were exercised without redesigning them.
+
+## Automated verification
+
+- 113 web unit tests, 13 shared-core tests and 26 native component/service tests passed.
+- Native TypeScript and native platform/text lint passed.
+- Focused web native-migration browser test passed: Operations/Control mobile
+  navigation and independent sessions.
+- Android Hermes export passed: 1,470 modules, 3.4 MB bundle, 68 assets including
+  five bundled Inter weights. This is not a signed APK installation.
+- Latest Expo Doctor passed 20/20. Earlier schema-fetch TLS/DNS failures cleared
+  on the final retry; no checks were bypassed.
+- ReUI C1-C3 clean; C4 retains the documented actual credential/event clock at
+  `apps/mobile/src/state.tsx:59`.
+
+Tests cover guest browsing, protected destinations/variants, bag adoption/merge,
+one-size/unavailable variants, wishlist sessions, checkout totals/concurrency,
+owner scope, theme selection, sort ordering, honest preview, camera denial,
+picker cancellation and discarding a late photo returned after route blur.
+Original shared custody tests continue to cover valid tracking transitions.
 
 ## Remaining acceptance
 
-Finish remaining discovery/sizing details, native font loading, full light/dark
-screens, photo-result and style-board device checks, account/support reopening,
-notification privacy and order-detail navigation, lifecycle/restart and shared
-operational progression for the new blazer order. Then rerun final checks.
+After force-stop, the app reopened to Dark Home with the saved blazer wishlist.
+Account/order/help/notification restart checks paused when Android stopped
+responding to the foreground check. No subsequent automated taps were sent.
+Full per-screen light/dark, keyboard/back/orientation/accessibility coverage and
+additional rendered web comparisons remain open; no pixel-perfect claim is made.
+Receipt typography was subsequently compacted and awaits a fresh phone capture.
+Some evidence includes Expo Go Tools/Refreshing development overlays.
+
+New camera photo capture, iOS, TalkBack, signed APK and development-build OAuth
+were not tested in this pass. Previous QR-camera acceptance is separate.
 
 Production OAuth, identity recovery, trusted backend inventory, payments, support
 delivery, push, visual AI and virtual fitting remain unconnected. The local

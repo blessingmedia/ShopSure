@@ -6,7 +6,8 @@ The approved web app is the reference; this report does not certify Dashboard A.
 ## Environment and method
 
 Existing stack inspected: Expo ~58.0.25, React Native 0.88.1, React 19.3.0,
-Expo Router ~58.0.31. No dependency or framework changes.
+Expo Router ~58.0.31. No framework migration. The already installed expo-font
+~58.0.12 is now explicitly declared; bundled Inter assets use the web font license.
 Physical SM-S928N connected over ADB with Metro USB reverse on 8081.
 Web reference: running Vite at 390 × 844, captured using Chrome/Playwright.
 Native captures are 1080 × 2340 phone screenshots, never browser substitutes.
@@ -169,3 +170,40 @@ and 68 assets including the five local Inter weights. Expo Doctor completed 19/2
 remote schema fetch failed twice with TLS/socket errors, so 20/20 is not claimed.
 ReUI C1–C3 clean. C4 retains the documented real credential/event clock in
 `src/state.tsx:59`. No DOM UI library or framework migration.
+
+## Verified follow-up checkpoint
+
+- Fixed Android's truncated Alert sort menu with a native themed modal sheet.
+  All four choices are reachable; descending prices and stock toggling were tapped.
+- Fixed an odd final product stretching across both grid columns. The Dark
+  Wishlist capture now shows a consistent single-column final card.
+- Try-On return now dismisses to the selected product, including edit context,
+  even when entered directly. Phone return and the regression test passed.
+- Added a reproduced photo-lifecycle regression: a picker result returned after
+  route blur is discarded. Original gallery files remain outside cleanup scope.
+- Compacted parcel identifiers and removed raw uppercase custody status from
+  customer receipt detail; fresh physical capture of that last typography change
+  is pending.
+- Full new-order collection acceptance executed through shared rules, including
+  independent handoff, storage, wrong-PIN rejection and credential-reuse rejection.
+  Evidence is indexed in CUSTOMER_E2E_ACCEPTANCE.md.
+- Dark Home, Wishlist, sort sheet and Try-On guidance captured. Force-stop/reopen
+  returned to Dark Home with saved wishlist. The remaining restart sweep paused
+  when Android stopped responding; the helper now has a bounded timeout and sends
+  no further input after a failed foreground check.
+- Latest checks: 26 native tests, 13 core, 113 web; native TypeScript/lint;
+  focused native-migration browser test; Hermes export (1,470 modules / 3.4 MB /
+  68 assets); Expo Doctor **20/20** after the network recovered.
+- C1-C3 clean, C4 only the documented real event/credential clock at
+  apps/mobile/src/state.tsx:59. No new DOM component library or other-role redesign.
+
+Still open: complete per-screen light/dark, keyboard/back/orientation/accessibility
+sweep and remaining rendered web/native comparisons. The initial inventory above
+records baseline defects, not a claim that those defects remain after refinement.
+No pixel-perfect or Dashboard A completion certification is made.
+
+Rendered Category, Trends, guest Profile and Look web references were captured
+with images decoded before capture. Category comparison exposed the remaining
+flat catalog presentation. Native Categories now uses the approved six category
+photographs; taps open the selected collection as a guest. The new regression
+test passed. Physical capture of this latest refinement is pending phone recovery.

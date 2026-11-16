@@ -9,7 +9,10 @@ import xml.etree.ElementTree as ET
 sys.stdout.reconfigure(encoding="utf-8")
 
 def adb(*args):
-    return subprocess.check_output(["adb", *args]).decode("utf-8", errors="replace")
+    try:
+        return subprocess.check_output(["adb", *args], timeout=25).decode("utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        raise SystemExit("Paused: Android did not respond in time. No further input sent.")
 
 
 def guard():
@@ -23,9 +26,10 @@ def guard():
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type"])
+parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type", "replace"])
 parser.add_argument("value", nargs="?", default="")
 parser.add_argument("--picker", action="store_true", help="Guard the Android picker explicitly opened by ShopSure, never another app.")
+parser.add_argument("--within", help="Scope a repeated control to the nearest container with this exact visible label.")
 args = parser.parse_args()
 guard()
 if args.action in ("tree", "tap"):
@@ -39,6 +43,19 @@ if args.action in ("tree", "tap"):
                 print(text, node.get("bounds"))
     else:
         matches = [n for n in nodes if args.value in (n.get("text"), n.get("content-desc")) and n.get("enabled") == "true"]
+        matches = [n for n in matches if (lambda b: b[2] > b[0] and b[3] > b[1])(list(map(int, re.findall(r"\d+", n.get("bounds")))))]
+        if args.within:
+            parents = {child: parent for parent in tree.iter() for child in parent}
+            scoped = []
+            for match in matches:
+                parent = match
+                while parent is not None:
+                    descendants = list(parent.iter("node"))
+                    if any(args.within in (n.get("text"), n.get("content-desc")) for n in descendants):
+                        scoped.append((len(descendants), match))
+                        break
+                    parent = parents.get(parent)
+            matches = [match for _, match in sorted(scoped, key=lambda item: item[0])]
         if not matches:
             raise SystemExit("No enabled visible control matches: " + args.value)
         node = next((n for n in matches if n.get("clickable") == "true"), matches[0])
@@ -55,6 +72,15 @@ elif args.action == "swipe":
     adb("shell", "input", "swipe", *(args.value.split(",") if args.value else ["540", "1900", "540", "850", "350"]))
 elif args.action == "back":
     adb("shell", "input", "keyevent", "4")
-elif args.action == "type":
+elif args.action in ("type", "replace"):
     # Only use fictional QA data; call tap on the intended field first.
+    if args.action == "replace":
+        adb("shell", "uiautomator", "dump", "/sdcard/shopsure-ui.xml")
+        tree = ET.fromstring(adb("shell", "cat", "/sdcard/shopsure-ui.xml"))
+        fields = [node for node in tree.iter("node") if node.get("focused") == "true" and node.get("class") == "android.widget.EditText"]
+        if len(fields) != 1:
+            raise SystemExit("Paused: no unique focused native field to replace.")
+        guard()
+        adb("shell", "input", "keyevent", "123", *(["67"] * len(fields[0].get("text", ""))))
+    guard()
     adb("shell", "input", "text", args.value.replace(" ", "%s"))

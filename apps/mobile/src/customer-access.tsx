@@ -42,6 +42,7 @@ export function customerDestination(intent: CustomerIntent): Href {
           productId: intent.productId || "",
           size: intent.size || "",
           color: intent.color || "",
+          edit: intent.edit || "",
         },
       };
     case "save-wishlist":
