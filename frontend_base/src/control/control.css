@@ -1393,3 +1393,28 @@
     margin: 16px 0 10px;
   }
 }
+
+/* Keep the trigger beside the mark rather than consuming a separate row. */
+.ct-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-bottom: 14px;
+}
+.ct-brand-row > .ct-logo {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.ct-brand-row > .ct-logo img {
+  width: 100%;
+  height: 48px;
+}
+.ct-collapsed .ct-sidebar { width: 96px; }
+.ct-collapsed .ct-sidebar .ct-brand-row > .ct-logo { padding: 0; }
+.ct-collapsed .ct-sidebar .ct-brand-row > .ct-logo img {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+}

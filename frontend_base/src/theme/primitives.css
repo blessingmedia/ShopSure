@@ -54,3 +54,9 @@
 
 
 :root{--popover:var(--card);--popover-foreground:var(--card-foreground);--radius:0.75rem;}
+
+/* Supplied transparent branding should keep its own colors on dark surfaces. */
+.dark img.ss-brand-logo {
+  background: transparent;
+  mix-blend-mode: normal;
+}

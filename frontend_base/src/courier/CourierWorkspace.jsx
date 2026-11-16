@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import React, { useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import {
@@ -372,9 +373,8 @@ export default function CourierWorkspace({ user, onLogout }) {
               </>
             ) : (
               <div className="c-brand">
-                <img
-                  src="/assets/courier/shopsure-wordmark.webp"
-                  alt="ShopSure"
+                <BrandLogo
+                  lightSrc="/assets/courier/shopsure-wordmark.webp"
                 />
                 <strong>Courier</strong>
               </div>

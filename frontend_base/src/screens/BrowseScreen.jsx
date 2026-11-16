@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import { configuration } from "../control/domain";
 import { useCatalog } from "../studio/CatalogProvider";
 import { CurrencyNotice } from "../components/Currency";
@@ -72,7 +73,7 @@ export default function BrowseScreen({
   return (
     <div className="h-full bg-white flex flex-col min-h-0">
       <header className="browse-header">
-        <img src={ASSET + "logo-header.webp"} alt="ShopSure" />
+        <BrandLogo lightSrc={ASSET + "logo-header.webp"} />
         <button aria-label="Search" onClick={onSearch}>
           Search
         </button>

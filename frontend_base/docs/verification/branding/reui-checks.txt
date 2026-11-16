@@ -1,0 +1,54 @@
+Pattern: transition-all|transition(-property)?: *[^;]*\b(all|width|height|top|left|margin|padding|box-shadow|filter)\b|[\x27\x60" ]transition( +(duration|ease|delay|hover|focus|active|group|motion)|[\x27\x60"])|transition-shadow|transition-\[[^\]]*\b(width|height|top|left|right|bottom|inset|margin|padding|filter|radius|background-position|background-size|all)\b|animate-bounce|will-change|willChange|bounce: *(0?\.0*[1-9]|[1-9])|[\x27"](backIn|backOut|backInOut|anticipate)[\x27"]|(cubic-bezier\(|ease: *\[)([^,]*,|([^,]*,){3})[ _]*(-|1\.[0-9]*[1-9]|[2-9])|scale: *0 *[,}]|\bscale-0\b|while(Hover|Tap|Focus)=|(initial|animate|exit)=\{\{[^}]*\b(width|height|maxHeight|top|left|margin|padding|boxShadow|filter|backdropFilter|borderRadius)[A-Za-z]*:
+frontend_base/src/screens/SplashScreen.jsx:31:            initial={{ width: "5%" }}
+frontend_base/src/screens/SplashScreen.jsx:32:            animate={{ width: "100%" }}
+frontend_base/src/screens/HomeScreen.jsx:244:              className={`transition-all duration-300 min-h-[24px] rounded-full promo-dot ${hero === i ? "w-[24px] text-brand-700" : "w-[24px] text-[#9aa99c]"}`}
+frontend_base/src/screens/HomeScreen.jsx:251:              whileTap={{ scale: 0.96 }}
+
+Pattern: duration-([1-9]|[1-9][0-9]|1(0[1-9]|[1-46-9][0-9]|5[1-9])|[23](0[1-9]|[1-9][0-9])|[4-9][0-9]{2}|[1-9][0-9]{3,})\b|duration-\[|\b([1-9]|[1-9][0-9]|1(0[1-9]|[1-46-9][0-9]|5[1-9])|[23](0[1-9]|[1-9][0-9])|[4-9][0-9]{2}|[1-9][0-9]{3,})ms\b|(^|[^0-9.])(0?\.(0[0-9]*|1[0-46-9][0-9]*|15[0-9]+|[23][0-9]+|[4-9][0-9]*)|1\.[0-9]+)s\b|duration: *([1-9]\b|0?\.(0[0-9]*|1[0-46-9][0-9]*|15[0-9]+|[23][0-9]+|[4-9][0-9]*)\b)|\bease-(in|out|in-out)\b|(staggerChildren: *|stagger\( *)(0?\.0[6-9]|0?\.[1-9]|[1-9])|delay: *[^,}]*\b(i|index|idx)\b *\* *(0?\.0[6-9]|0?\.[1-9]|[1-9])|delay: *(0?\.0[6-9]|0?\.[1-9]|[1-9])[0-9.]* *\* *\b(i|index|idx)\b
+frontend_base/src/screens/SplashScreen.jsx:18:        transition={{ duration: 0.6, delay: 0.1 }}
+frontend_base/src/screens/SplashScreen.jsx:33:            transition={{ duration: 2.2, ease: "easeInOut" }}
+frontend_base/src/screens/SplashScreen.jsx:40:        transition={{ duration: 0.8, delay: 0.2 }}
+frontend_base/src/screens/ProductScreen.jsx:121:              transition={{ duration: 0.28 }}
+frontend_base/src/screens/HomeScreen.jsx:34:            transition={{ duration: 0.28 }}
+frontend_base/src/screens/HomeScreen.jsx:59:            transition={{ duration: 0.28 }}
+frontend_base/src/screens/HomeScreen.jsx:93:            transition={{ duration: 0.28 }}
+frontend_base/src/collect/CollectWorkspace.jsx:477:            transition={{ duration: 0.18 }}
+frontend_base/src/studio/StudioWorkspace.jsx:330:                transition={{ duration: 0.18 }}
+frontend_base/src/App.jsx:134:        duration: 0.78,
+
+Pattern: ([dD]uration|[dD]elay): *[^0-9 .]|delay: *[0-9.]+ *\*
+
+
+Pattern: \b(text|bg|border|ring|fill|stroke)-(red|rose|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet)-[0-9]{2,3}\b
+
+
+Pattern: <table\b|<select\b|fixed inset-0|from ["\x27]framer-motion|Math\.random\(|Date\.now\(
+frontend_base/src/collect/CollectWorkspace.jsx:8:import { motion } from "framer-motion";
+frontend_base/src/control/ControlWorkspace.jsx:136:      Math.max(0, user.expiresAt - Date.now() + 1),
+frontend_base/src/App.jsx:47:} from "framer-motion";
+frontend_base/src/App.jsx:383:    const now = Date.now();
+frontend_base/src/App.jsx:431:          at: Date.now(),
+frontend_base/src/App.jsx:440:    setToast({ id: Date.now() + Math.random(), text });
+frontend_base/src/App.jsx:577:          key: Date.now(),
+frontend_base/src/App.jsx:631:        at: Date.now(),
+frontend_base/src/App.jsx:711:    const id = "SS-" + Date.now().toString(36).toUpperCase();
+frontend_base/src/App.jsx:716:      createdAt: Date.now(),
+frontend_base/src/App.jsx:719:      events: [{ status: "Placed", at: Date.now() }],
+frontend_base/src/App.jsx:1060:                                key: Date.now(),
+frontend_base/src/App.jsx:1291:                            Date.now(),
+frontend_base/src/App.jsx:1401:                                at: Date.now(),
+frontend_base/src/App.jsx:1413:                              { actor: user.role, message, at: Date.now() },
+frontend_base/src/App.jsx:1629:                        key: Date.now(),
+frontend_base/src/operations/OperationsWorkspace.jsx:134:      Math.max(0, user.expiresAt - Date.now() + 1),
+frontend_base/src/operations/OperationsWorkspace.jsx:138:  const expired = user?.expiresAt != null && user.expiresAt <= Date.now();
+frontend_base/src/operations/OperationsWorkspace.jsx:145:    (user.expiresAt == null || user.expiresAt > Date.now());
+frontend_base/src/operations/OperationsWorkspace.jsx:251:          at: Date.now(),
+frontend_base/src/operations/OperationsWorkspace.jsx:556:                }).format(Date.now())}
+frontend_base/src/courier/CourierWorkspace.jsx:3:import { MotionConfig, motion } from "framer-motion";
+frontend_base/src/courier/CourierWorkspace.jsx:119:      .filter((r) => Date.now() - r.at <= days * 86400000)
+frontend_base/src/screens/ProductScreen.jsx:8:import { motion, AnimatePresence } from "framer-motion";
+frontend_base/src/screens/HomeScreen.jsx:8:import { AnimatePresence, motion } from "framer-motion";
+frontend_base/src/studio/StudioWorkspace.jsx:3:import { motion } from "framer-motion";
+frontend_base/src/screens/SplashScreen.jsx:3:import { motion } from "framer-motion";
+
+Pattern: \basChild\b

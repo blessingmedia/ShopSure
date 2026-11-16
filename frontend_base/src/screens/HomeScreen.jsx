@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import { useCatalog } from "../studio/CatalogProvider";
 import CatalogFilters from "../components/CatalogFilters";
 import { filterCatalog, emptyFilters } from "../domain/discovery";
@@ -165,10 +166,9 @@ export default function HomeScreen({
             aria-label="ShopSure home"
             className="w-[135px] h-[50px] flex items-center"
           >
-            <img
+            <BrandLogo
               className="w-full object-contain object-left mix-blend-multiply"
-              src={`${ASSET}logo-header.webp`}
-              alt="ShopSure"
+              lightSrc={`${ASSET}logo-header.webp`}
             />
           </button>
           <div className="flex items-center gap-1">

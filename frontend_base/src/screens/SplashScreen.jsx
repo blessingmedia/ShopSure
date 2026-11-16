@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import React from "react";
 import { motion } from "framer-motion";
 import { ASSET } from "../data/catalog";
@@ -17,10 +18,9 @@ export default function SplashScreen({ onSkip }) {
         transition={{ duration: 0.6, delay: 0.1 }}
         className="absolute top-[15%] w-[80%] flex flex-col items-center"
       >
-        <img
+        <BrandLogo
           className="w-full max-w-[245px] object-contain "
-          src={`${ASSET}logo-header.webp`}
-          alt="ShopSure"
+          lightSrc={`${ASSET}logo-header.webp`}
         />
         <h1 className="text-[21px] text-brand-800 font-medium tracking-tight -mt-2">
           Style closer to home

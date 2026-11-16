@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import CollectEmployeeProfile, {
   EmployeeAvatar,
 } from "./CollectEmployeeProfile";
@@ -407,9 +408,8 @@ export default function CollectWorkspace({ user, onLogout }) {
         ) : (
           <header className="cl-header">
             <div className="cl-brand">
-              <img
-                src="/assets/courier/shopsure-wordmark.webp"
-                alt="ShopSure"
+              <BrandLogo
+                lightSrc="/assets/courier/shopsure-wordmark.webp"
               />
               <strong>Collect</strong>
             </div>

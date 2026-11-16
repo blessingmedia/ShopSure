@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 ﻿import React, { useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -133,9 +134,8 @@ export default function AuthScreen({
             <ArrowLeft size={18} />
             <span>Back</span>
           </button>
-          <img
-            src={`${ASSET}shopsure_logo_transparent_background.png`}
-            alt="ShopSure"
+          <BrandLogo
+            lightSrc={`${ASSET}shopsure_logo_transparent_background.png`}
           />
           <ThemeToggle />
         </header>

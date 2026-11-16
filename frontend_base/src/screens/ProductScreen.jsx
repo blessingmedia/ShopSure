@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import { mediaUrl } from "../studio/domain";
 import { CurrencyNotice } from "../components/Currency";
 import ProductImage from "../components/ProductImage";
@@ -80,9 +81,8 @@ export default function ProductScreen({
     <div className="h-full flex flex-col bg-white min-h-0">
       <header className="flex items-center justify-between px-[10px] h-[53px] shrink-0 bg-white z-10 border-b border-[#fafafa]">
         <TopButton icon={ArrowLeft} onClick={onBack} label="Go back" />
-        <img
-          src={`${ASSET}logo-header.webp`}
-          alt="ShopSure"
+        <BrandLogo
+          lightSrc={`${ASSET}logo-header.webp`}
           className="w-[137px] h-[43px] object-contain mix-blend-multiply mr-auto ml-[-5px]"
         />
         {!previewOnly && (

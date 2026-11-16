@@ -1,3 +1,4 @@
+import BrandLogo from "./components/BrandLogo";
 import { accounts as controlAccounts, configuration } from "./control/domain";
 import { hasPlatformAccess } from "./domain/platformAccess";
 import {
@@ -1224,9 +1225,8 @@ function App() {
                     <React.Suspense
                       fallback={
                         <div className="h-full bg-white p-5">
-                          <img
-                            src={ASSET + "logo-header.webp"}
-                            alt="ShopSure"
+                          <BrandLogo
+                            lightSrc={ASSET + "logo-header.webp"}
                             className="w-36"
                           />
                           <p role="status" className="mt-5">

@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
@@ -186,7 +187,7 @@ export default function StudioWorkspace({
     <div className="studio-theme" data-workspace="studio">
       <header className="studio-header">
         <div className="studio-brand">
-          <img src="/assets/courier/shopsure-wordmark.webp" alt="ShopSure" />
+          <BrandLogo lightSrc="/assets/courier/shopsure-wordmark.webp" />
           <span>Studio</span>
         </div>
         <button

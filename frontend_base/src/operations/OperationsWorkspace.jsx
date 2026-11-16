@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 import { accounts as controlAccounts } from "../control/domain.js";
 import { hasPlatformAccess } from "../domain/platformAccess.js";
 // Real clocks enforce session expiry and audit timestamps; retain these security/business contracts.
@@ -330,19 +331,39 @@ export default function OperationsWorkspace({
     s.operations?.preferences?.name || user?.name || "Operations Admin";
   const nav = (mobile = false) => (
     <>
-      <a
-        className="op-logo"
-        href="/operations"
-        onClick={(e) => {
-          e.preventDefault();
-          go("");
-        }}
-      >
-        <img
-          src="/assets/shopsure_logo_transparent_background.png"
-          alt="ShopSure"
-        />
-      </a>
+      <div className="op-brand-row">
+        <a
+          className="op-logo"
+          href="/operations"
+          onClick={(e) => {
+            e.preventDefault();
+            go("");
+          }}
+        >
+          <BrandLogo
+            compact={collapsed && !mobile}
+            lightSrc="/assets/shopsure_logo_transparent_background.png"
+          />
+        </a>
+        {!mobile && (
+          <button
+            type="button"
+            className="op-icon"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            onClick={() => {
+              setCollapsed(!collapsed);
+              writeDemo("operations-nav-collapsed", !collapsed);
+            }}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={18} />
+            ) : (
+              <PanelLeftClose size={18} />
+            )}
+          </button>
+        )}
+      </div>
       <nav
         aria-label={
           mobile ? "Mobile Operations navigation" : "Operations navigation"
@@ -404,10 +425,7 @@ export default function OperationsWorkspace({
   if (!allowed)
     return (
       <div className="op-access">
-        <img
-          src="/assets/shopsure_logo_transparent_background.png"
-          alt="ShopSure"
-        />
+        <BrandLogo lightSrc="/assets/shopsure_logo_transparent_background.png" />
         <span className="op-eyebrow">OPERATIONS WORKSPACE</span>
         <h1>
           {expired
@@ -467,24 +485,6 @@ export default function OperationsWorkspace({
           Skip to content
         </a>
         <aside className={`op-sidebar ${collapsed ? "is-collapsed" : ""}`}>
-          <div className="op-rail-controls">
-            <button
-              className="op-icon"
-              aria-label={
-                collapsed ? "Expand navigation" : "Collapse navigation"
-              }
-              onClick={() => {
-                setCollapsed(!collapsed);
-                writeDemo("operations-nav-collapsed", !collapsed);
-              }}
-            >
-              {collapsed ? (
-                <PanelLeftOpen size={18} />
-              ) : (
-                <PanelLeftClose size={18} />
-              )}
-            </button>
-          </div>
           {nav()}
         </aside>
         <div className="op-workspace" ref={content}>

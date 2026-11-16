@@ -1,3 +1,4 @@
+import BrandLogo from "../components/BrandLogo";
 // Real clocks enforce session expiry, audit export cleanup and display preferences; feedback follows the existing single-message Operations pattern.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -238,10 +239,7 @@ export default function ControlWorkspace({ user, operations, onLogout }) {
   if (!user || !isOwner(s, user))
     return (
       <div className="ct-access">
-        <img
-          src="/assets/shopsure_logo_transparent_background.png"
-          alt="ShopSure"
-        />
+        <BrandLogo lightSrc="/assets/shopsure_logo_transparent_background.png" />
         <ShieldCheck size={32} />
         <h1>{user ? "Access restricted" : "Sign in to Control"}</h1>
         <p>
@@ -306,19 +304,40 @@ export default function ControlWorkspace({ user, operations, onLogout }) {
   ];
   const rail = (mobile = false) => (
     <>
-      <a
-        className="ct-logo"
-        href="/control"
-        onClick={(e) => {
-          e.preventDefault();
-          go("");
-        }}
-      >
-        <img
-          src="/assets/shopsure_logo_transparent_background.png"
-          alt="ShopSure"
-        />
-      </a>
+      <div className="ct-brand-row">
+        <a
+          className="ct-logo"
+          href="/control"
+          onClick={(e) => {
+            e.preventDefault();
+            go("");
+          }}
+        >
+          <BrandLogo
+            compact={collapsed && !mobile}
+            lightSrc="/assets/shopsure_logo_transparent_background.png"
+          />
+        </a>
+        {!mobile && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            onClick={() => {
+              setCollapsed(!collapsed);
+              writeDemo("control-collapsed", !collapsed);
+            }}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={17} />
+            ) : (
+              <PanelLeftClose size={17} />
+            )}
+          </Button>
+        )}
+      </div>
       <div className="ct-workspace-label">
         <ShieldCheck size={26} />
         <span>
@@ -412,29 +431,7 @@ export default function ControlWorkspace({ user, operations, onLogout }) {
         <a className="ct-skip" href="#control-main">
           Skip to content
         </a>
-        <aside className="ct-sidebar">
-          <div className="ct-collapse">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={
-                collapsed ? "Expand navigation" : "Collapse navigation"
-              }
-              onClick={() => {
-                setCollapsed(!collapsed);
-                writeDemo("control-collapsed", !collapsed);
-              }}
-            >
-              {collapsed ? (
-                <PanelLeftOpen size={17} />
-              ) : (
-                <PanelLeftClose size={17} />
-              )}
-            </Button>
-          </div>
-          {rail()}
-        </aside>
+        <aside className="ct-sidebar">{rail()}</aside>
         <div className="ct-workspace">
           <header className="ct-header">
             <Button
