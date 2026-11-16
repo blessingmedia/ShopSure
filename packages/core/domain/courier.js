@@ -647,7 +647,9 @@ export function prepareNextMovement(s, user, id, c) {
     HUB_COLLECTION: "INTER_HUB_TRANSFER",
     INTER_HUB_TRANSFER: "PICKUP_CENTRE_DELIVERY",
   };
-  const type = types[a.assignmentType];
+  const sourceOrder = s.orders.find(o => o.id === s.pickupBatches.find(b => b.batchId === a.pickupBatchId)?.collectionItems[0]?.orderId);
+  const type = a.assignmentType === "INTER_HUB_TRANSFER" && sourceOrder?.method === "home"
+    ? "CUSTOMER_DELIVERY" : types[a.assignmentType];
   if (!type || !p.permissions.includes(type))
     throw Error("No further movement is authorized for this courier.");
   const taskId = type + "-" + a.pickupBatchId;
@@ -666,6 +668,8 @@ export function prepareNextMovement(s, user, id, c) {
     role: "fulfillment",
     shipmentIds: [ship.shipmentId],
   };
+  if (type === "CUSTOMER_DELIVERY")
+    n = Smart.advanceGroupShipment(n, fulfill, ship.shipmentId, "OUT_FOR_DELIVERY", c);
   if (type === "HUB_COLLECTION") {
     for (const target of ["PROCESSING", "PACKAGED", "DISPATCHED", "IN_TRANSIT"])
       n = Smart.advanceGroupShipment(n, fulfill, ship.shipmentId, target, c);
@@ -683,7 +687,7 @@ export function prepareNextMovement(s, user, id, c) {
     assignedCourierId: user.id,
     assignmentType: type,
     reference:
-      type === "HUB_COLLECTION"
+      type === "CUSTOMER_DELIVERY" ? "Customer delivery" : type === "HUB_COLLECTION"
         ? "Packaged hub collection"
         : type === "INTER_HUB_TRANSFER"
           ? "Kwekwe hub transfer"
@@ -696,11 +700,11 @@ export function prepareNextMovement(s, user, id, c) {
     packageCount: 1,
     origin: type === "HUB_COLLECTION" ? a.destination : "Kwekwe Demo Hub",
     destination:
-      type === "PICKUP_CENTRE_DELIVERY"
+      type === "CUSTOMER_DELIVERY" ? `${movementOrder?.town || destinationTown} · ${movementOrder?.address || "Customer address"}` : type === "PICKUP_CENTRE_DELIVERY"
         ? `${destinationTown} Collection Centre`
         : "Kwekwe Demo Hub",
     receiverId:
-      type === "PICKUP_CENTRE_DELIVERY"
+      type === "CUSTOMER_DELIVERY" ? movementOrder.customerId : type === "PICKUP_CENTRE_DELIVERY"
         ? `${destinationCentre}-centre-demo`
         : "kwekwe-hub-demo",
     currentStatus: "IN_TRANSIT",

@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "ShopSure",
+    "slug": "shopsure",
+    "scheme": "shopsure",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.shopsure.demo",
+      "permissions": [
+        "CAMERA"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow ShopSure to scan parcel and pickup QR credentials.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos for a product listing or visual search.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-status-bar",
+      "expo-image",
+      "expo-web-browser",
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/shopsure_logo_transparent_background.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#f7f6f2",
+          "dark": {
+            "backgroundColor": "#161d19"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "icon": "./assets/icon.png"
+  }
+}

@@ -1,0 +1,338 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  TextInput,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
+  useColorScheme,
+  TextInputProps,
+} from "react-native";
+import { Image } from "expo-image";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import { useDemo } from "./state";
+import { assets } from "./assets";
+const light = {
+  background: "#f7f6f2",
+  card: "#ffffff",
+  foreground: "#1c2622",
+  muted: "#5c6b63",
+  primary: "#0a704f",
+  onPrimary: "#ffffff",
+  border: "#d7e0da",
+  accent: "#e4efe8",
+  info: "#2869ba",
+  danger: "#9c332b",
+};
+const dark = {
+  background: "#161d19",
+  card: "#202822",
+  foreground: "#eaf0e8",
+  muted: "#aab9af",
+  primary: "#73d2af",
+  onPrimary: "#092e22",
+  border: "#39483e",
+  accent: "#253d30",
+  info: "#8bbaff",
+  danger: "#ffaaa0",
+};
+export function useTokens() {
+  return useColorScheme() === "dark" ? dark : light;
+}
+export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
+export function Label({
+  children,
+  meta = false,
+  strong = false,
+}: {
+  children: React.ReactNode;
+  meta?: boolean;
+  strong?: boolean;
+}) {
+  const t = useTokens();
+  return (
+    <Text
+      style={{
+        color: meta ? t.muted : t.foreground,
+        fontSize: meta ? 12 : 14,
+        fontWeight: strong ? "600" : "400",
+        lineHeight: meta ? 18 : 21,
+      }}
+    >
+      {children}
+    </Text>
+  );
+}
+export function Heading({ children }: { children: React.ReactNode }) {
+  const t = useTokens();
+  return (
+    <Text
+      accessibilityRole="header"
+      style={{
+        fontSize: 22,
+        fontWeight: "600",
+        letterSpacing: -0.4,
+        color: t.foreground,
+      }}
+    >
+      {children}
+    </Text>
+  );
+}
+export function Row({ children }: { children: React.ReactNode }) {
+  return <View style={s.row}>{children}</View>;
+}
+export function Card({ children }: { children: React.ReactNode }) {
+  const t = useTokens();
+  return (
+    <View style={[s.card, { backgroundColor: t.card, borderColor: t.border }]}>
+      {children}
+    </View>
+  );
+}
+export function Button({
+  title,
+  onPress,
+  variant = "primary",
+  disabled = false,
+}: {
+  title: string;
+  onPress: () => void;
+  variant?: "primary" | "secondary" | "studio";
+  disabled?: boolean;
+}) {
+  const t = useTokens();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.button,
+        {
+          backgroundColor:
+            variant === "secondary"
+              ? t.accent
+              : variant === "studio"
+                ? t.info
+                : t.primary,
+          opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+        },
+      ]}
+    >
+      <Text
+        style={{
+          fontSize: 14,
+          fontWeight: "600",
+          textAlign: "center",
+          color: variant === "secondary" ? t.foreground : t.onPrimary,
+        }}
+      >
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+export function Field({ label, ...props }: TextInputProps & { label: string }) {
+  const t = useTokens();
+  const [focus, setFocus] = useState(false);
+  return (
+    <View style={{ gap: 6 }}>
+      <Label strong>{label}</Label>
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={t.muted}
+        {...props}
+        onFocus={() => setFocus(true)}
+        onBlur={() => setFocus(false)}
+        style={[
+          s.input,
+          {
+            backgroundColor: t.card,
+            color: t.foreground,
+            borderColor: focus ? t.primary : t.border,
+          },
+          props.style,
+        ]}
+      />
+    </View>
+  );
+}
+export function Notice({
+  message,
+  retry,
+}: {
+  message: string;
+  retry?: () => void;
+}) {
+  const t = useTokens();
+  return (
+    <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
+      <Text style={{ fontSize: 14, lineHeight: 21, color: t.danger }}>
+        {message}
+      </Text>
+      {retry && <Button title="Retry" variant="secondary" onPress={retry} />}
+    </View>
+  );
+}
+export function Empty({
+  title,
+  action = "Browse styles",
+  onPress = () => router.push("/(tabs)"),
+}: {
+  title: string;
+  action?: string;
+  onPress?: () => void;
+}) {
+  return (
+    <Card>
+      <Heading>{title}</Heading>
+      <Button title={action} onPress={onPress} />
+    </Card>
+  );
+}
+export function Photo({
+  name,
+  height = 220,
+}: {
+  name: string;
+  height?: number;
+}) {
+  const t = useTokens();
+  return (
+    <Image
+      source={assets[name] || { uri: name }}
+      style={{
+        height,
+        width: "100%",
+        backgroundColor: t.accent,
+        borderRadius: 12,
+      }}
+      contentFit="cover"
+      accessibilityLabel="Product photograph"
+    />
+  );
+}
+export function Skeleton() {
+  const t = useTokens();
+  return (
+    <View
+      accessibilityLabel="Loading ShopSure"
+      accessibilityRole="progressbar"
+      style={{ gap: 16, padding: 20 }}
+    >
+      {[160, 60, 100].map((height, i) => (
+        <View
+          key={i}
+          style={{ height, borderRadius: 12, backgroundColor: t.accent }}
+        />
+      ))}
+    </View>
+  );
+}
+export function Screen({
+  title,
+  children,
+  back = true,
+  footer,
+}: {
+  title: string;
+  children: React.ReactNode;
+  back?: boolean;
+  footer?: React.ReactNode;
+}) {
+  const t = useTokens(),
+    { reload } = useDemo();
+  const [refreshing, setRefreshing] = useState(false);
+  return (
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={{ flex: 1, backgroundColor: t.background }}
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <View style={[s.header, { borderColor: t.border }]}>
+          {back && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/(tabs)")
+              }
+              style={{ minHeight: 44, minWidth: 44, justifyContent: "center" }}
+            >
+              <Text style={{ fontSize: 24, color: t.primary }}>‹</Text>
+            </Pressable>
+          )}
+          <View style={{ flex: 1 }}>
+            <Heading>{title}</Heading>
+          </View>
+        </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={s.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={async () => {
+                setRefreshing(true);
+                await reload();
+                setRefreshing(false);
+              }}
+            />
+          }
+        >
+          {children}
+        </ScrollView>
+        {footer && (
+          <SafeAreaView
+            edges={["bottom"]}
+            style={[
+              s.footer,
+              { backgroundColor: t.card, borderColor: t.border },
+            ]}
+          >
+            {footer}
+          </SafeAreaView>
+        )}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+export const s = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  card: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 12 },
+  button: {
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderRadius: 10,
+    justifyContent: "center",
+  },
+  input: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  content: { padding: 20, gap: 24, paddingBottom: 32 },
+  footer: { padding: 16, gap: 12, borderTopWidth: 1 },
+});

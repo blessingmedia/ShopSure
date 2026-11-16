@@ -25,3 +25,5 @@
 **/.expo/
 **/android/
 **/ios/
+
+**/.vite/

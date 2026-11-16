@@ -12,5 +12,9 @@
     "test": "npm test -w @shopsure/web && npm test -w @shopsure/core",
     "build:web": "npm run build -w @shopsure/web",
     "typecheck:mobile": "npm run typecheck -w @shopsure/mobile"
+  },
+  "devDependencies": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   }
 }
