@@ -1,13 +1,13 @@
-import React, { useState } from "react";
-import { View, FlatList, Pressable, Text } from "react-native";
+﻿import React, { useState } from "react";
+import { View, ScrollView, Pressable, Text } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { categories, lookIds } from "@shopsure/core/data/catalog.js";
 import { owner, toggleWish } from "@shopsure/core/demo/native.js";
 import { useDemo, Product } from "./state";
 import {
   Screen,
-  Card,
   Heading,
   Label,
   Button,
@@ -20,6 +20,100 @@ import {
   useTokens,
 } from "./ui";
 import { assets } from "./assets";
+
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
+const categoryIcons: Record<string, IconName> = {
+  Women: "woman-outline",
+  Men: "shirt-outline",
+  Jewelry: "diamond-outline",
+  Bags: "bag-handle-outline",
+  Shoes: "footsteps-outline",
+  Accessories: "glasses-outline",
+};
+export function IconAction({
+  name,
+  label,
+  onPress,
+  selected = false,
+}: {
+  name: IconName;
+  label: string;
+  onPress: () => void;
+  selected?: boolean;
+}) {
+  const t = useTokens();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: t.card,
+        opacity: pressed ? 0.65 : 1,
+      })}
+    >
+      <Ionicons
+        name={name}
+        size={23}
+        color={selected ? t.primary : t.foreground}
+      />
+    </Pressable>
+  );
+}
+export function SectionHeader({
+  title,
+  onMore,
+}: {
+  title: string;
+  onMore: () => void;
+}) {
+  const t = useTokens();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+      }}
+    >
+      <Text
+        accessibilityRole="header"
+        style={{
+          flex: 1,
+          fontSize: 18,
+          fontWeight: "700",
+          letterSpacing: -0.5,
+          color: t.foreground,
+        }}
+      >
+        {title}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`See more ${title}`}
+        onPress={onMore}
+        style={{
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 4,
+        }}
+      >
+        <Text style={{ fontSize: 12, fontWeight: "600", color: t.primary }}>
+          See More
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color={t.primary} />
+      </Pressable>
+    </View>
+  );
+}
 export function ProductGrid({ products }: { products: Product[] }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
@@ -32,26 +126,107 @@ export function ProductGrid({ products }: { products: Product[] }) {
   );
 }
 export function ProductTile({ product: p }: { product: Product }) {
+  const t = useTokens(),
+    { state, mutate, busy } = useDemo();
+  const [error, setError] = useState("");
+  const saved = !!state?.wishlists[owner(state)]?.includes(p.id);
+  const available = p.variants.some((v) => v.stock > 0 && !v.stockHold);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${p.name}, ${money(p.priceCents)}`}
-      onPress={() => router.push(`/product/${p.id}`)}
-      style={{ flex: 1, gap: 8 }}
-    >
-      <Photo name={p.image} height={190} />
-      <Label>{p.name}</Label>
-      <Label strong>{money(p.priceCents)}</Label>
-      {p.originalCents && (
-        <Label meta>Previously {money(p.originalCents)}</Label>
-      )}
-    </Pressable>
+    <View style={{ flex: 1, gap: 8 }}>
+      <View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${p.name}, ${money(p.priceCents)}`}
+          onPress={() => router.push(`/product/${p.id}`)}
+        >
+          <Photo
+            name={p.image}
+            aspectRatio={0.83}
+            fit="contain"
+            label={p.name}
+          />
+        </Pressable>
+        <View style={{ position: "absolute", top: 8, right: 8 }}>
+          <IconAction
+            name={saved ? "heart" : "heart-outline"}
+            label={`${saved ? "Unsave" : "Save"} ${p.name}`}
+            selected={saved}
+            onPress={() => {
+              if (!busy)
+                void mutate((s) => toggleWish(s, p.id)).catch((e) =>
+                  setError(e.message),
+                );
+            }}
+          />
+        </View>
+        {(p.originalCents || p.isNew) && (
+          <View
+            style={{
+              position: "absolute",
+              top: 10,
+              left: 8,
+              backgroundColor: t.primary,
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              borderRadius: 4,
+            }}
+          >
+            <Text
+              style={{ fontSize: 12, fontWeight: "600", color: t.onPrimary }}
+            >
+              {p.originalCents ? "SALE" : "NEW"}
+            </Text>
+          </View>
+        )}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push(`/product/${p.id}`)}
+        accessibilityLabel={`View ${p.name}`}
+      >
+        <Label>{p.name}</Label>
+      </Pressable>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 8,
+        }}
+      >
+        <Label strong>{money(p.priceCents)}</Label>
+        {!!p.originalCents && (
+          <Text
+            style={{
+              textDecorationLine: "line-through",
+              color: t.muted,
+              fontSize: 12,
+            }}
+          >
+            {money(p.originalCents)}
+          </Text>
+        )}
+      </View>
+      <Label meta>
+        {available
+          ? p.sizes[0] === "One Size"
+            ? "One Size"
+            : `${p.sizes.length} sizes available`
+          : "Currently unavailable"}
+      </Label>
+      {error && <Notice message={error} />}
+    </View>
   );
 }
 export function Browse({ mode = "home" }: { mode?: string }) {
-  const { state } = useDemo();
+  const { state } = useDemo(),
+    t = useTokens();
+  const params = useLocalSearchParams<{
+    category?: string;
+    newOnly?: string;
+  }>();
   const [query, setQuery] = useState(""),
-    [category, setCategory] = useState("All");
+    [category, setCategory] = useState(params.category || "All");
   if (!state) return null;
   const saved = state.wishlists[owner(state)] || [];
   const products = state.catalog.filter(
@@ -60,7 +235,99 @@ export function Browse({ mode = "home" }: { mode?: string }) {
       (mode !== "wishlist" || saved.includes(p.id)) &&
       (mode !== "look" || lookIds.includes(p.id)) &&
       (category === "All" || p.category === category) &&
+      (params.newOnly !== "true" || p.isNew) &&
       `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()),
+  );
+  const more = (category = "All", newOnly = false) =>
+    router.push({
+      pathname: "/search",
+      params: { category, newOnly: String(newOnly) },
+    });
+  const homeHeader = (
+    <View
+      style={{
+        paddingHorizontal: 16,
+        paddingBottom: 12,
+        gap: 8,
+        backgroundColor: t.background,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <Image
+          source={assets["shopsure_logo_transparent_background.png"]}
+          contentFit="contain"
+          style={{ width: 140, height: 52 }}
+          accessibilityLabel="ShopSure"
+        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Label meta>USD</Label>
+          <IconAction
+            name="notifications-outline"
+            label="Notifications"
+            onPress={() => router.push("/notifications")}
+          />
+          <IconAction
+            name="person-circle-outline"
+            label="Your profile"
+            onPress={() => router.push("/(tabs)/profile")}
+          />
+        </View>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Change delivery location"
+        onPress={() => router.push("/preferences")}
+        style={{
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          backgroundColor: t.accent,
+          borderRadius: 12,
+          paddingHorizontal: 12,
+        }}
+      >
+        <Ionicons name="location-outline" size={18} color={t.primary} />
+        <View style={{ flex: 1 }}>
+          <Label meta>
+            Delivering to {state.preferences[owner(state)]?.town || "Harare"},
+            Zimbabwe
+          </Label>
+        </View>
+        <Ionicons name="chevron-down" size={16} color={t.muted} />
+      </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Search products"
+          onPress={() => router.push("/search")}
+          style={{
+            flex: 1,
+            minHeight: 48,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            backgroundColor: t.card,
+            borderRadius: 12,
+            paddingHorizontal: 12,
+          }}
+        >
+          <Ionicons name="search-outline" size={22} color={t.muted} />
+          <Label meta>Search products</Label>
+        </Pressable>
+        <IconAction
+          name="scan-outline"
+          label="Image search"
+          onPress={() => router.push("/visual-search")}
+        />
+      </View>
+    </View>
   );
   return (
     <Screen
@@ -78,6 +345,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                   : "Search"
       }
       back={!["home", "categories", "trends"].includes(mode)}
+      header={mode === "home" ? homeHeader : undefined}
       list={
         mode === "home"
           ? undefined
@@ -103,98 +371,144 @@ export function Browse({ mode = "home" }: { mode?: string }) {
       }
     >
       {mode === "home" && (
-        <>
-          <Image
-            source={assets["shopsure_logo_transparent_background.png"]}
-            contentFit="contain"
-            style={{ height: 60, width: 180 }}
-          />
-          <Label meta>Delivering along the Harare–Gweru pilot corridor</Label>
-          <Button
-            title={
-              "Delivery location · " +
-              (state.preferences[owner(state)]?.town || "Harare")
-            }
-            variant="secondary"
-            onPress={() => router.push("/preferences")}
-          />
-          <Row>
-            <Button
-              title="Search"
-              variant="secondary"
-              onPress={() => router.push("/search")}
-            />
-            <Button
-              title="Image search"
-              variant="secondary"
-              onPress={() => router.push("/visual-search")}
-            />
-          </Row>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Shop the curated emerald look"
-            onPress={() => router.push("/look")}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Shop the curated emerald look"
+          onPress={() => router.push("/look")}
+          style={{
+            flexDirection: "row",
+            height: 170,
+            borderRadius: 16,
+            overflow: "hidden",
+            backgroundColor: t.accent,
+          }}
+        >
+          <View
+            style={{ flex: 1.2, justifyContent: "center", gap: 8, padding: 16 }}
           >
-            <Photo name="hero-green.webp" height={210} />
-          </Pressable>
-          <Heading>Fresh finds, local style</Heading>
-        </>
+            <Text
+              style={{
+                fontSize: 12,
+                letterSpacing: 1.4,
+                fontWeight: "700",
+                color: t.primary,
+              }}
+            >
+              THE LOCAL EDIT
+            </Text>
+            <Text
+              style={{
+                fontSize: 24,
+                fontWeight: "800",
+                letterSpacing: -0.8,
+                lineHeight: 26,
+                color: t.foreground,
+              }}
+            >
+              Fresh looks.{"\n"}Local finds.
+            </Text>
+            <Label meta>Fashion for every you.</Label>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: t.primary }}>
+              Shop the Look →
+            </Text>
+          </View>
+          <Image
+            source={assets["editorial.webp"]}
+            contentFit="cover"
+            contentPosition="top"
+            style={{ flex: 1, height: "100%" }}
+          />
+        </Pressable>
       )}
-      <Field
-        label="Search styles"
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Blazers, bags, shoes…"
-        returnKeyType="search"
-      />
-      <Row>
-        {["All", ...categories.map((c) => c.id)].map((id) => (
-          <Button
-            key={id}
-            title={id}
-            variant={id === category ? "primary" : "secondary"}
-            onPress={() => setCategory(id)}
-          />
+      {mode !== "home" && (
+        <Field
+          label="Search styles"
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Blazers, bags, shoes…"
+          returnKeyType="search"
+        />
+      )}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 12 }}
+      >
+        {(mode === "home"
+          ? categories
+          : [{ id: "All", label: "All" }, ...categories]
+        ).map((c) => (
+          <Pressable
+            key={c.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Browse ${c.label}`}
+            accessibilityState={{ selected: c.id === category }}
+            onPress={() => setCategory(category === c.id ? "All" : c.id)}
+            style={{ alignItems: "center", gap: 8, minWidth: 52 }}
+          >
+            <View
+              style={{
+                width: 52,
+                height: 48,
+                justifyContent: "center",
+                alignItems: "center",
+                borderRadius: 12,
+                backgroundColor: c.id === category ? t.accent : t.card,
+                borderWidth: 1,
+                borderColor: c.id === category ? t.primary : t.border,
+              }}
+            >
+              <Ionicons
+                name={categoryIcons[c.id] || "grid-outline"}
+                size={23}
+                color={c.id === category ? t.primary : t.foreground}
+              />
+            </View>
+            <Label meta>{c.label}</Label>
+          </Pressable>
         ))}
-      </Row>
-      {mode === "home" &&
-        (!products.length ? (
-          <Empty
-            title="No styles found"
-            action="Explore all styles"
-            onPress={() => {
-              setQuery("");
-              setCategory("All");
-            }}
-          />
-        ) : (
-          <ProductGrid products={products.slice(0, 6)} />
-        ))}
+      </ScrollView>
       {mode === "home" && (
         <>
-          <Heading>Men Picks</Heading>
-          <ProductGrid
-            products={state.catalog
-              .filter((p) => p.status === "Published" && p.category === "Men")
-              .slice(0, 4)}
-          />
-          <Heading>Women Picks</Heading>
-          <ProductGrid
-            products={state.catalog
-              .filter((p) => p.status === "Published" && p.category === "Women")
-              .slice(0, 4)}
-          />
-          <Button
-            title="Shop the Look"
-            variant="secondary"
-            onPress={() => router.push("/look")}
-          />
-          <Heading>Trending styles</Heading>
-          <ProductGrid
-            products={state.catalog
-              .filter((p) => p.status === "Published" && p.isNew)
-              .slice(0, 4)}
-          />
+          <View style={{ gap: 12 }}>
+            <SectionHeader
+              title={
+                category === "All" ? "Trending right now" : `${category} picks`
+              }
+              onMore={() => more(category)}
+            />
+            {products.length ? (
+              <ProductGrid products={products.slice(0, 6)} />
+            ) : (
+              <Empty
+                title="No styles found"
+                action="Explore all styles"
+                onPress={() => setCategory("All")}
+              />
+            )}
+          </View>
+          {category === "All" &&
+            ["Men", "Women"].map((c) => (
+              <View key={c} style={{ gap: 12 }}>
+                <SectionHeader title={`${c} Picks`} onMore={() => more(c)} />
+                <ProductGrid
+                  products={state.catalog
+                    .filter((p) => p.status === "Published" && p.category === c)
+                    .slice(0, 4)}
+                />
+              </View>
+            ))}
+          <View style={{ gap: 12 }}>
+            <SectionHeader
+              title="New arrivals"
+              onMore={() => more("All", true)}
+            />
+            <ProductGrid
+              products={state.catalog
+                .filter((p) => p.status === "Published" && p.isNew)
+                .slice(0, 4)}
+            />
+          </View>
         </>
       )}
     </Screen>

@@ -246,10 +246,14 @@ export function Photo({
   name,
   height = 220,
   label = "Product photograph",
+  fit = "cover",
+  aspectRatio,
 }: {
   name: string;
   height?: number;
   label?: string;
+  fit?: "cover" | "contain";
+  aspectRatio?: number;
 }) {
   const t = useTokens();
   const [failed, setFailed] = useState(false),
@@ -260,12 +264,13 @@ export function Photo({
         key={attempt}
         source={assets[name] || { uri: name }}
         style={{
-          height,
+          height: aspectRatio ? undefined : height,
+          aspectRatio,
           width: "100%",
           backgroundColor: t.accent,
           borderRadius: 12,
         }}
-        contentFit="cover"
+        contentFit={fit}
         accessibilityLabel={label}
         onError={() => setFailed(true)}
       />
@@ -304,11 +309,13 @@ export function Screen({
   back = true,
   footer,
   list,
+  header,
 }: {
   title: string;
   children: React.ReactNode;
   back?: boolean;
   footer?: React.ReactNode;
+  header?: React.ReactNode;
   list?: {
     data: any[];
     renderItem: ListRenderItem<any>;
@@ -327,23 +334,29 @@ export function Screen({
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <View style={[s.header, { borderColor: t.border }]}>
-          {back && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              onPress={() =>
-                router.canGoBack() ? router.back() : router.replace("/(tabs)")
-              }
-              style={{ minHeight: 44, minWidth: 44, justifyContent: "center" }}
-            >
-              <Text style={{ fontSize: 24, color: t.primary }}>‹</Text>
-            </Pressable>
-          )}
-          <View style={{ flex: 1 }}>
-            <Heading>{title}</Heading>
+        {header || (
+          <View style={[s.header, { borderColor: t.border }]}>
+            {back && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() =>
+                  router.canGoBack() ? router.back() : router.replace("/(tabs)")
+                }
+                style={{
+                  minHeight: 44,
+                  minWidth: 44,
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ fontSize: 24, color: t.primary }}>‹</Text>
+              </Pressable>
+            )}
+            <View style={{ flex: 1 }}>
+              <Heading>{title}</Heading>
+            </View>
           </View>
-        </View>
+        )}
         {storageError && (
           <View style={{ padding: 16 }}>
             <Notice message={storageError} retry={() => void reload()} />
