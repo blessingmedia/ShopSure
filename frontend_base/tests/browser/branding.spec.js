@@ -74,6 +74,10 @@ test("dashboard branding stays inline expanded/collapsed in both themes and mobi
         .analyze();
       expect(axe.violations).toEqual([]);
     }
+    await p.setViewportSize({ width: 1024, height: 480 });
+    await aligned(p, prefix);
+    const footer = await p.locator(`.${prefix}-sidebar-bottom`).boundingBox();
+    expect(footer.y + footer.height).toBeLessThanOrEqual(481);
     await p.setViewportSize({ width: 390, height: 844 });
     await p
       .getByRole("button", { name: "Open navigation", exact: true })
@@ -133,4 +137,26 @@ test("customer branding follows the theme and supplied favicon manifest assets r
   for (const image of manifest.icons)
     expect((await request.get(image.src)).ok()).toBe(true);
   await page.screenshot({ path: `${output}/customer-dark.png` });
+});
+
+test("supplied dark logo loads in Studio, Courier and Collect headers", async ({
+  page,
+  context,
+}) => {
+  await context.addInitScript(() =>
+    localStorage.setItem("shopsure-ui-theme", "dark"),
+  );
+  for (const [role, selector] of [
+    ["Boutique Operations", ".studio-brand"],
+    ["Tawanda Moyo", ".c-brand"],
+    ["Collect Operator", ".cl-brand"],
+  ]) {
+    await page.goto("/?controlLogin=1");
+    await page.getByRole("button", { name: new RegExp(role) }).click();
+    const logo = page.locator(`${selector} img.ss-brand-logo`);
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("src", glossy);
+    await expect(logo).toHaveJSProperty("naturalWidth", 2172);
+    await page.screenshot({ path: `${output}/${selector.slice(1)}-dark.png` });
+  }
 });
