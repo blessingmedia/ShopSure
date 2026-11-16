@@ -170,21 +170,27 @@ export function Auth() {
         </Heading>
         <Label meta>Your style. Closer to home.</Label>
       </View>
-      <View style={{ gap: 8 }}>
-        <Button
-          title="Continue with Google"
-          variant="secondary"
-          onPress={() => setNotice(providerAdapters.google.explain)}
-        />
-        <Button
-          title="Continue with Apple"
-          variant="secondary"
-          onPress={() => setNotice(providerAdapters.apple.explain)}
-        />
-      </View>
+      {mode !== "reset" && (
+        <View style={{ gap: 8 }}>
+          <Button
+            title="Continue with Google"
+            variant="secondary"
+            onPress={() => setNotice(providerAdapters.google.explain)}
+          />
+          <Button
+            title="Continue with Apple"
+            variant="secondary"
+            onPress={() => setNotice(providerAdapters.apple.explain)}
+          />
+        </View>
+      )}
       {notice && <Label>{notice}</Label>}
       <Card>
-        <Label meta>Or continue with your local demo account</Label>
+        <Label meta>
+          {mode === "reset"
+            ? "Password recovery is not connected in this demo. No email or SMS will be sent."
+            : "Or continue with your local demo account"}
+        </Label>
         {mode === "signup" && (
           <Field
             label="Your name"
@@ -264,7 +270,7 @@ export function Auth() {
               : mode === "signup"
                 ? "Create local demo account"
                 : mode === "reset"
-                  ? "Request recovery"
+                  ? "Show recovery guidance"
                   : "Sign in to demo"
           }
           disabled={busy}
@@ -292,7 +298,13 @@ export function Auth() {
           <Button
             title="Forgot password?"
             variant="secondary"
-            onPress={() => setMode("reset")}
+            onPress={() => {
+              setMode("reset");
+              setPassword("");
+              setShowPassword(false);
+              setError("");
+              setNotice("");
+            }}
           />
         )}
       </View>

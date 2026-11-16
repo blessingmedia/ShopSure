@@ -11,6 +11,7 @@ import { Scanner } from "../src/scanner";
 import { Notifications, Preferences } from "../src/profile";
 import TryOn from "../app/try-on";
 import Look from "../app/look";
+import { tryOnPreviewService } from "../src/try-on-service";
 import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { Listing } from "../src/studio";
@@ -93,7 +94,7 @@ test("guest Shop has no category tray and collection links stay accessible", asy
   });
 });
 test("all native sort choices are reachable and change catalog ordering", async () => {
-  await render(<Browse mode="search" />);
+  await render(<Browse mode="trends" />);
   await fireEvent.press(screen.getByText("Sort styles"));
   await fireEvent.press(screen.getByText("Price: high to low"));
   const highest = mockState.catalog
@@ -102,6 +103,21 @@ test("all native sort choices are reachable and change catalog ordering", async 
   expect(
     screen.getAllByLabelText(/, US\$/)[0].props.accessibilityLabel,
   ).toContain(highest.name);
+});
+test("search clears its query and applies a category from the filter sheet", async () => {
+  await render(<Browse mode="search" />);
+  await fireEvent.changeText(screen.getByLabelText("Search styles"), "blazer");
+  await fireEvent.press(screen.getByLabelText("Clear search"));
+  expect(screen.getByText("Try a product or category")).toBeTruthy();
+  await fireEvent.press(screen.getByText("hoodie"));
+  await fireEvent.press(screen.getByLabelText("Filters"));
+  await fireEvent.press(screen.getByLabelText("Category Men"));
+  await fireEvent.press(screen.getByText("Show styles"));
+  await fireEvent.press(screen.getByLabelText("Clear search"));
+  expect(screen.getByLabelText("Linen Shirt, US$32.50")).toBeTruthy();
+  expect(
+    screen.queryByLabelText("Emerald Tailored Blazer, US$45.00"),
+  ).toBeNull();
 });
 test("guest category tiles open the selected collection without authentication", async () => {
   await render(<Browse mode="categories" />);
@@ -293,7 +309,8 @@ test("appearance preference persists per owner and updates native theme tokens",
   );
 });
 test("try-on requires authentication and honestly displays a local comparison", async () => {
-  mockParams = { productId: "tailored-blazer", size: "M", color: "Emerald" };
+  mockParams = { productId: "oversized-hoodie", size: "M", color: "Grey" };
+  const previewCall = jest.spyOn(tryOnPreviewService, "create");
   const view = await render(<TryOn />);
   expect(screen.getByText("Sign in to continue")).toBeTruthy();
   expect(screen.queryByText("Camera")).toBeNull();
@@ -306,6 +323,10 @@ test("try-on requires authentication and honestly displays a local comparison", 
   await screen.findByText("Show demo preview");
   await fireEvent.press(screen.getByText("Show demo preview"));
   expect(screen.getByText("Local style comparison")).toBeTruthy();
+  expect(previewCall.mock.results.at(-1)?.value.productImage).toBe(
+    "clean-hoodie-grey.webp",
+  );
+  previewCall.mockRestore();
 });
 test("try-on returns to the selected product even when opened directly", async () => {
   mockParams = {
@@ -380,6 +401,29 @@ test("provider buttons explain unavailable integrations without signing in", asy
   await fireEvent.press(screen.getByText("Continue with Apple"));
   await screen.findByText(/Apple is not connected yet/);
   expect(mockMutate).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText("Forgot password?"));
+  expect(screen.queryByText(/Apple is not connected yet/)).toBeNull();
+  expect(screen.queryByText("Continue with Google")).toBeNull();
+  expect(screen.getByText(/No email or SMS will be sent/)).toBeTruthy();
+});
+test("local signup requires agreement before creating an account", async () => {
+  await render(<Auth />);
+  await fireEvent.press(screen.getByText("New here? Sign Up"));
+  await fireEvent.changeText(screen.getByLabelText("Your name"), "Consent QA");
+  await fireEvent.changeText(
+    screen.getByLabelText("Email or phone"),
+    "consent.qa@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Demo password"),
+    "Demo-Style-2026",
+  );
+  await fireEvent.press(screen.getByText("Create local demo account"));
+  await screen.findByText(
+    "Agree to the local demo terms before creating an account.",
+  );
+  expect(mockMutate).not.toHaveBeenCalled();
+  expect(mockState.session).toBeNull();
 });
 test("scanner supports manual credentials while camera permission is denied", async () => {
   const code = jest.fn(async () => {});

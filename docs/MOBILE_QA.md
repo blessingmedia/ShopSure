@@ -227,3 +227,32 @@ Bag removal was physically confirmed: removing the camisole changed count 3 to 2
 and subtotal US$105 to US$87. Reopening the actual product, choosing M and adding
 it restored count 3 / US$105. Latest Bag and Profile Light/Dark captures inspected.
 Hermes export after these refinements passed: 1,471 modules / 3.5 MB / 68 assets.
+
+## Discovery, themes and protected-entry follow-up
+
+Search now matches the prototype suggestion state and compact search header.
+Trends uses a branded header and one compact heading. Category/stock filters moved
+into a native sheet; the permanent tray is absent. Phone checks passed: suggestions,
+query/clear, relevant results, empty/recovery, Men + stock filtering, and product
+return preserving query/category. Light/Dark references and native captures saved.
+
+Physical theme checks: explicit Light remained light over Android Dark; System
+followed Android Dark. Android night mode was returned to its prior No setting.
+Orders, receipt, checkout, support and notifications were captured in Dark.
+
+Guest Image Search -> local signup: consent was required, terms/privacy opened,
+and a fictional Consent QA account was created through the form. Image Search
+resumed. Camera opened the Samsung camera and cancellation returned cleanly.
+No new camera photo was captured or retained. Guest Try-On -> sign-in to the
+original Native Customer QA -> Try-On -> product preserved M/Emerald; its three-item
+US$105 bag remained intact. Original order and support records were preserved.
+
+Recovery now clears old provider notices and explicitly explains that no email
+or SMS is sent. Phone guidance action passed. Grey try-on photography now uses
+the existing Grey asset instead of the base Black photo (regression-tested).
+Latest native tests: 31 passed; TypeScript/lint and C1-C4 for changed files passed.
+Dashboard A and the expanded other-dashboard scope remain under review.
+
+Hermes export after the discovery/auth/selected-color fixes passed: 1,471 modules,
+3.5 MB and 68 assets. Camera was opened/cancelled; a new camera photograph was
+not taken. The original QA account remains signed in with its three-piece bag.

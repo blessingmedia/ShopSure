@@ -1,5 +1,13 @@
 import React, { useState, useEffect } from "react";
-import { View, ScrollView, Pressable, Text, Modal } from "react-native";
+import {
+  View,
+  ScrollView,
+  Pressable,
+  Text,
+  Modal,
+  Keyboard,
+  useWindowDimensions,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
@@ -43,6 +51,30 @@ const categoryPhotography: Record<string, string> = {
   Shoes: "clean-other.webp",
   Accessories: "accessory-sunglasses.webp",
 };
+function BrandBrowseHeader() {
+  return (
+    <View
+      style={{
+        paddingHorizontal: 16,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+      }}
+    >
+      <Image
+        source={assets["shopsure_logo_transparent_background.png"]}
+        contentFit="contain"
+        style={{ width: 140, height: 52 }}
+        accessibilityLabel="ShopSure"
+      />
+      <IconAction
+        name="search-outline"
+        label="Search products"
+        onPress={() => router.push("/search")}
+      />
+    </View>
+  );
+}
 export function IconAction({
   name,
   label,
@@ -262,9 +294,11 @@ export function Browse({ mode = "home" }: { mode?: string }) {
   }>();
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState(params.category || "All");
-  const [sort, setSort] = useState(mode === "trends" ? "newest" : "featured"),
+  const [sort, setSort] = useState("featured"),
     [inStock, setInStock] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const { height } = useWindowDimensions();
   useEffect(() => {
     if (params.category !== undefined) setCategory(params.category);
   }, [params.category]);
@@ -272,6 +306,13 @@ export function Browse({ mode = "home" }: { mode?: string }) {
   if (mode === "wishlist" && !canShop(state))
     return <CustomerAccess intent={{ next: "wishlist" }} />;
   const saved = state.wishlists[owner(state)] || [];
+  const searchIdle =
+    mode === "search" &&
+    !query.trim() &&
+    category === "All" &&
+    !inStock &&
+    sort === "featured" &&
+    params.newOnly !== "true";
   const products = filterCatalog(
     state.catalog.filter(
       (p) =>
@@ -281,7 +322,9 @@ export function Browse({ mode = "home" }: { mode?: string }) {
         (!params.sellerId || p.sellerId === params.sellerId) &&
         (category === "All" || p.category === category) &&
         (params.newOnly !== "true" || p.isNew) &&
-        `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()),
+        `${p.name} ${p.category}`
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
     ),
     { sort, inStock },
   );
@@ -298,32 +341,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
     });
   if (mode === "categories")
     return (
-      <Screen
-        title="Categories"
-        back={false}
-        header={
-          <View
-            style={{
-              paddingHorizontal: 16,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <Image
-              source={assets["shopsure_logo_transparent_background.png"]}
-              contentFit="contain"
-              style={{ width: 140, height: 52 }}
-              accessibilityLabel="ShopSure"
-            />
-            <IconAction
-              name="search-outline"
-              label="Search products"
-              onPress={() => router.push("/search")}
-            />
-          </View>
-        }
-      >
+      <Screen title="Categories" back={false} header={<BrandBrowseHeader />}>
         <View style={{ gap: 8 }}>
           <Label meta>FIND YOUR FIT</Label>
           <Heading>Shop by category</Heading>
@@ -524,9 +542,51 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                     : "Search"
       }
       back={!["home", "categories", "trends"].includes(mode)}
-      header={mode === "home" ? homeHeader : undefined}
+      header={
+        mode === "home" ? (
+          homeHeader
+        ) : mode === "trends" ? (
+          <BrandBrowseHeader />
+        ) : mode === "search" ? (
+          <View
+            style={{
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <IconAction
+              name="arrow-back"
+              label="Go back"
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/(tabs)")
+              }
+            />
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Search styles"
+                hideLabel
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search fashion"
+                returnKeyType="search"
+                onSubmitEditing={() => Keyboard.dismiss()}
+              />
+            </View>
+            {!!query && (
+              <IconAction
+                name="close"
+                label="Clear search"
+                onPress={() => setQuery("")}
+              />
+            )}
+          </View>
+        ) : undefined
+      }
       list={
-        mode === "home"
+        mode === "home" || searchIdle
           ? undefined
           : {
               data: products,
@@ -545,6 +605,8 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                     setInStock(false);
                     setSort("featured");
                     if (mode === "wishlist") router.push("/(tabs)");
+                    if (params.newOnly === "true" || mode === "store")
+                      router.push("/search");
                   }}
                 />
               ),
@@ -610,7 +672,34 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           />
         </Pressable>
       )}
-      {mode !== "home" && (
+      {mode === "search" && (
+        <Heading>
+          {params.newOnly === "true"
+            ? "New arrivals"
+            : category === "All"
+              ? "Search styles"
+              : `${category} styles`}
+        </Heading>
+      )}
+      {mode === "trends" && <Heading>Trending · The ShopSure edit</Heading>}
+      {searchIdle && (
+        <View style={{ gap: 12 }}>
+          <Label>Try a product or category</Label>
+          <Row>
+            {["blazer", "dress", "hoodie", "handbag", "sunglasses"].map(
+              (term) => (
+                <Button
+                  key={term}
+                  title={term}
+                  variant="secondary"
+                  onPress={() => setQuery(term)}
+                />
+              ),
+            )}
+          </Row>
+        </View>
+      )}
+      {!["home", "search", "trends"].includes(mode) && (
         <Field
           label="Search styles"
           value={query}
@@ -619,59 +708,29 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           returnKeyType="search"
         />
       )}
-      {mode !== "home" && (
+      {mode !== "home" && !searchIdle && (
         <Row>
-          <Label meta>{products.length} styles</Label>
+          <Label meta>
+            {products.length} {products.length === 1 ? "style" : "styles"}
+          </Label>
           <Button
             title="Sort styles"
             variant="secondary"
-            onPress={() => setSortOpen(true)}
+            onPress={() => {
+              Keyboard.dismiss();
+              setSortOpen(true);
+            }}
           />
           <Button
-            title={inStock ? "In stock only ✓" : "In stock only"}
-            variant={inStock ? "primary" : "secondary"}
-            selected={inStock}
-            onPress={() => setInStock(!inStock)}
+            title={category !== "All" || inStock ? "Filters · On" : "Filters"}
+            accessibilityLabel="Filters"
+            variant={category !== "All" || inStock ? "primary" : "secondary"}
+            onPress={() => {
+              Keyboard.dismiss();
+              setFilterOpen(true);
+            }}
           />
         </Row>
-      )}
-      {mode !== "home" && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 12 }}
-        >
-          {[{ id: "All", label: "All" }, ...categories].map((c) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Browse ${c.label}`}
-              accessibilityState={{ selected: c.id === category }}
-              onPress={() => setCategory(category === c.id ? "All" : c.id)}
-              style={{ alignItems: "center", gap: 8, minWidth: 52 }}
-            >
-              <View
-                style={{
-                  width: 52,
-                  height: 48,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  borderRadius: 12,
-                  backgroundColor: c.id === category ? t.accent : t.card,
-                  borderWidth: 1,
-                  borderColor: c.id === category ? t.primary : t.border,
-                }}
-              >
-                <Ionicons
-                  name={categoryIcons[c.id] || "grid-outline"}
-                  size={23}
-                  color={c.id === category ? t.primary : t.foreground}
-                />
-              </View>
-              <Label meta>{c.label}</Label>
-            </Pressable>
-          ))}
-        </ScrollView>
       )}
       {mode === "home" && (
         <>
@@ -731,28 +790,86 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           />
           <SafeAreaView
             edges={["bottom", "left", "right"]}
-            style={{ padding: 16 }}
+            style={{ padding: 16, maxHeight: height * 0.85 }}
           >
-            <Card>
-              <Heading>Sort styles</Heading>
-              {sortChoices.map((option) => (
+            <ScrollView>
+              <Card>
+                <Heading>Sort styles</Heading>
+                {sortChoices.map((option) => (
+                  <Button
+                    key={option.value}
+                    title={option.text}
+                    selected={sort === option.value}
+                    variant={sort === option.value ? "primary" : "secondary"}
+                    onPress={() => {
+                      setSort(option.value);
+                      setSortOpen(false);
+                    }}
+                  />
+                ))}
                 <Button
-                  key={option.value}
-                  title={option.text}
-                  selected={sort === option.value}
-                  variant={sort === option.value ? "primary" : "secondary"}
+                  title="Cancel"
+                  variant="secondary"
+                  onPress={() => setSortOpen(false)}
+                />
+              </Card>
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
+      <Modal
+        visible={filterOpen}
+        transparent
+        animationType="none"
+        onRequestClose={() => setFilterOpen(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: t.overlay }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close filters"
+            style={{ flex: 1 }}
+            onPress={() => setFilterOpen(false)}
+          />
+          <SafeAreaView
+            edges={["bottom", "left", "right"]}
+            style={{ padding: 16, maxHeight: height * 0.85 }}
+          >
+            <ScrollView>
+              <Card>
+                <Heading>Filter styles</Heading>
+                <Label>Category</Label>
+                <Row>
+                  {[{ id: "All", label: "All" }, ...categories].map((c) => (
+                    <Button
+                      key={c.id}
+                      title={c.label}
+                      accessibilityLabel={`Category ${c.label}`}
+                      selected={category === c.id}
+                      variant={category === c.id ? "primary" : "secondary"}
+                      onPress={() => setCategory(c.id)}
+                    />
+                  ))}
+                </Row>
+                <Button
+                  title="In stock only"
+                  variant={inStock ? "primary" : "secondary"}
+                  selected={inStock}
+                  onPress={() => setInStock(!inStock)}
+                />
+                <Button
+                  title="Reset filters"
+                  variant="secondary"
                   onPress={() => {
-                    setSort(option.value);
-                    setSortOpen(false);
+                    setCategory("All");
+                    setInStock(false);
                   }}
                 />
-              ))}
-              <Button
-                title="Cancel"
-                variant="secondary"
-                onPress={() => setSortOpen(false)}
-              />
-            </Card>
+                <Button
+                  title="Show styles"
+                  onPress={() => setFilterOpen(false)}
+                />
+              </Card>
+            </ScrollView>
           </SafeAreaView>
         </View>
       </Modal>

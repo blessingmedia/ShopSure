@@ -45,7 +45,7 @@ export default function TryOn() {
     );
   const result =
     preview && media.photo
-      ? tryOnPreviewService.create(product, media.photo)
+      ? tryOnPreviewService.create(product, media.photo, color)
       : null;
   return (
     <Screen

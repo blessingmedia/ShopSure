@@ -68,3 +68,11 @@ Latest implementation: Shop tray removed; Categories uses prototype imagery and
 shaded labels/arrows. Editorial Look now has three shoppable markers, actual variant
 selection and one atomic existing-domain bag update. 28 native tests, TypeScript
 and lint pass; physical review and the latest export are pending.
+
+Current verified checkpoint progression: `dc8749a` compacted Bag/account screens
+and fixed repeated variant updates. The following discovery/auth increment passes
+31 native tests, TypeScript/lint and Hermes export (1,471 modules / 3.5 MB / 68
+assets). Physical Search/Trends, Light/System/Dark, signup consent, protected Image
+Search and protected Try-On restoration are executed. Storefront details, final
+gallery/orientation review, cancellation and final regression remain before A
+acceptance. B/C/D redesign has not started.

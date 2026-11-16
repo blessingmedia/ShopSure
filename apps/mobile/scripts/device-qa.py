@@ -21,6 +21,10 @@ def guard():
     allowed = ["host.exp.exponent/host.exp.exponent.experience.ExperienceActivity", "host.exp.exponent/expo.modules.imagepicker.ExpoCropImageActivity"]
     if args.picker:
         allowed = ["com.google.android.photopicker/com.android.photopicker.MainActivity"]
+    if args.cancel_camera:
+        if args.action != "back":
+            raise SystemExit("Paused: external camera access is limited to cancelling it.")
+        allowed = ["com.sec.android.app.camera/com.sec.android.app.camera.Camera"]
     if not any(activity in current for activity in allowed):
         raise SystemExit("Paused: ShopSure is not the foreground experience.")
 
@@ -29,6 +33,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type", "replace"])
 parser.add_argument("value", nargs="?", default="")
 parser.add_argument("--picker", action="store_true", help="Guard the Android picker explicitly opened by ShopSure, never another app.")
+parser.add_argument("--cancel-camera", action="store_true", help="Only cancel the Samsung camera explicitly opened by ShopSure; never capture its view.")
 parser.add_argument("--within", help="Scope a repeated control to the nearest container with this exact visible label.")
 args = parser.parse_args()
 guard()

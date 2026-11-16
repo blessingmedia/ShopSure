@@ -203,12 +203,16 @@ export function Button({
     </Pressable>
   );
 }
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({
+  label,
+  hideLabel = false,
+  ...props
+}: TextInputProps & { label: string; hideLabel?: boolean }) {
   const t = useTokens();
   const [focus, setFocus] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Label strong>{label}</Label>
+      {!hideLabel && <Label strong>{label}</Label>}
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={t.muted}
