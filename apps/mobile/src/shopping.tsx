@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, View, Pressable, Text } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   basket,
@@ -30,8 +30,11 @@ import {
   Empty,
   money,
   CopyCode,
+  useTokens,
 } from "./ui";
+import { IconAction } from "./catalog";
 export function Bag() {
+  const t = useTokens();
   const { state, mutate, busy } = useDemo(),
     [error, setError] = useState("");
   if (!state) return null;
@@ -63,18 +66,22 @@ export function Bag() {
   };
   return (
     <Screen
-      title="Your bag"
+      title={`My bag (${lines.reduce((count: number, line: any) => count + line.qty, 0)})`}
       back={false}
       footer={
         lines.length ? (
           <>
-            <Label strong>
-              Subtotal {money(subtotalCents(lines, state.catalog))}
-            </Label>
-            <Label meta>
-              Delivery is calculated at checkout. Listed prices include catalog
-              discounts.
-            </Label>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <Label>Subtotal</Label>
+              <Label strong>{money(subtotalCents(lines, state.catalog))}</Label>
+            </View>
+            <Label meta>Delivery calculated at checkout.</Label>
             <Button
               title="Continue to checkout"
               onPress={() =>
@@ -93,39 +100,67 @@ export function Bag() {
           const p = state.catalog.find((p) => p.id === line.id);
           return (
             <Card key={line.sku}>
-              <Photo name={p?.image || ""} height={160} />
-              <Label strong>{p?.name || "Unavailable product"}</Label>
-              <Label>
-                {`${line.color} · ${line.size} · ${money((p?.priceCents || 0) * line.qty)}`}
-              </Label>
-              <Row>
-                <Button
-                  title="−"
-                  accessibilityLabel="Decrease quantity"
-                  disabled={busy || line.qty <= 1}
-                  variant="secondary"
-                  onPress={() => void change(line.sku, line.qty - 1)}
-                />
-                <Label>Quantity {line.qty}</Label>
-                <Button
-                  title="+"
-                  accessibilityLabel="Increase quantity"
-                  disabled={busy}
-                  variant="secondary"
-                  onPress={() => void change(line.sku, line.qty + 1)}
-                />
-              </Row>
-              <Row>
-                <Button
-                  title="Edit size / color"
-                  variant="secondary"
-                  onPress={() =>
-                    router.push(`/product/${line.id}?edit=${line.sku}`)
-                  }
-                />
-                <Button
-                  title="Remove"
-                  variant="secondary"
+              <View style={{ flexDirection: "row", gap: 16 }}>
+                <View style={{ width: 96 }}>
+                  <Photo
+                    name={p?.image || ""}
+                    height={124}
+                    fit="contain"
+                    label={p?.name || "Unavailable product"}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 8 }}>
+                  <Label strong>{p?.name || "Unavailable product"}</Label>
+                  <Label meta>{`${line.color} · ${line.size}`}</Label>
+                  <Label strong>{money(p?.priceCents || 0)} each</Label>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit size / color"
+                    onPress={() =>
+                      router.push(`/product/${line.id}?edit=${line.sku}`)
+                    }
+                    style={{ minHeight: 44, justifyContent: "center" }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        color: t.primary,
+                        fontWeight: "600",
+                      }}
+                    >
+                      Edit size / color
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                <Row>
+                  <Button
+                    title="−"
+                    accessibilityLabel="Decrease quantity"
+                    disabled={busy || line.qty <= 1}
+                    variant="secondary"
+                    onPress={() => void change(line.sku, line.qty - 1)}
+                  />
+                  <Label>Quantity {line.qty}</Label>
+                  <Button
+                    title="+"
+                    accessibilityLabel="Increase quantity"
+                    disabled={busy}
+                    variant="secondary"
+                    onPress={() => void change(line.sku, line.qty + 1)}
+                  />
+                </Row>
+                <IconAction
+                  name="trash-outline"
+                  label="Remove"
                   onPress={() =>
                     Alert.alert(
                       "Remove item?",
@@ -149,7 +184,17 @@ export function Bag() {
                     )
                   }
                 />
-              </Row>
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                <Label meta>Item total</Label>
+                <Label strong>{money((p?.priceCents || 0) * line.qty)}</Label>
+              </View>
             </Card>
           );
         })

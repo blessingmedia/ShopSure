@@ -62,3 +62,30 @@ ReUI check round 1: C1–C4 clean on changed native UI files; audit checklist an
 anti-patterns reviewed. Native primitives deliberately translate design semantics;
 no DOM components installed. No added entrance motion. Empty/retry and storage
 loading behavior retained. TypeScript, native lint and 8 component tests passed.
+
+## Product and Bag visual increment
+
+Product: compact branded navigation, responsive contained gallery, photograph
+position, grouped title/retailer/pricing and variants, smaller sticky purchase bar.
+Bag: compact thumbnail/copy, unit and item totals, item count, variant edit,
+quantity controls and removal confirmation; concise subtotal/delivery footer.
+
+Evidence: [web product](verification/native-customer/web/product-light.png),
+[product before](verification/native-customer/before/product-light.png),
+[product after](verification/native-customer/after/product-light.png),
+[size guide](verification/native-customer/after/size-guide-light.png),
+[zoom](verification/native-customer/after/product-zoom-light.png),
+[web bag](verification/native-customer/web/bag-light.png),
+[bag before](verification/native-customer/before/bag-light.png),
+[bag after](verification/native-customer/after/bag-light.png),
+[quantity two](verification/native-customer/after/bag-quantity-light.png).
+
+Phone checks: open/close size guide, open full image, Zoom in, close viewer,
+select S/Emerald, add, View Bag, increase/decrease quantity, edit to M and save.
+These checks used the device's inherited Operations fixture session, **not a guest**.
+That session was subsequently signed out without deleting its records. Guest
+checkout and authenticated customer acceptance remain separate pending checks.
+
+TypeScript/native lint and 8 component tests passed after Product changes;
+TypeScript/native lint passed after Bag. ReUI C1–C4 clean. No added motion or
+installed DOM controls. Other-role UI and domain transitions remain unchanged.

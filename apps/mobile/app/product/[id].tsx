@@ -1,5 +1,12 @@
 import React, { useState } from "react";
-import { Modal, ScrollView, View, Pressable, Alert } from "react-native";
+import {
+  Modal,
+  ScrollView,
+  View,
+  Pressable,
+  Text,
+  useWindowDimensions,
+} from "react-native";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { addLine } from "@shopsure/core/domain/commerce.js";
@@ -25,6 +32,7 @@ import {
 } from "../../src/ui";
 import { assets } from "../../src/assets";
 import { ZoomPhoto } from "../../src/zoom";
+import { IconAction } from "../../src/catalog";
 export default function ProductDetail() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>(),
     { state, mutate, busy } = useDemo();
@@ -37,6 +45,8 @@ export default function ProductDetail() {
     [guide, setGuide] = useState(false),
     [zoom, setZoom] = useState<string | null>(null),
     [added, setAdded] = useState(false);
+  const [page, setPage] = useState(0);
+  const galleryWidth = useWindowDimensions().width - 40;
   const t = useTokens();
   if (!p || !state)
     return (
@@ -67,84 +77,171 @@ export default function ProductDetail() {
   return (
     <Screen
       title={p.name}
+      header={
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            paddingHorizontal: 12,
+            gap: 8,
+          }}
+        >
+          <IconAction
+            name="arrow-back"
+            label="Go back"
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace("/(tabs)")
+            }
+          />
+          <Image
+            source={assets["shopsure_logo_transparent_background.png"]}
+            contentFit="contain"
+            style={{ width: 132, height: 52 }}
+          />
+          <View style={{ flex: 1 }} />
+          <IconAction
+            name="bag-handle-outline"
+            label="Open bag"
+            onPress={() => router.push("/(tabs)/bag")}
+          />
+        </View>
+      }
       footer={
         <>
-          <Label strong>{money(p.priceCents)}</Label>
-          <Button
-            title={busy ? "Saving…" : edit ? "Update bag" : "Add to Bag"}
-            disabled={busy}
-            onPress={() => void add()}
-          />
-          {added && (
-            <>
-              <Label>Saved to your bag.</Label>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+            <View style={{ gap: 2 }}>
+              <Label meta>{edit ? "Update selection" : "Price"}</Label>
+              <Label strong>{money(p.priceCents)}</Label>
+            </View>
+            <View style={{ flex: 1 }}>
               <Button
-                title="View Bag"
-                variant="secondary"
-                onPress={() => router.push("/(tabs)/bag")}
+                title={busy ? "Saving…" : edit ? "Update bag" : "Add to Bag"}
+                disabled={busy}
+                onPress={() => void add()}
               />
-            </>
+            </View>
+          </View>
+          {added && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View Bag"
+              onPress={() => router.push("/(tabs)/bag")}
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
+              <Label>Saved to your bag.</Label>
+              <Label strong>View Bag →</Label>
+            </Pressable>
           )}
         </>
       }
     >
-      <ScrollView
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-      >
-        {p.gallery.map((name: string, i: number) => (
+      <View style={{ gap: 8 }}>
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={(e) =>
+            setPage(Math.round(e.nativeEvent.contentOffset.x / galleryWidth))
+          }
+        >
+          {p.gallery.map((name: string, i: number) => (
+            <Pressable
+              key={`${name}-${i}`}
+              accessibilityRole="button"
+              accessibilityLabel="Zoom product photograph"
+              onPress={() => setZoom(name)}
+              style={{ width: galleryWidth }}
+            >
+              <Photo
+                name={name}
+                height={Math.min(galleryWidth * 0.8, 300)}
+                fit="contain"
+                label={`${p.name}, photograph ${i + 1}`}
+              />
+            </Pressable>
+          ))}
+        </ScrollView>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <Label meta>
+            {page + 1} / {p.gallery.length} · Swipe to explore
+          </Label>
+          <Label meta>Tap to zoom</Label>
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        <Heading>{p.name}</Heading>
+        <Label meta>{p.seller || "ShopSure retailer"}</Label>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Label strong>{money(p.priceCents)}</Label>
+          {p.originalCents && (
+            <Text
+              style={{
+                fontSize: 14,
+                color: t.muted,
+                textDecorationLine: "line-through",
+              }}
+            >
+              {money(p.originalCents)}
+            </Text>
+          )}
+        </View>
+      </View>
+      <View style={{ gap: 12 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Label strong>Select size · required</Label>
           <Pressable
-            key={`${name}-${i}`}
             accessibilityRole="button"
-            accessibilityLabel="Zoom product photograph"
-            onPress={() => setZoom(name)}
-            style={{ width: 300, marginRight: 8 }}
+            accessibilityLabel="Size guide"
+            onPress={() => setGuide(true)}
+            style={{ minHeight: 44, justifyContent: "center" }}
           >
-            <Photo name={name} height={350} />
+            <Text style={{ fontSize: 14, fontWeight: "600", color: t.primary }}>
+              Size guide
+            </Text>
           </Pressable>
-        ))}
-      </ScrollView>
-      <Heading>{p.name}</Heading>
-      <Label strong>{money(p.priceCents)}</Label>
-      {p.originalCents && (
-        <Label meta>
-          Save {money(p.originalCents - p.priceCents)} from the original price
-        </Label>
-      )}
-      <Label strong>Select size · required</Label>
-      <Row>
-        {p.sizes.map((v: string) => (
-          <Button
-            key={v}
-            title={v}
-            variant={v === size ? "primary" : "secondary"}
-            onPress={() => {
-              setSize(v);
-              setAdded(false);
-            }}
-          />
-        ))}
-      </Row>
-      <Button
-        title="Size guide"
-        variant="secondary"
-        onPress={() => setGuide(true)}
-      />
-      <Label strong>Select color · required</Label>
-      <Row>
-        {p.colors.map((v) => (
-          <Button
-            key={v.name}
-            title={v.name}
-            variant={v.name === color ? "primary" : "secondary"}
-            onPress={() => {
-              setColor(v.name);
-              setAdded(false);
-            }}
-          />
-        ))}
-      </Row>
+        </View>
+        <Row>
+          {p.sizes.map((v: string) => (
+            <Button
+              key={v}
+              title={v}
+              variant={v === size ? "primary" : "secondary"}
+              onPress={() => {
+                setSize(v);
+                setAdded(false);
+              }}
+            />
+          ))}
+        </Row>
+      </View>
+      <View style={{ gap: 12 }}>
+        <Label strong>Select color · required</Label>
+        <Row>
+          {p.colors.map((v) => (
+            <Button
+              key={v.name}
+              title={v.name}
+              variant={v.name === color ? "primary" : "secondary"}
+              onPress={() => {
+                setColor(v.name);
+                setAdded(false);
+              }}
+            />
+          ))}
+        </Row>
+      </View>
       {selected && (
         <Label>
           {selected.stockHold
@@ -166,12 +263,16 @@ export default function ProductDetail() {
           )
         }
       />
-      <Heading>Details</Heading>
-      <Label>{p.description}</Label>
-      <Label meta>
-        Ships from {p.origin}. Delivery is quoted at checkout using configured
-        pilot road distances. Demo purchase only.
-      </Label>
+      <View style={{ gap: 12 }}>
+        <Label strong>Product details</Label>
+        <Label>{p.description}</Label>
+        {p.material && <Label meta>{p.material}</Label>}
+        {p.care && <Label meta>{p.care}</Label>}
+        <Label meta>
+          Ships from {p.origin}. Delivery is quoted at checkout using configured
+          pilot road distances. Demo purchase only.
+        </Label>
+      </View>
       <Modal
         visible={guide}
         animationType="slide"
