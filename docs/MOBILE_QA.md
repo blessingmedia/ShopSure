@@ -51,6 +51,8 @@ The following were exercised through normal native UI taps:
 Gallery, local signup/sign-in and phone-browser launcher checks remain pending
 completion of the final device pass. Denied-camera handling is covered by a native
 component test; the physical permission prompt was accepted, not denied.
+The resumed pass stopped automatically when the phone left Expo Go; no taps were
+sent to another application. These remaining checks are not reported as passed.
 
 Screenshots under [verification/mobile](verification/mobile/) are actual physical
 phone captures or explicitly named `web-*` browser captures. Do not label browser
@@ -80,3 +82,42 @@ No production OAuth, payment processing, trusted identity verification, push
 delivery or phone/browser synchronization exists. Boutique owns only its assigned
 listings; other retailers require their own provisioning. Hub acknowledgments and
 dispatch are explicit local demo actions. See the backend readiness document.
+
+## Final review checkpoint (16 November 2026)
+
+- Rerun: 113 web tests, 8 shared-core tests and 8 native component tests passed.
+  Native TypeScript and native text/platform lint passed.
+- Final Android Hermes export passed: 1,454 modules, 3.4 MB bundle and 63 asset
+  entries. This is a bundle export, not a signed APK or development-build test.
+- Final Expo Doctor passed 20/20. An initial retry hit a TLS failure fetching the
+  Expo configuration schema; a subsequent retry completed successfully.
+- `npm audit --omit=dev` reported 21 findings (1 low, 20 moderate, no high or
+  critical), largely through Expo fingerprint and Jest glob dependencies. Some
+  suggested fixes downgrade Expo/Jest across major versions. No forced downgrade
+  was applied; dependency remediation remains separate from device acceptance.
+
+### ReUI self-check, round two
+
+Installed: no additional ReUI DOM components; native primitives translate the
+existing semantic tokens and patterns.
+
+Motion: native navigation respects reduced motion; the approved existing web
+animations remain. C2 still identifies the inherited cart-flight duration at
+`apps/web/src/App.jsx:135`; retaining the established commerce interaction follows
+the explicit migration boundary.
+
+States: native empty actions, loading skeletons, inline errors/retry and persistent
+mutation failures are implemented. Physical screenshots cover the core journey;
+remaining gallery/account/browser phone states are unverified.
+
+Checks: C1 and C3 clean; C2 dynamic-duration check clean; C4 reviewed. Audit
+checklist and anti-pattern review completed, TypeScript and native lint passed.
+The project uses Radix, so the Base-UI-only `asChild` check does not apply.
+
+Deviations: C4 retains documented real credential clocks at
+`apps/mobile/src/state.tsx:59`; inherited web motion imports at
+`apps/web/src/App.jsx:48` and `apps/web/src/screens/AccountScreen.jsx:3`; inherited
+event clocks/identities at App lines 384, 432, 441, 578, 632, 712, 717, 720, 1061,
+1292, 1402, 1414 and 1630; and existing operational selects at
+`apps/web/src/screens/PortalScreen.jsx:329`, 522 and 609. File comments explain
+these retained contracts. No DOM implementation is imported into the native app.
