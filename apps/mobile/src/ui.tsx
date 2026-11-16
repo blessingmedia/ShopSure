@@ -9,12 +9,15 @@ import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
+  FlatList,
+  ListRenderItem,
   useColorScheme,
   TextInputProps,
 } from "react-native";
 import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import * as Clipboard from "expo-clipboard";
 import { useDemo } from "./state";
 import { assets } from "./assets";
 const light = {
@@ -84,6 +87,45 @@ export function Heading({ children }: { children: React.ReactNode }) {
     </Text>
   );
 }
+export function CopyCode({
+  value,
+  title = "Copy credential",
+}: {
+  value: string;
+  title?: string;
+}) {
+  const t = useTokens();
+  const [copied, setCopied] = useState(false),
+    [failed, setFailed] = useState(false);
+  const copy = async () => {
+    try {
+      await Clipboard.setStringAsync(value);
+      setCopied(true);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+      setCopied(false);
+    }
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      <Button title={title} variant="secondary" onPress={() => void copy()} />
+      {copied && (
+        <Label meta>
+          Copied. Paste into the matching manual credential field.
+        </Label>
+      )}
+      {failed && (
+        <>
+          <Notice message="Could not copy. Select the code below and copy it manually." />
+          <Text selectable style={{ fontSize: 14, color: t.foreground }}>
+            {value}
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
 export function Row({ children }: { children: React.ReactNode }) {
   return <View style={s.row}>{children}</View>;
 }
@@ -100,16 +142,19 @@ export function Button({
   onPress,
   variant = "primary",
   disabled = false,
+  accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
   variant?: "primary" | "secondary" | "studio";
   disabled?: boolean;
+  accessibilityLabel?: string;
 }) {
   const t = useTokens();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || title}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -200,23 +245,40 @@ export function Empty({
 export function Photo({
   name,
   height = 220,
+  label = "Product photograph",
 }: {
   name: string;
   height?: number;
+  label?: string;
 }) {
   const t = useTokens();
+  const [failed, setFailed] = useState(false),
+    [attempt, setAttempt] = useState(0);
   return (
-    <Image
-      source={assets[name] || { uri: name }}
-      style={{
-        height,
-        width: "100%",
-        backgroundColor: t.accent,
-        borderRadius: 12,
-      }}
-      contentFit="cover"
-      accessibilityLabel="Product photograph"
-    />
+    <View style={{ gap: 8 }}>
+      <Image
+        key={attempt}
+        source={assets[name] || { uri: name }}
+        style={{
+          height,
+          width: "100%",
+          backgroundColor: t.accent,
+          borderRadius: 12,
+        }}
+        contentFit="cover"
+        accessibilityLabel={label}
+        onError={() => setFailed(true)}
+      />
+      {failed && (
+        <Notice
+          message="Could not load this photograph."
+          retry={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}
+        />
+      )}
+    </View>
   );
 }
 export function Skeleton() {
@@ -241,14 +303,20 @@ export function Screen({
   children,
   back = true,
   footer,
+  list,
 }: {
   title: string;
   children: React.ReactNode;
   back?: boolean;
   footer?: React.ReactNode;
+  list?: {
+    data: any[];
+    renderItem: ListRenderItem<any>;
+    empty: React.ReactNode;
+  };
 }) {
   const t = useTokens(),
-    { reload } = useDemo();
+    { reload, error: storageError } = useDemo();
   const [refreshing, setRefreshing] = useState(false);
   return (
     <SafeAreaView
@@ -276,22 +344,47 @@ export function Screen({
             <Heading>{title}</Heading>
           </View>
         </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={s.content}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={async () => {
-                setRefreshing(true);
-                await reload();
-                setRefreshing(false);
-              }}
-            />
-          }
-        >
-          {children}
-        </ScrollView>
+        {storageError && (
+          <View style={{ padding: 16 }}>
+            <Notice message={storageError} retry={() => void reload()} />
+          </View>
+        )}
+        {list ? (
+          <FlatList
+            data={list.data}
+            renderItem={list.renderItem}
+            keyExtractor={(item) => item.id}
+            numColumns={2}
+            columnWrapperStyle={{ gap: 12 }}
+            contentContainerStyle={s.content}
+            keyboardShouldPersistTaps="handled"
+            ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
+            ListEmptyComponent={<>{list.empty}</>}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await reload();
+              setRefreshing(false);
+            }}
+            refreshing={refreshing}
+          />
+        ) : (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={s.content}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={async () => {
+                  setRefreshing(true);
+                  await reload();
+                  setRefreshing(false);
+                }}
+              />
+            }
+          >
+            {children}
+          </ScrollView>
+        )}
         {footer && (
           <SafeAreaView
             edges={["bottom"]}

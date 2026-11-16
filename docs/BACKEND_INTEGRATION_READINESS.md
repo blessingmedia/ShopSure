@@ -22,7 +22,7 @@ snapshots authoritative. Server commands must identify operation, entity,
 expected version and idempotency key; revalidate permissions, prices, stock,
 storage and custody transitions on the server.
 
-Demo password verifiers and collector PIN fixtures are not production identity
+Local bcrypt password verifiers and collector PIN fixtures are not production identity
 security. Do not migrate demo passwords or trust a device's stored role.
 Production signup grants only Customer. Retailer approval and staff invitations
 remain separate workflows. Do not pass privileged credentials in public URLs.

@@ -1,6 +1,11 @@
 import React, { useState } from "react";
 import { Image } from "expo-image";
 import * as Crypto from "expo-crypto";
+import {
+  genSalt,
+  hash as bcryptHash,
+  compare as bcryptCompare,
+} from "bcryptjs";
 import { router, useLocalSearchParams } from "expo-router";
 import { localSignup, localSignin } from "@shopsure/core/demo/native.js";
 import {
@@ -22,9 +27,9 @@ export const providerAdapters = {
       "Apple is not connected yet. Create a local demo account or sign in below.",
   },
 };
-// Salted, iterated demo verifier; not a production password-authentication service.
+// Older prototype accounts retain a verifier reader so an upgrade does not erase them.
 // Production credentials go directly to the identity provider, never this adapter.
-async function verifier(password: string, salt: string) {
+async function legacyVerifier(password: string, salt: string) {
   let hash = salt + ":" + password;
   for (let i = 0; i < 2048; i++)
     hash = await Crypto.digestStringAsync(
@@ -55,13 +60,13 @@ export function Auth() {
         return;
       }
       if (mode === "signup") {
-        const salt = Crypto.randomUUID(),
-          hash = await verifier(password, salt);
+        const salt = await genSalt(10),
+          hash = await bcryptHash(password, salt);
         await mutate((s) =>
           localSignup(
             s,
             { id: "local-" + Crypto.randomUUID(), name, email, password },
-            { salt, hash },
+            { salt, hash, algorithm: "bcrypt" },
           ),
         );
       } else {
@@ -72,7 +77,12 @@ export function Auth() {
           throw Error(
             "No local demo account matches. Create one using Sign Up.",
           );
-        const hash = await verifier(password, account.credential.salt);
+        const hash =
+          account.credential.algorithm === "bcrypt"
+            ? (await bcryptCompare(password, account.credential.hash))
+              ? account.credential.hash
+              : ""
+            : await legacyVerifier(password, account.credential.salt);
         await mutate((s) => localSignin(s, email, hash));
       }
       setPassword("");

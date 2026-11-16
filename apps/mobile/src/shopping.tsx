@@ -12,9 +12,11 @@ import {
   quoteShipping,
   subtotalCents,
 } from "@shopsure/core/domain/commerce.js";
-import { towns } from "@shopsure/core/data/config.js";
+import { towns, centres } from "@shopsure/core/data/config.js";
+import { demoAddressAreas } from "@shopsure/core/domain/delivery.js";
 import { customerTracking } from "@shopsure/core/domain/smartHandoff.js";
 import { useDemo, context } from "./state";
+import { CredentialQR } from "./qr";
 import {
   Screen,
   Card,
@@ -27,6 +29,7 @@ import {
   Notice,
   Empty,
   money,
+  CopyCode,
 } from "./ui";
 export function Bag() {
   const { state, mutate, busy } = useDemo(),
@@ -93,12 +96,12 @@ export function Bag() {
               <Photo name={p?.image || ""} height={160} />
               <Label strong>{p?.name || "Unavailable product"}</Label>
               <Label>
-                {line.color} · {line.size} ·
-                {money((p?.priceCents || 0) * line.qty)}
+                {`${line.color} · ${line.size} · ${money((p?.priceCents || 0) * line.qty)}`}
               </Label>
               <Row>
                 <Button
                   title="−"
+                  accessibilityLabel="Decrease quantity"
                   disabled={busy || line.qty <= 1}
                   variant="secondary"
                   onPress={() => void change(line.sku, line.qty - 1)}
@@ -106,6 +109,7 @@ export function Bag() {
                 <Label>Quantity {line.qty}</Label>
                 <Button
                   title="+"
+                  accessibilityLabel="Increase quantity"
                   disabled={busy}
                   variant="secondary"
                   onPress={() => void change(line.sku, line.qty + 1)}
@@ -158,6 +162,9 @@ export function Checkout() {
     [town, setTown] = useState("Gweru"),
     [method, setMethod] = useState("pickup"),
     [address, setAddress] = useState(""),
+    [recipient, setRecipient] = useState(state?.session?.name || ""),
+    [phone, setPhone] = useState(""),
+    [area, setArea] = useState(""),
     [error, setError] = useState("");
   if (!state) return null;
   const lines = basket(state),
@@ -166,7 +173,13 @@ export function Checkout() {
   const place = async () => {
     try {
       const next = await mutate((s) =>
-        checkout(s, town, method, address, context()),
+        checkout(
+          s,
+          town,
+          method,
+          { name: recipient, phone, street: address, area },
+          context(),
+        ),
       );
       router.replace(`/orders?confirmed=${next.orders[0].id}`);
     } catch (e) {
@@ -178,15 +191,18 @@ export function Checkout() {
       title="Checkout"
       footer={
         lines.length ? (
-          <Button
-            title={
-              busy
-                ? "Saving demo order…"
-                : "Place demo order · " + money(subtotal + quote.cents)
-            }
-            disabled={busy}
-            onPress={() => void place()}
-          />
+          <>
+            {error && <Notice message={error} />}
+            <Button
+              title={
+                busy
+                  ? "Saving demo order…"
+                  : "Place demo order · " + money(subtotal + quote.cents)
+              }
+              disabled={busy}
+              onPress={() => void place()}
+            />
+          </>
         ) : undefined
       }
     >
@@ -208,7 +224,10 @@ export function Checkout() {
                 key={v}
                 title={v}
                 variant={v === town ? "primary" : "secondary"}
-                onPress={() => setTown(v)}
+                onPress={() => {
+                  setTown(v);
+                  setArea("");
+                }}
               />
             ))}
           </Row>
@@ -225,17 +244,45 @@ export function Checkout() {
             />
           </Row>
           {method === "pickup" ? (
-            <Label>
-              Staffed demo collection: Kadoma or Gweru. Collection requires the
-              customer credential and separate collector PIN.
-            </Label>
+            <>
+              <Label>{centres.find((c) => c.town === town)?.name}</Label>
+              <Label meta>
+                {centres.find((c) => c.town === town)?.address}
+              </Label>
+              <Label>
+                Collection requires the customer credential and separate
+                collector PIN after centre receiving.
+              </Label>
+            </>
           ) : (
-            <Field
-              label="Full demo address"
-              value={address}
-              onChangeText={setAddress}
-              multiline
-            />
+            <>
+              <Field
+                label="Recipient name"
+                value={recipient}
+                onChangeText={setRecipient}
+              />
+              <Field
+                label="Demo phone number"
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+              />
+              <Label strong>Supported demo service area</Label>
+              {demoAddressAreas[town].map((zone) => (
+                <Button
+                  key={zone.id}
+                  title={zone.label}
+                  variant={area === zone.id ? "primary" : "secondary"}
+                  onPress={() => setArea(zone.id)}
+                />
+              ))}
+              <Field
+                label="Full demo address"
+                value={address}
+                onChangeText={setAddress}
+                multiline
+              />
+            </>
           )}
           <Card>
             <Heading>Review order</Heading>
@@ -278,7 +325,7 @@ export function Orders() {
     { confirmed } = useLocalSearchParams();
   if (!state) return null;
   const orders = state.orders.filter(
-    (o: any) => o.customerId === state.session?.id,
+    (o: any) => state.session && o.customerId === state.session.id,
   );
   return (
     <Screen title="Orders & tracking">
@@ -323,13 +370,22 @@ export function Orders() {
                   </Label>
                   {p.collectStatus === "READY" && (
                     <>
+                      <CredentialQR
+                        value={p.collectionCredential.value}
+                        label="Customer collection QR"
+                      />
                       <Label>
                         Collection code: {p.collectionCredential.value}
                       </Label>
+                      <CopyCode value={p.collectionCredential.value} />
                       <Label>
                         Separate collector PIN:
                         {p.collectionCredential.holderAnswer}
                       </Label>
+                      <CopyCode
+                        title="Copy collector PIN"
+                        value={p.collectionCredential.holderAnswer}
+                      />
                       <Label meta>
                         Show your code to assigned centre staff and provide your
                         PIN. Verification precedes physical release.

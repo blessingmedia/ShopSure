@@ -1,3 +1,4 @@
+// Existing approved web motions, transient toast IDs and real custody/event clocks are retained; this migration only gates development fixture entry.
 import BrandLogo from "./components/BrandLogo";
 import { accounts as controlAccounts, configuration } from "./control/domain";
 import { hasPlatformAccess } from "./domain/platformAccess";

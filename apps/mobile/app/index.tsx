@@ -1,12 +1,12 @@
-import React,{useState} from "react";
+import React, { useState } from "react";
 import { Redirect, router } from "expo-router";
 import { Image } from "expo-image";
 import { useDemo } from "../src/state";
-import { Screen, Heading, Label, Button, Photo,Notice } from "../src/ui";
+import { Screen, Heading, Label, Button, Photo, Notice } from "../src/ui";
 import { assets } from "../src/assets";
 export default function Onboarding() {
   const { state, mutate } = useDemo();
-  const [error,setError]=useState('');
+  const [error, setError] = useState("");
   if (state?.onboarded) return <Redirect href="/(tabs)" />;
   return (
     <Screen title="Welcome to ShopSure" back={false}>
@@ -25,12 +25,12 @@ export default function Onboarding() {
       <Button
         title="Start exploring"
         onPress={() =>
-          void mutate((s) => ({ ...s, onboarded: true })).then(() =>
-            router.replace("/(tabs)"),
-          ).catch(e=>setError(e.message))
+          void mutate((s) => ({ ...s, onboarded: true }))
+            .then(() => router.replace("/(tabs)"))
+            .catch((e) => setError(e.message))
         }
       />
-      {error&&<Notice message={error}/>}
+      {error && <Notice message={error} />}
     </Screen>
   );
 }

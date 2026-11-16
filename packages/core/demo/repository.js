@@ -10,31 +10,35 @@ export function createRepository(storage, seed) {
   };
   return {
     load() {
-      const task = queue.catch(() => {}).then(async () => {
-      const raw = await storage.getItem("shopsure-native-v1");
-      const next = raw ? JSON.parse(raw) : seed();
-      if (
-        next.nativeVersion !== 1 ||
-        !Array.isArray(next.catalog) ||
-        !next.baskets ||
-        !next.accounts
-      )
-        throw Error(
-          "Saved demo data is incompatible. Retry or reset in Developer tools.",
-        );
-      if (!raw)
-        await storage.setItem("shopsure-native-v1", JSON.stringify(next));
-      return publish(next);
-      });
+      const task = queue
+        .catch(() => {})
+        .then(async () => {
+          const raw = await storage.getItem("shopsure-native-v1");
+          const next = raw ? JSON.parse(raw) : seed();
+          if (
+            next.nativeVersion !== 1 ||
+            !Array.isArray(next.catalog) ||
+            !next.baskets ||
+            !next.accounts
+          )
+            throw Error(
+              "Saved demo data is incompatible. Retry or reset in Developer tools.",
+            );
+          if (!raw)
+            await storage.setItem("shopsure-native-v1", JSON.stringify(next));
+          return publish(next);
+        });
       queue = task;
       return task;
     },
     reset() {
-      const task = queue.catch(() => {}).then(async () => {
-        const next = seed();
-        await storage.setItem("shopsure-native-v1", JSON.stringify(next));
-        return publish(next);
-      });
+      const task = queue
+        .catch(() => {})
+        .then(async () => {
+          const next = seed();
+          await storage.setItem("shopsure-native-v1", JSON.stringify(next));
+          return publish(next);
+        });
       queue = task;
       return task;
     },

@@ -14,6 +14,7 @@ import {
   Empty,
 } from "./ui";
 import { Scanner } from "./scanner";
+import { CredentialQR } from "./qr";
 export function CourierWorkspace() {
   const { state, mutate, busy } = useDemo(),
     [tab, setTab] = useState("Tasks"),
@@ -54,6 +55,23 @@ export function CourierWorkspace() {
   };
   const run = (fn: any) => {
     void act(fn).catch(() => {});
+  };
+  const openNextTask = (fn: any) => {
+    void act(fn)
+      .then((next) => {
+        const nextTask = Courier.assignmentsFor(next, user).find(
+          (a: any) =>
+            a.pickupBatchId === task.pickupBatchId &&
+            a.assignmentType !== "RETAILER_PICKUP" &&
+            a.currentStatus === "IN_TRANSIT",
+        );
+        if (nextTask) {
+          setSelected(nextTask.assignmentId);
+          setChecks({});
+          setCounts({});
+        }
+      })
+      .catch(() => {});
   };
   const check = (key: string, label: string) => (
     <Button
@@ -195,6 +213,7 @@ export function CourierWorkspace() {
                       ].includes(task.currentStatus) && (
                         <Scanner
                           purpose="Retailer pickup credential"
+                          manualLabel="Retailer pickup code"
                           onCode={async (code) => {
                             await act((s: any) =>
                               Courier.validateCode(
@@ -315,7 +334,7 @@ export function CourierWorkspace() {
                         <Button
                           title="Open hub drop-off task"
                           onPress={() =>
-                            run((s: any) =>
+                            openNextTask((s: any) =>
                               Courier.createHubTask(s, user, task.assignmentId),
                             )
                           }
@@ -326,14 +345,23 @@ export function CourierWorkspace() {
                     <>
                       {task.currentStatus === "IN_TRANSIT" && (
                         <Card>
-                          {check("seal", "Parcel identifier and seal match")}
-                          {check("count", "Physical package count matches")}
+                          {task.parcelId &&
+                            check("seal", "Parcel identifier and seal match")}
+                          {check(
+                            "count",
+                            task.parcelId
+                              ? "Physical package count matches"
+                              : "Accepted merchandise and quantities match",
+                          )}
                           <Button
                             title="Arrived · request receiving handover"
                             disabled={busy || !onDuty}
                             onPress={() =>
                               run((s: any) => {
-                                if (!checks.seal || !checks.count)
+                                if (
+                                  !checks.count ||
+                                  (task.parcelId && !checks.seal)
+                                )
                                   throw Error(
                                     "Check the parcel, seal and package count.",
                                   );
@@ -342,7 +370,7 @@ export function CourierWorkspace() {
                                   user,
                                   task.assignmentId,
                                   "ARRIVE",
-                                  { ...context(), sealVerified: true },
+                                  { ...context(), sealVerified: !!checks.seal },
                                 );
                               })
                             }
@@ -351,11 +379,25 @@ export function CourierWorkspace() {
                       )}
                       {task.currentStatus === "RECEIVER_PENDING" &&
                         (task.assignmentType === "PICKUP_CENTRE_DELIVERY" ? (
-                          <Label>
-                            Assigned Collection Centre staff must receive,
-                            inspect and store this parcel. Open their Collect
-                            workspace to continue.
-                          </Label>
+                          <>
+                            <Label>
+                              Assigned Collection Centre staff must receive,
+                              inspect and store this parcel. Open their Collect
+                              workspace to continue.
+                            </Label>
+                            {state.parcels.find(
+                              (p: any) => p.parcelId === task.parcelId,
+                            )?.incomingCode && (
+                              <CredentialQR
+                                value={
+                                  state.parcels.find(
+                                    (p: any) => p.parcelId === task.parcelId,
+                                  ).incomingCode
+                                }
+                                label="Incoming parcel QR for centre receiving"
+                              />
+                            )}
+                          </>
                         ) : (
                           __DEV__ && (
                             <Card>
@@ -365,7 +407,11 @@ export function CourierWorkspace() {
                                 acknowledgment.
                               </Label>
                               <Button
-                                title="Record demo hub acknowledgment"
+                                title={
+                                  task.assignmentType === "CUSTOMER_DELIVERY"
+                                    ? "Record demo recipient acknowledgment"
+                                    : "Record demo hub acknowledgment"
+                                }
                                 disabled={busy}
                                 onPress={() =>
                                   run((s: any) =>
@@ -389,7 +435,7 @@ export function CourierWorkspace() {
                             title="Prepare next demo movement"
                             disabled={busy}
                             onPress={() =>
-                              run((s: any) =>
+                              openNextTask((s: any) =>
                                 Courier.prepareNextMovement(
                                   s,
                                   user,

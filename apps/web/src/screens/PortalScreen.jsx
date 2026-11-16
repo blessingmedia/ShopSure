@@ -1,3 +1,4 @@
+// Existing native HTML selects preserve approved operational input contracts; they are not reused in React Native.
 // Legacy operational native controls remain intact; Control entry uses canonical shared identities.
 import {accounts as controlAccounts} from '../control/domain';
 import {useCatalog} from '../studio/CatalogProvider';

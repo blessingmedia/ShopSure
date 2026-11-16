@@ -8,6 +8,7 @@ import * as Courier from "@shopsure/core/domain/courier.js";
 import { calculateInsights } from "@shopsure/core/studio/domain.js";
 import { saveListing } from "@shopsure/core/demo/native.js";
 import { useDemo, context, Product } from "./state";
+import { CredentialQR } from "./qr";
 import {
   Screen,
   Card,
@@ -20,11 +21,36 @@ import {
   Notice,
   Empty,
   money,
+  CopyCode,
 } from "./ui";
 const tabs = ["Overview", "Products", "Orders", "Insights", "Store"];
+function PickupCode({
+  state,
+  batch,
+  user,
+}: {
+  state: any;
+  batch: any;
+  user: any;
+}) {
+  let value;
+  try {
+    value = Smart.pickupCredential(state, batch.batchId, user);
+  } catch (e) {
+    return <Notice message={(e as Error).message} />;
+  }
+  return (
+    <>
+      <CredentialQR value={value} label="Retailer pickup QR" />
+      <Label>Manual pickup code: {batch.credential.manualCode}</Label>
+      <CopyCode value={batch.credential.manualCode} />
+    </>
+  );
+}
 export function Studio() {
   const { state, mutate, busy } = useDemo(),
     [tab, setTab] = useState("Overview"),
+    [days, setDays] = useState(30),
     [error, setError] = useState("");
   if (!state) return null;
   const user = state.session;
@@ -65,6 +91,38 @@ export function Studio() {
         ))}
       </Row>
       {error && <Notice message={error} />}
+      {tab === "Insights" && (
+        <>
+          <Row>
+            {[7, 30, 90].map((value) => (
+              <Button
+                key={value}
+                title={`${value} days`}
+                variant={value === days ? "studio" : "secondary"}
+                onPress={() => setDays(value)}
+              />
+            ))}
+          </Row>
+          <Card>
+            <Heading>Recorded demo sales</Heading>
+            <Label>
+              Completed sales{" "}
+              {money(
+                calculateInsights(orders, user.sellerId, days).revenueCents,
+              )}
+            </Label>
+            <Label>
+              {calculateInsights(orders, user.sellerId, days).orders} completed
+              orders · {calculateInsights(orders, user.sellerId, days).units}{" "}
+              units
+            </Label>
+            <Label meta>
+              Derived from persisted demonstration records; no production
+              revenue is claimed.
+            </Label>
+          </Card>
+        </>
+      )}
       {(tab === "Overview" || tab === "Insights") && (
         <>
           <Heading>{state.stores[user.sellerId!].name}</Heading>
@@ -131,6 +189,55 @@ export function Studio() {
           {!orders.length && (
             <Empty title="No assigned orders" action="Browse marketplace" />
           )}
+          {batches.map((b: any) => (
+            <Card key={b.batchId}>
+              <Label strong>SmartHandoff · {b.reference}</Label>
+              <Label>{b.handoffState}</Label>
+              {b.credential && !b.credential.used && (
+                <PickupCode state={state} batch={b} user={user} />
+              )}
+              {b.verification && b.handoffState !== "COLLECTED" && (
+                <>
+                  <Label>
+                    Courier verified
+                    {b.verification.acceptedItems.reduce(
+                      (n: number, i: any) => n + i.acceptedQuantity,
+                      0,
+                    )}
+                    units. Check the goods and courier before acknowledgment.
+                  </Label>
+                  <Button
+                    title="Acknowledge physical handoff"
+                    disabled={busy || b.handoffState !== "COURIER_VERIFIED"}
+                    onPress={() =>
+                      Alert.alert(
+                        "Confirm handoff?",
+                        "Confirm you physically handed the verified merchandise to the assigned courier.",
+                        [
+                          { text: "Cancel", style: "cancel" },
+                          {
+                            text: "Confirm",
+                            onPress: () =>
+                              void act((s: any) =>
+                                Smart.acknowledgeHandoff(
+                                  s,
+                                  user,
+                                  b.batchId,
+                                  context(),
+                                ),
+                              ),
+                          },
+                        ],
+                      )
+                    }
+                  />
+                </>
+              )}
+              {b.custodyReceiptId && (
+                <Label>Receipt: {b.custodyReceiptId}</Label>
+              )}
+            </Card>
+          ))}
           {orders.map((o: any) => (
             <Card key={o.id}>
               <Label strong>{o.id}</Label>
@@ -179,55 +286,6 @@ export function Studio() {
               )}
             </Card>
           ))}
-          {batches.map((b: any) => (
-            <Card key={b.batchId}>
-              <Label strong>SmartHandoff · {b.reference}</Label>
-              <Label>{b.handoffState}</Label>
-              {b.credential && !b.credential.used && (
-                <Label>Manual pickup code: {b.credential.manualCode}</Label>
-              )}
-              {b.verification && (
-                <>
-                  <Label>
-                    Courier verified
-                    {b.verification.acceptedItems.reduce(
-                      (n: number, i: any) => n + i.acceptedQuantity,
-                      0,
-                    )}
-                    units. Check the goods and courier before acknowledgment.
-                  </Label>
-                  <Button
-                    title="Acknowledge physical handoff"
-                    disabled={busy || b.handoffState !== "COURIER_VERIFIED"}
-                    onPress={() =>
-                      Alert.alert(
-                        "Confirm handoff?",
-                        "Confirm you physically handed the verified merchandise to the assigned courier.",
-                        [
-                          { text: "Cancel", style: "cancel" },
-                          {
-                            text: "Confirm",
-                            onPress: () =>
-                              void act((s: any) =>
-                                Smart.acknowledgeHandoff(
-                                  s,
-                                  user,
-                                  b.batchId,
-                                  context(),
-                                ),
-                              ),
-                          },
-                        ],
-                      )
-                    }
-                  />
-                </>
-              )}
-              {b.custodyReceiptId && (
-                <Label>Receipt: {b.custodyReceiptId}</Label>
-              )}
-            </Card>
-          ))}
         </>
       )}
       {tab === "Store" && (
@@ -248,7 +306,7 @@ export function Studio() {
 export function Listing() {
   const { id } = useLocalSearchParams<{ id: string }>(),
     { state, mutate, busy } = useDemo();
-  const [listingId]=useState(()=>id||context().id('PRODUCT'));
+  const [listingId] = useState(() => id || context().id("PRODUCT"));
   const existing = state?.catalog.find(
     (p) => p.id === listingId && p.sellerId === state.session?.sellerId,
   );
@@ -298,7 +356,7 @@ export function Listing() {
             (v) => v.size === size && v.color === color,
           );
           return (
-            old || { sku: `${id || "new"}-${ci}-${si}`, size, color, stock: 0 }
+            old || { sku: `${listingId}-${ci}-${si}`, size, color, stock: 0 }
           );
         }),
       ),
@@ -353,10 +411,7 @@ export function Listing() {
           .split(",")
           .map((x) => ({ name: x.trim(), hex: "#777777" }))
           .filter((x) => x.name),
-        variants: variants.map((v, i) => ({
-          ...v,
-          sku: existing ? v.sku : `${productId}-${i}`,
-        })),
+        variants: variants.map((v) => ({ ...v })),
         image: gallery[0],
         gallery,
         origin: state.stores[user.sellerId!].origin,
@@ -443,7 +498,8 @@ export function Listing() {
         disabled={gallery.length >= 6}
         onPress={() => void pick()}
       />
-      {error && <Notice message={error} />} {notice && <Label>{notice}</Label>}
+      {error && <Notice message={error} />}
+      {notice && <Label>{notice}</Label>}
       <Button
         title="Save draft"
         variant="secondary"

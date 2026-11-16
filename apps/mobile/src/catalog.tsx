@@ -24,22 +24,28 @@ export function ProductGrid({ products }: { products: Product[] }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
       {products.map((p) => (
-        <Pressable
-          key={p.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${p.name}, ${money(p.priceCents)}`}
-          onPress={() => router.push(`/product/${p.id}`)}
-          style={{ width: "48%", gap: 8 }}
-        >
-          <Photo name={p.image} height={190} />
-          <Label>{p.name}</Label>
-          <Label strong>{money(p.priceCents)}</Label>
-          {p.originalCents && (
-            <Label meta>Previously {money(p.originalCents)}</Label>
-          )}
-        </Pressable>
+        <View key={p.id} style={{ width: "48%" }}>
+          <ProductTile product={p} />
+        </View>
       ))}
     </View>
+  );
+}
+export function ProductTile({ product: p }: { product: Product }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${p.name}, ${money(p.priceCents)}`}
+      onPress={() => router.push(`/product/${p.id}`)}
+      style={{ flex: 1, gap: 8 }}
+    >
+      <Photo name={p.image} height={190} />
+      <Label>{p.name}</Label>
+      <Label strong>{money(p.priceCents)}</Label>
+      {p.originalCents && (
+        <Label meta>Previously {money(p.originalCents)}</Label>
+      )}
+    </Pressable>
   );
 }
 export function Browse({ mode = "home" }: { mode?: string }) {
@@ -72,6 +78,29 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                   : "Search"
       }
       back={!["home", "categories", "trends"].includes(mode)}
+      list={
+        mode === "home"
+          ? undefined
+          : {
+              data: products,
+              renderItem: ({ item }) => <ProductTile product={item} />,
+              empty: (
+                <Empty
+                  title={
+                    mode === "wishlist"
+                      ? "Save something you love"
+                      : "No styles found"
+                  }
+                  action="Explore styles"
+                  onPress={() => {
+                    setQuery("");
+                    setCategory("All");
+                    if (mode === "wishlist") router.push("/(tabs)");
+                  }}
+                />
+              ),
+            }
+      }
     >
       {mode === "home" && (
         <>
@@ -81,6 +110,14 @@ export function Browse({ mode = "home" }: { mode?: string }) {
             style={{ height: 60, width: 180 }}
           />
           <Label meta>Delivering along the Harare–Gweru pilot corridor</Label>
+          <Button
+            title={
+              "Delivery location · " +
+              (state.preferences[owner(state)]?.town || "Harare")
+            }
+            variant="secondary"
+            onPress={() => router.push("/preferences")}
+          />
           <Row>
             <Button
               title="Search"
@@ -120,21 +157,19 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           />
         ))}
       </Row>
-      {!products.length ? (
-        <Empty
-          title={
-            mode === "wishlist" ? "Save something you love" : "No styles found"
-          }
-          action="Explore all styles"
-          onPress={() => {
-            setQuery("");
-            setCategory("All");
-            if (mode === "wishlist") router.push("/(tabs)");
-          }}
-        />
-      ) : (
-        <ProductGrid products={products} />
-      )}
+      {mode === "home" &&
+        (!products.length ? (
+          <Empty
+            title="No styles found"
+            action="Explore all styles"
+            onPress={() => {
+              setQuery("");
+              setCategory("All");
+            }}
+          />
+        ) : (
+          <ProductGrid products={products.slice(0, 6)} />
+        ))}
       {mode === "home" && (
         <>
           <Heading>Men Picks</Heading>
@@ -153,6 +188,12 @@ export function Browse({ mode = "home" }: { mode?: string }) {
             title="Shop the Look"
             variant="secondary"
             onPress={() => router.push("/look")}
+          />
+          <Heading>Trending styles</Heading>
+          <ProductGrid
+            products={state.catalog
+              .filter((p) => p.status === "Published" && p.isNew)
+              .slice(0, 4)}
           />
         </>
       )}

@@ -5,9 +5,11 @@ import { Screen, Label, Button, Field, Notice } from "./ui";
 export function Scanner({
   purpose,
   onCode,
+  manualLabel = "Manual credential",
 }: {
   purpose: string;
   onCode: (code: string) => Promise<void>;
+  manualLabel?: string;
 }) {
   const [open, setOpen] = useState(false),
     [permission, requestPermission] = useCameraPermissions(),
@@ -43,7 +45,7 @@ export function Scanner({
         {purpose}. Scan the matching QR or enter its manual credential.
       </Label>
       <Field
-        label="Manual credential"
+        label={manualLabel}
         value={manual}
         autoCapitalize="none"
         onChangeText={(value) => {
@@ -102,6 +104,7 @@ export function Scanner({
               />
             </>
           ) : (
+            open &&
             active && (
               <CameraView
                 style={{ height: 320, width: "100%" }}

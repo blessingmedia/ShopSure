@@ -24,7 +24,7 @@ import {
   useTokens,
 } from "../../src/ui";
 import { assets } from "../../src/assets";
-import { ZoomPhoto } from '../../src/zoom';
+import { ZoomPhoto } from "../../src/zoom";
 export default function ProductDetail() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>(),
     { state, mutate, busy } = useDemo();
@@ -196,7 +196,7 @@ export default function ProductDetail() {
           style={{ flex: 1, backgroundColor: t.background, paddingTop: 50 }}
         >
           <Button title="Close image" onPress={() => setZoom(null)} />
-          {zoom&&<ZoomPhoto name={zoom}/>}
+          {zoom && <ZoomPhoto name={zoom} />}
         </View>
       </Modal>
     </Screen>

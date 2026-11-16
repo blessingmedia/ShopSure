@@ -33,6 +33,9 @@ jobs:
       - name: Typecheck native application
         run: npm run typecheck:mobile
 
+      - name: Lint native boundaries and text
+        run: npm run lint -w @shopsure/mobile
+
       - name: Test native components
         run: npm test -w @shopsure/mobile
 

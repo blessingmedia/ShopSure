@@ -8,7 +8,8 @@ import {
   updateInventoryProduct,
 } from "../domain/inventory.js";
 import { initializeCollectStorage } from "../domain/collectStorage.js";
-import { profiles, shippingConfig } from "../data/config.js";
+import { profiles, shippingConfig, centres } from "../data/config.js";
+import { validateDeliveryAddress } from "../domain/delivery.js";
 import {
   fulfillmentGroups,
   quoteShipping,
@@ -74,6 +75,12 @@ export function toggleWish(s, id) {
 }
 export function localSignup(s, input, credential) {
   validateCustomerForm(input, "signup");
+  if (
+    typeof input.id !== "string" ||
+    !input.id.startsWith("local-") ||
+    s.accounts.some((a) => a.id === input.id)
+  )
+    throw Error("A unique local customer identity is required.");
   const contact = input.email.trim().toLowerCase();
   if (s.accounts.some((a) => a.contact === contact))
     throw Error(
@@ -136,8 +143,9 @@ export function checkout(s, destination, method, address, context) {
     throw Error("Sign in to a customer demo account before checkout.");
   if (!["pickup", "home"].includes(method))
     throw Error("Choose delivery or collection.");
-  if (method === "pickup" && !["Kadoma", "Gweru"].includes(destination))
-    throw Error("Demo staffed collection is available in Kadoma and Gweru.");
+  const centre = centres.find((c) => c.enabled && c.town === destination);
+  if (method === "pickup" && !centre)
+    throw Error("Choose an enabled demo collection hub.");
   const lines = basket(s);
   if (!lines.length) throw Error("Your shopping bag is empty.");
   const errors = validateCart(
@@ -151,8 +159,24 @@ export function checkout(s, destination, method, address, context) {
     shippingConfig,
   );
   if (quote.error) throw Error(quote.error);
-  if (method === "home" && (!address?.trim() || address.trim().length < 8))
-    throw Error("Enter a full demo delivery address.");
+  let deliveryAddress;
+  if (method === "home") {
+    if (!address || typeof address !== "object")
+      throw Error(
+        "Enter a recipient, full street address, supported service area and demo phone number.",
+      );
+    deliveryAddress = {
+      name: String(address.name || ""),
+      phone: String(address.phone || ""),
+      street: String(address.street || ""),
+      area: String(address.area || ""),
+    };
+    validateDeliveryAddress(
+      destination,
+      deliveryAddress,
+      shippingConfig.homeTowns,
+    );
+  }
   const id = context.id("ORDER");
   const input = {
     id,
@@ -162,8 +186,9 @@ export function checkout(s, destination, method, address, context) {
     method,
     town: destination,
     destination,
-    centreId: method === "pickup" ? destination.toLowerCase() : null,
-    address,
+    centreId: method === "pickup" ? centre.id : null,
+    address: deliveryAddress?.street || "",
+    deliveryAddress,
     subtotalCents: subtotalCents(lines, s.catalog),
     shippingCents: quote.cents,
     totalCents: subtotalCents(lines, s.catalog) + quote.cents,

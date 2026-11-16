@@ -1,3 +1,4 @@
+// Existing Account motion is retained; this edit only moves fixture access into development tools.
 import React from "react";
 import { motion } from "framer-motion";
 import {

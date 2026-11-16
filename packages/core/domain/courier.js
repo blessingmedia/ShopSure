@@ -1,5 +1,5 @@
 // Existing real clocks enforce handoff windows; canonical grants add revocation without changing custody rules.
-import {requirePlatformAccess} from './platformAccess.js';
+import { requirePlatformAccess } from "./platformAccess.js";
 import * as Smart from "./smartHandoff.js";
 import { syncCollectIncoming } from "./collect.js";
 import { inventoryVariant } from "./inventory.js";
@@ -74,7 +74,7 @@ export function profileFor(user) {
   return p;
 }
 export function authorize(s, user, id) {
-  requirePlatformAccess(s,user);
+  requirePlatformAccess(s, user);
   const p = profileFor(user),
     org = (s.deliveryOrganizations || organizations).find(
       (o) => o.organizationId === p.organizationId,
@@ -96,7 +96,7 @@ export function authorize(s, user, id) {
   return a;
 }
 export function assignmentsFor(s, user) {
-  requirePlatformAccess(s,user);
+  requirePlatformAccess(s, user);
   const p = profileFor(user);
   const pickups = (s.pickupBatches || [])
     .filter(
@@ -537,8 +537,14 @@ export function createHubTask(s, user, id) {
 export function movementAction(s, user, id, action, c) {
   online(c);
   const a = authorize(s, user, id);
-  if (action === "ACKNOWLEDGE_DEMO" && a.assignmentType === "PICKUP_CENTRE_DELIVERY" && s.parcels.some(p => p.parcelId === a.parcelId && p.collectStatus))
-    throw Error("Collection Centre staff must inspect and store this parcel in ShopSure Collect. Await their receiving receipt.");
+  if (
+    action === "ACKNOWLEDGE_DEMO" &&
+    a.assignmentType === "PICKUP_CENTRE_DELIVERY" &&
+    s.parcels.some((p) => p.parcelId === a.parcelId && p.collectStatus)
+  )
+    throw Error(
+      "Collection Centre staff must inspect and store this parcel in ShopSure Collect. Await their receiving receipt.",
+    );
   if (a.assignmentType === "RETAILER_PICKUP")
     throw Error("Use the pickup verification flow.");
   let n = structuredClone(s);
@@ -647,9 +653,16 @@ export function prepareNextMovement(s, user, id, c) {
     HUB_COLLECTION: "INTER_HUB_TRANSFER",
     INTER_HUB_TRANSFER: "PICKUP_CENTRE_DELIVERY",
   };
-  const sourceOrder = s.orders.find(o => o.id === s.pickupBatches.find(b => b.batchId === a.pickupBatchId)?.collectionItems[0]?.orderId);
-  const type = a.assignmentType === "INTER_HUB_TRANSFER" && sourceOrder?.method === "home"
-    ? "CUSTOMER_DELIVERY" : types[a.assignmentType];
+  const sourceOrder = s.orders.find(
+    (o) =>
+      o.id ===
+      s.pickupBatches.find((b) => b.batchId === a.pickupBatchId)
+        ?.collectionItems[0]?.orderId,
+  );
+  const type =
+    a.assignmentType === "INTER_HUB_TRANSFER" && sourceOrder?.method === "home"
+      ? "CUSTOMER_DELIVERY"
+      : types[a.assignmentType];
   if (!type || !p.permissions.includes(type))
     throw Error("No further movement is authorized for this courier.");
   const taskId = type + "-" + a.pickupBatchId;
@@ -669,7 +682,13 @@ export function prepareNextMovement(s, user, id, c) {
     shipmentIds: [ship.shipmentId],
   };
   if (type === "CUSTOMER_DELIVERY")
-    n = Smart.advanceGroupShipment(n, fulfill, ship.shipmentId, "OUT_FOR_DELIVERY", c);
+    n = Smart.advanceGroupShipment(
+      n,
+      fulfill,
+      ship.shipmentId,
+      "OUT_FOR_DELIVERY",
+      c,
+    );
   if (type === "HUB_COLLECTION") {
     for (const target of ["PROCESSING", "PACKAGED", "DISPATCHED", "IN_TRANSIT"])
       n = Smart.advanceGroupShipment(n, fulfill, ship.shipmentId, target, c);
@@ -678,20 +697,23 @@ export function prepareNextMovement(s, user, id, c) {
   const parcel = n.parcels.find((pa) => pa.shipmentId === ship.shipmentId);
   if (!parcel)
     throw Error("Packaging must be recorded before moving sealed parcels.");
-  const movementOrder = n.orders.find(o => o.id === ship.orderId);
+  const movementOrder = n.orders.find((o) => o.id === ship.orderId);
   const destinationCentre = movementOrder?.centreId || "gweru";
-  const destinationTown = destinationCentre[0].toUpperCase() + destinationCentre.slice(1);
+  const destinationTown =
+    destinationCentre[0].toUpperCase() + destinationCentre.slice(1);
   n.deliveryAssignments.push({
     assignmentId: taskId,
     organizationId: a.organizationId,
     assignedCourierId: user.id,
     assignmentType: type,
     reference:
-      type === "CUSTOMER_DELIVERY" ? "Customer delivery" : type === "HUB_COLLECTION"
-        ? "Packaged hub collection"
-        : type === "INTER_HUB_TRANSFER"
-          ? "Kwekwe hub transfer"
-          : `${destinationTown} pickup-centre delivery`,
+      type === "CUSTOMER_DELIVERY"
+        ? "Customer delivery"
+        : type === "HUB_COLLECTION"
+          ? "Packaged hub collection"
+          : type === "INTER_HUB_TRANSFER"
+            ? "Kwekwe hub transfer"
+            : `${destinationTown} pickup-centre delivery`,
     pickupBatchId: a.pickupBatchId,
     shipmentId: ship.shipmentId,
     centreId: type === "PICKUP_CENTRE_DELIVERY" ? destinationCentre : undefined,
@@ -700,13 +722,17 @@ export function prepareNextMovement(s, user, id, c) {
     packageCount: 1,
     origin: type === "HUB_COLLECTION" ? a.destination : "Kwekwe Demo Hub",
     destination:
-      type === "CUSTOMER_DELIVERY" ? `${movementOrder?.town || destinationTown} · ${movementOrder?.address || "Customer address"}` : type === "PICKUP_CENTRE_DELIVERY"
-        ? `${destinationTown} Collection Centre`
-        : "Kwekwe Demo Hub",
+      type === "CUSTOMER_DELIVERY"
+        ? `${movementOrder?.town || destinationTown} · ${movementOrder?.address || "Customer address"}`
+        : type === "PICKUP_CENTRE_DELIVERY"
+          ? `${destinationTown} Collection Centre`
+          : "Kwekwe Demo Hub",
     receiverId:
-      type === "CUSTOMER_DELIVERY" ? movementOrder.customerId : type === "PICKUP_CENTRE_DELIVERY"
-        ? `${destinationCentre}-centre-demo`
-        : "kwekwe-hub-demo",
+      type === "CUSTOMER_DELIVERY"
+        ? movementOrder.customerId
+        : type === "PICKUP_CENTRE_DELIVERY"
+          ? `${destinationCentre}-centre-demo`
+          : "kwekwe-hub-demo",
     currentStatus: "IN_TRANSIT",
     eventHistory: [
       {

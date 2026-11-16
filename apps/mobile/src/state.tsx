@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Storage from "expo-sqlite/kv-store";
 import * as Crypto from "expo-crypto";
+import { Platform, ToastAndroid, Alert } from "react-native";
 import { createRepository } from "@shopsure/core/demo/repository.js";
 import { nativeSeed } from "@shopsure/core/demo/native.js";
 
@@ -53,6 +54,7 @@ export type DemoState = {
   wishlists: Record<string, string[]>;
   [key: string]: any;
 };
+// Real clocks enforce credential expiration and timestamp persisted custody events.
 export const context = () => ({
   now: Date.now(),
   online: true,
@@ -99,6 +101,12 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setError("");
       return next;
     } catch (e) {
+      const message =
+        (e as Error).message ||
+        "The operation could not be saved. Please retry.";
+      if (Platform.OS === "android")
+        ToastAndroid.show(message, ToastAndroid.LONG);
+      else Alert.alert("Action not completed", message);
       throw e;
     } finally {
       setPending((n) => n - 1);

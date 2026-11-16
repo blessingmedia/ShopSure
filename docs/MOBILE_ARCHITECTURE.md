@@ -42,7 +42,7 @@ cross-role acceptance journey. Other sellers remain browsable/purchasable; their
 staff must be provisioned before their fulfillment journey can be exercised. The
 Boutique fixture does not receive their permissions.
 
-Local signup creates a unique Customer ID and stores a salted, iterated demo
+Local signup creates a unique Customer ID and stores a bcrypt demo
 password verifier, never the entered password. Use fictional contacts and demo-only
 passwords. Google/Apple actions honestly explain unavailable integrations. Baskets,
 wishlists and preferences are keyed by account; staff switching never adopts

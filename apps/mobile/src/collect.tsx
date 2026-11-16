@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Alert } from "react-native";
 import * as Collect from "@shopsure/core/domain/collect.js";
+import { packageTypes } from "@shopsure/core/domain/collectStorage.js";
 import { useDemo, context } from "./state";
 import {
   Screen,
@@ -12,14 +13,17 @@ import {
   Row,
   Notice,
   Empty,
+  CopyCode,
 } from "./ui";
 import { Scanner } from "./scanner";
+import { CollectEmployeePanel } from "./collect-profile";
 export function CollectWorkspace() {
   const { state, mutate, busy } = useDemo(),
     [tab, setTab] = useState("Scan"),
     [selected, setSelected] = useState<string | null>(null),
     [checks, setChecks] = useState<Record<string, boolean>>({}),
     [shelf, setShelf] = useState(""),
+    [packageType, setPackageType] = useState("STANDARD"),
     [count, setCount] = useState(""),
     [pin, setPin] = useState(""),
     [reason, setReason] = useState(""),
@@ -69,6 +73,10 @@ export function CollectWorkspace() {
     setSelected(id);
     setChecks({});
     setShelf("");
+    setPackageType(
+      state.parcels.find((p: any) => p.parcelId === id)?.packageType ||
+        "STANDARD",
+    );
     setPin("");
     setCount("");
     setReason("");
@@ -92,19 +100,28 @@ export function CollectWorkspace() {
       </Row>
       {error && <Notice message={error} />}
       {tab === "Profile" ? (
-        <Card>
-          <Heading>{user.name}</Heading>
-          <Label>Assigned centre: {user.centreId}</Label>
-          <Label>{onShift ? "On shift" : "Off shift"}</Label>
-          <Button
-            title={onShift ? "End shift" : "Begin shift"}
-            onPress={() =>
-              run((s: any) =>
-                Collect.setCollectShift(s, user, !onShift, context()),
-              )
-            }
+        <>
+          <Card>
+            <Heading>{user.name}</Heading>
+            <Label>Assigned centre: {user.centreId}</Label>
+            <Label>{onShift ? "On shift" : "Off shift"}</Label>
+            <Button
+              title={onShift ? "End shift" : "Begin shift"}
+              onPress={() =>
+                run((s: any) =>
+                  Collect.setCollectShift(s, user, !onShift, context()),
+                )
+              }
+            />
+          </Card>
+          <CollectEmployeePanel
+            onParcel={(id) => {
+              setTab("Parcels");
+              if (id) open(id);
+              else setSelected(null);
+            }}
           />
-        </Card>
+        </>
       ) : tab === "History" ? (
         <>
           {state.custodyReceipts
@@ -161,6 +178,7 @@ export function CollectWorkspace() {
                   <Heading>Receive incoming parcel</Heading>
                   <Scanner
                     purpose="Incoming parcel credential (not a customer collection code)"
+                    manualLabel="Incoming parcel code"
                     onCode={async (code) => {
                       const next = await act((s: any) =>
                         Collect.identifyIncoming(s, user, code, context()),
@@ -171,6 +189,7 @@ export function CollectWorkspace() {
                   <Heading>Verify customer collection</Heading>
                   <Scanner
                     purpose="Customer collection credential (not an incoming code)"
+                    manualLabel="Customer collection code"
                     onCode={async (code) => {
                       const next = await act((s: any) =>
                         Collect.verifyCollection(
@@ -222,7 +241,20 @@ export function CollectWorkspace() {
                 <Label>Order: {p.orderId}</Label>
                 <Label>Packages: {p.packageCount}</Label>
                 <Label>Expected seal: {p.expectedSeal}</Label>
-                {p.shelf && <Label>Stored at {p.shelf}</Label>}
+                {p.collectStatus === "INCOMING" && (
+                  <>
+                    <Label>Incoming credential: {p.incomingCode}</Label>
+                    <CopyCode value={p.incomingCode} />
+                  </>
+                )}
+                {p.shelf && (
+                  <Label>
+                    {p.collectStatus === "COLLECTED"
+                      ? "Last storage"
+                      : "Stored at"}{" "}
+                    {p.shelf}
+                  </Label>
+                )}
                 {p.inwardReceiptId && (
                   <Label>Receiving receipt: {p.inwardReceiptId}</Label>
                 )}
@@ -235,6 +267,7 @@ export function CollectWorkspace() {
                   {state.collectReceiving[user.id]?.parcelId !== p.parcelId ? (
                     <Scanner
                       purpose="Incoming parcel credential"
+                      manualLabel="Incoming parcel code"
                       onCode={async (code) => {
                         await act((s: any) =>
                           Collect.identifyIncoming(s, user, code, context()),
@@ -255,25 +288,40 @@ export function CollectWorkspace() {
                         keyboardType="number-pad"
                       />
                       <Label strong>Configured storage</Label>
-                      {Collect.shelfAvailability(
-                        state,
-                        user,
-                        p.packageType,
-                      ).map((l: any) => (
-                        <Button
-                          key={l.locationId}
-                          title={`${l.displayCode} · ${l.occupied}/${l.capacity} · ${l.reason}`}
-                          disabled={!l.available}
-                          variant={
-                            shelf === l.locationId ? "primary" : "secondary"
-                          }
-                          onPress={() => setShelf(l.locationId)}
-                        />
-                      ))}
+                      <Label>Physical package class</Label>
+                      <Row>
+                        {packageTypes.map((type) => (
+                          <Button
+                            key={type}
+                            title={type}
+                            variant={
+                              packageType === type ? "primary" : "secondary"
+                            }
+                            onPress={() => {
+                              setPackageType(type);
+                              setShelf("");
+                            }}
+                          />
+                        ))}
+                      </Row>
+                      {Collect.shelfAvailability(state, user, packageType).map(
+                        (l: any) => (
+                          <Button
+                            key={l.locationId}
+                            title={`${l.displayCode} · ${l.occupied}/${l.capacity} · ${l.reason}`}
+                            disabled={!l.available}
+                            variant={
+                              shelf === l.locationId ? "primary" : "secondary"
+                            }
+                            onPress={() => setShelf(l.locationId)}
+                          />
+                        ),
+                      )}
                       {check(
                         "stored",
                         "Physically placed in the selected storage location",
                       )}
+                      {error && <Notice message={error} />}
                       <Button
                         title="Confirm receipt and storage"
                         disabled={busy || !onShift}
@@ -283,7 +331,12 @@ export function CollectWorkspace() {
                               s,
                               user,
                               p.parcelId,
-                              { ...checks, count: Number(count), shelf },
+                              {
+                                ...checks,
+                                count: Number(count),
+                                shelf,
+                                packageType,
+                              },
                               context(),
                             ),
                           )
@@ -296,9 +349,12 @@ export function CollectWorkspace() {
               {p.collectStatus === "READY" && (
                 <>
                   {state.collectVerifications[user.id]?.parcelId !==
-                  p.parcelId ? (
+                    p.parcelId ||
+                  state.collectVerifications[user.id]?.expiresAt <=
+                    context().now ? (
                     <Scanner
                       purpose="Customer collection credential"
+                      manualLabel="Customer collection code"
                       onCode={async (code) => {
                         await act((s: any) =>
                           Collect.verifyCollection(
@@ -309,6 +365,8 @@ export function CollectWorkspace() {
                             context(),
                           ),
                         );
+                        setChecks({});
+                        setPin("");
                       }}
                     />
                   ) : (
@@ -327,6 +385,7 @@ export function CollectWorkspace() {
                         secureTextEntry
                         keyboardType="number-pad"
                       />
+                      {error && <Notice message={error} />}
                       <Button
                         title="Confirm parcel release"
                         disabled={busy || !onShift}

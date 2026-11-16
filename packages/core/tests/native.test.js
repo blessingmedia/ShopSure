@@ -213,6 +213,66 @@ test("repository serializes concurrent writes and does not publish failed persis
   await reopened.load();
   assert.equal(reopened.snapshot().counter, 2);
 });
+test("signup cannot reuse provisioned identities or grant a requested staff role", () => {
+  const s = nativeSeed(now),
+    input = {
+      name: "QA customer",
+      email: "qa@example.invalid",
+      password: "demo-only",
+      id: "admin-demo",
+      role: "superadmin",
+    },
+    credential = { salt: "salt", hash: "hash" };
+  assert.throws(() => localSignup(s, input, credential));
+  const next = localSignup(s, { ...input, id: "local-customer" }, credential);
+  assert.equal(next.session.role, "customer");
+  assert.throws(() =>
+    localSignup(
+      next,
+      { ...input, id: "local-customer", email: "another@example.invalid" },
+      credential,
+    ),
+  );
+});
+test("native checkout retains configured collection hubs and shared home-address validation", () => {
+  let s = purchase();
+  const p = s.catalog.find((p) => p.id === "tailored-blazer"),
+    v = p.variants.find((v) => v.stock > 0);
+  s = setBasket(s, [
+    { id: p.id, sku: v.sku, key: v.sku, color: v.color, size: v.size, qty: 1 },
+  ]);
+  assert.throws(() => checkout(s, "Gweru", "home", "unvalidated street", c));
+  assert.throws(() =>
+    checkout(
+      s,
+      "Gweru",
+      "home",
+      {
+        name: "Demo",
+        street: "123 Demo Street",
+        phone: "0999999999",
+        area: "unknown",
+      },
+      c,
+    ),
+  );
+  const delivered = checkout(
+    s,
+    "Gweru",
+    "home",
+    {
+      name: "Demo",
+      street: "123 Demo Street",
+      phone: "0999999999",
+      area: "gweru-central",
+    },
+    c,
+  );
+  assert.equal(delivered.orders[0].deliveryAddress.area, "gweru-central");
+  assert.equal(delivered.orders[0].payment, "DEMO_NO_PAYMENT");
+  const pickup = checkout(s, "Harare", "pickup", {}, c);
+  assert.equal(pickup.orders[0].centreId, "harare");
+});
 test("workspace URL rejects phone localhost and public insecure launch", () => {
   assert.throws(() => workspaceUrl("http://localhost:5173", "admin", true));
   assert.throws(() => workspaceUrl("http://example.com", "admin", false));
@@ -223,40 +283,94 @@ test("workspace URL rejects phone localhost and public insecure launch", () => {
   );
 });
 
-test('home delivery stays out of Collection Centre intake and completes only after recipient acknowledgment',()=>{
-  let s=purchase();
-  const id=s.orders[0].id;
-  s.orders[0]={...s.orders[0],method:'home',centreId:null,town:'Gweru',address:'123 Demo Street, Gweru'};
-  s=Smart.retailerConfirm(s,retailer,id,c);
-  s=Smart.retailerReady(s,retailer,id,c);
-  s=Courier.readyForCourierDemo(s,retailer,id,c);
-  const b=s.pickupBatches.find(b=>b.collectionItems.some(i=>i.orderId===id));
-  s=Courier.arrival(s,courier,b.batchId);
-  s=Courier.validateCode(s,courier,b.batchId,b.credential.manualCode,c);
-  s=Courier.inspectGoods(s,courier,b.batchId,b.collectionItems.map(i=>({itemId:i.itemId,acceptedQuantity:i.expectedQuantity,condition:'Good'})),c);
-  s=Courier.acceptGoods(s,courier,b.batchId,c);
-  s=Smart.acknowledgeHandoff(s,retailer,b.batchId,c);
-  s=Courier.createHubTask(s,courier,b.batchId);
-  let task=Courier.assignmentsFor(s,courier).find(a=>a.assignmentType==='HUB_DROPOFF');
-  for(let i=0;i<3;i++){
-    s=Courier.movementAction(s,courier,task.assignmentId,'ARRIVE',{...c,sealVerified:true});
-    s=Courier.movementAction(s,courier,task.assignmentId,'ACKNOWLEDGE_DEMO',c);
-    s=Courier.prepareNextMovement(s,courier,task.assignmentId,c);
-    task=Courier.assignmentsFor(s,courier).find(a=>a.currentStatus==='IN_TRANSIT');
+test("home delivery stays out of Collection Centre intake and completes only after recipient acknowledgment", () => {
+  let s = purchase();
+  const id = s.orders[0].id;
+  s.orders[0] = {
+    ...s.orders[0],
+    method: "home",
+    centreId: null,
+    town: "Gweru",
+    address: "123 Demo Street, Gweru",
+  };
+  s = Smart.retailerConfirm(s, retailer, id, c);
+  s = Smart.retailerReady(s, retailer, id, c);
+  s = Courier.readyForCourierDemo(s, retailer, id, c);
+  const b = s.pickupBatches.find((b) =>
+    b.collectionItems.some((i) => i.orderId === id),
+  );
+  s = Courier.arrival(s, courier, b.batchId);
+  s = Courier.validateCode(s, courier, b.batchId, b.credential.manualCode, c);
+  s = Courier.inspectGoods(
+    s,
+    courier,
+    b.batchId,
+    b.collectionItems.map((i) => ({
+      itemId: i.itemId,
+      acceptedQuantity: i.expectedQuantity,
+      condition: "Good",
+    })),
+    c,
+  );
+  s = Courier.acceptGoods(s, courier, b.batchId, c);
+  s = Smart.acknowledgeHandoff(s, retailer, b.batchId, c);
+  s = Courier.createHubTask(s, courier, b.batchId);
+  let task = Courier.assignmentsFor(s, courier).find(
+    (a) => a.assignmentType === "HUB_DROPOFF",
+  );
+  for (let i = 0; i < 3; i++) {
+    s = Courier.movementAction(s, courier, task.assignmentId, "ARRIVE", {
+      ...c,
+      sealVerified: true,
+    });
+    s = Courier.movementAction(
+      s,
+      courier,
+      task.assignmentId,
+      "ACKNOWLEDGE_DEMO",
+      c,
+    );
+    s = Courier.prepareNextMovement(s, courier, task.assignmentId, c);
+    task = Courier.assignmentsFor(s, courier).find(
+      (a) => a.currentStatus === "IN_TRANSIT",
+    );
   }
-  assert.equal(task.assignmentType,'CUSTOMER_DELIVERY');
-  assert.equal(s.orders.find(o=>o.id===id).status,'Out for Delivery');
-  assert.equal(s.parcels.filter(p=>p.orderId===id&&p.collectStatus).length,0);
-  s=Courier.movementAction(s,courier,task.assignmentId,'ARRIVE',{...c,sealVerified:true});
-  assert.equal(s.orders.find(o=>o.id===id).status,'Out for Delivery');
-  s=Courier.movementAction(s,courier,task.assignmentId,'ACKNOWLEDGE_DEMO',c);
-  assert.equal(s.orders.find(o=>o.id===id).status,'Delivered');
+  assert.equal(task.assignmentType, "CUSTOMER_DELIVERY");
+  assert.equal(s.orders.find((o) => o.id === id).status, "Out for Delivery");
+  assert.equal(
+    s.parcels.filter((p) => p.orderId === id && p.collectStatus).length,
+    0,
+  );
+  s = Courier.movementAction(s, courier, task.assignmentId, "ARRIVE", {
+    ...c,
+    sealVerified: true,
+  });
+  assert.equal(s.orders.find((o) => o.id === id).status, "Out for Delivery");
+  s = Courier.movementAction(
+    s,
+    courier,
+    task.assignmentId,
+    "ACKNOWLEDGE_DEMO",
+    c,
+  );
+  assert.equal(s.orders.find((o) => o.id === id).status, "Delivered");
 });
 
-test('recovery reset persists a fresh seed and serializes behind pending saves',async()=>{
-  let raw='broken';const storage={getItem:async()=>raw,setItem:async(_,value)=>{raw=value;}};
-  const repo=createRepository(storage,()=>nativeSeed(now));await assert.rejects(repo.load());
-  await repo.reset();await repo.commit(s=>({...s,onboarded:true}));
-  const reopened=createRepository(storage,()=>{throw Error('unexpected reseed');});await reopened.load();
-  assert.equal(reopened.snapshot().onboarded,true);
+test("recovery reset persists a fresh seed and serializes behind pending saves", async () => {
+  let raw = "broken";
+  const storage = {
+    getItem: async () => raw,
+    setItem: async (_, value) => {
+      raw = value;
+    },
+  };
+  const repo = createRepository(storage, () => nativeSeed(now));
+  await assert.rejects(repo.load());
+  await repo.reset();
+  await repo.commit((s) => ({ ...s, onboarded: true }));
+  const reopened = createRepository(storage, () => {
+    throw Error("unexpected reseed");
+  });
+  await reopened.load();
+  assert.equal(reopened.snapshot().onboarded, true);
 });

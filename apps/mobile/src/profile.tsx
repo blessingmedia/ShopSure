@@ -11,6 +11,7 @@ import {
   owner,
 } from "@shopsure/core/demo/native.js";
 import { useDemo } from "./state";
+import { towns } from "@shopsure/core/data/config.js";
 import { Screen, Card, Heading, Label, Button, Notice, Empty } from "./ui";
 export function Profile() {
   const { state, mutate } = useDemo(),
@@ -249,12 +250,14 @@ export function Workspace() {
 }
 export function Notifications() {
   const { state, mutate } = useDemo();
+  const [error, setError] = useState("");
   if (!state) return null;
   const items = state.notifications.filter(
-    (n: any) => n.customerId === state.session?.id,
+    (n: any) => state.session && n.customerId === state.session.id,
   );
   return (
     <Screen title="Notifications">
+      {error && <Notice message={error} />}
       {!items.length ? (
         <Empty title="You're all caught up" />
       ) : (
@@ -272,7 +275,7 @@ export function Notifications() {
                   notifications: s.notifications.map((x: any) =>
                     x.id === n.id ? { ...x, read: true } : x,
                   ),
-                }))
+                })).catch((e) => setError(e.message))
               }
             />
           </Card>
@@ -283,12 +286,27 @@ export function Notifications() {
 }
 export function Preferences() {
   const { state, mutate } = useDemo();
+  const [error, setError] = useState("");
   if (!state) return null;
   const id = owner(state),
     prefs = state.preferences[id] || {};
   return (
     <Screen title="Preferences">
       <Label>Preferences are saved for this local account.</Label>
+      <Heading>Delivery location</Heading>
+      {towns.map((town: string) => (
+        <Button
+          key={town}
+          title={(prefs.town === town ? "✓ " : "") + town}
+          variant="secondary"
+          onPress={() =>
+            void mutate((s) => ({
+              ...s,
+              preferences: { ...s.preferences, [id]: { ...prefs, town } },
+            })).catch((e) => setError(e.message))
+          }
+        />
+      ))}
       <Button
         title={
           prefs.orderUpdates === false
@@ -303,12 +321,13 @@ export function Preferences() {
               ...s.preferences,
               [id]: { ...prefs, orderUpdates: prefs.orderUpdates === false },
             },
-          }))
+          })).catch((e) => setError(e.message))
         }
       />
       <Label meta>
         These preferences do not subscribe to a production messaging service.
       </Label>
+      {error && <Notice message={error} />}
     </Screen>
   );
 }
