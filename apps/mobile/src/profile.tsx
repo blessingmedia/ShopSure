@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Linking } from "react-native";
+import { Alert, Linking, View, Pressable, Text } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import {
@@ -12,7 +13,55 @@ import {
 } from "@shopsure/core/demo/native.js";
 import { useDemo } from "./state";
 import { towns } from "@shopsure/core/data/config.js";
-import { Screen, Card, Heading, Label, Button, Notice, Empty } from "./ui";
+import {
+  Screen,
+  Card,
+  Heading,
+  Label,
+  Button,
+  Notice,
+  Empty,
+  useTokens,
+  Row,
+} from "./ui";
+export function AccountRow({
+  title,
+  icon,
+  onPress,
+}: {
+  title: string;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  onPress: () => void;
+}) {
+  const t = useTokens();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 52,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        opacity: pressed ? 0.65 : 1,
+      })}
+    >
+      <Ionicons name={icon} size={21} color={t.primary} />
+      <Text
+        style={{
+          flex: 1,
+          color: t.foreground,
+          fontSize: 14,
+          fontWeight: "500",
+        }}
+      >
+        {title}
+      </Text>
+      <Ionicons name="chevron-forward" size={18} color={t.muted} />
+    </Pressable>
+  );
+}
 export function Profile() {
   const { state, mutate } = useDemo(),
     [error, setError] = useState("");
@@ -34,26 +83,28 @@ export function Profile() {
           />
         )}
       </Card>
-      <Button
-        title="Wishlist"
-        variant="secondary"
-        onPress={() => router.push("/wishlist")}
-      />
-      <Button
-        title="Orders & collection codes"
-        variant="secondary"
-        onPress={() => router.push("/orders")}
-      />
-      <Button
-        title="Notifications"
-        variant="secondary"
-        onPress={() => router.push("/notifications")}
-      />
-      <Button
-        title="Preferences"
-        variant="secondary"
-        onPress={() => router.push("/preferences")}
-      />
+      <Card>
+        <AccountRow
+          title="Wishlist"
+          icon="heart-outline"
+          onPress={() => router.push("/wishlist")}
+        />
+        <AccountRow
+          title="Orders & collection codes"
+          icon="receipt-outline"
+          onPress={() => router.push("/orders")}
+        />
+        <AccountRow
+          title="Notifications"
+          icon="notifications-outline"
+          onPress={() => router.push("/notifications")}
+        />
+        <AccountRow
+          title="Preferences"
+          icon="settings-outline"
+          onPress={() => router.push("/preferences")}
+        />
+      </Card>
       {user && user.role !== "customer" && (
         <Card>
           <Heading>Your workspace</Heading>
@@ -292,41 +343,50 @@ export function Preferences() {
     prefs = state.preferences[id] || {};
   return (
     <Screen title="Preferences">
-      <Label>Preferences are saved for this local account.</Label>
-      <Heading>Delivery location</Heading>
-      {towns.map((town: string) => (
+      <Card>
+        <Label strong>Delivery location</Label>
+        <Label meta>
+          Used for browsing. Your delivery quote is confirmed at checkout.
+        </Label>
+        <Row>
+          {towns.map((town: string) => (
+            <Button
+              key={town}
+              title={(prefs.town === town ? "✓ " : "") + town}
+              variant={prefs.town === town ? "primary" : "secondary"}
+              onPress={() =>
+                void mutate((s) => ({
+                  ...s,
+                  preferences: { ...s.preferences, [id]: { ...prefs, town } },
+                })).catch((e) => setError(e.message))
+              }
+            />
+          ))}
+        </Row>
+      </Card>
+      <Card>
+        <Label strong>Order updates</Label>
         <Button
-          key={town}
-          title={(prefs.town === town ? "✓ " : "") + town}
+          title={
+            prefs.orderUpdates === false
+              ? "Enable order updates"
+              : "Disable order updates"
+          }
           variant="secondary"
           onPress={() =>
             void mutate((s) => ({
               ...s,
-              preferences: { ...s.preferences, [id]: { ...prefs, town } },
+              preferences: {
+                ...s.preferences,
+                [id]: { ...prefs, orderUpdates: prefs.orderUpdates === false },
+              },
             })).catch((e) => setError(e.message))
           }
         />
-      ))}
-      <Button
-        title={
-          prefs.orderUpdates === false
-            ? "Enable order updates"
-            : "Disable order updates"
-        }
-        variant="secondary"
-        onPress={() =>
-          void mutate((s) => ({
-            ...s,
-            preferences: {
-              ...s.preferences,
-              [id]: { ...prefs, orderUpdates: prefs.orderUpdates === false },
-            },
-          })).catch((e) => setError(e.message))
-        }
-      />
-      <Label meta>
-        These preferences do not subscribe to a production messaging service.
-      </Label>
+        <Label meta>
+          These preferences do not subscribe to a production messaging service.
+        </Label>
+      </Card>
       {error && <Notice message={error} />}
     </Screen>
   );

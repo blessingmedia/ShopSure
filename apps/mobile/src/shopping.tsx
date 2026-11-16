@@ -33,6 +33,7 @@ import {
   useTokens,
 } from "./ui";
 import { IconAction } from "./catalog";
+import Ionicons from "@expo/vector-icons/Ionicons";
 export function Bag() {
   const t = useTokens();
   const { state, mutate, busy } = useDemo(),
@@ -238,6 +239,7 @@ export function Checkout() {
         lines.length ? (
           <>
             {error && <Notice message={error} />}
+            <Label meta>Demo checkout · no payment collected.</Label>
             <Button
               title={
                 busy
@@ -255,94 +257,117 @@ export function Checkout() {
         <Empty title="Your shopping bag is empty" />
       ) : (
         <>
-          <Label>Signed in as {state.session?.name || "Guest"}</Label>
+          <Label meta>Shopping as {state.session?.name || "Guest"}</Label>
           {!state.session && (
             <Button
               title="Sign in"
               onPress={() => router.push("/auth?next=checkout")}
             />
           )}
-          <Heading>Destination</Heading>
-          <Row>
-            {towns.map((v: string) => (
-              <Button
-                key={v}
-                title={v}
-                variant={v === town ? "primary" : "secondary"}
-                onPress={() => {
-                  setTown(v);
-                  setArea("");
-                }}
-              />
-            ))}
-          </Row>
-          <Row>
-            <Button
-              title="Collection"
-              variant={method === "pickup" ? "primary" : "secondary"}
-              onPress={() => setMethod("pickup")}
-            />
-            <Button
-              title="Home delivery"
-              variant={method === "home" ? "primary" : "secondary"}
-              onPress={() => setMethod("home")}
-            />
-          </Row>
-          {method === "pickup" ? (
-            <>
-              <Label>{centres.find((c) => c.town === town)?.name}</Label>
-              <Label meta>
-                {centres.find((c) => c.town === town)?.address}
-              </Label>
-              <Label>
-                Collection requires the customer credential and separate
-                collector PIN after centre receiving.
-              </Label>
-            </>
-          ) : (
-            <>
-              <Field
-                label="Recipient name"
-                value={recipient}
-                onChangeText={setRecipient}
-              />
-              <Field
-                label="Demo phone number"
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-              />
-              <Label strong>Supported demo service area</Label>
-              {demoAddressAreas[town].map((zone) => (
+          <Card>
+            <Label strong>1 · Delivery destination</Label>
+            <Row>
+              {towns.map((v: string) => (
                 <Button
-                  key={zone.id}
-                  title={zone.label}
-                  variant={area === zone.id ? "primary" : "secondary"}
-                  onPress={() => setArea(zone.id)}
+                  key={v}
+                  title={v}
+                  variant={v === town ? "primary" : "secondary"}
+                  onPress={() => {
+                    setTown(v);
+                    setArea("");
+                  }}
                 />
               ))}
-              <Field
-                label="Full demo address"
-                value={address}
-                onChangeText={setAddress}
-                multiline
-              />
-            </>
-          )}
+            </Row>
+          </Card>
           <Card>
-            <Heading>Review order</Heading>
+            <Label strong>2 · Receive your order</Label>
+            <Row>
+              <Button
+                title="Collection"
+                variant={method === "pickup" ? "primary" : "secondary"}
+                onPress={() => setMethod("pickup")}
+              />
+              <Button
+                title="Home delivery"
+                variant={method === "home" ? "primary" : "secondary"}
+                onPress={() => setMethod("home")}
+              />
+            </Row>
+            {method === "pickup" ? (
+              <>
+                <Label>{centres.find((c) => c.town === town)?.name}</Label>
+                <Label meta>
+                  {centres.find((c) => c.town === town)?.address}
+                </Label>
+                <Label meta>
+                  Bring your collection code and separate PIN when your order is
+                  ready.
+                </Label>
+              </>
+            ) : (
+              <>
+                <Field
+                  label="Recipient name"
+                  value={recipient}
+                  onChangeText={setRecipient}
+                />
+                <Field
+                  label="Demo phone number"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                />
+                <Label strong>Supported demo service area</Label>
+                {demoAddressAreas[town].map((zone) => (
+                  <Button
+                    key={zone.id}
+                    title={zone.label}
+                    variant={area === zone.id ? "primary" : "secondary"}
+                    onPress={() => setArea(zone.id)}
+                  />
+                ))}
+                <Field
+                  label="Full demo address"
+                  value={address}
+                  onChangeText={setAddress}
+                  multiline
+                />
+              </>
+            )}
+          </Card>
+          <Card>
+            <Label strong>3 · Review your order</Label>
             {lines.map((l: any) => (
               <Label key={l.sku}>
                 {state.catalog.find((p) => p.id === l.id)?.name} · {l.size} /
                 {l.color} × {l.qty}
               </Label>
             ))}
-            <Label>Items {money(subtotal)}</Label>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <Label>Items</Label>
+              <Label>{money(subtotal)}</Label>
+            </View>
             {quote.error ? (
               <Notice message={quote.error} />
             ) : (
               <>
-                <Label>Estimated delivery {money(quote.cents)}</Label>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <Label>Demo shipping quote</Label>
+                  <Label>{money(quote.cents)}</Label>
+                </View>
                 {quote.groups.map((g: any) => (
                   <Label meta key={g.key}>
                     {g.origin} → {town}: {g.distanceKm} configured km
@@ -350,9 +375,16 @@ export function Checkout() {
                 ))}
               </>
             )}
-            <Label strong>
-              Estimated total {money(subtotal + quote.cents)}
-            </Label>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <Label strong>Total</Label>
+              <Label strong>{money(subtotal + quote.cents)}</Label>
+            </View>
           </Card>
           <Label meta>
             Pilot estimate: approximately US$0.029/km per fulfillment group. No
@@ -366,6 +398,7 @@ export function Checkout() {
   );
 }
 export function Orders() {
+  const t = useTokens();
   const { state } = useDemo(),
     { confirmed } = useLocalSearchParams();
   if (!state) return null;
@@ -385,8 +418,8 @@ export function Orders() {
       ) : (
         orders.map((o: any) => (
           <Card key={o.id}>
-            <Label strong>{o.id}</Label>
-            <Label>
+            <Label meta>{o.id}</Label>
+            <Label strong>
               {o.smartHandoff
                 ? customerTracking(state, o).status || o.status
                 : o.status}
@@ -401,15 +434,36 @@ export function Orders() {
                 {l.name} · {l.size} / {l.color} × {l.qty}
               </Label>
             ))}
-            {o.events?.map((e: any, i: number) => (
-              <Label meta key={i}>
-                {e.status} · {new Date(e.at).toLocaleString()}
-              </Label>
-            ))}
+            <View style={{ gap: 16 }}>
+              {o.events?.map((e: any, i: number) => (
+                <View
+                  key={`${e.at}-${i}`}
+                  style={{
+                    flexDirection: "row",
+                    gap: 12,
+                    alignItems: "flex-start",
+                  }}
+                >
+                  <Ionicons
+                    name={
+                      i === o.events.length - 1
+                        ? "radio-button-on"
+                        : "checkmark-circle-outline"
+                    }
+                    size={21}
+                    color={i === o.events.length - 1 ? t.primary : t.muted}
+                  />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Label strong={i === o.events.length - 1}>{e.status}</Label>
+                    <Label meta>{new Date(e.at).toLocaleString()}</Label>
+                  </View>
+                </View>
+              ))}
+            </View>
             {state.parcels
               .filter((p: any) => p.orderId === o.id)
               .map((p: any) => (
-                <Card key={p.parcelId}>
+                <View key={p.parcelId} style={{ gap: 12 }}>
                   <Label strong>
                     {p.parcelId} · {p.collectStatus || p.status}
                   </Label>
@@ -440,7 +494,7 @@ export function Orders() {
                   {p.releaseReceiptId && (
                     <Label>Release receipt: {p.releaseReceiptId}</Label>
                   )}
-                </Card>
+                </View>
               ))}
           </Card>
         ))

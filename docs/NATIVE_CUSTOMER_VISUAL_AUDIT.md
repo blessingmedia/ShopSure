@@ -89,3 +89,25 @@ checkout and authenticated customer acceptance remain separate pending checks.
 TypeScript/native lint and 8 component tests passed after Product changes;
 TypeScript/native lint passed after Bag. ReUI C1–C4 clean. No added motion or
 installed DOM controls. Other-role UI and domain transitions remain unchanged.
+
+## Account, checkout and image-search visual increment
+
+Authentication now places both honest provider actions above a grouped local login
+form, with compact branded navigation. Profile uses icon-led account rows;
+Preferences groups location and local notifications. Checkout groups destination,
+method and review, aligns charges, and keeps the no-payment notice by confirmation.
+Image Search presents the existing real local descriptor method without AI claims.
+Order events use a concise vertical timeline; collection sections no longer nest Cards.
+
+Physical before/after captures are in the corresponding folders for Auth, Profile,
+Preferences, Checkout and Image Search. Empty Orders and Notifications were opened.
+The shared card refinement also applies to Search, Categories, Trends, Look and
+Wishlist; their final per-screen physical checklist remains pending.
+
+Created fictional Native Customer QA through the normal native signup form.
+The existing guest bag (two S/Ochre Weekend Set units) survived signup. Its configured
+Kadoma–Gweru quote is 135 km / US$3.92; US$96 items / US$99.92 total. This is a
+separate fixture from the US$8 Harare–Gweru blazer quote. No app data was reset.
+
+TypeScript, native lint and 8 component tests passed. ReUI C1–C4 clean. No new
+framework/dependency, synthetic commerce records or provider success was introduced.

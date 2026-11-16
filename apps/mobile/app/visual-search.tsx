@@ -17,6 +17,7 @@ import {
   Photo,
   Empty,
   Skeleton,
+  Card,
 } from "../src/ui";
 import { ProductGrid } from "../src/catalog";
 import { assets } from "../src/assets";
@@ -92,18 +93,27 @@ export default function VisualSearch() {
     }
   };
   return (
-    <Screen title="Find your inspiration">
-      <Heading>Search with a photo</Heading>
-      <Label>
-        Choose a style you love. This local demo compares color and texture with
-        the catalog; it does not identify brands or use semantic AI.
-      </Label>
-      <Button
-        title="Choose photo from gallery"
-        disabled={busy}
-        onPress={() => void pick()}
-      />
-      {photo && <Photo name={photo} height={220} />}
+    <Screen title="Image Search">
+      <Card>
+        <Heading>Find your inspiration.</Heading>
+        <Label meta>
+          Compare colors and textures with styles in our catalog. Local demo
+          matching, not AI recognition. Your photo stays on this device.
+        </Label>
+        <Button
+          title="Choose photo from gallery"
+          disabled={busy}
+          onPress={() => void pick()}
+        />
+      </Card>
+      {photo && (
+        <Photo
+          name={photo}
+          height={220}
+          fit="contain"
+          label="Your search photograph"
+        />
+      )}
       {busy && (
         <>
           <Label>Comparing your photo with the catalog…</Label>
@@ -115,6 +125,11 @@ export default function VisualSearch() {
           message={error}
           retry={() => (photo ? void search(photo) : void pick())}
         />
+      )}
+      {!busy && ids !== null && (
+        <Label strong>
+          {ids.length ? "Similar colors & textures" : "Search results"}
+        </Label>
       )}
       {!busy &&
         ids !== null &&

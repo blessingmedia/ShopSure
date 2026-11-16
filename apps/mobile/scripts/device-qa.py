@@ -20,7 +20,7 @@ def guard():
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back"])
+parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type"])
 parser.add_argument("value", nargs="?", default="")
 args = parser.parse_args()
 guard()
@@ -51,3 +51,6 @@ elif args.action == "swipe":
     adb("shell", "input", "swipe", *(args.value.split(",") if args.value else ["540", "1900", "540", "850", "350"]))
 elif args.action == "back":
     adb("shell", "input", "keyevent", "4")
+elif args.action == "type":
+    # Only use fictional QA data; call tap on the intended field first.
+    adb("shell", "input", "text", args.value.replace(" ", "%s"))

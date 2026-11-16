@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { View, Pressable, Text } from "react-native";
 import { Image } from "expo-image";
 import * as Crypto from "expo-crypto";
 import {
@@ -13,8 +14,18 @@ import {
   validateCustomerForm,
 } from "@shopsure/core/services/authMock.js";
 import { useDemo } from "./state";
-import { Screen, Heading, Label, Button, Field, Notice, Card } from "./ui";
+import {
+  Screen,
+  Heading,
+  Label,
+  Button,
+  Field,
+  Notice,
+  Card,
+  useTokens,
+} from "./ui";
 import { assets } from "./assets";
+import { IconAction } from "./catalog";
 export const providerAdapters = {
   google: {
     configured: false,
@@ -39,6 +50,7 @@ async function legacyVerifier(password: string, salt: string) {
   return hash;
 }
 export function Auth() {
+  const t = useTokens();
   const { state, mutate } = useDemo(),
     { next } = useLocalSearchParams<{ next: string }>(),
     [mode, setMode] = useState<"login" | "signup" | "reset">("login"),
@@ -95,86 +107,48 @@ export function Auth() {
   };
   return (
     <Screen
+      header={
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            paddingHorizontal: 12,
+            gap: 8,
+          }}
+        >
+          <IconAction
+            name="arrow-back"
+            label="Go back"
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace("/(tabs)")
+            }
+          />
+          <Image
+            source={assets["shopsure_logo_transparent_background.png"]}
+            contentFit="contain"
+            style={{ width: 140, height: 52 }}
+          />
+        </View>
+      }
       title={
         mode === "signup"
           ? "Create your account"
           : mode === "reset"
             ? "Reset password"
-            : "Welcome back"
+            : "Sign in"
       }
     >
-      <Image
-        source={assets["shopsure_logo_transparent_background.png"]}
-        contentFit="contain"
-        style={{ width: "100%", height: 90 }}
-      />
-      <Heading>Your next great find is waiting.</Heading>
-      <Label meta>
-        Local demo identity · use fictional details and a demo-only password.
-      </Label>
-      {mode === "signup" && (
-        <Field
-          label="Your name"
-          value={name}
-          onChangeText={setName}
-          autoComplete="name"
-        />
-      )}
-      <Field
-        label="Email or phone"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-      />
-      {mode !== "reset" && (
-        <Field
-          label="Demo password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          autoComplete={mode === "signup" ? "new-password" : "current-password"}
-          onSubmitEditing={() => void submit()}
-        />
-      )}
-      {error && <Notice message={error} retry={() => void submit()} />}
-      {notice && <Label>{notice}</Label>}
-      <Button
-        title={
-          busy
-            ? "Please wait…"
-            : mode === "signup"
-              ? "Create local demo account"
-              : mode === "reset"
-                ? "Request recovery"
-                : "Sign in to demo"
-        }
-        disabled={busy}
-        onPress={() => void submit()}
-      />
-      <Button
-        title={
-          mode === "signup"
-            ? "Already have an account? Sign in"
-            : "New here? Sign Up"
-        }
-        variant="secondary"
-        onPress={() => {
-          setMode(mode === "signup" ? "login" : "signup");
-          setError("");
-          setNotice("");
-        }}
-      />
-      {mode === "login" && (
-        <Button
-          title="Forgot password?"
-          variant="secondary"
-          onPress={() => setMode("reset")}
-        />
-      )}
-      <Card>
+      <View style={{ gap: 8 }}>
+        <Heading>
+          {mode === "signup"
+            ? "Find your next favourite."
+            : mode === "reset"
+              ? "Let’s get you back in."
+              : "Welcome back."}
+        </Heading>
+        <Label meta>Your style. Closer to home.</Label>
+      </View>
+      <View style={{ gap: 8 }}>
         <Button
           title="Continue with Google"
           variant="secondary"
@@ -185,7 +159,79 @@ export function Auth() {
           variant="secondary"
           onPress={() => setNotice(providerAdapters.apple.explain)}
         />
+      </View>
+      {notice && <Label>{notice}</Label>}
+      <Card>
+        <Label meta>Or continue with your local demo account</Label>
+        {mode === "signup" && (
+          <Field
+            label="Your name"
+            value={name}
+            onChangeText={setName}
+            autoComplete="name"
+          />
+        )}
+        <Field
+          label="Email or phone"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+        />
+        {mode !== "reset" && (
+          <Field
+            label="Demo password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete={
+              mode === "signup" ? "new-password" : "current-password"
+            }
+            onSubmitEditing={() => void submit()}
+          />
+        )}
+        {error && <Notice message={error} retry={() => void submit()} />}
+        <Button
+          title={
+            busy
+              ? "Please wait…"
+              : mode === "signup"
+                ? "Create local demo account"
+                : mode === "reset"
+                  ? "Request recovery"
+                  : "Sign in to demo"
+          }
+          disabled={busy}
+          onPress={() => void submit()}
+        />
       </Card>
+      <View style={{ gap: 8 }}>
+        <Button
+          title={
+            mode === "signup"
+              ? "Already have an account? Sign in"
+              : "New here? Sign Up"
+          }
+          variant="secondary"
+          onPress={() => {
+            setMode(mode === "signup" ? "login" : "signup");
+            setError("");
+            setNotice("");
+          }}
+        />
+        {mode === "login" && (
+          <Button
+            title="Forgot password?"
+            variant="secondary"
+            onPress={() => setMode("reset")}
+          />
+        )}
+      </View>
+      <Label meta>
+        Local demo identity · use fictional details and a demo-only password.
+      </Label>
     </Screen>
   );
 }
