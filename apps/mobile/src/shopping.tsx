@@ -104,19 +104,17 @@ export function Bag() {
           const p = state.catalog.find((p) => p.id === line.id);
           return (
             <Card key={line.sku}>
-              <View style={{ flexDirection: "row", gap: 16 }}>
-                <View style={{ width: 96 }}>
+              <View style={{ flexDirection: "row", gap: 12 }}>
+                <View style={{ width: 72 }}>
                   <Photo
                     name={p?.image || ""}
-                    height={124}
+                    height={96}
                     fit="contain"
                     label={p?.name || "Unavailable product"}
                   />
                 </View>
-                <View style={{ flex: 1, gap: 8 }}>
+                <View style={{ flex: 1, gap: 4 }}>
                   <Label strong>{p?.name || "Unavailable product"}</Label>
-                  <Label meta>{`${line.color} · ${line.size}`}</Label>
-                  <Label strong>{money(p?.priceCents || 0)} each</Label>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Edit size / color"
@@ -130,82 +128,92 @@ export function Bag() {
                         fontSize: 14,
                         color: t.primary,
                         fontWeight: "600",
+                        fontFamily: "Inter-SemiBold",
                       }}
                     >
-                      Edit size / color
+                      {line.color} · {line.size} · Edit
                     </Text>
                   </Pressable>
+                  <Row>
+                    <Label strong>
+                      {money((p?.priceCents || 0) * line.qty)}
+                    </Label>
+                    <Label meta>
+                      {line.qty > 1
+                        ? `${money(p?.priceCents || 0)} each`
+                        : "each"}
+                    </Label>
+                  </Row>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <Row>
+                      <Button
+                        title="−"
+                        accessibilityLabel="Decrease quantity"
+                        disabled={busy || line.qty <= 1}
+                        variant="secondary"
+                        onPress={() => void change(line.sku, line.qty - 1)}
+                      />
+                      <Text
+                        accessibilityLabel={`Quantity ${line.qty}`}
+                        style={{
+                          fontSize: 14,
+                          color: t.foreground,
+                          fontFamily: "Inter-Medium",
+                        }}
+                      >
+                        {line.qty}
+                      </Text>
+                      <Button
+                        title="+"
+                        accessibilityLabel="Increase quantity"
+                        disabled={
+                          busy ||
+                          !p?.variants.some(
+                            (v) =>
+                              v.sku === line.sku &&
+                              !v.stockHold &&
+                              v.stock > line.qty,
+                          )
+                        }
+                        variant="secondary"
+                        onPress={() => void change(line.sku, line.qty + 1)}
+                      />
+                    </Row>
+                    <IconAction
+                      name="trash-outline"
+                      label="Remove"
+                      onPress={() =>
+                        Alert.alert(
+                          "Remove item?",
+                          "This removes the selected variant from your bag.",
+                          [
+                            { text: "Keep", style: "cancel" },
+                            {
+                              text: "Remove",
+                              style: "destructive",
+                              onPress: () =>
+                                void mutate((s) =>
+                                  setBasket(
+                                    s,
+                                    basket(s).filter(
+                                      (l: any) => l.sku !== line.sku,
+                                    ),
+                                  ),
+                                ).catch((e) => setError(e.message)),
+                            },
+                          ],
+                        )
+                      }
+                    />
+                  </View>
                 </View>
-              </View>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                }}
-              >
-                <Row>
-                  <Button
-                    title="−"
-                    accessibilityLabel="Decrease quantity"
-                    disabled={busy || line.qty <= 1}
-                    variant="secondary"
-                    onPress={() => void change(line.sku, line.qty - 1)}
-                  />
-                  <Label>Quantity {line.qty}</Label>
-                  <Button
-                    title="+"
-                    accessibilityLabel="Increase quantity"
-                    disabled={
-                      busy ||
-                      !p?.variants.some(
-                        (v) =>
-                          v.sku === line.sku &&
-                          !v.stockHold &&
-                          v.stock > line.qty,
-                      )
-                    }
-                    variant="secondary"
-                    onPress={() => void change(line.sku, line.qty + 1)}
-                  />
-                </Row>
-                <IconAction
-                  name="trash-outline"
-                  label="Remove"
-                  onPress={() =>
-                    Alert.alert(
-                      "Remove item?",
-                      "This removes the selected variant from your bag.",
-                      [
-                        { text: "Keep", style: "cancel" },
-                        {
-                          text: "Remove",
-                          style: "destructive",
-                          onPress: () =>
-                            void mutate((s) =>
-                              setBasket(
-                                s,
-                                basket(s).filter(
-                                  (l: any) => l.sku !== line.sku,
-                                ),
-                              ),
-                            ).catch((e) => setError(e.message)),
-                        },
-                      ],
-                    )
-                  }
-                />
-              </View>
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  gap: 8,
-                }}
-              >
-                <Label meta>Item total</Label>
-                <Label strong>{money((p?.priceCents || 0) * line.qty)}</Label>
               </View>
             </Card>
           );
@@ -452,11 +460,7 @@ export function Orders() {
                   ? customerTracking(state, o).status || o.status
                   : o.status}
               </Label>
-              <Label>
-                {money(o.totalCents || 0)} ·
-                {o.method === "pickup" ? "Collection" : "Home delivery"} ·
-                {o.town || o.destination}
-              </Label>
+              <Label>{`${money(o.totalCents || 0)} · ${o.method === "pickup" ? "Collection" : "Home delivery"} · ${o.town || o.destination}`}</Label>
               {o.lines.map((l: any) => (
                 <Label meta key={l.sku}>
                   {l.name} · {l.size} / {l.color} × {l.qty}

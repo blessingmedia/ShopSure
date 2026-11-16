@@ -342,6 +342,35 @@ test("native product rejects an absent size, then adds the exact selected varian
     qty: 1,
   });
 });
+test("editing a bag variant preserves quantity and returns after one save", async () => {
+  const p = mockState.catalog.find((p: any) => p.id === "tailored-blazer");
+  const original = p.variants.find((v: any) => v.size === "S");
+  mockState.baskets.guest = [
+    {
+      id: p.id,
+      sku: original.sku,
+      key: original.sku,
+      size: "S",
+      color: "Emerald",
+      qty: 2,
+    },
+  ];
+  mockParams = { id: p.id, edit: original.sku };
+  await render(<ProductDetail />);
+  await fireEvent.press(screen.getByText("L"));
+  await fireEvent.press(screen.getByText("Update bag"));
+  await waitFor(() =>
+    expect(router.dismissTo).toHaveBeenCalledWith("/(tabs)/bag"),
+  );
+  await fireEvent.press(screen.getByText("Update bag"));
+  expect(mockMutate).toHaveBeenCalledTimes(1);
+  expect(mockState.baskets.guest).toHaveLength(1);
+  expect(mockState.baskets.guest[0]).toMatchObject({
+    size: "L",
+    color: "Emerald",
+    qty: 2,
+  });
+});
 test("provider buttons explain unavailable integrations without signing in", async () => {
   await render(<Auth />);
   await fireEvent.press(screen.getByText("Continue with Google"));

@@ -37,6 +37,7 @@ import { canShop, customerAction } from "../../src/customer-access";
 import { eligibleForPreview } from "../../src/try-on-service";
 export default function ProductDetail() {
   const gallery = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const saving = useRef(false);
   const [unit, setUnit] = useState<"cm" | "in">("cm");
   const {
       id,
@@ -87,22 +88,38 @@ export default function ProductDetail() {
           .replace(/\b(cm|mm)\b/g, "in")
       : value;
   const add = async () => {
+    if (saving.current || (edit && added)) return;
+    saving.current = true;
     try {
       setError("");
-      await mutate((s) =>
-        setBasket(
+      await mutate((s) => {
+        const current = s.catalog.find(
+          (item) => item.id === p.id && item.status === "Published",
+        );
+        if (!current) throw Error("This listing is no longer available.");
+        const original = edit
+          ? basket(s).find((line: any) => line.sku === edit)
+          : null;
+        if (edit && !original)
+          throw Error("This bag item changed. Reopen it from your bag.");
+        return setBasket(
           s,
           addLine(
-            edit ? basket(s).filter((l: any) => l.sku !== edit) : basket(s),
-            p,
+            edit
+              ? basket(s).filter((line: any) => line.sku !== edit)
+              : basket(s),
+            current,
             { size, color },
-            existing?.qty || 1,
+            original?.qty || 1,
           ),
-        ),
-      );
+        );
+      });
       setAdded(true);
+      if (edit) router.dismissTo("/(tabs)/bag");
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      saving.current = false;
     }
   };
   return (
@@ -147,7 +164,7 @@ export default function ProductDetail() {
             <View style={{ flex: 1 }}>
               <Button
                 title={busy ? "Saving…" : edit ? "Update bag" : "Add to Bag"}
-                disabled={busy}
+                disabled={busy || Boolean(edit && added)}
                 onPress={() => void add()}
               />
             </View>

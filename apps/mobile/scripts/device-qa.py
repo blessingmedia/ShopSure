@@ -46,22 +46,31 @@ if args.action in ("tree", "tap"):
         matches = [n for n in matches if (lambda b: b[2] > b[0] and b[3] > b[1])(list(map(int, re.findall(r"\d+", n.get("bounds")))))]
         if args.within:
             parents = {child: parent for parent in tree.iter() for child in parent}
+            anchors = [n for n in nodes if args.within in (n.get("text"), n.get("content-desc"))]
+            def center_y(node):
+                bounds = list(map(int, re.findall(r"\d+", node.get("bounds"))))
+                return (bounds[1] + bounds[3]) / 2
             scoped = []
             for match in matches:
                 parent = match
                 while parent is not None:
                     descendants = list(parent.iter("node"))
                     if any(args.within in (n.get("text"), n.get("content-desc")) for n in descendants):
-                        scoped.append((len(descendants), match))
+                        # Android can flatten sibling Cards into one accessibility
+                        # container. Resolve equal containers by the named item's
+                        # visible position, rather than tapping the first sibling.
+                        proximity = min(abs(center_y(match) - center_y(anchor)) for anchor in anchors)
+                        scoped.append((len(descendants), proximity, match))
                         break
                     parent = parents.get(parent)
-            matches = [match for _, match in sorted(scoped, key=lambda item: item[0])]
+            matches = [match for _, _, match in sorted(scoped, key=lambda item: (item[0], item[1]))]
         if not matches:
             raise SystemExit("No enabled visible control matches: " + args.value)
         node = next((n for n in matches if n.get("clickable") == "true"), matches[0])
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
         guard()
         adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+        print("Tapped", args.value, "within " + args.within if args.within else "", node.get("bounds"))
 elif args.action == "capture":
     path = Path(args.value)
     path.parent.mkdir(parents=True, exist_ok=True)

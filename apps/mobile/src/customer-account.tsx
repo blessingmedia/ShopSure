@@ -143,7 +143,7 @@ export function CustomerHelp() {
       )}
       {previous.slice(0, 5).map((request: any) => (
         <Card key={request.id}>
-          <Label strong>{request.id}</Label>
+          <Label meta>Request {request.id}</Label>
           <Label>{request.message}</Label>
           <Label meta>
             {request.status} · {new Date(request.createdAt).toLocaleString()}

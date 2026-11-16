@@ -117,3 +117,24 @@ USB debugging and Metro have recovered without resetting phone data. Remaining
 Customer visual/restart checks are active; the multi-item bag still needs a denser
 composition. Other dashboards are now explicitly in scope after Customer acceptance;
 see NATIVE_REFINEMENT_TRACKER.md. Dashboard A is not certified complete.
+
+## Bag and account follow-up
+
+Bag rows are now compact, with 72-point thumbnails, inline variant editing,
+quantity controls and line totals. Physical checks: US$105 -> US$150 -> US$105,
+then valid variant editing and automatic return to Bag without duplicate rows.
+A reproduced repeated-update defect is fixed: edit uses current listing/stock
+and original quantity, returns once, and prevents repeated saves. 29 native tests,
+TypeScript and native lint pass. ReUI C1-C4 clean for these changed files.
+
+After restart, the same signed-in account reopened its collected order, wishlist
+and local support record. Actual collection notification was marked read and
+opened the correct Collected order. The compact receipt was freshly captured at
+`verification/native-customer/after/blazer-receipt-compact-light.png`. Account
+keyboard and support reopening were captured. Initial ADB pause is historical;
+connection recovered. Additional theme and discovery comparisons remain active.
+
+Bag removal was physically confirmed: removing the camisole changed count 3 to 2
+and subtotal US$105 to US$87. Reopening the actual product, choosing M and adding
+it restored count 3 / US$105. Latest Bag and Profile Light/Dark captures inspected.
+Hermes export after these refinements passed: 1,471 modules / 3.5 MB / 68 assets.

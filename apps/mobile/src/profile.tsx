@@ -72,17 +72,12 @@ export function Profile() {
   return (
     <Screen title="Your space" back={false}>
       <Card>
-        {user?.role === "customer" && (
-          <AccountRow
-            title="Account details"
-            icon="person-outline"
-            onPress={() => customerAction(state, { next: "account" })}
-          />
-        )}
         <Heading>{user?.name || "Make it yours"}</Heading>
         <Label>
           {user
-            ? "Local demo session · " + user.role
+            ? user.role === "customer"
+              ? "Demo account · saved on this phone"
+              : "Local demo session · " + user.role
             : "Sign in to save your style and follow your orders."}
         </Label>
         {!user && (
@@ -93,31 +88,40 @@ export function Profile() {
         )}
       </Card>
       <Card>
-        <AccountRow
-          title="Wishlist"
-          icon="heart-outline"
-          onPress={() => customerAction(state, { next: "wishlist" })}
-        />
-        <AccountRow
-          title="Orders & collection codes"
-          icon="receipt-outline"
-          onPress={() => customerAction(state, { next: "orders" })}
-        />
-        <AccountRow
-          title="Notifications"
-          icon="notifications-outline"
-          onPress={() => router.push("/notifications")}
-        />
-        <AccountRow
-          title="Preferences"
-          icon="settings-outline"
-          onPress={() => router.push("/preferences")}
-        />
-        <AccountRow
-          title="Help & support"
-          icon="help-circle-outline"
-          onPress={() => router.push("/support")}
-        />
+        <View>
+          {user?.role === "customer" && (
+            <AccountRow
+              title="Account details"
+              icon="person-outline"
+              onPress={() => customerAction(state, { next: "account" })}
+            />
+          )}
+          <AccountRow
+            title="Wishlist"
+            icon="heart-outline"
+            onPress={() => customerAction(state, { next: "wishlist" })}
+          />
+          <AccountRow
+            title="Orders & collection codes"
+            icon="receipt-outline"
+            onPress={() => customerAction(state, { next: "orders" })}
+          />
+          <AccountRow
+            title="Notifications"
+            icon="notifications-outline"
+            onPress={() => router.push("/notifications")}
+          />
+          <AccountRow
+            title="Preferences"
+            icon="settings-outline"
+            onPress={() => router.push("/preferences")}
+          />
+          <AccountRow
+            title="Help & support"
+            icon="help-circle-outline"
+            onPress={() => router.push("/support")}
+          />
+        </View>
       </Card>
       {user && user.role !== "customer" && (
         <Card>
@@ -329,7 +333,15 @@ export function Notifications() {
         items.map((n: any) => (
           <Card key={n.id}>
             <Label strong>{n.title}</Label>
-            <Label>{n.body}</Label>
+            <Label>
+              {state.parcels
+                .filter((p: any) => p.orderId === n.orderId)
+                .reduce(
+                  (body: string, p: any) =>
+                    body.replaceAll(p.parcelId, "Your parcel"),
+                  n.body,
+                )}
+            </Label>
             {n.at && (
               <Label meta>
                 {new Date(n.at).toLocaleString()} · Recorded on this phone
