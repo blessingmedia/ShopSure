@@ -1,0 +1,16 @@
+{
+  "name": "shopsure",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @shopsure/web",
+    "dev:mobile": "npm run start -w @shopsure/mobile",
+    "test": "npm test -w @shopsure/web && npm test -w @shopsure/core",
+    "build:web": "npm run build -w @shopsure/web",
+    "typecheck:mobile": "npm run typecheck -w @shopsure/mobile"
+  }
+}

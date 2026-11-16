@@ -1092,7 +1092,7 @@ function App() {
                       onSupport={() => setModal("support")}
                     />
                   )}
-                  {page.id === "demo-access" && (
+                  {import.meta.env.DEV && page.id === "demo-access" && (
                     <DemoAccess
                       onBack={back}
                       onSmartHandoff={

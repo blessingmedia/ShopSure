@@ -22,11 +22,6 @@ export const studioMoney = (cents) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-export function mediaUrl(image) {
-  return /^(data:image\/(png|jpeg|webp);base64,|blob:|\/)/.test(image || "")
-    ? image
-    : (import.meta.env?.BASE_URL || "/") + "assets/" + image;
-}
 export function validateListing(
   input,
   user,

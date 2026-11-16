@@ -1,0 +1,12 @@
+{
+  "name": "@shopsure/core",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

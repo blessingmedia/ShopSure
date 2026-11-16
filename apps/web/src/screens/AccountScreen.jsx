@@ -41,7 +41,7 @@ export default function AccountScreen({
       ? [{ icon: ShieldCheck, label: "My Studio", onClick: onStudio }]
       : []),
     { icon: Package, label: "My orders & collection QR", onClick: onOrders },
-    { icon: ShieldCheck, label: "Partner & staff demo", onClick: onPartner },
+    ...(import.meta.env.DEV ? [{ icon: ShieldCheck, label: "Developer tools", onClick: onPartner }] : []),
     {
       icon: Heart,
       label: "My wishlist",

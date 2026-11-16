@@ -12,7 +12,7 @@ export function DemoAccess({ onProfile, onBack, onApply, onSmartHandoff }) {
     <div className="workflow">
       <header>
         <button onClick={onBack}>← Back</button>
-        <h1>Partner & staff demo</h1>
+        <h1>Developer tools ? Demo accounts</h1>
       </header>
       <div className="workflow-body">
         <p className="demo-note">

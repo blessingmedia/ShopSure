@@ -320,14 +320,6 @@ export default function AuthScreen({
                 {mode === "login" ? "Sign Up" : "Log In"}
               </button>
             </div>
-            <button
-              className="ss-auth-partner"
-              type="button"
-              onClick={onPartner}
-            >
-              Partner & staff demo access
-              <ArrowRight size={16} />
-            </button>
             <p className="ss-auth-demo">
               <ShieldCheck size={14} />
               Demo workspace · use fictional details

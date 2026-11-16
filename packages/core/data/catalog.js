@@ -1,5 +1,5 @@
 import { additionalProducts } from "./additionalProducts.js";
-export const ASSET = (import.meta.env?.BASE_URL || "/") + "assets/";
+
 export const categories = [
   ["Women", "Women", "dress", "clean-blazer.webp"],
   ["Men", "Men", "shirt", "clean-hoodie.webp"],

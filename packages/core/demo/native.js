@@ -1,0 +1,98 @@
+import { createStudioSeed, createStudioOrders } from '../studio/seed.js';
+import { initializeSmartHandoff, createSmartOrder } from '../domain/smartHandoff.js';
+import { inventoryVariant, updateInventoryProduct } from '../domain/inventory.js';
+import { initializeCollectStorage } from '../domain/collectStorage.js';
+import { profiles, shippingConfig } from '../data/config.js';
+import { fulfillmentGroups, quoteShipping, subtotalCents, validateCart, addLine } from '../domain/commerce.js';
+import { validateListing } from '../studio/domain.js';
+import { validateCustomerForm } from '../services/authMock.js';
+
+export { profiles };
+export function nativeSeed(now = Date.now()) {
+  const base = createStudioSeed(now);
+  return initializeCollectStorage(initializeSmartHandoff({
+    ...base, nativeVersion: 1, onboarded: false, session: null, accounts: [],
+    baskets: { guest: [] }, wishlists: { guest: [] }, preferences: {},
+    orders: createStudioOrders(now), reservations: {}, deliveryAssignments: [],
+    collectShifts: {}, collectReceiving: {}, collectVerifications: {}, collectPreferences: {},
+    catalog: base.catalog.map(p => ({...p, variants: p.variants.map(inventoryVariant)})),
+  }), now);
+}
+export const owner = (s) => s.session?.id || 'guest';
+export const basket = (s) => s.baskets[owner(s)] || [];
+export function switchProfile(s, profileId, enabled) {
+  if (!enabled) throw Error('Demo accounts are available only in development builds.');
+  const profile = profiles.find(p => p.id === profileId);
+  if (!profile) throw Error('Unknown demo profile.');
+  return { ...s, session: { ...profile } };
+}
+export function signOut(s) { return { ...s, session: null }; }
+export function setBasket(s, lines) { return { ...s, baskets: { ...s.baskets, [owner(s)]: lines } }; }
+export function toggleWish(s, id) {
+  const ids = s.wishlists[owner(s)] || [];
+  return { ...s, wishlists: { ...s.wishlists, [owner(s)]: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id] } };
+}
+export function localSignup(s, input, credential) {
+  validateCustomerForm(input, 'signup');
+  const contact = input.email.trim().toLowerCase();
+  if (s.accounts.some(a => a.contact === contact)) throw Error('A local demo account already uses this contact. Sign in instead.');
+  if (!credential?.salt || !credential?.hash) throw Error('Could not protect the local demo credential.');
+  const account = { id: input.id, name: input.name.trim(), contact, role: 'customer', credential };
+  const { credential: ignored, ...session } = account;
+  let next = { ...s, accounts: [...s.accounts, account], session };
+  // Only explicit customer authentication adopts the guest basket; role switching never does.
+  next.baskets = { ...s.baskets, [account.id]: [...(s.baskets.guest || [])], guest: [] };
+  next.wishlists = { ...s.wishlists, [account.id]: [...(s.wishlists.guest || [])], guest: [] };
+  return next;
+}
+export function localSignin(s, contact, hash) {
+  const account = s.accounts.find(a => a.contact === contact.trim().toLowerCase() && a.credential.hash === hash);
+  if (!account) throw Error('These local demo credentials do not match.');
+  const { credential, ...session } = account;
+  let lines = s.baskets[account.id] || [];
+  for (const line of s.baskets.guest || []) {
+    const product = s.catalog.find(p => p.id === line.id);
+    lines = addLine(lines, product, line, line.qty);
+  }
+  return { ...s, session, baskets: { ...s.baskets, [account.id]: lines, guest: [] },
+    wishlists: { ...s.wishlists, [account.id]: [...new Set([...(s.wishlists[account.id] || []), ...(s.wishlists.guest || [])])], guest: [] } };
+}
+export function checkout(s, destination, method, address, context) {
+  if (!s.session || !['customer', 'retailer'].includes(s.session.role)) throw Error('Sign in to a customer demo account before checkout.');
+  if (!['pickup', 'home'].includes(method)) throw Error('Choose delivery or collection.');
+  if (method === 'pickup' && !['Kadoma', 'Gweru'].includes(destination)) throw Error('Demo staffed collection is available in Kadoma and Gweru.');
+  const lines = basket(s);
+  if (!lines.length) throw Error('Your shopping bag is empty.');
+  const errors = validateCart(lines, s.catalog.filter(p => p.status === 'Published'));
+  if (errors.length) throw Error(errors.join(' '));
+  const quote = quoteShipping(fulfillmentGroups(lines, s.catalog), destination, shippingConfig);
+  if (quote.error) throw Error(quote.error);
+  if (method === 'home' && (!address?.trim() || address.trim().length < 8)) throw Error('Enter a full demo delivery address.');
+  const id = context.id('ORDER');
+  const input = { id, customerId: s.session.id, customer: s.session.name, createdAt: context.now,
+    method, town: destination, destination, centreId: method === 'pickup' ? destination.toLowerCase() : null,
+    address, subtotalCents: subtotalCents(lines, s.catalog), shippingCents: quote.cents,
+    totalCents: subtotalCents(lines, s.catalog) + quote.cents, payment: 'DEMO_NO_PAYMENT',
+    lines: lines.map(l => ({...l, sellerId: s.catalog.find(p => p.id === l.id).sellerId})) };
+  return setBasket(createSmartOrder(s, input, context), []);
+}
+export function saveListing(s, input, target, context) {
+  const user = s.session;
+  if (user?.role !== 'retailer' || s.stores[user.sellerId]?.status !== 'Approved') throw Error('Approved retailer access required.');
+  const existing = s.catalog.find(p => p.id === input.id);
+  if (existing && existing.sellerId !== user.sellerId) throw Error('You can edit only your own products.');
+  const product = validateListing({ ...input, sellerId: user.sellerId }, user, target);
+  const updated = existing ? updateInventoryProduct(existing, product) : product;
+  return { ...s, catalog: [...s.catalog.filter(p => p.id !== product.id), { ...updated, updatedAt: context.now, createdAt: existing?.createdAt || context.now }] };
+}
+export function workspaceUrl(base, role, development) {
+  if (!['admin', 'superadmin'].includes(role)) throw Error('Authorized administrative account required.');
+  if (!base) throw Error('Set EXPO_PUBLIC_WEB_URL to a reachable web server, then restart Expo.');
+  let url;
+  try { url = new URL(base); } catch { throw Error('The configured web workspace URL is invalid.'); }
+  if (['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(url.hostname) || url.username || url.password)
+    throw Error('Use a reachable HTTPS host or an explicit development LAN address without credentials.');
+  if (url.protocol !== 'https:' && !(development && url.protocol === 'http:')) throw Error('Web workspaces require HTTPS outside development.');
+  url.pathname = role === 'admin' ? '/operations' : '/control'; url.search = ''; url.hash = '';
+  return url.toString();
+}

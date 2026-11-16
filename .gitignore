@@ -20,3 +20,8 @@
 **/.DS_Store
 **/npm-debug.log*
 **/*.log
+
+# Expo generated state
+**/.expo/
+**/android/
+**/ios/

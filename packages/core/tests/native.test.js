@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { nativeSeed, switchProfile, setBasket, checkout, localSignup, localSignin, workspaceUrl, basket } from '../demo/native.js';
+import { createRepository } from '../demo/repository.js';
+import * as Smart from '../domain/smartHandoff.js';
+import * as Courier from '../domain/courier.js';
+import * as Collect from '../domain/collect.js';
+const now = 1800000000000;
+let n = 0;
+const c = { now, online: true, id: p => `${p}-${++n}` };
+const customer = { id: 'customer-demo', name: 'Tariro Demo', role: 'customer' };
+const retailer = { id: 'retailer-demo', sellerId: 'boutique', role: 'retailer' };
+const courier = Courier.courierProfiles[0];
+const staff = Collect.collectStaff.find(p => p.centreId === 'gweru');
+function purchase() {
+  let s = nativeSeed(now); s.session = customer;
+  const p = s.catalog.find(p => p.id === 'tailored-blazer'), v = p.variants.find(v => v.stock > 0);
+  s = setBasket(s, [{id:p.id,sku:v.sku,key:v.sku,color:v.color,size:v.size,qty:1}]);
+  return checkout(s, 'Gweru', 'pickup', '', c);
+}
+test('native customer order traverses existing retailer, courier and Collect custody rules', () => {
+  let s = purchase(), id = s.orders[0].id;
+  s = Smart.retailerConfirm(s, retailer, id, c);
+  s = Smart.retailerReady(s, retailer, id, c);
+  s = Courier.readyForCourierDemo(s, retailer, id, c);
+  const batch = s.pickupBatches.find(b => b.collectionItems.some(i => i.orderId === id));
+  s = Courier.arrival(s, courier, batch.batchId);
+  assert.throws(() => Courier.validateCode(s, courier, batch.batchId, 'INCOMING-wrong', c));
+  s = Courier.validateCode(s, courier, batch.batchId, batch.credential.manualCode, c);
+  s = Courier.inspectGoods(s, courier, batch.batchId, batch.collectionItems.map(i => ({itemId:i.itemId,acceptedQuantity:i.expectedQuantity,condition:'Good'})), c);
+  s = Courier.acceptGoods(s, courier, batch.batchId, c);
+  assert.equal(s.custodyReceipts.length, 0);
+  s = Smart.acknowledgeHandoff(s, retailer, batch.batchId, c);
+  s = Courier.createHubTask(s, courier, batch.batchId);
+  let task = Courier.assignmentsFor(s, courier).find(a => a.assignmentType === 'HUB_DROPOFF');
+  for (let i=0;i<3;i++) {
+    s = Courier.movementAction(s,courier,task.assignmentId,'ARRIVE',{...c,sealVerified:true});
+    s = Courier.movementAction(s,courier,task.assignmentId,'ACKNOWLEDGE_DEMO',c);
+    s = Courier.prepareNextMovement(s,courier,task.assignmentId,c);
+    task = Courier.assignmentsFor(s,courier).find(a => a.currentStatus === 'IN_TRANSIT');
+  }
+  s = Courier.movementAction(s,courier,task.assignmentId,'ARRIVE',{...c,sealVerified:true});
+  const p = s.parcels.find(p => p.orderId === id);
+  s = Collect.identifyIncoming(s,staff,p.incomingCode,c);
+  const shelf = Collect.shelfAvailability(s,staff,p.packageType).find(l=>l.available);
+  s = Collect.receiveAndStore(s,staff,p.parcelId,{parcel:true,seal:true,undamaged:true,courier:true,count:1,stored:true,shelf:shelf.locationId},c);
+  const ready = s.parcels.find(x=>x.parcelId===p.parcelId);
+  assert.throws(()=>Collect.verifyCollection(s,staff,p.incomingCode,p.parcelId,c));
+  s = Collect.verifyCollection(s,staff,ready.collectionCredential.value,p.parcelId,c);
+  assert.equal(s.parcels.find(x=>x.parcelId===p.parcelId).collectStatus,'READY');
+  assert.throws(()=>Collect.releaseParcel(s,staff,p.parcelId,{parcel:true,condition:true,recipient:true,holderAnswer:'wrong'},c));
+  s = Collect.releaseParcel(s,staff,p.parcelId,{parcel:true,condition:true,recipient:true,holderAnswer:ready.collectionCredential.holderAnswer},c);
+  assert.equal(s.orders.find(o=>o.id===id).status,'Collected');
+  const count=s.custodyEvents.length;
+  s=Collect.releaseParcel(s,staff,p.parcelId,{},c);
+  assert.equal(s.custodyEvents.length,count);
+  assert.throws(()=>Collect.verifyCollection(s,staff,ready.collectionCredential.value,p.parcelId,c));
+});
+test('local accounts remain separated and privileged profiles require development mode',()=>{
+  let s=nativeSeed(now);s.baskets.guest=[{id:'guest-item'}];
+  s=localSignup(s,{id:'local-1',name:'Demo',email:'test@example.com',password:'demo-only'}, {salt:'salt',hash:'hash'});
+  assert.equal(basket(s).length,1);
+  assert.equal(JSON.stringify(s.accounts).includes('demo-only'),false);
+  s=switchProfile(s,'retailer-demo',true);assert.equal(basket(s).length,0);
+  assert.throws(()=>switchProfile(s,'admin-demo',false));
+  assert.throws(()=>localSignin(s,'test@example.com','wrong'));
+  s=localSignin(s,'test@example.com','hash');assert.equal(basket(s).length,1);
+});
+test('repository serializes concurrent writes and does not publish failed persistence',async()=>{
+  let raw=null,fail=false;
+  const storage={getItem:async()=>raw,setItem:async(_,v)=>{if(fail)throw Error('disk full');raw=v;}};
+  const repo=createRepository(storage,()=>nativeSeed(now));await repo.load();
+  await Promise.all([repo.commit(s=>({...s,counter:1})),repo.commit(s=>({...s,counter:s.counter+1}))]);
+  assert.equal(repo.snapshot().counter,2);
+  fail=true;await assert.rejects(repo.commit(s=>({...s,counter:3})));assert.equal(repo.snapshot().counter,2);
+  fail=false;const reopened=createRepository(storage,()=>{throw Error('must not reseed');});await reopened.load();assert.equal(reopened.snapshot().counter,2);
+});
+test('workspace URL rejects phone localhost and public insecure launch',()=>{
+  assert.throws(()=>workspaceUrl('http://localhost:5173','admin',true));
+  assert.throws(()=>workspaceUrl('http://example.com','admin',false));
+  assert.throws(()=>workspaceUrl('https://example.com','customer',true));
+  assert.equal(workspaceUrl('https://example.com/?credential=secret','superadmin',false),'https://example.com/control');
+});
