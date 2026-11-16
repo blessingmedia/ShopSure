@@ -111,3 +111,21 @@ separate fixture from the US$8 Harare–Gweru blazer quote. No app data was rese
 
 TypeScript, native lint and 8 component tests passed. ReUI C1–C4 clean. No new
 framework/dependency, synthetic commerce records or provider success was introduced.
+
+## Guest/authentication checkpoint
+
+Regression tests first reproduced guest wishlist saving, wrong Image Search return,
+and unguarded direct checkout. Added one shared native Customer access gate with
+allowlisted destinations and product/variant context. Authentication adopts the
+bag through the existing shared localSignin/localSignup rules. A pending wishlist
+save is idempotent and persists with authentication before returning to the original
+product. Browse/Home/categories remain guest-accessible.
+
+Added working password visibility and explicit local demo terms/privacy consent.
+Google/Apple retain unavailable-provider explanations; no OAuth success is faked.
+One-size products preselect their actual variant; unavailable sizes are disabled,
+and product cards count stocked sizes rather than the full size array.
+
+15 native component tests passed, including guest browse, protected wishlist,
+Image Search return, guest bag adoption, direct checkout gating, one-size selection,
+unavailable sizes and password visibility. TypeScript and native lint passed.

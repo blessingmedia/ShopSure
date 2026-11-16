@@ -34,6 +34,7 @@ import {
 } from "./ui";
 import { IconAction } from "./catalog";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { canShop, customerAction, CustomerAccess } from "./customer-access";
 export function Bag() {
   const t = useTokens();
   const { state, mutate, busy } = useDemo(),
@@ -85,9 +86,7 @@ export function Bag() {
             <Label meta>Delivery calculated at checkout.</Label>
             <Button
               title="Continue to checkout"
-              onPress={() =>
-                router.push(state.session ? "/checkout" : "/auth?next=checkout")
-              }
+              onPress={() => customerAction(state, { next: "checkout" })}
             />
           </>
         ) : undefined
@@ -213,6 +212,7 @@ export function Checkout() {
     [area, setArea] = useState(""),
     [error, setError] = useState("");
   if (!state) return null;
+  if (!canShop(state)) return <CustomerAccess intent={{ next: "checkout" }} />;
   const lines = basket(state),
     quote = quoteShipping(fulfillmentGroups(lines, state.catalog), town),
     subtotal = subtotalCents(lines, state.catalog);
@@ -402,6 +402,7 @@ export function Orders() {
   const { state } = useDemo(),
     { confirmed } = useLocalSearchParams();
   if (!state) return null;
+  if (!canShop(state)) return <CustomerAccess intent={{ next: "orders" }} />;
   const orders = state.orders.filter(
     (o: any) => state.session && o.customerId === state.session.id,
   );

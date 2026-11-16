@@ -21,6 +21,7 @@ import {
 } from "../src/ui";
 import { ProductGrid } from "../src/catalog";
 import { assets } from "../src/assets";
+import { canShop, CustomerAccess } from "../src/customer-access";
 async function descriptor(uri: string) {
   const manipulation = ImageManipulator.manipulate(uri);
   manipulation.resize({ width: 32, height: 32 });
@@ -45,6 +46,8 @@ export default function VisualSearch() {
     [busy, setBusy] = useState(false),
     cache = useRef(new Map<string, any>());
   if (!state) return null;
+  if (!canShop(state))
+    return <CustomerAccess intent={{ next: "visual-search" }} />;
   const search = async (uri: string) => {
     setBusy(true);
     setError("");

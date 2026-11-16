@@ -33,14 +33,33 @@ import {
 import { assets } from "../../src/assets";
 import { ZoomPhoto } from "../../src/zoom";
 import { IconAction } from "../../src/catalog";
+import { canShop, customerAction } from "../../src/customer-access";
 export default function ProductDetail() {
-  const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>(),
+  const {
+      id,
+      edit,
+      size: restoredSize,
+      color: restoredColor,
+    } = useLocalSearchParams<{
+      id: string;
+      edit?: string;
+      size?: string;
+      color?: string;
+    }>(),
     { state, mutate, busy } = useDemo();
   const p = state?.catalog.find((p) => p.id === id && p.status === "Published");
   const existing =
     state && edit ? basket(state).find((l: any) => l.sku === edit) : null;
-  const [size, setSize] = useState(existing?.size || ""),
-    [color, setColor] = useState(existing?.color || ""),
+  const [size, setSize] = useState(
+      existing?.size ||
+        restoredSize ||
+        (p?.sizes[0] === "One Size" ? "One Size" : ""),
+    ),
+    [color, setColor] = useState(
+      existing?.color ||
+        restoredColor ||
+        (p?.colors.length === 1 ? p.colors[0].name : ""),
+    ),
     [error, setError] = useState(""),
     [guide, setGuide] = useState(false),
     [zoom, setZoom] = useState<string | null>(null),
@@ -217,6 +236,26 @@ export default function ProductDetail() {
             <Button
               key={v}
               title={v}
+              accessibilityLabel={
+                p.variants.some(
+                  (variant) =>
+                    variant.size === v &&
+                    (!color || variant.color === color) &&
+                    variant.stock > 0 &&
+                    !variant.stockHold,
+                )
+                  ? v
+                  : `${v} · unavailable`
+              }
+              disabled={
+                !p.variants.some(
+                  (variant) =>
+                    variant.size === v &&
+                    (!color || variant.color === color) &&
+                    variant.stock > 0 &&
+                    !variant.stockHold,
+                )
+              }
               variant={v === size ? "primary" : "secondary"}
               onPress={() => {
                 setSize(v);
@@ -257,11 +296,20 @@ export default function ProductDetail() {
             : "Save to wishlist"
         }
         variant="secondary"
-        onPress={() =>
-          void mutate((s) => toggleWish(s, p.id)).catch((e) =>
-            setError(e.message),
-          )
-        }
+        onPress={() => {
+          if (!canShop(state))
+            customerAction(state, {
+              next: "save-wishlist",
+              productId: p.id,
+              size,
+              color,
+              edit,
+            });
+          else
+            void mutate((s) => toggleWish(s, p.id)).catch((e) =>
+              setError(e.message),
+            );
+        }}
       />
       <View style={{ gap: 12 }}>
         <Label strong>Product details</Label>

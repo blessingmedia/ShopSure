@@ -20,6 +20,7 @@ import {
   useTokens,
 } from "./ui";
 import { assets } from "./assets";
+import { canShop, customerAction, CustomerAccess } from "./customer-access";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 const categoryIcons: Record<string, IconName> = {
@@ -131,6 +132,9 @@ export function ProductTile({ product: p }: { product: Product }) {
   const [error, setError] = useState("");
   const saved = !!state?.wishlists[owner(state)]?.includes(p.id);
   const available = p.variants.some((v) => v.stock > 0 && !v.stockHold);
+  const availableSizeCount = new Set(
+    p.variants.filter((v) => v.stock > 0 && !v.stockHold).map((v) => v.size),
+  ).size;
   return (
     <View style={{ flex: 1, gap: 8 }}>
       <View>
@@ -152,7 +156,12 @@ export function ProductTile({ product: p }: { product: Product }) {
             label={`${saved ? "Unsave" : "Save"} ${p.name}`}
             selected={saved}
             onPress={() => {
-              if (!busy)
+              if (!canShop(state))
+                customerAction(state, {
+                  next: "save-wishlist",
+                  productId: p.id,
+                });
+              else if (!busy)
                 void mutate((s) => toggleWish(s, p.id)).catch((e) =>
                   setError(e.message),
                 );
@@ -211,7 +220,7 @@ export function ProductTile({ product: p }: { product: Product }) {
         {available
           ? p.sizes[0] === "One Size"
             ? "One Size"
-            : `${p.sizes.length} sizes available`
+            : `${availableSizeCount} sizes available`
           : "Currently unavailable"}
       </Label>
       {error && <Notice message={error} />}
@@ -228,6 +237,8 @@ export function Browse({ mode = "home" }: { mode?: string }) {
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState(params.category || "All");
   if (!state) return null;
+  if (mode === "wishlist" && !canShop(state))
+    return <CustomerAccess intent={{ next: "wishlist" }} />;
   const saved = state.wishlists[owner(state)] || [];
   const products = state.catalog.filter(
     (p) =>
@@ -324,7 +335,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
         <IconAction
           name="scan-outline"
           label="Image search"
-          onPress={() => router.push("/visual-search")}
+          onPress={() => customerAction(state, { next: "visual-search" })}
         />
       </View>
     </View>

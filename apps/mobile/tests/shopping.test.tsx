@@ -12,6 +12,10 @@ import { Notifications } from "../src/profile";
 import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { Listing } from "../src/studio";
+import { Checkout } from "../src/shopping";
+import { Browse } from "../src/catalog";
+import { router } from "expo-router";
+import { hashSync } from "bcryptjs";
 import { nativeSeed, switchProfile } from "@shopsure/core/demo/native.js";
 let mockState: any;
 let mockParams: Record<string, string> = { id: "tailored-blazer" };
@@ -66,6 +70,111 @@ beforeEach(() => {
   mockState = nativeSeed(1800000000000);
   mockParams = { id: "tailored-blazer" };
   mockMutate.mockClear();
+  jest.clearAllMocks();
+});
+
+test("guests browse categories without an authentication prompt", async () => {
+  await render(<Browse />);
+  await fireEvent.press(screen.getByLabelText("Browse Women"));
+  expect(screen.getByText("Women picks")).toBeTruthy();
+  expect(mockState.session).toBeNull();
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+test("saving a guest wishlist preserves the selected product and variant through the gate", async () => {
+  await render(<ProductDetail />);
+  await fireEvent.press(screen.getByText("M"));
+  await fireEvent.press(screen.getByText("Emerald"));
+  await fireEvent.press(screen.getByText("Save to wishlist"));
+  expect(mockState.wishlists.guest).toEqual([]);
+  expect(router.push).toHaveBeenCalledWith(
+    expect.objectContaining({
+      pathname: "/auth",
+      params: expect.objectContaining({
+        next: "save-wishlist",
+        productId: "tailored-blazer",
+        size: "M",
+        color: "Emerald",
+      }),
+    }),
+  );
+});
+
+test("customer authentication restores Image Search and adopts the guest bag once", async () => {
+  mockParams = { next: "visual-search" };
+  mockState.accounts.push({
+    id: "local-qa",
+    name: "QA Shopper",
+    contact: "qa@example.test",
+    role: "customer",
+    credential: {
+      algorithm: "bcrypt",
+      hash: hashSync("demo-only", 4),
+      salt: "fixture",
+    },
+  });
+  const p = mockState.catalog.find((p: any) => p.id === "tailored-blazer");
+  mockState.baskets.guest = [
+    {
+      id: p.id,
+      sku: p.variants[0].sku,
+      size: p.variants[0].size,
+      color: p.variants[0].color,
+      qty: 1,
+    },
+  ];
+  await render(<Auth />);
+  await fireEvent.changeText(
+    screen.getByLabelText("Email or phone"),
+    "qa@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Demo password"),
+    "demo-only",
+  );
+  await fireEvent.press(screen.getByText("Sign in to demo"));
+  await waitFor(() =>
+    expect(router.replace).toHaveBeenCalledWith("/visual-search"),
+  );
+  expect(mockState.baskets["local-qa"]).toHaveLength(1);
+  expect(mockState.baskets.guest).toEqual([]);
+});
+
+test("a directly opened guest checkout offers authentication before purchase controls", async () => {
+  await render(<Checkout />);
+  expect(screen.getByText("Sign in to continue")).toBeTruthy();
+  expect(screen.queryByText(/Place demo order/)).toBeNull();
+});
+test("one-size products select their real one-size variant", async () => {
+  mockParams = { id: "classic-handbag" };
+  await render(<ProductDetail />);
+  await fireEvent.press(screen.getByText("Add to Bag"));
+  await screen.findByText("Saved to your bag.");
+  expect(mockState.baskets.guest[0]).toMatchObject({
+    id: "classic-handbag",
+    size: "One Size",
+    color: "Black",
+  });
+});
+test("unavailable sizes cannot be selected", async () => {
+  const p = mockState.catalog.find((p: any) => p.id === "tailored-blazer");
+  p.variants
+    .filter((v: any) => v.size === "M")
+    .forEach((v: any) => {
+      v.stock = 0;
+    });
+  await render(<ProductDetail />);
+  expect(screen.getByLabelText("M · unavailable")).toBeDisabled();
+});
+test("password visibility is explicitly controlled", async () => {
+  await render(<Auth />);
+  expect(screen.getByLabelText("Demo password").props.secureTextEntry).toBe(
+    true,
+  );
+  await fireEvent.press(screen.getByLabelText("Show password"));
+  expect(screen.getByLabelText("Demo password").props.secureTextEntry).toBe(
+    false,
+  );
 });
 test("native product rejects an absent size, then adds the exact selected variant", async () => {
   await render(<ProductDetail />);

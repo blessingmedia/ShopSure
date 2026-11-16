@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { View, Pressable, Text } from "react-native";
+import React, { useState, useRef } from "react";
+import { View, Pressable, Text, Switch, Modal } from "react-native";
 import { Image } from "expo-image";
 import * as Crypto from "expo-crypto";
 import {
@@ -26,6 +26,11 @@ import {
 } from "./ui";
 import { assets } from "./assets";
 import { IconAction } from "./catalog";
+import {
+  CustomerIntent,
+  completeCustomerIntent,
+  customerDestination,
+} from "./customer-access";
 export const providerAdapters = {
   google: {
     configured: false,
@@ -51,8 +56,12 @@ async function legacyVerifier(password: string, salt: string) {
 }
 export function Auth() {
   const t = useTokens();
+  const lock = useRef(false);
+  const [showPassword, setShowPassword] = useState(false),
+    [agreed, setAgreed] = useState(false),
+    [terms, setTerms] = useState(false);
   const { state, mutate } = useDemo(),
-    { next } = useLocalSearchParams<{ next: string }>(),
+    intent = useLocalSearchParams<CustomerIntent>(),
     [mode, setMode] = useState<"login" | "signup" | "reset">("login"),
     [name, setName] = useState(""),
     [email, setEmail] = useState(""),
@@ -62,6 +71,8 @@ export function Auth() {
     [busy, setBusy] = useState(false);
   if (!state) return null;
   const submit = async () => {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     setError("");
     setNotice("");
@@ -72,13 +83,20 @@ export function Auth() {
         return;
       }
       if (mode === "signup") {
+        if (!agreed)
+          throw Error(
+            "Agree to the local demo terms before creating an account.",
+          );
         const salt = await genSalt(10),
           hash = await bcryptHash(password, salt);
         await mutate((s) =>
-          localSignup(
-            s,
-            { id: "local-" + Crypto.randomUUID(), name, email, password },
-            { salt, hash, algorithm: "bcrypt" },
+          completeCustomerIntent(
+            localSignup(
+              s,
+              { id: "local-" + Crypto.randomUUID(), name, email, password },
+              { salt, hash, algorithm: "bcrypt" },
+            ),
+            intent,
           ),
         );
       } else {
@@ -95,13 +113,17 @@ export function Auth() {
               ? account.credential.hash
               : ""
             : await legacyVerifier(password, account.credential.salt);
-        await mutate((s) => localSignin(s, email, hash));
+        await mutate((s) =>
+          completeCustomerIntent(localSignin(s, email, hash), intent),
+        );
       }
       setPassword("");
-      router.replace(next === "checkout" ? "/checkout" : "/(tabs)/profile");
+      if (intent.next === "save-wishlist" && router.canGoBack()) router.back();
+      else router.replace(customerDestination(intent));
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   };
@@ -184,13 +206,55 @@ export function Auth() {
             label="Demo password"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
+            secureTextEntry={!showPassword}
             autoCapitalize="none"
             autoComplete={
               mode === "signup" ? "new-password" : "current-password"
             }
             onSubmitEditing={() => void submit()}
           />
+        )}
+        {mode !== "reset" && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              showPassword ? "Hide password" : "Show password"
+            }
+            onPress={() => setShowPassword(!showPassword)}
+            style={{
+              minHeight: 44,
+              justifyContent: "center",
+              alignSelf: "flex-end",
+            }}
+          >
+            <Text style={{ fontSize: 14, color: t.primary }}>
+              {showPassword ? "Hide password" : "Show password"}
+            </Text>
+          </Pressable>
+        )}
+        {mode === "signup" && (
+          <View style={{ gap: 8 }}>
+            <Label meta>
+              Use at least 6 characters for your demo password.
+            </Label>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+            >
+              <Switch
+                accessibilityLabel="Agree to local demo terms"
+                value={agreed}
+                onValueChange={setAgreed}
+              />
+              <View style={{ flex: 1 }}>
+                <Label>I agree to the local demo terms.</Label>
+              </View>
+            </View>
+            <Button
+              title="Read demo terms & privacy"
+              variant="secondary"
+              onPress={() => setTerms(true)}
+            />
+          </View>
         )}
         {error && <Notice message={error} retry={() => void submit()} />}
         <Button
@@ -212,11 +276,14 @@ export function Auth() {
           title={
             mode === "signup"
               ? "Already have an account? Sign in"
-              : "New here? Sign Up"
+              : mode === "reset"
+                ? "Back to sign in"
+                : "New here? Sign Up"
           }
           variant="secondary"
           onPress={() => {
-            setMode(mode === "signup" ? "login" : "signup");
+            setMode(mode === "login" ? "signup" : "login");
+            setPassword("");
             setError("");
             setNotice("");
           }}
@@ -232,6 +299,27 @@ export function Auth() {
       <Label meta>
         Local demo identity · use fictional details and a demo-only password.
       </Label>
+      <Modal visible={terms} onRequestClose={() => setTerms(false)}>
+        <Screen title="Demo terms & privacy" back={false}>
+          <Card>
+            <Heading>Local demonstration only.</Heading>
+            <Label>
+              Use fictional contact details and a demo-only password. Accounts,
+              bags and orders stay on this device. No real payment or delivery
+              is arranged.
+            </Label>
+            <Label>
+              Optional photo tools process pictures locally and do not upload
+              them. Preview photos are not stored in your account.
+            </Label>
+            <Label>
+              Production terms, identity verification and privacy services are
+              not connected.
+            </Label>
+            <Button title="Done" onPress={() => setTerms(false)} />
+          </Card>
+        </Screen>
+      </Modal>
     </Screen>
   );
 }

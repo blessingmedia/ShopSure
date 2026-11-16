@@ -13,6 +13,7 @@ import {
 } from "@shopsure/core/demo/native.js";
 import { useDemo } from "./state";
 import { towns } from "@shopsure/core/data/config.js";
+import { customerAction } from "./customer-access";
 import {
   Screen,
   Card,
@@ -87,12 +88,12 @@ export function Profile() {
         <AccountRow
           title="Wishlist"
           icon="heart-outline"
-          onPress={() => router.push("/wishlist")}
+          onPress={() => customerAction(state, { next: "wishlist" })}
         />
         <AccountRow
           title="Orders & collection codes"
           icon="receipt-outline"
-          onPress={() => router.push("/orders")}
+          onPress={() => customerAction(state, { next: "orders" })}
         />
         <AccountRow
           title="Notifications"
