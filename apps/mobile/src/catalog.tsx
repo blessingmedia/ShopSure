@@ -3,6 +3,7 @@ import { View, ScrollView, Pressable, Text, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
+import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { router, useLocalSearchParams } from "expo-router";
 import { categories, lookIds } from "@shopsure/core/data/catalog.js";
 import { filterCatalog } from "@shopsure/core/domain/discovery.js";
@@ -326,6 +327,10 @@ export function Browse({ mode = "home" }: { mode?: string }) {
         <View style={{ gap: 8 }}>
           <Label meta>FIND YOUR FIT</Label>
           <Heading>Shop by category</Heading>
+          <Label meta>
+            Discover fashion from Zimbabwe's local sellers, curated for your
+            everyday and every occasion.
+          </Label>
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
           {categories.map((c) => (
@@ -334,30 +339,79 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Browse ${c.label}`}
                 onPress={() => more(c.id)}
+                style={{ borderRadius: 12, overflow: "hidden" }}
               >
                 <Photo
                   name={categoryPhotography[c.id]}
                   label={`${c.label} collection`}
-                  aspectRatio={0.83}
-                  fit="contain"
+                  aspectRatio={0.8}
+                  fit="cover"
                 />
+                <Svg
+                  pointerEvents="none"
+                  width="100%"
+                  height="100%"
+                  style={{ position: "absolute" }}
+                >
+                  <Defs>
+                    <LinearGradient
+                      id="categoryShade"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <Stop
+                        offset="35%"
+                        stopColor={t.photoShade}
+                        stopOpacity={0}
+                      />
+                      <Stop
+                        offset="100%"
+                        stopColor={t.photoShade}
+                        stopOpacity={0.8}
+                      />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect width="100%" height="100%" fill="url(#categoryShade)" />
+                </Svg>
                 <View
                   style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    paddingVertical: 12,
+                    position: "absolute",
+                    bottom: 16,
+                    left: 14,
+                    right: 14,
+                    gap: 6,
                   }}
                 >
                   <Ionicons
                     name={categoryIcons[c.id]}
                     size={20}
-                    color={t.primary}
+                    color={t.onPhoto}
                   />
-                  <View style={{ flex: 1 }}>
-                    <Label strong>{c.label}</Label>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: "Inter-Bold",
+                        fontSize: 16,
+                        color: t.onPhoto,
+                      }}
+                    >
+                      {c.label}
+                    </Text>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={20}
+                      color={t.onPhoto}
+                    />
                   </View>
-                  <Ionicons name="arrow-forward" size={20} color={t.primary} />
                 </View>
               </Pressable>
             </View>
@@ -581,45 +635,44 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           />
         </Row>
       )}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 12 }}
-      >
-        {(mode === "home"
-          ? categories
-          : [{ id: "All", label: "All" }, ...categories]
-        ).map((c) => (
-          <Pressable
-            key={c.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Browse ${c.label}`}
-            accessibilityState={{ selected: c.id === category }}
-            onPress={() => setCategory(category === c.id ? "All" : c.id)}
-            style={{ alignItems: "center", gap: 8, minWidth: 52 }}
-          >
-            <View
-              style={{
-                width: 52,
-                height: 48,
-                justifyContent: "center",
-                alignItems: "center",
-                borderRadius: 12,
-                backgroundColor: c.id === category ? t.accent : t.card,
-                borderWidth: 1,
-                borderColor: c.id === category ? t.primary : t.border,
-              }}
+      {mode !== "home" && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 12 }}
+        >
+          {[{ id: "All", label: "All" }, ...categories].map((c) => (
+            <Pressable
+              key={c.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Browse ${c.label}`}
+              accessibilityState={{ selected: c.id === category }}
+              onPress={() => setCategory(category === c.id ? "All" : c.id)}
+              style={{ alignItems: "center", gap: 8, minWidth: 52 }}
             >
-              <Ionicons
-                name={categoryIcons[c.id] || "grid-outline"}
-                size={23}
-                color={c.id === category ? t.primary : t.foreground}
-              />
-            </View>
-            <Label meta>{c.label}</Label>
-          </Pressable>
-        ))}
-      </ScrollView>
+              <View
+                style={{
+                  width: 52,
+                  height: 48,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  borderRadius: 12,
+                  backgroundColor: c.id === category ? t.accent : t.card,
+                  borderWidth: 1,
+                  borderColor: c.id === category ? t.primary : t.border,
+                }}
+              >
+                <Ionicons
+                  name={categoryIcons[c.id] || "grid-outline"}
+                  size={23}
+                  color={c.id === category ? t.primary : t.foreground}
+                />
+              </View>
+              <Label meta>{c.label}</Label>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
       {mode === "home" && (
         <>
           <View style={{ gap: 12 }}>

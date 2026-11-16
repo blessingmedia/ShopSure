@@ -10,6 +10,7 @@ import { Auth } from "../src/auth";
 import { Scanner } from "../src/scanner";
 import { Notifications, Preferences } from "../src/profile";
 import TryOn from "../app/try-on";
+import Look from "../app/look";
 import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { Listing } from "../src/studio";
@@ -81,12 +82,15 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-test("guests browse categories without an authentication prompt", async () => {
+test("guest Shop has no category tray and collection links stay accessible", async () => {
   await render(<Browse />);
-  await fireEvent.press(screen.getByLabelText("Browse Women"));
-  expect(screen.getByText("Women picks")).toBeTruthy();
+  expect(screen.queryByLabelText("Browse Women")).toBeNull();
+  await fireEvent.press(screen.getByLabelText("See more Women Picks"));
   expect(mockState.session).toBeNull();
-  expect(router.push).not.toHaveBeenCalled();
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/search",
+    params: { category: "Women", newOnly: "false" },
+  });
 });
 test("all native sort choices are reachable and change catalog ordering", async () => {
   await render(<Browse mode="search" />);
@@ -107,6 +111,66 @@ test("guest category tiles open the selected collection without authentication",
     params: { category: "Women", newOnly: "false" },
   });
   expect(mockState.session).toBeNull();
+});
+test("a guest configures the actual three-piece editorial look before adding it", async () => {
+  await render(<Look />);
+  expect(
+    screen.getByLabelText("Add complete look").props.accessibilityState
+      .disabled,
+  ).toBe(true);
+  for (const name of [
+    "Emerald Tailored Blazer",
+    "Ivory Camisole",
+    "Structured Handbag",
+  ]) {
+    await fireEvent.press(screen.getByLabelText(`Choose options for ${name}`));
+    if (name !== "Structured Handbag")
+      await fireEvent.press(screen.getByLabelText("Size M"));
+    await fireEvent.press(screen.getByText("Save outfit selection"));
+  }
+  await fireEvent.press(screen.getByText("Add complete look"));
+  await waitFor(() => expect(mockState.baskets.guest).toHaveLength(3));
+  expect(
+    mockState.baskets.guest.map((l: any) => [l.id, l.size, l.color]),
+  ).toEqual([
+    ["tailored-blazer", "M", "Emerald"],
+    ["ivory-camisole", "M", "Ivory"],
+    ["classic-handbag", "One Size", "Black"],
+  ]);
+  expect(router.push).toHaveBeenCalledWith("/(tabs)/bag");
+});
+test("changed stock rejects the entire outfit without a partial bag update", async () => {
+  await render(<Look />);
+  for (const name of [
+    "Emerald Tailored Blazer",
+    "Ivory Camisole",
+    "Structured Handbag",
+  ]) {
+    await fireEvent.press(screen.getByLabelText(`Choose options for ${name}`));
+    if (name !== "Structured Handbag")
+      await fireEvent.press(screen.getByLabelText("Size M"));
+    await fireEvent.press(screen.getByText("Save outfit selection"));
+  }
+  // Another operation holds the second piece after choices were made.
+  mockState = {
+    ...mockState,
+    catalog: mockState.catalog.map((p: any) =>
+      p.id === "ivory-camisole"
+        ? {
+            ...p,
+            variants: p.variants.map((v: any) =>
+              v.size === "M" ? { ...v, stockHold: true } : v,
+            ),
+          }
+        : p,
+    ),
+  };
+  await fireEvent.press(screen.getByText("Add complete look"));
+  await waitFor(() =>
+    expect(screen.getByText("This combination is out of stock.")).toBeTruthy(),
+  );
+  expect(mockState.baskets.guest).toEqual([]);
+  expect(router.push).not.toHaveBeenCalled();
 });
 
 test("saving a guest wishlist preserves the selected product and variant through the gate", async () => {

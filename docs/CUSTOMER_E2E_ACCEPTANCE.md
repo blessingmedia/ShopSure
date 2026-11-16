@@ -96,3 +96,24 @@ delivery, push, visual AI and virtual fitting remain unconnected. The local
 style-board preview does not dress the person or predict size/fit. Personal
 photos are never uploaded or stored in account snapshots; only app-cache copies
 are eligible for cleanup, with OS cache eviction as fallback on filesystem errors.
+
+## Latest prototype refinement (after USB recovery)
+
+Shop category tray removed at user request. Categories now uses all six approved
+photographs with shaded labels/arrows; Light/Dark initial and Dark scrolled states
+were captured and inspected. Women tile opened the correct six-style collection.
+See `verification/native-customer/after/categories-light.png`, `categories-dark.png`
+and `shop-without-category-tray-dark.png`.
+
+Shop the Look now matches the editorial composition with three shoppable markers.
+Normal phone taps selected M/Emerald, M/Ivory and One Size/Black and added all three
+to the bag at US$105. Evidence: `look-editorial-light.png`, `look-options-light.png`,
+`look-configured-light.png` and `look-bag-light.png`. Stock is rechecked inside one
+persisted existing-domain mutation; a changed-stock test confirms no partial add.
+
+Latest checks: 28 native tests, TypeScript/lint, ReUI self-checks and Hermes export
+passed (1,471 modules, 3.5 MB, 68 assets). The earlier final Doctor passed 20/20.
+USB debugging and Metro have recovered without resetting phone data. Remaining
+Customer visual/restart checks are active; the multi-item bag still needs a denser
+composition. Other dashboards are now explicitly in scope after Customer acceptance;
+see NATIVE_REFINEMENT_TRACKER.md. Dashboard A is not certified complete.

@@ -33,6 +33,8 @@ const light = {
   info: "#2869ba",
   danger: "#9c332b",
   overlay: "rgba(0, 0, 0, 0.38)",
+  photoShade: "#08160f",
+  onPhoto: "#ffffff",
 };
 const dark = {
   scheme: "dark" as const,
@@ -47,6 +49,8 @@ const dark = {
   info: "#8bbaff",
   danger: "#ffaaa0",
   overlay: "rgba(0, 0, 0, 0.6)",
+  photoShade: "#08160f",
+  onPhoto: "#ffffff",
 };
 export function useTokens() {
   const system = useColorScheme(),

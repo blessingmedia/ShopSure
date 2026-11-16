@@ -1,0 +1,70 @@
+# Native refinement tracker
+
+Latest steering: remove the category tray from Customer Shop; match Categories to
+the approved photographic prototype; refine every remaining screen, then all
+other dashboards. Preserve the existing app, rules and role separation.
+
+Each slice requires rendered reference inspection, before/after native evidence,
+working taps, relevant regression checks and a scoped remote checkpoint. An
+implementation check is not physical acceptance. No further approval is needed
+for the already authorized implementation and checkpoint work.
+
+## A - Customer first
+
+| Slice / dependency | Acceptance | Verification / likely files |
+| --- | --- | --- |
+| Shop and Categories / none | No Shop category tray; six prototype photographic tiles; guest category navigation | Component regression, physical light/dark initial and scrolled captures; catalog.tsx/ui.tsx |
+| Editorial Look / Shop | Actual editorial image and shoppable pieces; only valid published variants can enter bag | Native test and guest tap journey; app/look.tsx, customer look component |
+| Search, Trends, storefront, Wishlist / shared cards | Correct scoped results, sort/filter, empty and back state; no generic broken controls | Native tests and phone captures; catalog.tsx |
+| Product, gallery, guide, Bag / discovery | Correct selection, swipe/zoom, editing and totals; safe footer | Existing tests plus final theme/back captures; product route/shopping.tsx |
+| Auth, checkout, confirmation / Bag | Original intent and variants preserved; demo terms clear; one persisted order | Existing tests; guest checkout phone evidence already recorded |
+| Orders, tracking, receipt / checkout | Actual shared timeline, eligible credential, receipt after authorized release | Full new-order custody phone journey already recorded; final compact receipt capture pending |
+| Profile, preferences, account, support, notifications / account | Compact consistent screens, owner scope, local records, persistent theme and session | Existing tests plus restart/notification/theme phone sweep |
+| Image Search and Try-On / auth | Real local descriptor results; honest local comparison; cancellation and temporary-photo cleanup | Component/service tests and gallery/crop phone journey already recorded; final theme/back review |
+| Customer acceptance / all above | Complete visual/device checklist; no known core defects | Web/core/native tests, TypeScript/lint, Doctor, Android export; update visual audit and E2E acceptance |
+
+USB ADB recovered after bridge restart and cable reconnection. No automated input
+is sent after a failed foreground check. Metro is being restored without a data reset.
+
+## B - Retailer, after A acceptance
+
+Inventory Studio overview, products/listing/gallery, stock/variants, order detail,
+fulfillment and handoff, and store settings. Compare each with existing web Studio;
+refine one screen at a time with native primitives. Acceptance: no lost listing
+data, existing gallery selection works, exact order fulfillment and independent
+handoff acknowledgment remain valid. Verify native tests, shared custody tests,
+phone initial/scrolled/light/dark captures and scoped checkpoints.
+
+## C - Courier, after B acceptance
+
+Inventory assignments, pickup verification/inspection, handoff receipt, hub and
+centre legs. Refine one task stage at a time. Acceptance: role-scoped assignments,
+identifier/seal/count checks, independent acknowledgments and valid progression
+remain enforced. Verify shared tests and complete phone pickup-to-centre journey.
+
+## D - Collect, after C acceptance
+
+Inventory incoming receipt/storage, customer-credential verification, authorized
+release and receipt. Acceptance: distinct incoming/customer credentials, actual
+slot capacity, verification does not release, wrong PIN and reused code rejected.
+Verify shared tests and physical receiving/release journeys.
+
+## Operations and Control
+
+Retain responsive web workspaces. After native roles, inspect remaining views at
+phone and desktop widths, record concrete defects, and refine installed ReUI
+components without replacing dashboards or inventing records. Verify owner/role
+boundaries, responsive navigation, browser regression and build. Existing focused
+native-launcher/independent-session browser test passed in the Customer checkpoint.
+
+## Checkpoint status
+
+`3a79b70` was pushed to `feat/native-customer-excellence`: full collection evidence,
+privacy/navigation/sort/grid fixes, first photographic Categories implementation.
+The user's subsequent tray removal and category-overlay adjustment are being
+verified separately. Customer acceptance remains open; B/C/D are not redesigned.
+
+Latest implementation: Shop tray removed; Categories uses prototype imagery and
+shaded labels/arrows. Editorial Look now has three shoppable markers, actual variant
+selection and one atomic existing-domain bag update. 28 native tests, TypeScript
+and lint pass; physical review and the latest export are pending.
