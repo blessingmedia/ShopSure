@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   Modal,
   ScrollView,
@@ -34,7 +34,10 @@ import { assets } from "../../src/assets";
 import { ZoomPhoto } from "../../src/zoom";
 import { IconAction } from "../../src/catalog";
 import { canShop, customerAction } from "../../src/customer-access";
+import { eligibleForPreview } from "../../src/try-on-service";
 export default function ProductDetail() {
+  const gallery = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [unit, setUnit] = useState<"cm" | "in">("cm");
   const {
       id,
       edit,
@@ -74,6 +77,15 @@ export default function ProductDetail() {
       </Screen>
     );
   const selected = p.variants.find((v) => v.size === size && v.color === color);
+  const photos: string[] = p.colorImages?.[color] || p.gallery;
+  const measurement = (value: string) =>
+    unit === "in" && /\b(cm|mm)\b/.test(value)
+      ? value
+          .replace(/\d+(?:\.\d+)?/g, (number) =>
+            (Number(number) / (/\bmm\b/.test(value) ? 25.4 : 2.54)).toFixed(1),
+          )
+          .replace(/\b(cm|mm)\b/g, "in")
+      : value;
   const add = async () => {
     try {
       setError("");
@@ -156,6 +168,7 @@ export default function ProductDetail() {
     >
       <View style={{ gap: 8 }}>
         <ScrollView
+          ref={gallery}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
@@ -163,7 +176,7 @@ export default function ProductDetail() {
             setPage(Math.round(e.nativeEvent.contentOffset.x / galleryWidth))
           }
         >
-          {p.gallery.map((name: string, i: number) => (
+          {photos.map((name: string, i: number) => (
             <Pressable
               key={`${name}-${i}`}
               accessibilityRole="button"
@@ -188,14 +201,26 @@ export default function ProductDetail() {
           }}
         >
           <Label meta>
-            {page + 1} / {p.gallery.length} · Swipe to explore
+            {page + 1} / {photos.length} · Swipe to explore
           </Label>
           <Label meta>Tap to zoom</Label>
         </View>
       </View>
       <View style={{ gap: 8 }}>
         <Heading>{p.name}</Heading>
-        <Label meta>{p.seller || "ShopSure retailer"}</Label>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Visit ${p.seller || "ShopSure retailer"}`}
+          onPress={() =>
+            router.push({
+              pathname: "/store",
+              params: { sellerId: p.sellerId },
+            })
+          }
+          style={{ minHeight: 44, justifyContent: "center" }}
+        >
+          <Label meta>{p.seller || "ShopSure retailer"} →</Label>
+        </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Label strong>{money(p.priceCents)}</Label>
           {p.originalCents && (
@@ -226,7 +251,14 @@ export default function ProductDetail() {
             onPress={() => setGuide(true)}
             style={{ minHeight: 44, justifyContent: "center" }}
           >
-            <Text style={{ fontSize: 14, fontWeight: "600", color: t.primary }}>
+            <Text
+              style={{
+                fontSize: 14,
+                fontWeight: "600",
+                fontFamily: "Inter-SemiBold",
+                color: t.primary,
+              }}
+            >
               Size guide
             </Text>
           </Pressable>
@@ -236,6 +268,7 @@ export default function ProductDetail() {
             <Button
               key={v}
               title={v}
+              selected={v === size}
               accessibilityLabel={
                 p.variants.some(
                   (variant) =>
@@ -272,9 +305,12 @@ export default function ProductDetail() {
             <Button
               key={v.name}
               title={v.name}
+              selected={v.name === color}
               variant={v.name === color ? "primary" : "secondary"}
               onPress={() => {
                 setColor(v.name);
+                setPage(0);
+                gallery.current?.scrollTo({ x: 0, animated: false });
                 setAdded(false);
               }}
             />
@@ -311,6 +347,23 @@ export default function ProductDetail() {
             );
         }}
       />
+      {eligibleForPreview(p) && (
+        <View style={{ gap: 8 }}>
+          <Button
+            title="Try It On Me"
+            variant="secondary"
+            onPress={() =>
+              customerAction(state, {
+                next: "try-on",
+                productId: p.id,
+                size,
+                color,
+              })
+            }
+          />
+          <Label meta>Local demo style-board preview · no AI fitting.</Label>
+        </View>
+      )}
       <View style={{ gap: 12 }}>
         <Label strong>Product details</Label>
         <Label>{p.description}</Label>
@@ -323,20 +376,38 @@ export default function ProductDetail() {
       </View>
       <Modal
         visible={guide}
-        animationType="slide"
+        animationType="none"
         onRequestClose={() => setGuide(false)}
       >
         <Screen title="Size guide" back={false}>
+          <Row>
+            <Button
+              title="cm"
+              variant={unit === "cm" ? "primary" : "secondary"}
+              onPress={() => setUnit("cm")}
+            />
+            <Button
+              title="in"
+              variant={unit === "in" ? "primary" : "secondary"}
+              onPress={() => setUnit("in")}
+            />
+          </Row>
           <Label>
             {p.fit ||
               "Illustrative sizing only. Check garment measurements before choosing."}
           </Label>
           {p.sizeChart?.map((r: any) => (
             <Label key={r.size}>
-              {r.size} · UK {r.uk} · EU {r.eu} · {r.measurement}
+              {r.size} · UK {r.uk} · EU {r.eu} · {measurement(r.measurement)}
             </Label>
           ))}
-          {p.measurements && <Label>{p.measurements}</Label>}
+          {p.measurements && <Label>{measurement(p.measurements)}</Label>}
+          {!p.sizeChart?.length && !p.measurements && (
+            <Label>
+              No product measurements have been supplied. Ask the retailer
+              before choosing.
+            </Label>
+          )}
           <Button title="Done" onPress={() => setGuide(false)} />
         </Screen>
       </Modal>

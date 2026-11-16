@@ -18,9 +18,10 @@ import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
-import { useDemo } from "./state";
+import { useDemo, useOptionalDemo } from "./state";
 import { assets } from "./assets";
 const light = {
+  scheme: "light" as const,
   background: "#f7f6f2",
   card: "#ffffff",
   foreground: "#1c2622",
@@ -33,6 +34,7 @@ const light = {
   danger: "#9c332b",
 };
 const dark = {
+  scheme: "dark" as const,
   background: "#161d19",
   card: "#202822",
   foreground: "#eaf0e8",
@@ -45,7 +47,13 @@ const dark = {
   danger: "#ffaaa0",
 };
 export function useTokens() {
-  return useColorScheme() === "dark" ? dark : light;
+  const system = useColorScheme(),
+    state = useOptionalDemo()?.state;
+  const preference =
+    state?.preferences[state.session?.id || "guest"]?.appearance;
+  return preference === "dark" || (preference !== "light" && system === "dark")
+    ? dark
+    : light;
 }
 export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
 export function Label({
@@ -64,6 +72,7 @@ export function Label({
         color: meta ? t.muted : t.foreground,
         fontSize: meta ? 12 : 14,
         fontWeight: strong ? "600" : "400",
+        fontFamily: strong ? "Inter-SemiBold" : "Inter-Regular",
         lineHeight: meta ? 18 : 21,
       }}
     >
@@ -79,6 +88,7 @@ export function Heading({ children }: { children: React.ReactNode }) {
       style={{
         fontSize: 22,
         fontWeight: "600",
+        fontFamily: "Inter-SemiBold",
         letterSpacing: -0.4,
         color: t.foreground,
       }}
@@ -143,19 +153,21 @@ export function Button({
   variant = "primary",
   disabled = false,
   accessibilityLabel,
+  selected,
 }: {
   title: string;
   onPress: () => void;
   variant?: "primary" | "secondary" | "studio";
   disabled?: boolean;
   accessibilityLabel?: string;
+  selected?: boolean;
 }) {
   const t = useTokens();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || title}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -175,6 +187,7 @@ export function Button({
         style={{
           fontSize: 14,
           fontWeight: "600",
+          fontFamily: "Inter-SemiBold",
           textAlign: "center",
           color: variant === "secondary" ? t.foreground : t.onPrimary,
         }}
@@ -430,6 +443,7 @@ export const s = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
+    fontFamily: "Inter-Regular",
   },
   header: {
     flexDirection: "row",

@@ -1,5 +1,4 @@
-import React, { useRef, useState } from "react";
-import * as Picker from "expo-image-picker";
+﻿import React, { useEffect, useRef, useState } from "react";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import { decode } from "jpeg-js";
@@ -7,7 +6,7 @@ import {
   describePixels,
   rankVisualMatches,
 } from "@shopsure/core/services/visualFeatures.js";
-import { useDemo } from "../src/state";
+import { useDemo, Product } from "../src/state";
 import {
   Screen,
   Label,
@@ -18,10 +17,12 @@ import {
   Empty,
   Skeleton,
   Card,
+  Row,
 } from "../src/ui";
 import { ProductGrid } from "../src/catalog";
 import { assets } from "../src/assets";
 import { canShop, CustomerAccess } from "../src/customer-access";
+import { discardCustomerPhoto, useCustomerPhoto } from "../src/customer-photo";
 async function descriptor(uri: string) {
   const manipulation = ImageManipulator.manipulate(uri);
   manipulation.resize({ width: 32, height: 32 });
@@ -31,122 +32,188 @@ async function descriptor(uri: string) {
     compress: 0.95,
     base64: true,
   });
-  if (!result.base64) throw Error("Could not read the selected photo.");
-  const decoded = decode(
-    Uint8Array.from(atob(result.base64), (c) => c.charCodeAt(0)),
-    { useTArray: true, formatAsRGBA: true },
-  );
-  return describePixels(decoded.data, decoded.width, decoded.height);
+  try {
+    if (!result.base64) throw Error("Could not read the selected photo.");
+    const decoded = decode(
+      Uint8Array.from(atob(result.base64), (c) => c.charCodeAt(0)),
+      { useTArray: true, formatAsRGBA: true },
+    );
+    return describePixels(decoded.data, decoded.width, decoded.height);
+  } finally {
+    discardCustomerPhoto(result.uri);
+  }
 }
 export default function VisualSearch() {
   const { state } = useDemo(),
-    [photo, setPhoto] = useState(""),
-    [ids, setIds] = useState<string[] | null>(null),
+    media = useCustomerPhoto();
+  const [ids, setIds] = useState<string[] | null>(null),
+    [category, setCategory] = useState("All"),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    cache = useRef(new Map<string, any>());
+    [busy, setBusy] = useState(false);
+  const cache = useRef(new Map<string, any>()),
+    run = useRef(0);
+  useEffect(() => {
+    run.current++;
+    if (media.photo) {
+      setIds(null);
+      setCategory("All");
+    }
+    setBusy(false);
+  }, [media.photo]);
+  useEffect(
+    () => () => {
+      run.current++;
+    },
+    [],
+  );
   if (!state) return null;
   if (!canShop(state))
     return <CustomerAccess intent={{ next: "visual-search" }} />;
-  const search = async (uri: string) => {
+  const search = async () => {
+    if (!media.photo || busy) return;
+    const request = ++run.current;
     setBusy(true);
     setError("");
+    setIds(null);
     try {
-      const query = await descriptor(uri),
+      const query = await descriptor(media.photo),
         index = [];
       for (const p of state.catalog.filter((p) => p.status === "Published")) {
+        if (run.current !== request) return;
         let data = cache.current.get(p.image);
         if (!data) {
           const source = assets[p.image];
-          let imageUri = p.image;
+          let uri = p.image;
           if (source) {
             const asset = Asset.fromModule(source);
             await asset.downloadAsync();
-            imageUri = asset.localUri || asset.uri;
+            uri = asset.localUri || asset.uri;
           }
-          data = await descriptor(imageUri);
+          data = await descriptor(uri);
           cache.current.set(p.image, data);
         }
         index.push({ id: p.id, image: p.image, descriptor: data });
       }
-      setIds(rankVisualMatches(query, index).map((r: any) => r.id));
+      if (run.current === request)
+        setIds(rankVisualMatches(query, index).map((r: any) => r.id));
     } catch (e) {
-      setError((e as Error).message);
+      if (run.current === request) setError((e as Error).message);
     } finally {
-      setBusy(false);
+      if (run.current === request) setBusy(false);
     }
   };
-  const pick = async () => {
-    try {
-      const permission = await Picker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
-        throw Error(
-          "Gallery permission denied. Enable photo access in Android settings and retry.",
-        );
-      const result = await Picker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.7,
-      });
-      if (result.canceled) return;
-      const uri = result.assets[0].uri;
-      setPhoto(uri);
-      void search(uri);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
+  const ordered = (ids || [])
+    .map((id) =>
+      state.catalog.find((p) => p.id === id && p.status === "Published"),
+    )
+    .filter((p): p is Product => !!p);
   return (
     <Screen title="Image Search">
       <Card>
         <Heading>Find your inspiration.</Heading>
         <Label meta>
-          Compare colors and textures with styles in our catalog. Local demo
-          matching, not AI recognition. Your photo stays on this device.
+          Compare colors and textures with our catalog. Local demo matching, not
+          AI recognition. Your photo is never uploaded.
         </Label>
-        <Button
-          title="Choose photo from gallery"
-          disabled={busy}
-          onPress={() => void pick()}
-        />
+        <Row>
+          <Button
+            title="Camera"
+            disabled={busy || media.picking}
+            variant="secondary"
+            onPress={() => void media.choose("camera")}
+          />
+          <Button
+            title="Choose photo from gallery"
+            disabled={busy || media.picking}
+            onPress={() => void media.choose("gallery")}
+          />
+        </Row>
+        {media.picking && (
+          <Label meta>Choose a photo and crop it in the native picker.</Label>
+        )}
+        {media.error && (
+          <Notice
+            message={media.error}
+            retry={() => void media.choose("gallery")}
+          />
+        )}
       </Card>
-      {photo && (
-        <Photo
-          name={photo}
-          height={220}
-          fit="contain"
-          label="Your search photograph"
-        />
+      {!!media.photo && (
+        <>
+          <Photo
+            name={media.photo}
+            height={220}
+            fit="contain"
+            label="Your search photograph"
+          />
+          <Button
+            title="Find similar styles"
+            disabled={busy}
+            onPress={() => void search()}
+          />
+          <Button
+            title="Clear photo"
+            variant="secondary"
+            onPress={() => {
+              run.current++;
+              setBusy(false);
+              setIds(null);
+              media.clear();
+            }}
+          />
+        </>
       )}
       {busy && (
         <>
-          <Label>Comparing your photo with the catalog…</Label>
+          <Label>Comparing colors and textures…</Label>
           <Skeleton />
+          <Button
+            title="Cancel search"
+            variant="secondary"
+            onPress={() => {
+              run.current++;
+              setBusy(false);
+            }}
+          />
         </>
       )}
-      {error && (
-        <Notice
-          message={error}
-          retry={() => (photo ? void search(photo) : void pick())}
-        />
-      )}
+      {error && <Notice message={error} retry={() => void search()} />}
       {!busy && ids !== null && (
-        <Label strong>
-          {ids.length ? "Similar colors & textures" : "Search results"}
-        </Label>
+        <>
+          <Label strong>Similar colors & textures</Label>
+          {ordered.length > 0 && (
+            <Row>
+              {["All", ...new Set(ordered.map((p) => p.category))].map((c) => (
+                <Button
+                  key={c}
+                  title={c}
+                  variant={category === c ? "primary" : "secondary"}
+                  onPress={() => setCategory(c)}
+                />
+              ))}
+            </Row>
+          )}
+          {ordered.some(
+            (p) => category === "All" || p.category === category,
+          ) ? (
+            <ProductGrid
+              products={ordered.filter(
+                (p) => category === "All" || p.category === category,
+              )}
+            />
+          ) : (
+            <Empty
+              title="No close visual matches"
+              action="Try another photo"
+              onPress={() => void media.choose("gallery")}
+            />
+          )}
+        </>
       )}
-      {!busy &&
-        ids !== null &&
-        (ids.length ? (
-          <ProductGrid
-            products={state.catalog.filter((p) => ids.includes(p.id))}
-          />
-        ) : (
-          <Empty
-            title="No close visual matches"
-            action="Try another photo"
-            onPress={() => void pick()}
-          />
-        ))}
+      <Label meta>
+        Temporary photos are cleared when you leave this screen. Similar colors
+        do not guarantee a matching garment.
+      </Label>
     </Screen>
   );
 }

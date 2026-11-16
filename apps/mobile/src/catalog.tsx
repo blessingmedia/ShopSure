@@ -1,9 +1,10 @@
-﻿import React, { useState } from "react";
-import { View, ScrollView, Pressable, Text } from "react-native";
+import React, { useState, useEffect } from "react";
+import { View, ScrollView, Pressable, Text, Alert } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { categories, lookIds } from "@shopsure/core/data/catalog.js";
+import { filterCatalog } from "@shopsure/core/domain/discovery.js";
 import { owner, toggleWish } from "@shopsure/core/demo/native.js";
 import { useDemo, Product } from "./state";
 import {
@@ -90,6 +91,7 @@ export function SectionHeader({
           flex: 1,
           fontSize: 18,
           fontWeight: "700",
+          fontFamily: "Inter-Bold",
           letterSpacing: -0.5,
           color: t.foreground,
         }}
@@ -107,7 +109,14 @@ export function SectionHeader({
           gap: 4,
         }}
       >
-        <Text style={{ fontSize: 12, fontWeight: "600", color: t.primary }}>
+        <Text
+          style={{
+            fontSize: 12,
+            fontWeight: "600",
+            fontFamily: "Inter-SemiBold",
+            color: t.primary,
+          }}
+        >
           See More
         </Text>
         <Ionicons name="chevron-forward" size={16} color={t.primary} />
@@ -181,7 +190,12 @@ export function ProductTile({ product: p }: { product: Product }) {
             }}
           >
             <Text
-              style={{ fontSize: 12, fontWeight: "600", color: t.onPrimary }}
+              style={{
+                fontSize: 12,
+                fontWeight: "600",
+                fontFamily: "Inter-SemiBold",
+                color: t.onPrimary,
+              }}
             >
               {p.originalCents ? "SALE" : "NEW"}
             </Text>
@@ -233,22 +247,38 @@ export function Browse({ mode = "home" }: { mode?: string }) {
   const params = useLocalSearchParams<{
     category?: string;
     newOnly?: string;
+    sellerId?: string;
   }>();
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState(params.category || "All");
+  const [sort, setSort] = useState(mode === "trends" ? "newest" : "featured"),
+    [inStock, setInStock] = useState(false);
+  useEffect(() => {
+    if (params.category !== undefined) setCategory(params.category);
+  }, [params.category]);
   if (!state) return null;
   if (mode === "wishlist" && !canShop(state))
     return <CustomerAccess intent={{ next: "wishlist" }} />;
   const saved = state.wishlists[owner(state)] || [];
-  const products = state.catalog.filter(
-    (p) =>
-      p.status === "Published" &&
-      (mode !== "wishlist" || saved.includes(p.id)) &&
-      (mode !== "look" || lookIds.includes(p.id)) &&
-      (category === "All" || p.category === category) &&
-      (params.newOnly !== "true" || p.isNew) &&
-      `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()),
+  const products = filterCatalog(
+    state.catalog.filter(
+      (p) =>
+        p.status === "Published" &&
+        (mode !== "wishlist" || saved.includes(p.id)) &&
+        (mode !== "look" || lookIds.includes(p.id)) &&
+        (!params.sellerId || p.sellerId === params.sellerId) &&
+        (category === "All" || p.category === category) &&
+        (params.newOnly !== "true" || p.isNew) &&
+        `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()),
+    ),
+    { sort, inStock },
   );
+  const sortChoices = [
+    { text: "ShopSure edit", value: "featured" },
+    { text: "New arrivals", value: "newest" },
+    { text: "Price: low to high", value: "price-asc" },
+    { text: "Price: high to low", value: "price-desc" },
+  ];
   const more = (category = "All", newOnly = false) =>
     router.push({
       pathname: "/search",
@@ -345,15 +375,18 @@ export function Browse({ mode = "home" }: { mode?: string }) {
       title={
         mode === "home"
           ? "ShopSure"
-          : mode === "look"
-            ? "Shop the Look"
-            : mode === "wishlist"
-              ? "Your wishlist"
-              : mode === "categories"
-                ? "Categories"
-                : mode === "trends"
-                  ? "Trending styles"
-                  : "Search"
+          : mode === "store"
+            ? state.catalog.find((p) => p.sellerId === params.sellerId)
+                ?.seller || "Retailer storefront"
+            : mode === "look"
+              ? "Shop the Look"
+              : mode === "wishlist"
+                ? "Your wishlist"
+                : mode === "categories"
+                  ? "Categories"
+                  : mode === "trends"
+                    ? "Trending styles"
+                    : "Search"
       }
       back={!["home", "categories", "trends"].includes(mode)}
       header={mode === "home" ? homeHeader : undefined}
@@ -374,6 +407,8 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                   onPress={() => {
                     setQuery("");
                     setCategory("All");
+                    setInStock(false);
+                    setSort("featured");
                     if (mode === "wishlist") router.push("/(tabs)");
                   }}
                 />
@@ -402,6 +437,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                 fontSize: 12,
                 letterSpacing: 1.4,
                 fontWeight: "700",
+                fontFamily: "Inter-Bold",
                 color: t.primary,
               }}
             >
@@ -411,6 +447,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
               style={{
                 fontSize: 24,
                 fontWeight: "800",
+                fontFamily: "Inter-ExtraBold",
                 letterSpacing: -0.8,
                 lineHeight: 26,
                 color: t.foreground,
@@ -419,7 +456,14 @@ export function Browse({ mode = "home" }: { mode?: string }) {
               Fresh looks.{"\n"}Local finds.
             </Text>
             <Label meta>Fashion for every you.</Label>
-            <Text style={{ fontSize: 14, fontWeight: "600", color: t.primary }}>
+            <Text
+              style={{
+                fontSize: 14,
+                fontWeight: "600",
+                fontFamily: "Inter-SemiBold",
+                color: t.primary,
+              }}
+            >
               Shop the Look →
             </Text>
           </View>
@@ -439,6 +483,29 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           placeholder="Blazers, bags, shoes…"
           returnKeyType="search"
         />
+      )}
+      {mode !== "home" && (
+        <Row>
+          <Label meta>{products.length} styles</Label>
+          <Button
+            title="Sort styles"
+            variant="secondary"
+            onPress={() =>
+              Alert.alert("Sort styles", undefined, [
+                ...sortChoices.map((option) => ({
+                  text: (sort === option.value ? "✓ " : "") + option.text,
+                  onPress: () => setSort(option.value),
+                })),
+                { text: "Cancel", style: "cancel" },
+              ])
+            }
+          />
+          <Button
+            title={inStock ? "In stock only ✓" : "In stock only"}
+            variant={inStock ? "primary" : "secondary"}
+            onPress={() => setInStock(!inStock)}
+          />
+        </Row>
       )}
       <ScrollView
         horizontal

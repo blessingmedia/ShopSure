@@ -55,6 +55,7 @@ export function AccountRow({
           color: t.foreground,
           fontSize: 14,
           fontWeight: "500",
+          fontFamily: "Inter-Medium",
         }}
       >
         {title}
@@ -71,6 +72,13 @@ export function Profile() {
   return (
     <Screen title="Your space" back={false}>
       <Card>
+        {user?.role === "customer" && (
+          <AccountRow
+            title="Account details"
+            icon="person-outline"
+            onPress={() => customerAction(state, { next: "account" })}
+          />
+        )}
         <Heading>{user?.name || "Make it yours"}</Heading>
         <Label>
           {user
@@ -104,6 +112,11 @@ export function Profile() {
           title="Preferences"
           icon="settings-outline"
           onPress={() => router.push("/preferences")}
+        />
+        <AccountRow
+          title="Help & support"
+          icon="help-circle-outline"
+          onPress={() => router.push("/support")}
         />
       </Card>
       {user && user.role !== "customer" && (
@@ -317,6 +330,27 @@ export function Notifications() {
           <Card key={n.id}>
             <Label strong>{n.title}</Label>
             <Label>{n.body}</Label>
+            {n.at && (
+              <Label meta>
+                {new Date(n.at).toLocaleString()} · Recorded on this phone
+              </Label>
+            )}
+            {n.orderId &&
+              state.orders.some(
+                (o: any) =>
+                  o.id === n.orderId && o.customerId === state.session?.id,
+              ) && (
+                <Button
+                  title="View order"
+                  variant="secondary"
+                  onPress={() =>
+                    router.push({
+                      pathname: "/order/[id]",
+                      params: { id: n.orderId },
+                    })
+                  }
+                />
+              )}
             <Button
               title={n.read ? "Read" : "Mark read"}
               variant="secondary"
@@ -325,7 +359,9 @@ export function Notifications() {
                 void mutate((s) => ({
                   ...s,
                   notifications: s.notifications.map((x: any) =>
-                    x.id === n.id ? { ...x, read: true } : x,
+                    x.id === n.id && x.customerId === s.session?.id
+                      ? { ...x, read: true }
+                      : x,
                   ),
                 })).catch((e) => setError(e.message))
               }
@@ -387,6 +423,38 @@ export function Preferences() {
         <Label meta>
           These preferences do not subscribe to a production messaging service.
         </Label>
+      </Card>
+      <Card>
+        <Label strong>Appearance</Label>
+        <Row>
+          {(["system", "light", "dark"] as const).map((appearance) => (
+            <Button
+              key={appearance}
+              title={
+                appearance === "system"
+                  ? "System"
+                  : appearance === "light"
+                    ? "Light"
+                    : "Dark"
+              }
+              variant={
+                (prefs.appearance || "system") === appearance
+                  ? "primary"
+                  : "secondary"
+              }
+              onPress={() =>
+                void mutate((s) => ({
+                  ...s,
+                  preferences: {
+                    ...s.preferences,
+                    [id]: { ...s.preferences[id], appearance },
+                  },
+                })).catch((e) => setError(e.message))
+              }
+            />
+          ))}
+        </Row>
+        <Label meta>Saved for this local account.</Label>
       </Card>
       {error && <Notice message={error} />}
     </Screen>

@@ -15,13 +15,17 @@ def adb(*args):
 def guard():
     focus = adb("shell", "dumpsys", "window")
     current = next((line for line in focus.splitlines() if "mCurrentFocus=" in line), "")
-    if "host.exp.exponent/host.exp.exponent.experience.ExperienceActivity" not in current:
+    allowed = ["host.exp.exponent/host.exp.exponent.experience.ExperienceActivity", "host.exp.exponent/expo.modules.imagepicker.ExpoCropImageActivity"]
+    if args.picker:
+        allowed = ["com.google.android.photopicker/com.android.photopicker.MainActivity"]
+    if not any(activity in current for activity in allowed):
         raise SystemExit("Paused: ShopSure is not the foreground experience.")
 
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type"])
 parser.add_argument("value", nargs="?", default="")
+parser.add_argument("--picker", action="store_true", help="Guard the Android picker explicitly opened by ShopSure, never another app.")
 args = parser.parse_args()
 guard()
 if args.action in ("tree", "tap"):

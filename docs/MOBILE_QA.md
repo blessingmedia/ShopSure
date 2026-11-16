@@ -161,3 +161,20 @@ event clocks/identities at App lines 384, 432, 441, 578, 632, 712, 717, 720, 106
 1292, 1402, 1414 and 1630; and existing operational selects at
 `apps/web/src/screens/PortalScreen.jsx:329`, 522 and 609. File comments explain
 these retained contracts. No DOM implementation is imported into the native app.
+
+## Customer native refinement checkpoint
+
+See [visual audit](NATIVE_CUSTOMER_VISUAL_AUDIT.md) and
+[Customer acceptance](CUSTOMER_E2E_ACCEPTANCE.md) for the ongoing refinement pass.
+The previous device acceptance above remains a baseline; it is not substituted
+for the new screen-by-screen acceptance.
+
+Current automated checks: 113 web tests, 13 shared-core tests and 22 native tests
+passed; native TypeScript/lint passed. Android Hermes export passed (1,470 modules,
+3.4 MB, 68 assets). Current Doctor: 19/20, remote Expo configuration-schema fetch
+blocked by TLS/socket failures on two attempts. This is not reported as 20/20.
+
+New physical checks include exact guest M/Emerald bag restoration through sign-in,
+US$53 Harare–Gweru demo checkout, native image-search gallery/crop/results, honest
+local style-board comparison, account/support UI and measurement/storefront entry.
+Final light/dark sweep, restart and new-order operational progression are pending.

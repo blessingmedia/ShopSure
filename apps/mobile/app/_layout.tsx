@@ -3,9 +3,22 @@ import { Stack } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { View, AccessibilityInfo, Alert } from "react-native";
+import * as Font from "expo-font";
+import { customerFonts } from "../src/fonts";
 import { DemoProvider, useDemo, repository } from "../src/state";
 import { Button, Notice, Skeleton, useTokens } from "../src/ui";
 function Routes() {
+  const [fontsReady, setFontsReady] = useState(false),
+    [fontError, setFontError] = useState("");
+  const loadFonts = () => {
+    setFontError("");
+    void Font.loadAsync(customerFonts)
+      .then(() => setFontsReady(true))
+      .catch(() =>
+        setFontError("Could not load ShopSure typography. Please retry."),
+      );
+  };
+  useEffect(loadFonts, []);
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
@@ -17,13 +30,16 @@ function Routes() {
   }, []);
   const { state, error, reload } = useDemo(),
     t = useTokens();
-  if (!state)
+  if (!state || !fontsReady)
     return (
       <View style={{ flex: 1, backgroundColor: t.background, paddingTop: 60 }}>
-        {error ? (
+        {error || fontError ? (
           <>
-            <Notice message={error} retry={() => void reload()} />
-            {__DEV__ && (
+            <Notice
+              message={error || fontError}
+              retry={() => (fontError ? loadFonts() : void reload())}
+            />
+            {__DEV__ && error && (
               <Button
                 title="Reset incompatible demo data"
                 variant="secondary"
@@ -58,13 +74,16 @@ function Routes() {
       </View>
     );
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: reduced ? "fade" : "default",
-        contentStyle: { backgroundColor: t.background },
-      }}
-    />
+    <>
+      <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: reduced ? "fade" : "default",
+          contentStyle: { backgroundColor: t.background },
+        }}
+      />
+    </>
   );
 }
 export function ErrorBoundary({
@@ -87,7 +106,6 @@ export default function Layout() {
   return (
     <SafeAreaProvider>
       <DemoProvider>
-        <StatusBar style="auto" />
         <Routes />
       </DemoProvider>
     </SafeAreaProvider>

@@ -129,3 +129,43 @@ and product cards count stocked sizes rather than the full size array.
 15 native component tests passed, including guest browse, protected wishlist,
 Image Search return, guest bag adoption, direct checkout gating, one-size selection,
 unavailable sizes and password visibility. TypeScript and native lint passed.
+
+## Account, after-sales and premium implementation checkpoint
+
+- My Orders now opens an owner-scoped Order Details route; confirmation shows only
+  the just-created order. Tracking uses actual shared group statuses and events.
+- Cancellation invokes the existing SmartHandoff cancellation rule with a native
+  destructive confirmation. No return shipment or refund is claimed.
+- Account changes and local support requests use new owner-validated functions at
+  the existing shared native adapter boundary. Support explicitly stays local.
+- Actual newly placed orders record a private local notification, honoring the
+  existing local order-update preference. No synthetic/push events are added.
+- Camera/gallery use the installed Expo picker and native crop. Camera denial,
+  cancellation and app-cache-only cleanup are tested. Personal photos never enter
+  persisted account snapshots. Image Search preserves descriptor ranking and adds
+  working category filtering, cancellation and retry.
+- Try It On Me is an explicitly labeled local style-board comparison, behind a
+  replaceable service interface. It does not dress a person or calculate fit.
+- Added owner-scoped System/Light/Dark appearance, official web Inter static font
+  assets with SIL OFL license, stocked-size counts, disabled unavailable variants,
+  product-specific cm/in conversion, retailer storefronts and sort/stock controls.
+- Fixed a reproduced shared discovery defect: held variants no longer pass the
+  in-stock filter. Existing web behavior otherwise remains unchanged.
+
+Physical premium checks: gallery/crop → real local results (blazer first, dress
+second) → product; M/Emerald → Try It On Me → gallery/native crop → local
+comparison → return to the selected product. The personal-photo preview was
+inspected through native view state; no personal-photo screenshot is retained or
+pushed. Product fixture results are [captured](verification/native-customer/after/image-search-results.png).
+Some Expo Go captures include its Tools/Refreshing development overlay.
+
+The original initial Home capture was obscured by an external video. The usable
+`before/home-light.png` is the previously verified physical Home capture from
+`verification/mobile/android-home.png` at baseline bcb01dd; it is not a new capture.
+
+Checks: 22 native component/service tests, 13 shared-core tests, TypeScript and
+native lint passed. Android Hermes export passed with 1,470 modules, 3.4 MB bundle
+and 68 assets including the five local Inter weights. Expo Doctor completed 19/20;
+remote schema fetch failed twice with TLS/socket errors, so 20/20 is not claimed.
+ReUI C1–C3 clean. C4 retains the documented real credential/event clock in
+`src/state.tsx:59`. No DOM UI library or framework migration.

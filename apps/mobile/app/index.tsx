@@ -15,7 +15,7 @@ export default function Onboarding() {
         style={{ width: "100%", height: 90 }}
         contentFit="contain"
       />
-      <Photo name="splash-clean.webp" height={300} />
+      <Photo name="splash-clean.webp" height={300} fit="contain" />
       <Heading>Your style. Closer to home.</Heading>
       <Label>
         Discover fashion from local retailers. Follow your order all the way to
@@ -23,10 +23,19 @@ export default function Onboarding() {
       </Label>
       <Label meta>Harare–Gweru pilot · USD · Local demo</Label>
       <Button
-        title="Start exploring"
+        title="Start shopping"
         onPress={() =>
           void mutate((s) => ({ ...s, onboarded: true }))
             .then(() => router.replace("/(tabs)"))
+            .catch((e) => setError(e.message))
+        }
+      />
+      <Button
+        title="Sign in"
+        variant="secondary"
+        onPress={() =>
+          void mutate((s) => ({ ...s, onboarded: true }))
+            .then(() => router.replace("/auth"))
             .catch((e) => setError(e.message))
         }
       />

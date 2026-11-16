@@ -8,7 +8,8 @@ import {
 import ProductDetail from "../app/product/[id]";
 import { Auth } from "../src/auth";
 import { Scanner } from "../src/scanner";
-import { Notifications } from "../src/profile";
+import { Notifications, Preferences } from "../src/profile";
+import TryOn from "../app/try-on";
 import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { Listing } from "../src/studio";
@@ -24,6 +25,7 @@ const mockMutate = jest.fn(async (fn: any) => {
   return mockState;
 });
 jest.mock("../src/state", () => ({
+  useOptionalDemo: () => ({ state: mockState }),
   useDemo: () => ({
     state: mockState,
     mutate: mockMutate,
@@ -40,6 +42,7 @@ jest.mock("expo-router", () => ({
     replace: jest.fn(),
   },
   useLocalSearchParams: () => mockParams,
+  useFocusEffect: (effect: any) => require("react").useEffect(effect, [effect]),
 }));
 jest.mock("expo-image", () => ({ Image: require("react-native").View }));
 jest.mock("react-native-safe-area-context", () => ({
@@ -60,10 +63,14 @@ jest.mock("expo-image-picker", () => ({
   })),
 }));
 jest.mock("expo-file-system", () => ({
-  Paths: { document: "file:///documents" },
+  Paths: {
+    document: "file:///documents",
+    cache: { uri: "file:///app/cache/" },
+  },
   File: class {
     uri = "file:///documents/fixture.jpg";
     copy() {}
+    delete() {}
   },
 }));
 beforeEach(() => {
@@ -175,6 +182,45 @@ test("password visibility is explicitly controlled", async () => {
   expect(screen.getByLabelText("Demo password").props.secureTextEntry).toBe(
     false,
   );
+});
+test("size guide converts the supplied measurements without fabricating new data", async () => {
+  await render(<ProductDetail />);
+  await fireEvent.press(screen.getByLabelText("Size guide"));
+  await fireEvent.press(screen.getByText("in"));
+  expect(screen.getByText(/Chest 33.1–35.0; waist 26.0–28.0 in/)).toBeTruthy();
+});
+test("the product retailer opens its own storefront", async () => {
+  await render(<ProductDetail />);
+  await fireEvent.press(screen.getByLabelText("Visit ShopSure Boutique"));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/store",
+    params: { sellerId: "boutique" },
+  });
+});
+test("appearance preference persists per owner and updates native theme tokens", async () => {
+  const view = await render(<Preferences />);
+  const before = screen.getByText("Delivery location").props.style.color;
+  await fireEvent.press(screen.getByText("Dark"));
+  expect(mockState.preferences.guest.appearance).toBe("dark");
+  await view.rerender(<Preferences />);
+  expect(screen.getByText("Delivery location").props.style.color).not.toBe(
+    before,
+  );
+});
+test("try-on requires authentication and honestly displays a local comparison", async () => {
+  mockParams = { productId: "tailored-blazer", size: "M", color: "Emerald" };
+  const view = await render(<TryOn />);
+  expect(screen.getByText("Sign in to continue")).toBeTruthy();
+  expect(screen.queryByText("Camera")).toBeNull();
+  mockState = switchProfile(mockState, "customer-demo", true);
+  await view.rerender(<TryOn />);
+  expect(
+    screen.getByText("This is not an AI try-on or a size guarantee."),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByText("Choose photo from gallery"));
+  await screen.findByText("Show demo preview");
+  await fireEvent.press(screen.getByText("Show demo preview"));
+  expect(screen.getByText("Local style comparison")).toBeTruthy();
 });
 test("native product rejects an absent size, then adds the exact selected variant", async () => {
   await render(<ProductDetail />);

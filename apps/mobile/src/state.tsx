@@ -71,6 +71,7 @@ type Store = {
   ) => Promise<DemoState>;
 };
 const StoreContext = createContext<Store | null>(null);
+export const useOptionalDemo = () => useContext(StoreContext);
 export function DemoProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<DemoState | null>(null),
     [error, setError] = useState(""),

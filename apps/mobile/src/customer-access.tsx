@@ -10,6 +10,7 @@ export type CustomerIntent = {
   size?: string;
   color?: string;
   edit?: string;
+  orderId?: string;
 };
 export const canShop = (state: DemoState | null) =>
   !!state?.session && ["customer", "retailer"].includes(state.session.role);
@@ -29,6 +30,11 @@ export function customerDestination(intent: CustomerIntent): Href {
       return "/notifications";
     case "account":
       return "/account";
+    case "support":
+      return {
+        pathname: "/support",
+        params: { orderId: intent.orderId || "" },
+      };
     case "try-on":
       return {
         pathname: "/try-on",
