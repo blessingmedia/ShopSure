@@ -40,9 +40,9 @@ Everything below follows from that. The current code does many of the *rules* co
 
 ## 3. Paynow: what is and is not verified
 
-On 2026-11-17, `https://developers.paynow.co.zw/docs` returned **HTTP 403** to this session. No Paynow field name, endpoint, hash algorithm or status vocabulary is asserted as verified here.
+> **Update 2026-11-17 (stage 14):** the earlier HTTP 403 blocker is **resolved**. The official Paynow Developer Hub was retrieved later the same day and the initiation fields, hash algorithm, status vocabulary, polling/trace behaviour and sandbox scenarios are now **verified vendor facts** — see `14-source-audit.md` §3 and SRC-017–023. The table below is therefore largely confirmed, not speculative. The adapter contract is still required (vendor strings must never leak into the rest of the system), and Paynow remains **unimplemented in ShopSure** with no merchant credentials. Items such as settlement timing, refund API and status-query rate limits were **not** covered by the pages read and remain to confirm.
 
-Therefore this document specifies an **adapter contract** — the invariants ShopSure needs — and lists exactly what must be confirmed before implementation:
+This document specifies an **adapter contract** — the invariants ShopSure needs — and lists exactly what must be confirmed before implementation:
 
 | Must confirm | Why it matters |
 |---|---|

@@ -125,13 +125,13 @@ Effort key: **S** = small/well-understood, **M** = moderate, **L** = large/multi
 | **Goal** | A customer can pay in the sandbox and the server marks an order paid only after a verified status query; callbacks are idempotent and amount-checked |
 | **Requirements** | SS-PAY-001–014; ADR-18 |
 | **Owner** | Backend lead; finance for reconciliation; security for callback verification |
-| **Effort** | **XL** — external contract currently unretrieved (403) |
+| **Effort** | **XL** — no server/order store exists yet; documented API, but unimplemented integration and merchant onboarding |
 | **Cost lines to price** | Sandbox access; callback endpoint exposure; reconciliation tooling; provider support |
-| **Dependencies** | SL-03; D-PAY-01 (payment truth vote); **Paynow documentation must be obtained and every field in `06` §3 confirmed first** |
+| **Dependencies** | SL-03; D-PAY-01 (payment truth vote); D-06-01 (order projection); D-ARCH-03 (identity); Paynow merchant credentials. **Documentation blocker RESOLVED (stage 14, `14` §3, SRC-017–023): initiation fields, hash, statuses, polling/trace and sandbox scenarios are verified vendor facts.** |
 | **Exit gate** | Sandbox success, failure, timeout, duplicate-callback and amount-mismatch tests all pass; a daily reconciliation report has a variance field; no card data in schema or logs |
-| **Risks** | Unknown vendor contract; status-query rate limits or cost; callback signature scheme unverified; sandbox may not simulate all failures |
+| **Risks** | Status-query rate limits or cost (not confirmed by docs); settlement timing and refund API not confirmed; sandbox has no dedicated duplicate-callback scenario (simulate by replaying stored callbacks); `NotFound` trace must not be read as "not paid" |
 | **Rollback** | Payment flag off → orders remain `AWAITING_PAYMENT`; reservations expire and release |
-| **Hard stop** | Do not start until the vendor contract is retrieved and reviewed. This is a documentation blocker, not an implementation detail. |
+| **Hard stop** | Documentation no longer blocks (contract retrieved 2026-11-17). Still **do not start** until D-PAY-01, D-06-01, D-ARCH-03, SL-03 and Paynow sandbox credentials are in place. This is now an implementation/decision gate, not a documentation blocker. |
 
 ### SL-05 — No-contact enforcement and random credentials
 
@@ -281,7 +281,7 @@ Work-in-progress limit: **one slice in progress per owner**. A slice may not mov
 
 | # | Risk | Likelihood | Impact | Mitigation | Owner |
 |---|---|---|---|---|---|
-| R1 | Paynow contract remains unretrieved | High | High — blocks SL-04/05/06 | Escalate to owner for vendor documentation; keep adapter contract abstract | Product + backend |
+| R1 | Paynow merchant credentials / sandbox onboarding unavailable (contract itself now verified) | Medium | High — blocks SL-04/05/06 | Owner to arrange sandbox account; keep adapter contract abstract until credentials exist | Product + backend |
 | R2 | Identity bridge B1 fails claim mapping | Medium | High — blocks auth | B2 fallback (API-only reads), D-ARCH-03 | Backend |
 | R3 | Markup rule never decided | Medium | High — blocks all pricing | SL-00 gate; no price-bearing slice starts | Owner |
 | R4 | No named operational owners | High | High — production gate fails | Name seven owners from `07` §13 before SL-13 | Owner |

@@ -247,7 +247,7 @@ All rows are **Proposed** because this is a research-only pack. Where a blocker 
 
 1. **Markup rule undecided (G3)** blocks all price-dependent rows: SS-DISC-018, SS-COM-001/002/003, SS-PAY-004 and the look totals.
 2. **Identity bridge B1/B2 undecided (D-ARCH-03)** blocks stitched analytics (SS-AN-009) and every authenticated server event.
-3. **Paynow contract unretrieved (403)** blocks all `SS-PAY-*` from moving beyond specification.
+3. **Paynow contract — RESOLVED (stage 14).** The official docs were retrieved on 2026-11-17 (`14` §3, SRC-017–023); initiation fields, hash, status vocabulary, polling/trace and sandbox scenarios are verified vendor facts. `SS-PAY-*` remains blocked by **D-PAY-01, D-06-01, identity bridge D-ARCH-03, absence of a server/order store and Paynow credentials** — not by documentation access. Settlement timing, refund API and status-query rate limits were not covered and remain to confirm.
 4. **Lens retention undecided (Q-04-01)** blocks SS-VIS-006/007/018.
 5. **No test environment** exists for any row: no PostgreSQL, no API, no analytics SDK. "Named test" is a design, not evidence.
 6. **Telemetry naming — resolved:** `feed_eligibility_dropped` and `governance_audit` are now registered as internal operational counters (09 §4 rows 37–38), together with the look/complement and refund events that `05` §15 and `06` §14.2 already used. No telemetry cell in this matrix is now unresolvable (SR-02). Note that a *named* test is still a design, not an executed test.
@@ -255,5 +255,201 @@ All rows are **Proposed** because this is a research-only pack. Where a blocker 
 
 ---
 
-**Files written in this stage:** `Shein/outputs/10-acceptance-matrix.md`.
-**Next:** `11-delivery-roadmap.md` (phased vertical slices, cost/effort/risks/owners/dependencies).
+---
+
+## 6. Stage 5 — Evidence-to-implementation register (2026-11-17)
+
+This section adds the owner-requested columns from the next-run brief §70 to the inventory above. It records **evidence state**, not aspiration. Every value is filled from the actual worktree at `6e7ca42` and the primary re-verification in `14-source-audit.md`. **No row is upgraded to Verified by a passing or incomplete demo test suite.** A row reaches `Implemented` only with a cited commit path, `Tested` only with a dated run + environment, and `Production verified` only with named production evidence — none of which exists yet.
+
+### 6.1 Column rules and constant values
+
+| Column | Rule / value |
+|---|---|
+| Req | The `SS-*` requirement ID from §3 (all 137 appear exactly once). |
+| Problem | G1–G10 problem ID from `00-repo-audit.md` §8 (the only problem register in the pack). |
+| Evidence | Spec doc section (+ SRC ID where external primary evidence is relied upon). |
+| Decision | The **signed** decision ID — **none is Approved**; an open ID is named as a blocker, not as approval. |
+| Owner | Proposed code owner code (§6.2). Not assigned by an owner. |
+| Files | Actual tracked-file evidence at `6e7ca42` using the §1.2 vocabulary; `None` = nothing found. |
+| Test | The named test from §3 — a design, not an executed test. |
+| Result | `NR` = **Not run** for every row. No test in this pack was executed. |
+| Device | `None` for every row — no device/build proof exists. |
+| Priv/sec | Privacy/security assessment state: `NA` (not assessed), `Risk noted` (a demo anti-pattern is cited), or a specific invariant. |
+| Blocker | Blocker code (§6.3). Does not change the row status. |
+| Status | `Proposed` for every row. No state skipping. |
+| Time | `2026-11-17` audit date for every row. |
+
+**Global finding:** Result = `NR`, Device = `None`, Status = `Proposed`, Time = `2026-11-17` for all 137 rows. These are stated once here and repeated in each row for machine-readability.
+
+### 6.2 Proposed owner codes
+
+`O-BE` backend lead · `O-CL` client lead (web/mobile) · `O-QA` QA lead · `O-SEC` security lead · `O-FIN` finance lead · `O-DAT` data/analytics lead · `O-PM` product owner. All unassigned.
+
+### 6.3 Blocker codes (all decision-dependent; scoped per `15` §4)
+
+`BN` none of the eight decisions — local/demo implementation possible · `B1` Q-06-01 markup + D-06-01 projection + no backend · `B2` D-PAY-01 + D-06-01 + D-ARCH-03 + Paynow credentials + no backend · `B3` D-ARCH-03 identity bridge + no server authz tests · `B4` Q-04-01 Lens retention + G7 scope/vendor + consent · `B5` D-PAT-01/02 feed structure + G5 eligibility ownership · `B6` G6 SDK project + consent + D-ARCH-03 · `B7` G8 merchandising model + Q-06-01 for price · `B8` D-06-03 credential model + D-06-01 · `B9` Q-06-04 refund policy.
+
+### 6.4 Full register
+
+#### 6.4.1 Discovery `SS-DISC-*` and Looks `SS-LOOK-*`
+
+| Req | Problem | Evidence | Decision (signed) | Owner | Files (actual, 6e7ca42) | Test | Result | Device | Priv/sec | Blocker | Status | Time |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SS-DISC-001 | G5 | 02/03 | None (D-PAT-01 open) | O-BE/O-CL | Demo analogue: `apps/mobile/src/catalog.tsx:753-795` | Fresh install ≥ 12 cards, 100% eligible | NR | None | NA | B5 | Proposed | 2026-11-17 |
+| SS-DISC-002 | G5 | 02/03 §5.3 | None (eligibility owner open) | O-BE | Anti-pattern: `discovery.js:18-48` | Inject each violation; excluded in one request | NR | None | Risk noted | B5 | Proposed | 2026-11-17 |
+| SS-DISC-003 | G4 | 02/03 | None | O-BE | Spec only | Scroll 5 pages, id appears once | NR | None | NA | B5 | Proposed | 2026-11-17 |
+| SS-DISC-004 | G4 | 03 §5.7 | None | O-BE | Spec only | Two identical cursor calls identical | NR | None | NA (HMAC cursor) | B5 | Proposed | 2026-11-17 |
+| SS-DISC-005 | G4 | 02/03 | None | O-BE | Spec only | 0-event account, stocked town ≥ 8 cards | NR | None | No profile inferred | B5 | Proposed | 2026-11-17 |
+| SS-DISC-006 | G4 | 02/03 | Q-03-04 Open | O-BE/O-PM | Spec only | Skip → still ≥12; clear → contextual | NR | None | Consent invariant | B5 | Proposed | 2026-11-17 |
+| SS-DISC-007 | G4 | 02/03 §9 | Q-03-04 Open | O-BE | Spec only | Toggle off → personalized false | NR | None | Opt-out wins | B5 | Proposed | 2026-11-17 |
+| SS-DISC-008 | G4 | 03 §5.5 | None (ranking open) | O-BE | Spec only | ≤ 1 chip from allowed enum | NR | None | No sensitive inference | B5 | Proposed | 2026-11-17 |
+| SS-DISC-009 | G4 | 02/03 §5.6 | None | O-BE | Spec only | 20-window cap test | NR | None | NA | B5 | Proposed | 2026-11-17 |
+| SS-DISC-010 | G4 | 02/03 §5.6 | None | O-BE | Spec only | 20-window test | NR | None | NA | B5 | Proposed | 2026-11-17 |
+| SS-DISC-011 | G4 | 02/03 §5.6 | None | O-BE | Spec only | Cohort share test | NR | None | NA | B5 | Proposed | 2026-11-17 |
+| SS-DISC-012 | G1 | 02/03 §11 | None | O-CL | Spec only | Cached page banner; no stale eligibility served | NR | None | No stale eligibility | BN | Proposed | 2026-11-17 |
+| SS-DISC-013 | G5 | 03 §6.3 | None | O-PM/O-BE | Spec only | No stock → 3 actions | NR | None | No fabricated inventory | B5 | Proposed | 2026-11-17 |
+| SS-DISC-014 | G1 | 02/03 | None | O-CL | Spec only | Images off, layout intact, ≤ 60 KB JSON | NR | None | No extra PII (target) | BN | Proposed | 2026-11-17 |
+| SS-DISC-015 | G4 | 03 §6.6 | None | O-BE | Spec only | Hide removes 30 days; undo 5 s | NR | None | Scoped to caller | B5 | Proposed | 2026-11-17 |
+| SS-DISC-016 | G4/G6 | 03 §6.5 | None | O-BE/O-DAT | Spec only | 50% / 1 s threshold; replay no-op | NR | None | Server computes valid | B6 | Proposed | 2026-11-17 |
+| SS-DISC-017 | G5/G10 | 03 §12.4 | D-ARCH-03 Open | O-SEC/O-BE | Anti-pattern: `platformAccess.js:2-20` | Security test T-1 | NR | None | Risk noted (client trust) | B3 | Proposed | 2026-11-17 |
+| SS-DISC-018 | G3 | 03 §10 | Q-06-01 Open | O-BE/O-FIN | Anti-pattern: `native.js:241-243` | 100 items, zero delta | NR | None | Server price wins | B1 | Proposed | 2026-11-17 |
+| SS-DISC-019 | G4 | 03 §12.6 | None | O-CL | Demo analogue: mobile UI only | TalkBack names, font 200% | NR | None | NA (accessibility) | BN | Proposed | 2026-11-17 |
+| SS-DISC-020 | G4 | 03 §11 | None | O-BE | Spec only | Popularity off → recency+interest serve | NR | None | No false popular claim | B5 | Proposed | 2026-11-17 |
+| SS-LOOK-001 | G8 | 05 §8 | None | O-BE/O-PM | Demo analogue: `catalog.js:258` lookIds | Index excludes drafts | NR | None | NA | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-002 | G5/G8 | 05 §8 | None | O-BE | Spec only | Inject one violation per rule | NR | None | Eligibility join | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-003 | G8 | 05 §5 | None | O-CL | Anti-pattern: `customer-look.tsx:31-35` | 2 px at 3 widths | NR | None | NA | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-004 | G8 | 05 §8 | None | O-BE | Demo analogue: `customer-look.tsx:36-44` | Variant test | NR | None | NA | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-005 | G1/G8 | 05 §10 | None | O-BE | Spec only | Exactly one line | NR | None | Server price | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-006 | G1/G8 | 05 §10 | None | O-BE | Spec only | Only available added | NR | None | Per-line outcomes | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-007 | G3 | 05 §8 | Q-06-01 Open | O-BE/O-FIN | Spec only | Variant change updates total | NR | None | Client cannot set amount | B1 | Proposed | 2026-11-17 |
+| SS-LOOK-008 | G8 | 05 §9 | None | O-BE | Spec only | 4 of 5 message | NR | None | No silent omission | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-009 | G8 | 05 §8 | D-05-01 Open | O-PM/O-BE | Spec only | Copy lint + cart lines | NR | None | Independent lines | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-010 | G8 | 05 §8 | None (media rights owner) | O-PM | None | Publish rejected without ref | NR | None | Rights recorded | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-011 | G8/G10 | 05 §6 | D-ARCH-03 Open | O-SEC | Spec only | 403 on self-publish | NR | None | Curator ≠ moderator | B3 | Proposed | 2026-11-17 |
+| SS-LOOK-012 | G8 | 05 §8 | None | O-BE | Spec only | 410 on detail | NR | None | NA | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-013 | G8 | 05 §7 | None | O-BE | Spec only | Substitute labelled | NR | None | Never auto-added | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-014 | G8 | 05 §6 | None | O-BE | Spec only | Constraint test | NR | None | Re-review on de-anchor | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-015 | G8 | 05 §14 | None | O-BE | Spec only | 2-retailer message | NR | None | No retailer contact | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-016 | G8 | 05 §17 | None | O-CL | Spec only | Screen reader all items | NR | None | Not pins-only | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-017 | G1/G8 | 05 §9 | None | O-CL | Spec only | Staleness banner | NR | None | Add disabled when stale | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-018 | G8 | 05 §8 | None | O-PM | None | Report creates record | NR | None | No photo in telemetry | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-019 | G6/G8 | 05 §15 | None | O-DAT | None | Events with look id/slot | NR | None | No PII in events | B6 | Proposed | 2026-11-17 |
+| SS-LOOK-020 | G8 | 05 §6 | None | O-BE | Spec only | Anchor removed → index out | NR | None | Auto-withdrawal | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-021 | G8 | 05 §12 | None | O-BE | None | Missing anchor 400 | NR | None | No fallback | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-022 | G8 | 05 §11 | None | O-BE | None | Per anchor type | NR | None | NA | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-023 | G5/G8 | 05 §12 | None | O-BE | None | Injection test | NR | None | Only eligible | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-024 | G8 | 05 §12 | None | O-BE | None | Size M test | NR | None | Every item has size | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-025 | G8 | 05 §11.4 | None (ADR-24 selected) | O-BE | None | Reason cites tag | NR | None | No invented reason | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-026 | G8 | 05 §12 | None | O-BE | None | Casual anchor test | NR | None | No formality conflation | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-027 | G3/G8 | 05 §12 | Q-06-01 Open | O-BE/O-FIN | None | Boundary test | NR | None | Server price | B1 | Proposed | 2026-11-17 |
+| SS-LOOK-028 | G8 | 05 §12 | None | O-BE | None | Top-5 test | NR | None | NA | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-029 | G7/G10 | 05 §12 | None (ADR-24 selected) | O-BE | None | Unknown field 400 | NR | None | No sensitive inference | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-030 | G8 | 05 §12 | None | O-BE | None | Two calls equal | NR | None | NA | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-031 | G8 | 05 §12 | None | O-BE | None | Empty reason | NR | None | No partial sold as complete | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-032 | G3/G8 | 05 §12 | Q-06-01 Open | O-BE/O-FIN | None | Tamper test | NR | None | Client amount rejected | B1 | Proposed | 2026-11-17 |
+| SS-LOOK-033 | G8 | 05 §14 | None | O-BE | None | Message test | NR | None | No contact fields | B7 | Proposed | 2026-11-17 |
+| SS-LOOK-034 | G8 | 05 §12 | None | O-BE | None | p95 ≤ 400 ms target | NR | None | No unbounded combos | B7 | Proposed | 2026-11-17 |
+
+#### 6.4.2 Visual search `SS-VIS-*` and Commerce `SS-COM-*`
+
+| Req | Problem | Evidence | Decision (signed) | Owner | Files (actual, 6e7ca42) | Test | Result | Device | Priv/sec | Blocker | Status | Time |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SS-VIS-001 | G7 | 04 §6 | None (consent owner) | O-BE/O-CL | Demo analogue: `visualFeatures.js:1-2` | No camera before consent | NR | None | Consent before processing | B4 | Proposed | 2026-11-17 |
+| SS-VIS-002 | G7 | 04 §7 | None | O-CL | Spec only | Decline → Discover works | NR | None | No error trap | B4 | Proposed | 2026-11-17 |
+| SS-VIS-003 | G7 | 04 §10 | None | O-BE/O-CL | Demo analogue: `visual-search.tsx:115-117` | Network capture | NR | None | Zero image bytes by default | B4 | Proposed | 2026-11-17 |
+| SS-VIS-004 | G7/G10 | 04 §11 | None | O-BE | None | GPS fixture | NR | None | Strip EXIF | B4 | Proposed | 2026-11-17 |
+| SS-VIS-005 | G7 | 04 §12 | None | O-BE/O-CL | None | 6 MB test | NR | None | Size/type bounds | B4 | Proposed | 2026-11-17 |
+| SS-VIS-006 | G7/G10 | 04 §11.3 | Q-04-01 Open | O-BE | None | Zero stale objects | NR | None | TTL purge | B4 | Proposed | 2026-11-17 |
+| SS-VIS-007 | G7/G10 | 04 §12 | Q-04-01 Open | O-BE | None | Delete + re-get | NR | None | Repeat GET 404 | B4 | Proposed | 2026-11-17 |
+| SS-VIS-008 | G5/G7 | 04 §8 | None | O-BE | None | Injection test | NR | None | Eligible results only | B4 | Proposed | 2026-11-17 |
+| SS-VIS-009 | G7 | 04 §8 | None | O-PM | Spec only | Copy scan | NR | None | No exact-match claim | B4 | Proposed | 2026-11-17 |
+| SS-VIS-010 | G7 | 04 §9 | None | O-BE | Demo analogue: `visualFeatures.js:76-99` | Blank wall test | NR | None | No fabricated results | B4 | Proposed | 2026-11-17 |
+| SS-VIS-011 | G7/G10 | 04 §9 | None (ADR-24 selected) | O-BE | None | Face fixture | NR | None | No face features stored | B4 | Proposed | 2026-11-17 |
+| SS-VIS-012 | G7 | 04 §7.3 | None | O-BE | Spec only | Colour/price filter | NR | None | Request reflects filter | B4 | Proposed | 2026-11-17 |
+| SS-VIS-013 | G3/G7 | 04 §8 | Q-06-01 Open (if price shown) | O-BE | Spec only | Price equality | NR | None | No Lens price | B1/B4 | Proposed | 2026-11-17 |
+| SS-VIS-014 | G1/G7 | 04 §8 | None | O-CL | Spec only | Airplane mode | NR | None | No spinner loop | B4 | Proposed | 2026-11-17 |
+| SS-VIS-015 | G7 | 04 §14 | None | O-CL | None | Camera denied test | NR | None | Screen reader operable | B4 | Proposed | 2026-11-17 |
+| SS-VIS-016 | G7 | 04 §13 | None | O-PM | None | Report test | NR | None | No photo in telemetry | B4 | Proposed | 2026-11-17 |
+| SS-VIS-017 | G7 | 04 §15 | None | O-CL | Spec only | Byte measurement | NR | None | 300 KB upload target | B4 | Proposed | 2026-11-17 |
+| SS-VIS-018 | G7/G10 | 04 §6 | Q-04-01 Open | O-BE | None | Withdraw test | NR | None | Images deleted, entry off | B4 | Proposed | 2026-11-17 |
+| SS-COM-001 | G1/G3 | 06 §7 | Q-06-01 Open | O-BE/O-FIN | Anti-pattern: `native.js:241-243` | 100 orders match formula | NR | None | Client price rejected | B1 | Proposed | 2026-11-17 |
+| SS-COM-002 | G3 | 06 §7 | Q-06-01 Open | O-BE | Anti-pattern: `smartHandoff.js:112-116` | Tamper test | NR | None | total → 422 | B1 | Proposed | 2026-11-17 |
+| SS-COM-003 | G3 | 06 §7 | Q-06-01 Open | O-BE | None | Change between cart/order | NR | None | 409 PRICE_CHANGED | B1 | Proposed | 2026-11-17 |
+| SS-COM-004 | G1 | 06 §8.2 | None (no backend) | O-BE | Demo analogue: `inventory.js:19-63` | Concurrent last unit | NR | None | No oversell | B1 | Proposed | 2026-11-17 |
+| SS-COM-005 | G1 | 06 §6.2 | Q-06-03 Open (TTL) | O-BE | None | TTL test | NR | None | Stock returned | B1 | Proposed | 2026-11-17 |
+| SS-COM-006 | G1 | 06 §4.2 | None | O-BE | None | Duplicate key | NR | None | One order per key | B1 | Proposed | 2026-11-17 |
+| SS-COM-007 | G1 | 06 §4.1 | D-06-01 Open | O-BE | Anti-pattern: 3 writers `orderState.js`, `smartHandoff.js`, `collect.js` | Write-path scan | NR | None | No direct status write | B1 | Proposed | 2026-11-17 |
+| SS-COM-008 | G1 | 06 §12 | None | O-BE | Spec only | Choice test | NR | None | No silent partial charge | BN | Proposed | 2026-11-17 |
+| SS-COM-009 | G2/G9 | 06 §12.2 | Q-06-04 Open | O-BE/O-FIN | Spec only | Cancel after pay | NR | None | Both reflected | B9 | Proposed | 2026-11-17 |
+| SS-COM-010 | G1/G2 | 06 §13.2 | None | O-BE/O-FIN | None | Total equality | NR | None | Credit note not edit | B1 | Proposed | 2026-11-17 |
+| SS-COM-011 | G1 | 06 §13.1 | None | O-BE | Demo analogue: `native.js:234` | State-change sweep | NR | None | Actor/reason/time | B1 | Proposed | 2026-11-17 |
+| SS-COM-012 | G1 | 06 §12.3 | None (ADR-14 open) | O-BE | None | Kill worker test | NR | None | Worker down ≠ block | BN | Proposed | 2026-11-17 |
+| SS-COM-013 | G1/G10 | 06 §12.4 | D-06-03 Open | O-BE/O-SEC | Anti-pattern: online always true `state.tsx:60` | Offline accept | NR | None | Conditional update | B8 | Proposed | 2026-11-17 |
+| SS-COM-014 | G1 | 06 §8 | None (ADR-11 route open) | O-BE | Demo analogue: `commerce.js:3-24` | Uncovered town | NR | None | Uncovered town rejected | B1 | Proposed | 2026-11-17 |
+| SS-COM-015 | G2/G9 | 06 §11 | Q-06-04 Open | O-BE/O-FIN | None | Over-refund test | NR | None | 422 over-refund | B9 | Proposed | 2026-11-17 |
+| SS-COM-016 | G1/G10 | 06 §8.3 | D-06-03 Open | O-SEC/O-BE | Demo analogue: `smartHandoff.js:388-462` | QR/code replay | NR | None | Replay rejected 100% | B8 | Proposed | 2026-11-17 |
+| SS-COM-017 | G1 | 06 §12.1 | None | O-PM | None | Enumeration test | NR | None | Owner/SLA/code | BN | Proposed | 2026-11-17 |
+| SS-COM-018 | G10 | 06 §9 | D-ARCH-03 Open | O-SEC/O-BE | Spec only | Cross-seller test | NR | None | Wrong seller 404 | B3 | Proposed | 2026-11-17 |
+| SS-COM-019 | G10 | 06 §10 | D-ARCH-03 Open | O-SEC/O-BE | Anti-pattern: `native.js:217-240` | DTO field scan | NR | None | No PII to retailers | B3 | Proposed | 2026-11-17 |
+| SS-COM-020 | G1 | 06 §14.1 | D-ARCH-03 Open | O-BE | None | Reinstall + sign in | NR | None | Auth required | B3 | Proposed | 2026-11-17 |
+
+#### 6.4.3 Payments `SS-PAY-*`, Security `SS-SEC-*` and Analytics `SS-AN-*`
+
+| Req | Problem | Evidence | Decision (signed) | Owner | Files (actual, 6e7ca42) | Test | Result | Device | Priv/sec | Blocker | Status | Time |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SS-PAY-001 | G2 | 06 §8.1, SRC-021 | D-PAY-01 Open | O-BE/O-FIN | None | Verify-path test | NR | None | Callback alone insufficient | B2 | Proposed | 2026-11-17 |
+| SS-PAY-002 | G2 | 06 §11, SRC-021 | D-PAY-01 Open | O-BE | None | S-06-04 | NR | None | Replay idempotent | B2 | Proposed | 2026-11-17 |
+| SS-PAY-003 | G2 | 06 §8.1, SRC-019/020 | D-PAY-01 Open | O-SEC/O-BE | None | Forged → 401 | NR | None | Hash validated | B2 | Proposed | 2026-11-17 |
+| SS-PAY-004 | G2/G3 | 06 §11, SRC-021 | D-PAY-01 + Q-06-01 Open | O-BE/O-FIN | None | PAYMENT_MISMATCH hold | NR | None | Amount compared | B2 | Proposed | 2026-11-17 |
+| SS-PAY-005 | G2 | 06 §8.1, SRC-022 | D-PAY-01 Open | O-BE | None | Never paid early | NR | None | Pending honest | B2 | Proposed | 2026-11-17 |
+| SS-PAY-006 | G2 | 06 §8.1, SRC-018 | None | O-BE | None | Duplicate key | NR | None | Same provider ref | B2 | Proposed | 2026-11-17 |
+| SS-PAY-007 | G2 | 06 §6.1 | Q-06-03 TTL Open | O-BE | None | TTL test | NR | None | Order cancels, stock frees | B2 | Proposed | 2026-11-17 |
+| SS-PAY-008 | G2/G9 | 06 §8.1 | Q-06-04 Open | O-BE/O-FIN | None | Refund test | NR | None | Status only on confirm | B2/B9 | Proposed | 2026-11-17 |
+| SS-PAY-009 | G2/G3 | 06 §7, SRC-018 | Q-06-01 Open | O-BE/O-FIN | None | Mixed test | NR | None | Integer minor units | B1/B2 | Proposed | 2026-11-17 |
+| SS-PAY-010 | G2/G10 | 06 §11, SRC-017 | None | O-SEC | None | log lint / Scan test | NR | None | No PAN/CVV; keys server-only | B2 | Proposed | 2026-11-17 |
+| SS-PAY-011 | G2 | 06 §8.1, SRC-023 | None (credentials missing) | O-BE/O-FIN | None | Cross-env test | NR | None | Sandbox/prod separated | B2 | Proposed | 2026-11-17 |
+| SS-PAY-012 | G2 | 06 §13 | None | O-FIN | None | Report test | NR | None | Variance field | B2 | Proposed | 2026-11-17 |
+| SS-PAY-013 | G2 | 06 §11 | None | O-BE | None | Retry test | NR | None | No second order | B2 | Proposed | 2026-11-17 |
+| SS-PAY-014 | G2 | 06 §14.2, SRC-021 | D-PAY-01 Open | O-CL/O-BE | None | T-09-08 | NR | None | No optimistic paid | B2 | Proposed | 2026-11-17 |
+| SS-PAY-015 | G2/G9 | 06 §14.2 | Q-06-04 Open | O-CL/O-BE | None | UI state test | NR | None | Refund states visible | B2/B9 | Proposed | 2026-11-17 |
+| SS-SEC-001 | G10 | 06 §10 | None | O-BE/O-SEC | Spec only | 10 surface tests | NR | None | No contact fields | BN | Proposed | 2026-11-17 |
+| SS-SEC-002 | G10 | 06 §10 | D-ARCH-03 Open | O-BE/O-SEC | Anti-pattern: `native.js:217-240` | DTO test | NR | None | Pickup order no address | B3 | Proposed | 2026-11-17 |
+| SS-SEC-003 | G10 | 06 §10.1 | None | O-BE | Spec only | Pattern test | NR | None | Free-text blocked | BN | Proposed | 2026-11-17 |
+| SS-SEC-004 | G10 | 06 §10.1 | D-06-03 Open | O-SEC | Demo analogue: `src/qr.tsx:15-25` | Decode test | NR | None | Minimal payload | B8 | Proposed | 2026-11-17 |
+| SS-SEC-005 | G10 | 06 §10.1 | None | O-BE | Spec only | Router test | NR | None | No contact in deep link | BN | Proposed | 2026-11-17 |
+| SS-SEC-006 | G10 | 06 §10.2 | None | O-BE/O-PM | Spec only | Endpoint scan | NR | None | No P2P endpoint | BN | Proposed | 2026-11-17 |
+| SS-SEC-007 | G10 | 06 §9 | D-ARCH-03 Open | O-SEC/O-BE | Anti-pattern: `platformAccess.js:2-20` | Tenant test | NR | None | 404 for non-owned | B3 | Proposed | 2026-11-17 |
+| SS-SEC-008 | G10 | 06 §13 | None | O-SEC | Spec only | Support view test | NR | None | Reason required | B3 | Proposed | 2026-11-17 |
+| SS-SEC-009 | G10 | 06 §8.3 | D-06-03 Open | O-SEC | Anti-pattern: `collect.js:174` | Derivation test | NR | None | Not derivable from parcel id | B8 | Proposed | 2026-11-17 |
+| SS-SEC-010 | G10 | 06 §8.3 | D-06-03 Open | O-SEC | None | Lockout test | NR | None | 5 → lock + alert | B8 | Proposed | 2026-11-17 |
+| SS-AN-001 | G6 | 09 §3, SRC-032 | None | O-DAT/O-BE | None | Schema validation | NR | None | Unknown fields rejected | B6 | Proposed | 2026-11-17 |
+| SS-AN-002 | G6 | 09 §4, SRC-032 | None | O-DAT | None | Source test | NR | None | Enum enforced | B6 | Proposed | 2026-11-17 |
+| SS-AN-003 | G2/G6 | 09 §5.2 | D-PAY-01 Open | O-DAT/O-BE | None | Schema test | NR | None | Client cannot emit money | B6 | Proposed | 2026-11-17 |
+| SS-AN-004 | G4/G6 | 09 §5.1 | None | O-DAT/O-BE | None | T-09-04/05 | NR | None | Server computes valid | B6 | Proposed | 2026-11-17 |
+| SS-AN-005 | G6 | 09 §4 | None | O-DAT | None | T-09-07 | NR | None | No false success | B6 | Proposed | 2026-11-17 |
+| SS-AN-006 | G2/G6 | 09 §5.2 | D-PAY-01 Open | O-DAT/O-BE | None | T-09-08/09 | NR | None | Callback not proof | B6 | Proposed | 2026-11-17 |
+| SS-AN-007 | G6/G10 | 09 §3, SRC-032/033 | None | O-DAT/O-SEC | None | T-09-10/11/13 | NR | None | No PII properties | B6 | Proposed | 2026-11-17 |
+| SS-AN-008 | G6/G10 | 09 §6.1 | Q-03-04 Open | O-DAT/O-PM | None | T-09-01/12 | NR | None | Consent gates collection | B6 | Proposed | 2026-11-17 |
+| SS-AN-009 | G6/G10 | 09 §3, SRC-024/025 | D-ARCH-03 Open | O-DAT/O-BE | None | T-09-16/17 | NR | None | Link after consent only | B3/B6 | Proposed | 2026-11-17 |
+| SS-AN-010 | G6 | 09 §10 | None | O-DAT | None | Replay suite | NR | None | Replay no-op | B6 | Proposed | 2026-11-17 |
+| SS-AN-011 | G6 | 09 §3 | None | O-DAT | None | Field presence | NR | None | Dev excluded; our correlation_id | B6 | Proposed | 2026-11-17 |
+| SS-AN-012 | G2/G6 | 09 §5.2 | None | O-DAT/O-BE | None | Scan test | NR | None | No raw order id | B6 | Proposed | 2026-11-17 |
+| SS-AN-013 | G6 | 09 §7.4 | None | O-DAT | None | Replay test | NR | None | No fake baseline | B6 | Proposed | 2026-11-17 |
+| SS-AN-014 | G6 | 09 §8.2 | None | O-DAT | None | Existence review | NR | None | Named owner each | B6 | Proposed | 2026-11-17 |
+| SS-AN-015 | G6 | 09 §8.3, SRC-034 | None | O-DAT | None | Config review | NR | None | Owner + first action | B6 | Proposed | 2026-11-17 |
+| SS-AN-016 | G6 | 09 §9.2 | None | O-DAT | None | Report test | NR | None | Four splits reported | B6 | Proposed | 2026-11-17 |
+| SS-AN-017 | G6 | 09 §8.3 | None | O-DAT/O-PM | None | Label scan | NR | None | No fake baseline | B6 | Proposed | 2026-11-17 |
+| SS-AN-018 | G6 | 09 §6.2, SRC-034 | None (90-day target unconfigured) | O-DAT/O-BE | None | T-09-20 | NR | None | Zero stale rows | B6 | Proposed | 2026-11-17 |
+| SS-AN-019 | G6/G10 | 09 §10, SRC-033/034 | None | O-DAT/O-SEC | Demo analogue: render boundary `_layout.tsx:89-104` | T-09-14/15 | NR | None | No bodies on pay/Lens | B6 | Proposed | 2026-11-17 |
+| SS-AN-020 | G6 | 09 §9.4 | None | O-PM/O-DAT | None | Metric scan | NR | None | No engagement theatre | B6 | Proposed | 2026-11-17 |
+
+### 6.5 Register cross-check
+
+- Row counts: 20 DISC + 34 LOOK + 18 VIS + 20 COM + 15 PAY + 10 SEC + 20 AN = **137 rows**, matching §2. No requirement is duplicated.
+- Every row carries all fourteen requested fields (Req, Problem, Evidence, Decision, Owner, Files, Test, Result, Device, Priv/sec, Blocker, Status, Time — plus the section header), with Result `NR`, Device `None`, Status `Proposed`, Time `2026-11-17` throughout.
+- Signed decisions: **none**. Every decision cell is `None` or names an **Open** ID; no row claims approval.
+- External evidence columns cite only primary sources registered in `research/source-register.md` (SRC-017–043), all accessed 2026-11-17.
+- **No row is Verified.** The passing demo suites test the demo, not these requirements (§2 Critical Honest Note, `14` §7).
+
+**Files written in this stage:** `Shein/outputs/10-acceptance-matrix.md` (§6 added).
+**Next:** implement only after owner approval; then replace `NR`/`None`/`Proposed` row-by-row with dated evidence.
