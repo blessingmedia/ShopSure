@@ -29,11 +29,13 @@ import {
   Photo,
   Empty,
   Notice,
-  money,
+  useMoney,
   useTokens,
 } from "./ui";
 import { assets } from "./assets";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
+import { CurrencyNote, CurrencySwitch } from "./currency";
+import { QuickAdd } from "./quick-add";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 const categoryIcons: Record<string, IconName> = {
@@ -106,7 +108,9 @@ export function IconAction({
       <Ionicons
         name={name}
         size={23}
-        color={selected ? t.primary : t.foreground}
+        color={
+          selected ? (name === "heart" ? t.wishlist : t.primary) : t.foreground
+        }
       />
     </Pressable>
   );
@@ -179,9 +183,12 @@ export function ProductGrid({ products }: { products: Product[] }) {
   );
 }
 export function ProductTile({ product: p }: { product: Product }) {
+  const { money } = useMoney();
   const t = useTokens(),
     { state, mutate, busy } = useDemo();
   const [error, setError] = useState("");
+  const [quick, setQuick] = useState(false),
+    [added, setAdded] = useState(false);
   const saved = !!state?.wishlists[owner(state)]?.includes(p.id);
   const available = p.variants.some((v) => v.stock > 0 && !v.stockHold);
   const availableSizeCount = new Set(
@@ -195,12 +202,7 @@ export function ProductTile({ product: p }: { product: Product }) {
           accessibilityLabel={`${p.name}, ${money(p.priceCents)}`}
           onPress={() => router.push(`/product/${p.id}`)}
         >
-          <Photo
-            name={p.image}
-            aspectRatio={0.83}
-            fit="contain"
-            label={p.name}
-          />
+          <Photo name={p.image} aspectRatio={0.83} fit="cover" label={p.name} />
         </Pressable>
         <View style={{ position: "absolute", top: 8, right: 8 }}>
           <IconAction
@@ -273,13 +275,66 @@ export function ProductTile({ product: p }: { product: Product }) {
           </Text>
         )}
       </View>
-      <Label meta>
-        {available
-          ? p.sizes[0] === "One Size"
-            ? "One Size"
-            : `${availableSizeCount} sizes available`
-          : "Currently unavailable"}
-      </Label>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 4,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <Label meta>
+            {available
+              ? p.sizes[0] === "One Size"
+                ? "One Size"
+                : `${availableSizeCount} sizes available`
+              : "Currently unavailable"}
+          </Label>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Quick add ${p.name}`}
+          accessibilityState={{ disabled: !available }}
+          disabled={!available}
+          onPress={() => {
+            setAdded(false);
+            setQuick(true);
+          }}
+          style={{
+            minWidth: 44,
+            minHeight: 44,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Ionicons
+            name="cart-outline"
+            size={21}
+            color={available ? t.primary : t.muted}
+          />
+        </Pressable>
+      </View>
+      {added && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`View bag after adding ${p.name}`}
+          onPress={() => router.push("/(tabs)/bag")}
+          style={{ minHeight: 44, justifyContent: "center" }}
+        >
+          <Label strong>Added · View Bag →</Label>
+        </Pressable>
+      )}
+      {quick && (
+        <QuickAdd
+          product={p}
+          close={() => setQuick(false)}
+          added={() => {
+            setQuick(false);
+            setAdded(true);
+          }}
+        />
+      )}
       {error && <Notice message={error} />}
     </View>
   );
@@ -331,7 +386,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
     { sort, inStock },
   );
   const sortChoices = [
-    { text: "ShopSure edit", value: "featured" },
+    { text: "Featured", value: "featured" },
     { text: "New arrivals", value: "newest" },
     { text: "Price: low to high", value: "price-asc" },
     { text: "Price: high to low", value: "price-desc" },
@@ -461,19 +516,15 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           accessibilityLabel="ShopSure"
         />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Label meta>USD</Label>
+          <CurrencySwitch />
           <IconAction
             name="notifications-outline"
             label="Notifications"
             onPress={() => router.push("/notifications")}
           />
-          <IconAction
-            name="person-circle-outline"
-            label="Your profile"
-            onPress={() => router.push("/(tabs)/profile")}
-          />
         </View>
       </View>
+      <CurrencyNote />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Change delivery location"
@@ -699,7 +750,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
               : `${category} styles`}
         </Heading>
       )}
-      {mode === "trends" && <Heading>Trending · The ShopSure edit</Heading>}
+      {mode === "trends" && <Heading>Trending styles</Heading>}
       {searchIdle && (
         <View style={{ gap: 12 }}>
           <Label>Try a product or category</Label>

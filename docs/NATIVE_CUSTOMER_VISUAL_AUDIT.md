@@ -5,6 +5,34 @@ The approved web app is the reference; this report does not certify Dashboard A.
 
 ## Current review - 17 November
 
+Latest shopping follow-up: removed the Home profile utility; the logo now sits
+with a working currency selector and notifications. USD/ZiG/ZAR selection is
+saved locally across screens using the shared prototype formatter. Conversion
+rates are explicitly illustrative; Checkout separately shows its USD record
+total. No live FX or payment claim. `currency-options-dark.png`,
+`currency-zig-light.png`, `currency-bag-dark.png` and `currency-checkout-dark.png`
+record actual phone output. US$18 showed R324; configured Gweru checkout showed
+R468 alongside its US$26 order total. No order was submitted in this check.
+
+Product tiles fill their photographic frame without stretching, use red saved
+hearts, and have working cart icons. Native quick-add sheets require actual
+available garment variants and use One Size for the handbag. Camisole M and
+Black/One Size handbag both entered the bag without opening Product Details;
+each temporary line was removed through the normal confirmation. The catalogue
+kept its scroll position and showed its real bag count/feedback. See
+`quick-add-variants-dark.png`, `quick-add-success-dark.png` and
+`quick-add-one-size-light.png`. Saved styles remain the existing local records.
+
+Empty Bag now has a theme-aware bag illustration, the requested "Your next
+favorite is waiting." headline, new-arrival action, Categories action and six
+photographic category links. New arrivals -> five actual available listings and
+Categories -> Bags -> handbag quick add were tapped. Compare
+`before/empty-bag-invitation-light.png` with the Light/Dark after captures.
+Featured/Trending labels no longer repeat the brand name.
+60 native tests, TypeScript/native lint, C1-C4/audit and Android Hermes export
+pass (1,990 modules / 69 assets). Orders clarity and remaining-role visual/device
+acceptance are still open. Expo Go's floating Tools button is development UI.
+
 Follow-up presentation: Customer tabs now use a compact floating native bar with
 a sliding selection indicator, existing Shop / Categories / Trends / Bag / Me
 order, real bag count, cancellable Router events and reduced-motion support.

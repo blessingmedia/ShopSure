@@ -8,6 +8,16 @@ production/backend certification. Expanded other-dashboard work remains open.
 
 ## Current status - 17 November
 
+Latest shopping checks: persisted USD/ZiG/ZAR display selection, explicit
+illustrative-rate guidance and USD checkout total; no duplicated top-corner
+profile action; red saved hearts and filled image frames; garment/One Size
+quick add without Product Details; inviting empty Bag with real discovery links.
+Physical camisole M -> bag R324 -> checkout R468/US$26, removal, arrivals,
+Categories -> Bags -> handbag One Size -> bag -> removal passed. No new order
+was submitted. Light/Dark evidence is listed in the visual audit. 60 native
+tests, TypeScript/lint, C1-C4/audit and Hermes export pass. The existing complete
+custody journey below remains the order baseline; Orders wording is next.
+
 Latest presentation regression: compact animated five-tab navigation and Product
 Details thumbnail/variant layout are implemented without changing menu order.
 Phone gallery selection, cm/in guide, pinch/pan, add-to-bag, quantity two and

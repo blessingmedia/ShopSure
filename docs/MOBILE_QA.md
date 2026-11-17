@@ -2,6 +2,13 @@
 
 ## Customer presentation follow-up
 
+Latest slice: **60 native tests**, TypeScript/native lint, C1-C4/audit and Hermes
+export pass (1,990 modules / 69 assets). Currency selection, USD settlement
+explanation, card quick add, red saved hearts and empty-bag discovery implemented.
+Physical Light/Dark and garment/One Size add/remove, ZAR checkout totals and
+arrivals/category links executed; no additional order/payment claimed. Source
+and evidence are scoped to Customer; remaining Orders/C/D acceptance stays open.
+
 Compact animated tabs preserve menu order, bag counts and reduced motion.
 Product Details uses a thumbnail rail, compact variants and purchase/wishlist
 actions. Physical Light/Dark, guide cm/in, pinch/pan and bag quantity/variant

@@ -32,14 +32,18 @@ import {
   Photo,
   Notice,
   Empty,
-  money,
+  useMoney,
   CopyCode,
   useTokens,
+  money as usdMoney,
 } from "./ui";
 import { IconAction } from "./catalog";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
+import { CurrencyNote } from "./currency";
+import { EmptyBag } from "./empty-bag";
 export function Bag() {
+  const { money } = useMoney();
   const t = useTokens();
   const { state, mutate, busy } = useDemo(),
     [error, setError] = useState("");
@@ -88,6 +92,7 @@ export function Bag() {
               <Label strong>{money(subtotalCents(lines, state.catalog))}</Label>
             </View>
             <Label meta>Delivery calculated at checkout.</Label>
+            <CurrencyNote />
             <Button
               title="Continue to checkout"
               onPress={() => customerAction(state, { next: "checkout" })}
@@ -98,7 +103,7 @@ export function Bag() {
     >
       {error && <Notice message={error} />}
       {!lines.length ? (
-        <Empty title="Your bag is waiting" />
+        <EmptyBag />
       ) : (
         lines.map((line: any) => {
           const p = state.catalog.find((p) => p.id === line.id);
@@ -223,6 +228,7 @@ export function Bag() {
   );
 }
 export function Checkout() {
+  const { money, currency } = useMoney();
   const { state, mutate, busy } = useDemo(),
     [town, setTown] = useState("Gweru"),
     [method, setMethod] = useState("pickup"),
@@ -260,6 +266,12 @@ export function Checkout() {
           <>
             {error && <Notice message={error} />}
             <Label meta>Demo checkout · no payment collected.</Label>
+            <CurrencyNote />
+            {currency !== "USD" && (
+              <Label meta>
+                USD order total: {usdMoney(subtotal + quote.cents)}
+              </Label>
+            )}
             <Button
               title={
                 busy
@@ -418,6 +430,7 @@ export function Checkout() {
   );
 }
 export function Orders() {
+  const { money } = useMoney();
   const t = useTokens();
   const { state, mutate, busy } = useDemo(),
     { confirmed, id } = useLocalSearchParams<{

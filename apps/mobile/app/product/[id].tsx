@@ -29,7 +29,7 @@ import {
   Photo,
   Notice,
   Empty,
-  money,
+  useMoney,
   useTokens,
 } from "../../src/ui";
 import { ZoomPhoto } from "../../src/zoom";
@@ -38,6 +38,7 @@ import { canShop, customerAction } from "../../src/customer-access";
 import { eligibleForPreview } from "../../src/try-on-service";
 import { useReducedMotion } from "../../src/motion";
 export default function ProductDetail() {
+  const { money } = useMoney();
   const gallery = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const saving = useRef(false);
   const retry = useRef<(() => void) | undefined>(undefined);

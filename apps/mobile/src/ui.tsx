@@ -21,6 +21,10 @@ import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { useDemo, useOptionalDemo } from "./state";
 import { assets } from "./assets";
+import {
+  displayCurrencies,
+  formatCurrency,
+} from "@shopsure/core/domain/currency.js";
 const light = {
   scheme: "light" as const,
   background: "#f7f6f2",
@@ -39,6 +43,7 @@ const light = {
   overlay: "rgba(0, 0, 0, 0.38)",
   photoShade: "#08160f",
   onPhoto: "#ffffff",
+  wishlist: "#c62828",
 };
 const dark = {
   scheme: "dark" as const,
@@ -58,6 +63,7 @@ const dark = {
   overlay: "rgba(0, 0, 0, 0.6)",
   photoShade: "#08160f",
   onPhoto: "#ffffff",
+  wishlist: "#ff6b6b",
 };
 // Retailer identity follows the approved Studio palette; Customer tokens stay unchanged.
 const studioLight = {
@@ -99,6 +105,22 @@ export function useTokens() {
   return studio ? (isDark ? studioDark : studioLight) : isDark ? dark : light;
 }
 export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
+export function useMoney() {
+  const { state, mutate } = useDemo();
+  const code = state?.displayCurrency;
+  const currency: keyof typeof displayCurrencies =
+    code === "ZWG" || code === "ZAR" ? code : "USD";
+  return {
+    currency,
+    money: (cents: number) =>
+      currency === "USD" ? money(cents) : formatCurrency(cents, currency),
+    setCurrency: (code: string) => {
+      if (!Object.keys(displayCurrencies).includes(code))
+        return Promise.reject(Error("Choose a supported display currency."));
+      return mutate((s) => ({ ...s, displayCurrency: code }));
+    },
+  };
+}
 export function BrandLogo(
   props: Omit<React.ComponentProps<typeof Image>, "source">,
 ) {

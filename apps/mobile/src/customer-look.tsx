@@ -23,7 +23,7 @@ import {
   Photo,
   Row,
   Screen,
-  money,
+  useMoney,
   useTokens,
 } from "./ui";
 
@@ -63,6 +63,7 @@ function OutfitOptions({
   );
   const t = useTokens(),
     { height } = useWindowDimensions();
+  const { money } = useMoney();
   return (
     <Modal transparent visible onRequestClose={close} animationType="none">
       <View
@@ -141,6 +142,7 @@ function OutfitOptions({
 }
 
 export default function CustomerLook() {
+  const { money } = useMoney();
   const { state, mutate, busy } = useDemo(),
     t = useTokens();
   const [choices, setChoices] = useState<Record<string, Choice>>({});

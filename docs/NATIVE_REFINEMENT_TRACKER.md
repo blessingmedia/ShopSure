@@ -4,6 +4,15 @@ Latest steering: remove the category tray from Customer Shop; match Categories t
 the approved photographic prototype; refine every remaining screen, then all
 other dashboards. Preserve the existing app, rules and role separation.
 
+Latest shopping follow-up: currency/notifications-only Home utilities; persisted
+USD/ZiG/ZAR display selection using existing illustrative domain rates; red saved
+hearts; filled product-card images; actual variant-aware quick add; inviting
+empty Bag with the requested headline and real category/new-arrival navigation.
+60 native tests pass. Physical ZAR shopping/checkout (USD record total retained),
+garment and One Size quick add, removal and discovery links are exercised.
+Customer Orders plain-language refinement remains next. C/D and final all-role
+acceptance remain open; no claim that every dashboard has already been redrawn.
+
 17 November follow-up: keep the current Customer menu order, replace the rigid
 tab bar with a compact animated native treatment inspired by the supplied
 references, tighten Product Details and button widths without pink branding,

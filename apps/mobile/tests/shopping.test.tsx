@@ -29,8 +29,9 @@ import {
   StudioOrderDetail,
   StudioPickupDetail,
 } from "../src/studio-orders";
-import { Checkout } from "../src/shopping";
-import { Browse } from "../src/catalog";
+import { Bag, Checkout } from "../src/shopping";
+import { Browse, ProductTile } from "../src/catalog";
+import { CurrencySwitch } from "../src/currency";
 import { router } from "expo-router";
 import { hashSync } from "bcryptjs";
 import { nativeSeed, switchProfile } from "@shopsure/core/demo/native.js";
@@ -58,6 +59,7 @@ jest.mock("expo-router", () => ({
     canGoBack: () => true,
     replace: jest.fn(),
     dismissTo: jest.fn(),
+    navigate: jest.fn(),
   },
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: any) => require("react").useEffect(effect, [effect]),
@@ -99,7 +101,9 @@ beforeEach(() => {
   mockParams = { id: "tailored-blazer" };
   mockMutate.mockClear();
   jest.clearAllMocks();
-  jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+  jest
+    .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+    .mockResolvedValue(true);
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -158,6 +162,98 @@ test("guest Shop has no category tray and collection links stay accessible", asy
     pathname: "/search",
     params: { category: "Women", newOnly: "false" },
   });
+});
+
+test("home offers currency and notifications without a duplicate profile utility", async () => {
+  await render(<Browse />);
+  expect(screen.getByLabelText("Display currency")).toBeTruthy();
+  expect(screen.getByLabelText("Notifications")).toBeTruthy();
+  expect(screen.queryByLabelText("Your profile")).toBeNull();
+});
+
+test("display currency persists across screens without changing USD product prices", async () => {
+  await render(<CurrencySwitch />);
+  await fireEvent.press(screen.getByLabelText("Display currency"));
+  await fireEvent.press(screen.getByText("ZAR"));
+  await waitFor(() => expect(mockState.displayCurrency).toBe("ZAR"));
+  await render(<ProductDetail />);
+  expect(screen.getByText("R 810.00")).toBeTruthy();
+  expect(
+    mockState.catalog.find((p: any) => p.id === "tailored-blazer").priceCents,
+  ).toBe(4500);
+});
+
+test("currency save failure retries the requested currency", async () => {
+  mockMutate.mockRejectedValueOnce(Error("Currency could not be saved."));
+  await render(<CurrencySwitch />);
+  await fireEvent.press(screen.getByLabelText("Display currency"));
+  await fireEvent.press(screen.getByText("ZiG"));
+  await screen.findByText("Currency could not be saved.");
+  expect(mockState.displayCurrency).toBeUndefined();
+  await fireEvent.press(screen.getByText("Retry"));
+  await waitFor(() => expect(mockState.displayCurrency).toBe("ZWG"));
+});
+
+test("guest quick add requires a real available size and keeps browsing in place", async () => {
+  await render(
+    <ProductTile
+      product={mockState.catalog.find((p: any) => p.id === "tailored-blazer")}
+    />,
+  );
+  await fireEvent.press(
+    screen.getByLabelText("Quick add Emerald Tailored Blazer"),
+  );
+  expect(
+    screen.getByLabelText("Add to Bag").props.accessibilityState.disabled,
+  ).toBe(true);
+  await fireEvent.press(screen.getByLabelText("Quick add size M"));
+  await fireEvent.press(screen.getByText("Add to Bag"));
+  await screen.findByLabelText("View bag after adding Emerald Tailored Blazer");
+  expect(mockState.baskets.guest).toEqual([
+    expect.objectContaining({
+      id: "tailored-blazer",
+      size: "M",
+      color: "Emerald",
+      qty: 1,
+    }),
+  ]);
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+test("quick add rejects stock changes and retries without duplicating a line", async () => {
+  const product = mockState.catalog.find(
+    (p: any) => p.id === "tailored-blazer",
+  );
+  await render(<ProductTile product={product} />);
+  await fireEvent.press(
+    screen.getByLabelText("Quick add Emerald Tailored Blazer"),
+  );
+  await fireEvent.press(screen.getByLabelText("Quick add size M"));
+  mockMutate.mockRejectedValueOnce(Error("Stock changed. Please retry."));
+  await fireEvent.press(screen.getByText("Add to Bag"));
+  await screen.findByText("Stock changed. Please retry.");
+  expect(mockState.baskets.guest || []).toHaveLength(0);
+  await fireEvent.press(screen.getByText("Retry"));
+  await screen.findByLabelText("View bag after adding Emerald Tailored Blazer");
+  expect(mockState.baskets.guest[0].qty).toBe(1);
+});
+
+test("empty bag invites discovery with working arrivals and category links", async () => {
+  await render(<Bag />);
+  expect(screen.getByText("Your next favorite is waiting.")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Explore new arrivals"));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/search",
+    params: { newOnly: "true" },
+  });
+  await fireEvent.press(screen.getByLabelText("Discover Bags"));
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: "/search",
+    params: { category: "Bags" },
+  });
+  await fireEvent.press(screen.getByText("Browse categories"));
+  expect(router.navigate).toHaveBeenCalledWith("/(tabs)/categories");
+  expect(screen.queryByText("Continue to checkout")).toBeNull();
 });
 
 test("welcome permits guest shopping and remembers completion without discarding a bag", async () => {
