@@ -1,0 +1,9 @@
+# Prompt — Product measurement, instrumentation and experiments
+
+Inspect ShopSure's real PostHog and GlitchTip integrations (if present). Create `outputs/09-analytics-experiments.md` and maintain `outputs/10-acceptance-matrix.md`.
+
+Events must include anonymous/app_open, onboarding preference set/skipped, feed_page_loaded, product_impression (only when meaningfully on-screen; deduped), product_tapped, product_detail_viewed, variant_selected, item_favourited, cart_add_requested, cart_add_succeeded/failed, checkout_started, payment_initiated, payment_verified/failed/pending, order_created, image_search_started/results/failed, look_viewed, look_item_selected, look_added_to_cart, feed_feedback_negative, user_personalization_opt_out, search_query_submitted. Distinguish client events from authoritative backend events; never mistake a tap or client purchase toast for a paid order. Set PII minimization, retention, dedupe IDs, consent and identity stitching rules.
+
+For each event, define owner, trigger, required properties, accepted enumerations, sensitivity, source of truth, idempotency and testing. Draft PostHog funnels, cohort, guardrail dashboards and GlitchTip alerts; distinguish proposed thresholds from measured baselines. Experiment guardrails: no harm to privacy, deceptive ranking or product eligibility; stratify cold start vs returning; report coverage/diversity/merchant share, success payments, error rates, latency, abandoned sessions and actual returns. Avoid collecting image pixels or full search terms without privacy review. Define QA cases that confirm events fire once and no sensitive props leak.
+
+Include instrumentation for Android app version, release channel, backend request correlation ID, endpoint status, order id hashed/pseudonymised where appropriate. Document privacy settings and controls. Do not implement.

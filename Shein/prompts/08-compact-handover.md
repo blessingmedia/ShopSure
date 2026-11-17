@@ -1,0 +1,3 @@
+# Prompt — Safe handover across OpenCode sessions/models
+
+Prepare `outputs/13-session-handover.md` from the current docs and actual filesystem. Include: worktree and current branch state, files created/modified (all limited to production-research), document versions, research sources, verified facts, decisions still awaiting owner, unresolved claims, current blockers, next exact task, acceptance checklist progress and commands safe to re-run. Do not claim work that you did not verify. Do not add secrets, user tokens, raw photos or production credentials. This document must allow a new coding model/session to continue without silently changing established architecture.

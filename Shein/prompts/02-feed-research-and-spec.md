@@ -1,0 +1,15 @@
+# Prompt — ShopSure Discover: pre-search personalized product feed
+
+Read `production-research/AGENTS.md`, DECISIONS.md, and actual repository feed/catalogue code. Produce `outputs/02-feed-prd.md` and `outputs/03-feed-techspec.md` to production-design quality, not a generic list of ML tools.
+
+The key question: **When a customer launches ShopSure and has not typed a search query, what exactly determines which legitimate, available products appear in the feed and in what order?** Address anonymous, new signed-in, interest-onboarded, returning, opt-out, offline and no-data users separately.
+
+Required pipeline diagram and contracts: catalog ingestion → admin approval → eligibility (active retail account, visible products, valid variant price, stock and fulfilment, content moderation) → candidate generation (curated, popular, new, preference-based, adjacent exploration) → rank → diversify → stable cursor pages → visible impression instrumentation → feedback events. Describe rejection reasons and system behaviour when each stage fails.
+
+Specify entity models: product, variant, retailer, approval, stock by fulfilment node, catalog media/attributes/style tags, feed interest, privacy preference, ranking event, impression batch, experiment assignment and feedback. Keep private PII out of product telemetry. Use server-derived final price and admin markup, with product/order snapshots. Include shopper session identity stitching after login only where permitted and legitimate.
+
+Propose an **MVP deterministic scoring algorithm** (illustrative weights, not empirically measured) e.g. explicit interest fit, popularity using time-decayed safe signals, quality/fulfilment confidence, recency, availability, exploration. Include caps for repeating one retailer/category, anti-feedback-loop and cold-start fair exposure. Define ranking weights as *configuration proposals*, explain how to fit/calibrate them, and never assume any SHEIN weights or model. For logged-out and no-consent users offer contextual/non-personalized ranking. Compare later options (Postgres SQL ranker → optional feature store/embeddings → learning-to-rank) and state required data volumes/quality gates as hypotheses, not fabricated numbers.
+
+Deliver PRD including jobs-to-be-done, at least 8 measurable acceptance requirements, user control and explanations, behavior on poor networks, accessibility, performance budgets **to measure**, and instrumentation; and tech spec including architecture sequence, JSON request-response examples, pseudocode, indexes and proposed migrations, anti-abuse, pagination and caching strategy *without deciding a cache vendor*. Data/ML evaluation: CTR, add-to-cart, paid orders, GMV with guardrails for returns/complaints, coverage, diversity, new retailer exposure, latency, errors, privacy opt-outs. Define funnel and A/B experiment design with safeguards. Write red-team tests for unapproved SKU leakage, tenant isolation, price tampering, manipulated events, stale inventory, duplicate pagination and abuse.
+
+Trace everything into `outputs/10-acceptance-matrix.md`. Do not implement.
