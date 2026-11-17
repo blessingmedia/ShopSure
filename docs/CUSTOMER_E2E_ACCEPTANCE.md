@@ -8,6 +8,16 @@ production/backend certification. Expanded other-dashboard work remains open.
 
 ## Current status - 17 November
 
+Latest presentation regression: compact animated five-tab navigation and Product
+Details thumbnail/variant layout are implemented without changing menu order.
+Phone gallery selection, cm/in guide, pinch/pan, add-to-bag, quantity two and
+M-to-L bag editing passed; subtotal stayed US$90 and the temporary test line was
+removed normally. Light/Dark screenshots are in the visual audit. All 54 native
+tests, TypeScript/lint, C1-C4 and Android export pass. Existing complete-order
+evidence below remains the workflow baseline; no new payment or delivery is
+claimed by this presentation check. Plain-language Customer Orders review and
+remaining dashboard acceptance are still open.
+
 Welcome is now compared against the rendered web splash and physically captured
 before/after in Dark plus after in Light. The extra page heading and image panel
 were removed; the original logo, tagline and transparent illustration lead the

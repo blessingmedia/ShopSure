@@ -1,5 +1,6 @@
 import React from "react";
-import { Alert } from "react-native";
+import { AccessibilityInfo, Alert } from "react-native";
+import { CustomerNavigation } from "../src/customer-navigation";
 import {
   render,
   screen,
@@ -61,6 +62,9 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: any) => require("react").useEffect(effect, [effect]),
 }));
+jest.mock("expo-router/js-tabs", () => ({
+  BottomTabBarHeightCallbackContext: require("react").createContext(undefined),
+}));
 jest.mock("expo-image", () => ({ Image: require("react-native").View }));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: require("react-native").View,
@@ -95,6 +99,54 @@ beforeEach(() => {
   mockParams = { id: "tailored-blazer" };
   mockMutate.mockClear();
   jest.clearAllMocks();
+  jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+});
+afterEach(() => jest.restoreAllMocks());
+
+test("customer navigation preserves order, bag count and cancellable router events", async () => {
+  const motion = jest
+    .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+    .mockResolvedValue(true);
+  const names = ["index", "categories", "trends", "bag", "profile"];
+  const titles = ["Shop", "Categories", "Trends", "Bag", "Me"];
+  const routes = names.map((name) => ({ name, key: `${name}-key` }));
+  const emit = jest.fn(() => ({ defaultPrevented: false }));
+  const navigateToTab = jest.fn();
+  await render(
+    <CustomerNavigation
+      {...({
+        state: { routes, index: 0 },
+        descriptors: Object.fromEntries(
+          routes.map((route, i) => [
+            route.key,
+            {
+              options: {
+                title: titles[i],
+                tabBarBadge: i === 3 ? 3 : undefined,
+              },
+            },
+          ]),
+        ),
+        emitter: { emit },
+        navigateToTab,
+        insets: { top: 0, left: 0, right: 0, bottom: 16 },
+      } as any)}
+    />,
+  );
+  expect(
+    screen.getAllByRole("tab").map((tab: any) => tab.props.accessibilityLabel),
+  ).toEqual(["Shop", "Categories", "Trends", "Bag, 3 items", "Me"]);
+  await fireEvent.press(screen.getByRole("tab", { name: "Categories" }));
+  expect(emit).toHaveBeenCalledWith({
+    type: "tabPress",
+    target: "categories-key",
+    canPreventDefault: true,
+  });
+  expect(navigateToTab).toHaveBeenCalledWith("categories-key");
+  emit.mockReturnValue({ defaultPrevented: true });
+  await fireEvent.press(screen.getByRole("tab", { name: "Bag, 3 items" }));
+  expect(navigateToTab).toHaveBeenCalledTimes(1);
+  motion.mockRestore();
 });
 
 test("guest Shop has no category tray and collection links stay accessible", async () => {
@@ -244,8 +296,8 @@ test("changed stock rejects the entire outfit without a partial bag update", asy
 test("saving a guest wishlist preserves the selected product and variant through the gate", async () => {
   await render(<ProductDetail />);
   await fireEvent.press(screen.getByText("M"));
-  await fireEvent.press(screen.getByText("Emerald"));
-  await fireEvent.press(screen.getByText("Save to wishlist"));
+  await fireEvent.press(screen.getByLabelText("Emerald"));
+  await fireEvent.press(screen.getByLabelText("Save to wishlist"));
   expect(mockState.wishlists.guest).toEqual([]);
   expect(router.push).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -258,6 +310,32 @@ test("saving a guest wishlist preserves the selected product and variant through
       }),
     }),
   );
+});
+
+test("product photo thumbnails preserve the selected size", async () => {
+  await render(<ProductDetail />);
+  await fireEvent.press(screen.getByLabelText("M"));
+  await fireEvent.press(screen.getByLabelText("View photograph 2"));
+  expect(screen.getByText("2 / 2")).toBeTruthy();
+  expect(screen.getByLabelText("M").props.accessibilityState.selected).toBe(
+    true,
+  );
+  await fireEvent.press(screen.getByLabelText("Emerald"));
+  expect(screen.getByText("1 / 2")).toBeTruthy();
+});
+
+test("wishlist persistence retry does not accidentally add the product to the bag", async () => {
+  mockState = switchProfile(mockState, "customer-demo", true);
+  await render(<ProductDetail />);
+  await fireEvent.press(screen.getByLabelText("M"));
+  mockMutate.mockRejectedValueOnce(Error("Could not save wishlist"));
+  await fireEvent.press(screen.getByLabelText("Save to wishlist"));
+  await screen.findByText("Could not save wishlist");
+  await fireEvent.press(screen.getByText("Retry"));
+  await waitFor(() =>
+    expect(mockState.wishlists["customer-demo"]).toContain("tailored-blazer"),
+  );
+  expect(mockState.baskets["customer-demo"] || []).toHaveLength(0);
 });
 
 test("customer authentication restores Image Search and adopts the guest bag once", async () => {
@@ -314,7 +392,7 @@ test("one-size products select their real one-size variant", async () => {
   mockParams = { id: "classic-handbag" };
   await render(<ProductDetail />);
   await fireEvent.press(screen.getByText("Add to Bag"));
-  await screen.findByText("Saved to your bag.");
+  await screen.findByLabelText("View Bag");
   expect(mockState.baskets.guest[0]).toMatchObject({
     id: "classic-handbag",
     size: "One Size",
@@ -440,9 +518,9 @@ test("native product rejects an absent size, then adds the exact selected varian
   await screen.findByText("Choose a size before adding to your bag.");
   expect(mockState.baskets.guest).toHaveLength(0);
   await fireEvent.press(screen.getByText("S"));
-  await fireEvent.press(screen.getByText("Emerald"));
+  await fireEvent.press(screen.getByLabelText("Emerald"));
   await fireEvent.press(screen.getByText("Add to Bag"));
-  await screen.findByText("Saved to your bag.");
+  await screen.findByLabelText("View Bag");
   expect(mockState.baskets.guest[0]).toMatchObject({
     size: "S",
     color: "Emerald",

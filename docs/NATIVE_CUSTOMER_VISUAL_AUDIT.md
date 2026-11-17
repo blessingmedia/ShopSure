@@ -5,6 +5,30 @@ The approved web app is the reference; this report does not certify Dashboard A.
 
 ## Current review - 17 November
 
+Follow-up presentation: Customer tabs now use a compact floating native bar with
+a sliding selection indicator, existing Shop / Categories / Trends / Bag / Me
+order, real bag count, cancellable Router events and reduced-motion support.
+Physical Light/Dark captures: `after/nav-*`; initial Home is separately recorded
+in `after/nav-home-initial-light.png`. Scrolled Home retains its position.
+
+Product Details now has a real thumbnail rail, compact colour/size selection,
+price/saving hierarchy and pill purchase action alongside the wishlist icon.
+ShopSure emerald tokens and actual availability remain intact. Compare
+`before/product-compact-dark.png` with `after/product-compact-dark.png` and
+`after/product-compact-light.png`; thumbnail and measurement-guide captures are
+also included. Physical M -> photo 2 -> colour reset -> guide cm/in passed.
+The existing native viewer again passed 100% -> 400% -> 100% and left/right pan;
+the `pinch-device-*` captures now document this Dark regression.
+
+Physical bag regression: added M quantity one to the retailer account's empty
+customer bag, increased to two (US$90), edited to L with quantity/total retained,
+then removed through confirmation. The original customer account bag was not
+changed. `nav-bag-quantity-dark.png` and `nav-bag-edited-dark.png` record this.
+54 native tests, TypeScript, native lint, C1-C4 and Android Hermes export pass
+(1,986 modules / 69 assets). No dependency changes. USB forwarding dropped during
+review; Expo's failed-download screen was recovered without resetting data.
+This slice does not certify remaining Customer Orders refinements or C/D.
+
 Welcome now matches the reference's logo/tagline/illustration hierarchy, adapting
 it to two required native entry actions and safe areas. Actual web capture:
 `web/welcome-light.png`; native `before/welcome-dark.png`,

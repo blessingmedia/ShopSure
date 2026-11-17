@@ -1,5 +1,14 @@
 # Native migration verification
 
+## Customer presentation follow-up
+
+Compact animated tabs preserve menu order, bag counts and reduced motion.
+Product Details uses a thumbnail rail, compact variants and purchase/wishlist
+actions. Physical Light/Dark, guide cm/in, pinch/pan and bag quantity/variant
+editing passed. Latest **54 native tests**, TypeScript/native lint, C1-C4 and
+Android Hermes export pass (1,986 modules / 69 assets). No dependencies changed.
+See Customer visual audit for evidence and remaining Orders/C/D acceptance.
+
 ## Retailer refinement in progress
 
 Latest retailer follow-up: **51 native / 15 core / 113 web tests pass**;

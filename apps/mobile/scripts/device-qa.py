@@ -30,6 +30,16 @@ def guard():
         raise SystemExit("Paused: ShopSure is not the foreground experience.")
 
 
+def native_tree():
+    # Android may report a failed dump with exit code zero. Never reuse an old
+    # tree to choose tap coordinates or a field to clear.
+    adb("shell", "rm", "-f", "/sdcard/shopsure-ui.xml")
+    result = adb("shell", "uiautomator", "dump", "/sdcard/shopsure-ui.xml")
+    if "dumped to:" not in result:
+        raise SystemExit("Paused: Android could not provide a fresh UI tree. No input sent.")
+    return ET.fromstring(adb("shell", "cat", "/sdcard/shopsure-ui.xml"))
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type", "replace"])
 parser.add_argument("value", nargs="?", default="")
@@ -39,8 +49,7 @@ parser.add_argument("--within", help="Scope a repeated control to the nearest co
 args = parser.parse_args()
 guard()
 if args.action in ("tree", "tap"):
-    adb("shell", "uiautomator", "dump", "/sdcard/shopsure-ui.xml")
-    tree = ET.fromstring(adb("shell", "cat", "/sdcard/shopsure-ui.xml"))
+    tree = native_tree()
     nodes = list(tree.iter("node"))
     if args.action == "tree":
         for node in nodes:
@@ -91,8 +100,7 @@ elif args.action == "back":
 elif args.action in ("type", "replace"):
     # Only use fictional QA data; call tap on the intended field first.
     if args.action == "replace":
-        adb("shell", "uiautomator", "dump", "/sdcard/shopsure-ui.xml")
-        tree = ET.fromstring(adb("shell", "cat", "/sdcard/shopsure-ui.xml"))
+        tree = native_tree()
         fields = [node for node in tree.iter("node") if node.get("focused") == "true" and node.get("class") == "android.widget.EditText"]
         if len(fields) != 1:
             raise SystemExit("Paused: no unique focused native field to replace.")

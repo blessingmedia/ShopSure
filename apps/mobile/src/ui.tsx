@@ -15,6 +15,7 @@ import {
   TextInputProps,
 } from "react-native";
 import { Image } from "expo-image";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -230,6 +231,8 @@ export function Button({
   disabled = false,
   accessibilityLabel,
   selected,
+  shape = "default",
+  icon,
 }: {
   title: string;
   onPress: () => void;
@@ -237,8 +240,14 @@ export function Button({
   disabled?: boolean;
   accessibilityLabel?: string;
   selected?: boolean;
+  shape?: "default" | "pill";
+  icon?: React.ComponentProps<typeof Ionicons>["name"];
 }) {
   const t = useTokens();
+  const foreground =
+    variant === "secondary" || variant === "outline"
+      ? t.foreground
+      : t.onPrimary;
   return (
     <Pressable
       accessibilityRole="button"
@@ -248,6 +257,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         s.button,
+        shape === "pill" && { borderRadius: 24 },
         {
           backgroundColor:
             variant === "outline"
@@ -263,20 +273,34 @@ export function Button({
         },
       ]}
     >
-      <Text
+      <View
         style={{
-          fontSize: 14,
-          fontWeight: "600",
-          fontFamily: "Inter-SemiBold",
-          textAlign: "center",
-          color:
-            variant === "secondary" || variant === "outline"
-              ? t.foreground
-              : t.onPrimary,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
         }}
       >
-        {title}
-      </Text>
+        {icon && (
+          <Ionicons
+            name={icon}
+            size={20}
+            color={foreground}
+            accessible={false}
+          />
+        )}
+        <Text
+          style={{
+            fontSize: 14,
+            fontWeight: "600",
+            fontFamily: "Inter-SemiBold",
+            textAlign: "center",
+            color: foreground,
+          }}
+        >
+          {title}
+        </Text>
+      </View>
     </Pressable>
   );
 }
