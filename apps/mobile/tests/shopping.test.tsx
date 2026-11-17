@@ -15,7 +15,7 @@ import Look from "../app/look";
 import { tryOnPreviewService } from "../src/try-on-service";
 import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
-import { Listing } from "../src/studio";
+import { Listing, Studio } from "../src/studio";
 import { Checkout } from "../src/shopping";
 import { Browse } from "../src/catalog";
 import { router } from "expo-router";
@@ -602,4 +602,22 @@ test("retailer draft and review submission retain one listing and stable variant
   expect(saved[0].variants[0].sku).toBe(sku);
   expect(saved[0].status).toBe("Submitted for Review");
   expect(saved[0].priceCents).toBe(1250);
+});
+
+test("Studio overview counts owned published products and its native tabs navigate", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  const published = mockState.catalog.filter(
+    (p: any) =>
+      p.sellerId === mockState.session.sellerId && p.status === "Published",
+  );
+  await render(<Studio />);
+  expect(
+    screen.getByLabelText(`${published.length} Active products`),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByText("Add product"));
+  expect(router.push).toHaveBeenCalledWith("/listing");
+  await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
+  expect(screen.getByText("Create a listing")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Overview" }));
+  expect(screen.getByText("Your store, at a glance")).toBeTruthy();
 });

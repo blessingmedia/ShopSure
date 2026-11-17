@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { createContext, useContext, useState } from "react";
 import {
   View,
   Text,
@@ -32,6 +32,7 @@ const light = {
   accent: "#e4efe8",
   info: "#2869ba",
   danger: "#9c332b",
+  warning: "#9a5a09",
   overlay: "rgba(0, 0, 0, 0.38)",
   photoShade: "#08160f",
   onPhoto: "#ffffff",
@@ -48,18 +49,49 @@ const dark = {
   accent: "#253d30",
   info: "#8bbaff",
   danger: "#ffaaa0",
+  warning: "#f3c275",
   overlay: "rgba(0, 0, 0, 0.6)",
   photoShade: "#08160f",
   onPhoto: "#ffffff",
 };
+// Retailer identity follows the approved Studio palette; Customer tokens stay unchanged.
+const studioLight = {
+  ...light,
+  background: "#f8fafc",
+  foreground: "#101623",
+  muted: "#59677c",
+  primary: "#0869d8",
+  info: "#0869d8",
+  accent: "#eaf3ff",
+  border: "#e5eaf0",
+};
+const studioDark = {
+  ...dark,
+  background: "#131b27",
+  card: "#1d2838",
+  foreground: "#e9eff8",
+  muted: "#a9b8ce",
+  primary: "#8bbaff",
+  info: "#8bbaff",
+  onPrimary: "#102642",
+  accent: "#203d60",
+  border: "#35465b",
+};
+const StudioContext = createContext(false);
+export function StudioTheme({ children }: { children: React.ReactNode }) {
+  return (
+    <StudioContext.Provider value={true}>{children}</StudioContext.Provider>
+  );
+}
 export function useTokens() {
+  const studio = useContext(StudioContext);
   const system = useColorScheme(),
     state = useOptionalDemo()?.state;
   const preference =
     state?.preferences[state.session?.id || "guest"]?.appearance;
-  return preference === "dark" || (preference !== "light" && system === "dark")
-    ? dark
-    : light;
+  const isDark =
+    preference === "dark" || (preference !== "light" && system === "dark");
+  return studio ? (isDark ? studioDark : studioLight) : isDark ? dark : light;
 }
 export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
 export function Label({
@@ -333,12 +365,18 @@ export function Screen({
   footer,
   list,
   header,
+  footerVariant = "default",
+  contentKey,
+  density = "default",
 }: {
   title: string;
   children: React.ReactNode;
   back?: boolean;
   footer?: React.ReactNode;
   header?: React.ReactNode;
+  footerVariant?: "default" | "navigation";
+  contentKey?: string;
+  density?: "default" | "compact";
   list?: {
     data: any[];
     renderItem: ListRenderItem<any>;
@@ -394,7 +432,14 @@ export function Screen({
             keyExtractor={(item) => item.id}
             numColumns={2}
             columnWrapperStyle={{ gap: 12 }}
-            contentContainerStyle={s.content}
+            contentContainerStyle={[
+              s.content,
+              density === "compact" && {
+                padding: 16,
+                gap: 16,
+                paddingBottom: 24,
+              },
+            ]}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
             ListEmptyComponent={<>{list.empty}</>}
@@ -407,8 +452,16 @@ export function Screen({
           />
         ) : (
           <ScrollView
+            key={contentKey}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.content}
+            contentContainerStyle={[
+              s.content,
+              density === "compact" && {
+                padding: 16,
+                gap: 16,
+                paddingBottom: 24,
+              },
+            ]}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -428,6 +481,10 @@ export function Screen({
             edges={["bottom"]}
             style={[
               s.footer,
+              footerVariant === "navigation" && {
+                paddingHorizontal: 8,
+                paddingVertical: 6,
+              },
               { backgroundColor: t.card, borderColor: t.border },
             ]}
           >

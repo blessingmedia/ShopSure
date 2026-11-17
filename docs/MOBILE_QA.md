@@ -1,5 +1,14 @@
 # Native migration verification
 
+## Retailer refinement in progress
+
+After Customer checkpoint `9b885a9`, Studio overview/shell now follows the actual
+rendered web hierarchy: blue identity, recorded metric cards, order panels and
+fixed native tabs. Physical Light/Dark/scroll/tab/profile/Add product checks
+passed. 39 native tests, TypeScript/lint, C1-C4 and Hermes export pass (1,973
+modules / 4.8 MB / 68 assets). See `NATIVE_RETAILER_VISUAL_AUDIT.md`; the rest of
+Retailer, Courier and Collect redesign is not complete.
+
 ## Latest Customer follow-up - 17 November 2026
 
 Final welcome review: actual web/native comparison, Dark before/after and Light

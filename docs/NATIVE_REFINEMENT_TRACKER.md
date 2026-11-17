@@ -28,6 +28,11 @@ is sent after a failed foreground check. Metro is being restored without a data 
 
 ## B - Retailer, after A acceptance
 
+Started after Customer checkpoint `9b885a9`. All five current main web/native tabs
+captured. Overview/shell refined and physically inspected in Light/Dark and
+scrolled states; 39 native tests, TypeScript/lint, C1-C4 and Android export pass.
+See `NATIVE_RETAILER_VISUAL_AUDIT.md`. Products and editor are next; B remains open.
+
 Inventory Studio overview, products/listing/gallery, stock/variants, order detail,
 fulfillment and handoff, and store settings. Compare each with existing web Studio;
 refine one screen at a time with native primitives. Acceptance: no lost listing

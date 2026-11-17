@@ -10,6 +10,11 @@ import { saveListing } from "@shopsure/core/demo/native.js";
 import { useDemo, context, Product } from "./state";
 import { CredentialQR } from "./qr";
 import {
+  StudioHeader,
+  StudioNavigation,
+  StudioOverview,
+} from "./studio-overview";
+import {
   Screen,
   Card,
   Heading,
@@ -23,7 +28,6 @@ import {
   money,
   CopyCode,
 } from "./ui";
-const tabs = ["Overview", "Products", "Orders", "Insights", "Store"];
 function PickupCode({
   state,
   batch,
@@ -79,17 +83,14 @@ export function Studio() {
     (b: any) => b.retailerId === user.sellerId,
   );
   return (
-    <Screen title="Retailer Studio">
-      <Row>
-        {tabs.map((v) => (
-          <Button
-            title={v}
-            key={v}
-            variant={v === tab ? "studio" : "secondary"}
-            onPress={() => setTab(v)}
-          />
-        ))}
-      </Row>
+    <Screen
+      title="Retailer Studio"
+      contentKey={tab}
+      density="compact"
+      header={<StudioHeader />}
+      footerVariant="navigation"
+      footer={<StudioNavigation tab={tab} onSelect={setTab} />}
+    >
       {error && <Notice message={error} />}
       {tab === "Insights" && (
         <>
@@ -123,7 +124,15 @@ export function Studio() {
           </Card>
         </>
       )}
-      {(tab === "Overview" || tab === "Insights") && (
+      {tab === "Overview" && (
+        <StudioOverview
+          store={state.stores[user.sellerId!]}
+          products={products}
+          orders={orders}
+          onTab={setTab}
+        />
+      )}
+      {tab === "Insights" && (
         <>
           <Heading>{state.stores[user.sellerId!].name}</Heading>
           <Card>
