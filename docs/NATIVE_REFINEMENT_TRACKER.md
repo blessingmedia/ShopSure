@@ -13,6 +13,13 @@ garment and One Size quick add, removal and discovery links are exercised.
 Customer Orders plain-language refinement remains next. C/D and final all-role
 acceptance remain open; no claim that every dashboard has already been redrawn.
 
+Orders follow-up is now implemented and physically reviewed on the existing
+Tariro Collected order in both themes: readable status/next task, receipt, actual
+totals, expandable events/reference and order-attached Help. 68 native / 113 web /
+15 core tests, TypeScript/lint/audit and export pass. Doctor now recommends six
+SDK 58 package updates (19/20); align these as a separate checkpoint, then finish
+Retailer logo/cover picker review and proceed to Courier/Collect visual parity.
+
 17 November follow-up: keep the current Customer menu order, replace the rigid
 tab bar with a compact animated native treatment inspired by the supplied
 references, tighten Product Details and button widths without pink branding,

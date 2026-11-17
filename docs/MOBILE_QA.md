@@ -2,6 +2,15 @@
 
 ## Customer presentation follow-up
 
+Orders now show plain-language status/next steps, actual receipt, item/charge
+review, expandable history and order-scoped Help. Physical existing Collected
+order review passed in Light/Dark; no custody transition was fabricated.
+**68 native / 113 web / 15 core tests**, TypeScript/lint/audit and Hermes export
+pass (1,991 modules / 69 assets). Real expiry clocks are documented C4 exceptions.
+Latest Doctor: **19/20**, newly recommended SDK 58 versions for Expo, Router,
+FileSystem, SQLite, WebBrowser and jest-expo. Dependency alignment is next and
+does not form part of this UI checkpoint. Retailer photo/C/D acceptance remains.
+
 Latest slice: **60 native tests**, TypeScript/native lint, C1-C4/audit and Hermes
 export pass (1,990 modules / 69 assets). Currency selection, USD settlement
 explanation, card quick add, red saved hearts and empty-bag discovery implemented.

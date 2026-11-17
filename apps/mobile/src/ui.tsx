@@ -184,9 +184,11 @@ export function Heading({ children }: { children: React.ReactNode }) {
 export function CopyCode({
   value,
   title = "Copy credential",
+  hint = "Copied. Paste into the matching manual credential field.",
 }: {
   value: string;
   title?: string;
+  hint?: string;
 }) {
   const t = useTokens();
   const [copied, setCopied] = useState(false),
@@ -204,11 +206,7 @@ export function CopyCode({
   return (
     <View style={{ gap: 8 }}>
       <Button title={title} variant="secondary" onPress={() => void copy()} />
-      {copied && (
-        <Label meta>
-          Copied. Paste into the matching manual credential field.
-        </Label>
-      )}
+      {copied && <Label meta>{hint}</Label>}
       {failed && (
         <>
           <Notice message="Could not copy. Select the code below and copy it manually." />

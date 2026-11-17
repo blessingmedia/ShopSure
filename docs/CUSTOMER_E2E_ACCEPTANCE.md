@@ -8,6 +8,22 @@ production/backend certification. Expanded other-dashboard work remains open.
 
 ## Current status - 17 November
 
+Orders follow-up: plain status/next-step explanations, compact references,
+actual receipt before history, item/shipping totals, expandable recorded updates
+and order-scoped support. On the existing Tariro Collected order, Light/Dark
+open/scroll, all nine updates, receipt/reference copying and Help context passed.
+Expired/used credential hiding, separate PIN, no release on display, owner scope
+and truthful receipt wording have component regressions. No native order was
+placed or advanced in this presentation sweep. The isolated web reference
+checkout is separate local browser data. Full earlier custody journeys remain
+the operational baseline.
+
+Latest **68 native / 113 web / 15 core tests**, TypeScript/native lint and Android
+export pass (1,991 modules / 69 assets). ReUI C4 retains documented real expiry
+clocks; other checks pass. Doctor is currently 19/20 for six newly recommended
+SDK 58 package versions, to be handled separately. Remaining-role acceptance is
+still open; this is not an all-dashboard completion claim.
+
 Latest shopping checks: persisted USD/ZiG/ZAR display selection, explicit
 illustrative-rate guidance and USD checkout total; no duplicated top-corner
 profile action; red saved hearts and filled image frames; garment/One Size

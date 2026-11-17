@@ -5,6 +5,35 @@ The approved web app is the reference; this report does not certify Dashboard A.
 
 ## Current review - 17 November
 
+Orders now lead with a short reference, readable status and a concrete next-step
+explanation. Retailer pickup is "Picked up from the retailer", explicitly before
+dispatch; customer collection is "Collected". The actual collection receipt is
+near the top, followed by historical items/charges, recent recorded updates and
+order-scoped Help. All updates and the full reference remain expandable. No
+future milestones, courier GPS or delivery estimates are invented. Receipt
+wording appears only when a receipt record exists. Existing cancellation rules
+are retained. Collection QR/PIN require eligible centre custody, current scoped
+authorization and a nonexpired, unredeemed credential; used/expired codes are
+hidden. Real expiry/background clocks are the documented ReUI C4 exception.
+
+Rendered web reference: `web/order-plain-language-light.png`, captured after a
+normal isolated-browser demo checkout (SS-MWL1HH95, Harare, US$45; independent of
+native data). Native before: `orders-plain-language-dark.png` and
+`order-details-plain-language-dark.png`. After: the same names in Light/Dark,
+plus `order-updates-*`, `order-history-*`, `order-reference-dark.png` and
+`order-support-context-dark.png`. The existing Tariro phone order is Collected,
+S/Emerald, US$53; actual receipt suffix 5B7AFB47. Open/scroll/expand/copy receipt,
+copy reference and Help with the same order attached passed. No native order or
+custody history was edited for these captures.
+
+Latest regression: **68 native / 113 web / 15 core tests pass**; TypeScript,
+native lint, ReUI audit and Android Hermes export pass (1,991 modules / 69
+assets). C1-C4 has only the documented expiry-clock exception. Expo Doctor now
+reports 19/20: six newer SDK 58-compatible package versions are recommended.
+Dependency alignment is a separate next slice; no framework or dependency was
+changed in the Orders refinement. Remaining Retailer photo review and C/D/all-role
+acceptance stay open.
+
 Latest shopping follow-up: removed the Home profile utility; the logo now sits
 with a working currency selector and notifications. USD/ZiG/ZAR selection is
 saved locally across screens using the shared prototype formatter. Conversion

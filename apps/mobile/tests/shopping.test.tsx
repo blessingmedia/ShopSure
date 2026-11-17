@@ -29,7 +29,7 @@ import {
   StudioOrderDetail,
   StudioPickupDetail,
 } from "../src/studio-orders";
-import { Bag, Checkout } from "../src/shopping";
+import { Bag, Checkout, Orders } from "../src/shopping";
 import { Browse, ProductTile } from "../src/catalog";
 import { CurrencySwitch } from "../src/currency";
 import { router } from "expo-router";
@@ -106,6 +106,193 @@ beforeEach(() => {
     .mockResolvedValue(true);
 });
 afterEach(() => jest.restoreAllMocks());
+
+function customerOrderFixture(status = "Placed") {
+  mockState = switchProfile(mockState, "customer-demo", true);
+  const product = mockState.catalog.find(
+    (p: any) => p.id === "tailored-blazer",
+  );
+  const order = {
+    id: "ORDER-UI-12345678",
+    customerId: "customer-demo",
+    smartHandoff: false,
+    status,
+    method: "pickup",
+    town: "Gweru",
+    centreId: "gweru",
+    createdAt: 1800000000000,
+    subtotalCents: 4500,
+    shippingCents: 800,
+    totalCents: 5300,
+    lines: [
+      {
+        id: product.id,
+        sku: product.variants[0].sku,
+        name: product.name,
+        image: product.image,
+        size: "S",
+        color: "Emerald",
+        qty: 1,
+        priceCents: 4500,
+      },
+    ],
+    events: [
+      { status: "Placed", at: 1800000000000 },
+      ...(status === "Placed" ? [] : [{ status, at: 1800000060000 }]),
+    ],
+  };
+  mockState.orders = [order];
+  mockState.parcels = [];
+  mockParams = { id: order.id };
+  return order;
+}
+
+test("customer orders explain retailer pickup without implying customer collection", async () => {
+  const order = customerOrderFixture("Collected by ShopSure");
+  mockParams = {};
+  mockState.orders.push({
+    ...order,
+    id: "other-owner-order",
+    customerId: "another-customer",
+  });
+  await render(<Orders />);
+  expect(screen.getByText("Order 12345678")).toBeTruthy();
+  expect(screen.getByText("Picked up from the retailer")).toBeTruthy();
+  expect(screen.getByText(/They have not been dispatched yet/)).toBeTruthy();
+  expect(screen.queryByText("other-owner-order")).toBeNull();
+  expect(screen.queryByText(order.id)).toBeNull();
+  await fireEvent.press(screen.getByText("View order"));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/order/[id]",
+    params: { id: order.id },
+  });
+});
+
+test("order details show recorded totals and updates, with scoped help and full reference on request", async () => {
+  const order = customerOrderFixture();
+  await render(<Orders />);
+  expect(screen.getByText("US$8.00")).toBeTruthy();
+  expect(screen.getByText("US$53.00")).toBeTruthy();
+  expect(screen.queryByText("Ready to collect")).toBeNull();
+  expect(screen.queryByText("Collected")).toBeNull();
+  await fireEvent.press(screen.getByText("Help with this order"));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/support",
+    params: { orderId: order.id },
+  });
+  expect(screen.queryByText(order.id)).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Full order reference"));
+  expect(screen.getByText(order.id)).toBeTruthy();
+});
+
+test("an unowned order route exposes no order, collection code or receipt", async () => {
+  customerOrderFixture("Collected");
+  mockParams = { id: "someone-elses-order" };
+  await render(<Orders />);
+  expect(screen.getByText("This order is unavailable")).toBeTruthy();
+  expect(screen.queryByText("Your items")).toBeNull();
+  await fireEvent.press(screen.getByText("View my orders"));
+  expect(router.replace).toHaveBeenCalledWith("/orders");
+});
+
+test("eligible collection displays the separate PIN without recording a release", async () => {
+  const order = customerOrderFixture("Ready for Pickup");
+  jest.spyOn(Date, "now").mockReturnValue(1800000000000);
+  mockState.parcels = [
+    {
+      parcelId: "PARCEL-UI",
+      orderId: order.id,
+      collectStatus: "READY",
+      custody: "CENTRE",
+      shelf: "A-01",
+      collectionCredential: {
+        value: "COLLECTION-UI",
+        purpose: "CUSTOMER_COLLECTION",
+        authorizationVersion: 2,
+        holderAnswer: "7890",
+        expiresAt: 1800000100000,
+      },
+    },
+  ];
+  await render(<Orders />);
+  expect(screen.getByLabelText("Customer collection QR")).toBeTruthy();
+  expect(screen.getByText("Your separate PIN: 7890")).toBeTruthy();
+  expect(screen.queryByText("Collection receipt")).toBeNull();
+  expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("expired collection hides its credential and PIN and offers order-scoped help", async () => {
+  const order = customerOrderFixture("Ready for Pickup");
+  jest.spyOn(Date, "now").mockReturnValue(1800000000000);
+  mockState.parcels = [
+    {
+      parcelId: "PARCEL-UI",
+      orderId: order.id,
+      collectStatus: "READY",
+      custody: "CENTRE",
+      shelf: "A-01",
+      collectionCredential: {
+        value: "COLLECTION-EXPIRED",
+        purpose: "CUSTOMER_COLLECTION",
+        authorizationVersion: 2,
+        holderAnswer: "7890",
+        expiresAt: 1799999999999,
+      },
+    },
+  ];
+  await render(<Orders />);
+  expect(screen.queryByLabelText("Customer collection QR")).toBeNull();
+  expect(screen.queryByText("COLLECTION-EXPIRED")).toBeNull();
+  expect(screen.queryByText(/Your separate PIN/)).toBeNull();
+  expect(screen.getByText(/Your collection code has expired/)).toBeTruthy();
+  await fireEvent.press(screen.getByText("Get help with collection"));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/support",
+    params: { orderId: order.id },
+  });
+});
+
+test("a released parcel shows its actual receipt and never reoffers the used credential", async () => {
+  const order = customerOrderFixture("Collected");
+  mockState.parcels = [
+    {
+      parcelId: "PARCEL-UI",
+      orderId: order.id,
+      collectStatus: "COLLECTED",
+      releaseReceiptId: "RECEIPT-UI-87654321",
+      releasedAt: 1800000100000,
+      collectionCredential: {
+        value: "USED-CODE",
+        holderAnswer: "7890",
+        redeemedAt: 1800000100000,
+      },
+    },
+  ];
+  await render(<Orders />);
+  expect(screen.getByText("Collection receipt")).toBeTruthy();
+  expect(screen.getByText("Receipt 87654321")).toBeTruthy();
+  expect(screen.queryByLabelText("Customer collection QR")).toBeNull();
+  expect(screen.queryByText("USED-CODE")).toBeNull();
+  expect(screen.queryByText("Cancel demo order")).toBeNull();
+  expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("delivered order without a recorded receipt does not promise a receipt", async () => {
+  customerOrderFixture("Delivered");
+  mockParams = {};
+  await render(<Orders />);
+  expect(screen.getByText("View order")).toBeTruthy();
+  expect(screen.queryByText("View order & receipt")).toBeNull();
+});
+
+test("retailer pickup is explained separately from collection by the customer", async () => {
+  customerOrderFixture("Collected by ShopSure");
+  mockParams = {};
+  await render(<Orders />);
+  expect(screen.getByText("Picked up from the retailer")).toBeTruthy();
+  expect(screen.getByText(/They have not been dispatched yet/)).toBeTruthy();
+  expect(screen.queryByText("Collected")).toBeNull();
+});
 
 test("customer navigation preserves order, bag count and cancellable router events", async () => {
   const motion = jest
