@@ -1,0 +1,16 @@
+{
+  "brandName": "ShopSure",
+  "launchStatus": "pilot-preparation",
+  "publicOrigin": "",
+  "appDownloadUrl": "",
+  "interactiveDemoUrl": "",
+  "instagramUrl": "",
+  "contactEmail": "",
+  "returnsPolicyUrl": "",
+  "formEndpoints": {
+    "customer": "",
+    "retailer": "",
+    "investor": "",
+    "contact": ""
+  }
+}

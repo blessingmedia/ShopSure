@@ -1,0 +1,11 @@
+{
+  "description": "Discover women's and men's fashion, shoes, bags, jewelry and accessories from participating Zimbabwean retailers. ShopSure brings style closer to home.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  },
+  "title": "ShopSure Zimbabwe | Discover Fashion Across Towns"
+}

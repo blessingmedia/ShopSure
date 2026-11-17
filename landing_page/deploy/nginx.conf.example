@@ -1,0 +1,125 @@
+# Replace YOUR_SHOPSURE_DOMAIN and the certificate paths before enabling TLS.
+# The auth backend must return 2xx only for a valid session with the requested
+# database-backed workspace scope. Missing/unavailable auth fails closed.
+upstream shopsure_backend {
+    server 127.0.0.1:3000;
+}
+
+server {
+    listen 80;
+    server_name YOUR_SHOPSURE_DOMAIN;
+    return 308 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name YOUR_SHOPSURE_DOMAIN;
+
+    ssl_certificate /etc/letsencrypt/live/YOUR_SHOPSURE_DOMAIN/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/YOUR_SHOPSURE_DOMAIN/privkey.pem;
+
+    root /srv/shopsure/landing_page/dist;
+    index index.html;
+
+    location = /commerce-admin {
+        proxy_pass http://shopsure_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location ^~ /commerce-admin/ {
+        proxy_pass http://shopsure_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location ^~ /api/ {
+        proxy_pass http://shopsure_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /operations {
+        auth_request /_shopsure_auth_operations;
+        error_page 401 = @shopsure_admin_login;
+        try_files /workspace-assets/index.html =404;
+    }
+
+    location ^~ /operations/ {
+        auth_request /_shopsure_auth_operations;
+        error_page 401 = @shopsure_admin_login;
+        try_files $uri /workspace-assets/index.html;
+    }
+
+    location = /control {
+        auth_request /_shopsure_auth_control;
+        error_page 401 = @shopsure_admin_login;
+        try_files /workspace-assets/index.html =404;
+    }
+
+    location ^~ /control/ {
+        auth_request /_shopsure_auth_control;
+        error_page 401 = @shopsure_admin_login;
+        try_files $uri /workspace-assets/index.html;
+    }
+
+    location = /_shopsure_auth_operations {
+        internal;
+        proxy_pass http://shopsure_backend/api/internal/workspace-access?workspace=operations;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Original-URI $request_uri;
+    }
+
+    location = /_shopsure_auth_control {
+        internal;
+        proxy_pass http://shopsure_backend/api/internal/workspace-access?workspace=control;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Original-URI $request_uri;
+    }
+
+    location = /_shopsure_auth_workspace_assets {
+        internal;
+        proxy_pass http://shopsure_backend/api/internal/workspace-access?workspace=any-admin;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Original-URI $request_uri;
+    }
+
+    location = /workspace-assets/index.html {
+        internal;
+    }
+
+    location ^~ /workspace-assets/ {
+        auth_request /_shopsure_auth_workspace_assets;
+        error_page 401 = @shopsure_admin_login;
+        try_files $uri =404;
+    }
+
+    location @shopsure_admin_login {
+        return 302 /commerce-admin;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
