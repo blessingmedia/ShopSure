@@ -1,4 +1,5 @@
 import React from "react";
+import { Alert } from "react-native";
 import {
   render,
   screen,
@@ -17,6 +18,11 @@ import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { Listing, Studio } from "../src/studio";
 import { StockEditor } from "../src/studio-stock";
+import {
+  StoreSettings,
+  StudioCollectionEditor,
+  StudioStore,
+} from "../src/studio-store";
 import {
   StudioOrders,
   StudioOrderDetail,
@@ -752,6 +758,119 @@ test("retailer order and pickup routes reject another role", async () => {
   await view.rerender(<StudioPickupDetail />);
   expect(screen.getByText("This pickup is unavailable")).toBeTruthy();
   expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("retailer public preview stays scoped to its store", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  await render(<StudioStore onInsights={jest.fn()} />);
+  await fireEvent.press(screen.getByText("View public store"));
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/store",
+    params: { sellerId: "boutique" },
+  });
+});
+
+test("retailer hours save without replacing approval or dispatch origin", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  mockParams = { section: "hours" };
+  const original = structuredClone(mockState.stores.boutique);
+  await render(<StoreSettings />);
+  await fireEvent.changeText(
+    screen.getByLabelText("Sunday"),
+    "Closed (local demo)",
+  );
+  await fireEvent.press(screen.getByText("Save settings"));
+  await screen.findByText("Store settings saved.");
+  expect(mockState.stores.boutique.hours.sunday).toBe("Closed (local demo)");
+  expect(mockState.stores.boutique.origin).toBe(original.origin);
+  expect(mockState.stores.boutique.status).toBe(original.status);
+});
+
+test("repeated collection saves retain a single collection and chosen product", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  mockParams = {};
+  await render(<StudioCollectionEditor />);
+  await fireEvent.changeText(
+    screen.getByLabelText("Collection name"),
+    "QA workwear",
+  );
+  await fireEvent.press(
+    screen.getByLabelText("Include Emerald Tailored Blazer"),
+  );
+  await fireEvent.press(screen.getByText("Save collection"));
+  await screen.findByText("Collection saved.");
+  await fireEvent.press(screen.getByText("Save collection"));
+  await screen.findByText("Collection saved.");
+  const saved = mockState.collections.filter(
+    (c: any) => c.name === "QA workwear",
+  );
+  expect(saved).toHaveLength(1);
+  expect(saved[0].productIds).toEqual(["tailored-blazer"]);
+});
+
+test("archiving a published listing preserves reserved inventory", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  const product = mockState.catalog.find(
+    (p: any) => p.id === "tailored-blazer",
+  );
+  product.variants[0] = {
+    ...product.variants[0],
+    onHand: 5,
+    reserved: 2,
+    stock: 3,
+  };
+  const quantities = product.variants.map(
+    ({ sku, onHand, reserved, stock }: any) => ({
+      sku,
+      onHand,
+      reserved,
+      stock,
+    }),
+  );
+  const confirm = jest
+    .spyOn(Alert, "alert")
+    .mockImplementation((_title, _message, buttons) =>
+      buttons?.find((button) => button.text === "Archive")?.onPress?.(),
+    );
+  await render(<Studio />);
+  await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
+  await fireEvent.press(
+    screen.getByLabelText("Options for Emerald Tailored Blazer"),
+  );
+  await fireEvent.press(screen.getByText("Archive listing"));
+  await waitFor(() =>
+    expect(mockState.catalog.find((p: any) => p.id === product.id).status).toBe(
+      "Archived",
+    ),
+  );
+  expect(
+    mockState.catalog.find((p: any) => p.id === product.id).variants,
+  ).toMatchObject(quantities);
+  confirm.mockRestore();
+});
+
+test("legacy unavailable-item reporting follows demo cancellation without a fake refund", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  mockParams = { id: "SS-STUDIO-1029" };
+  const notifications = mockState.notifications.length;
+  const confirm = jest
+    .spyOn(Alert, "alert")
+    .mockImplementation((_title, _message, buttons) =>
+      buttons?.find((button) => button.text === "Report issue")?.onPress?.(),
+    );
+  await render(<StudioOrderDetail />);
+  await fireEvent.press(screen.getByText("Report an item issue"));
+  await fireEvent.press(screen.getByText("Send issue to ShopSure"));
+  await waitFor(() =>
+    expect(
+      mockState.orders.find((o: any) => o.id === "SS-STUDIO-1029").status,
+    ).toBe("Cancelled"),
+  );
+  expect(mockState.notifications).toHaveLength(notifications);
+  expect(
+    mockState.orders.find((o: any) => o.id === "SS-STUDIO-1029").exception,
+  ).toMatch(/no real message or refund/);
+  confirm.mockRestore();
 });
 
 test("Studio product search and status filters persist across native tab changes", async () => {

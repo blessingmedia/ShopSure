@@ -2,6 +2,20 @@
 
 ## Retailer refinement in progress
 
+Latest retailer follow-up: **51 native / 15 core / 113 web tests pass**;
+TypeScript/native lint and ReUI C1-C4/audit pass. Final Android Hermes export
+passes (1,984 modules / 4.9 MB / 69 assets). Insights, Store/settings, collections
+and actual product-menu actions are refined. Physical Light/Dark, settings edits
+and restoration, collection selection/save, real listing-gallery persistence,
+Draft -> review, archive -> draft restore and legacy unavailable-item reporting
+were executed. The shared handover journey for SS-STUDIO-1028 completed through
+independent courier receipt and retailer acknowledgment, receipt suffix 8861602B;
+S stock is correctly 4 on-hand / 4 available / 0 reserved. SS-STUDIO-1029's
+unavailable-item demo cancellation is recorded without a fake message/refund.
+No arbitrary runtime reset. See NATIVE_RETAILER_VISUAL_AUDIT.md for exact evidence
+and remaining limits. Customer animated navigation/compact Product Details and
+Courier/Collect redesign remain open; no all-dashboard completion claim.
+
 Latest editor/Orders increment: **46 native tests pass**, mobile TypeScript and
 native lint pass, ReUI C1-C4/audit reviewed, Android Hermes export passes
 (1,980 modules / 4.8 MB / 69 assets). Three-step editor preserves colour metadata,

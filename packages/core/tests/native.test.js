@@ -9,6 +9,8 @@ import {
   localSignin,
   workspaceUrl,
   basket,
+  saveRetailerStore,
+  saveRetailerCollection,
 } from "../demo/native.js";
 import { createRepository } from "../demo/repository.js";
 import * as Smart from "../domain/smartHandoff.js";
@@ -25,6 +27,63 @@ const retailer = {
 };
 const courier = Courier.courierProfiles[0];
 const staff = Collect.collectStaff.find((p) => p.centreId === "gweru");
+test("native store edits preserve platform fields and reject real payout details", () => {
+  let s = switchProfile(nativeSeed(now), "retailer-demo", true);
+  const original = structuredClone(s.stores.boutique);
+  s = saveRetailerStore(s, {
+    id: "boutique",
+    name: "Updated demo boutique",
+    description: "Updated local description",
+  });
+  assert.equal(s.stores.boutique.name, "Updated demo boutique");
+  assert.equal(s.stores.boutique.origin, original.origin);
+  assert.deepEqual(s.stores.boutique.hours, original.hours);
+  assert.throws(
+    () => saveRetailerStore(s, { id: "boutique", origin: "Gweru" }),
+    /require ShopSure review/,
+  );
+  assert.throws(
+    () =>
+      saveRetailerStore(s, {
+        id: "boutique",
+        payout: {
+          method: "Bank transfer",
+          reference: "123456789",
+          currency: "USD",
+        },
+      }),
+    /fictional reference/,
+  );
+  assert.throws(
+    () =>
+      saveRetailerStore(
+        { ...s, session: customer },
+        { id: "boutique", name: "No access" },
+      ),
+    /approved store/,
+  );
+});
+test("native collections accept only the retailer's own products", () => {
+  let s = switchProfile(nativeSeed(now), "retailer-demo", true);
+  s = saveRetailerCollection(s, {
+    id: "qa-collection",
+    name: "QA workwear",
+    productIds: ["tailored-blazer", "tailored-blazer"],
+  });
+  assert.deepEqual(
+    s.collections.find((c) => c.id === "qa-collection").productIds,
+    ["tailored-blazer"],
+  );
+  assert.throws(
+    () =>
+      saveRetailerCollection(s, {
+        id: "qa-collection",
+        name: "QA workwear",
+        productIds: ["not-owned-product"],
+      }),
+    /own/i,
+  );
+});
 function purchase() {
   let s = nativeSeed(now);
   s.session = customer;

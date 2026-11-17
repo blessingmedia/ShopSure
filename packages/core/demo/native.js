@@ -1,3 +1,4 @@
+// Existing clocks timestamp real local demo events and expiry; tests inject time.
 import { createStudioSeed, createStudioOrders } from "../studio/seed.js";
 import {
   initializeSmartHandoff,
@@ -17,7 +18,7 @@ import {
   validateCart,
   addLine,
 } from "../domain/commerce.js";
-import { validateListing } from "../studio/domain.js";
+import { validateListing, validateCollection } from "../studio/domain.js";
 import { validateCustomerForm } from "../services/authMock.js";
 
 export { profiles };
@@ -295,6 +296,105 @@ export function saveListing(s, input, target, context) {
         createdAt: existing?.createdAt || context.now,
       },
     ],
+  };
+}
+export function saveRetailerStore(s, input) {
+  const user = s.session,
+    current = s.stores[user?.sellerId];
+  if (
+    user?.role !== "retailer" ||
+    !current ||
+    current.status !== "Approved" ||
+    input.id !== user.sellerId
+  )
+    throw Error("You can edit only your approved store.");
+  if (
+    (input.origin != null && input.origin !== current.origin) ||
+    (input.location != null && input.location !== current.location) ||
+    (input.status != null && input.status !== current.status)
+  )
+    throw Error(
+      "Location, dispatch origin and approval changes require ShopSure review.",
+    );
+  const next = { ...current };
+  for (const [key, limit] of [
+    ["name", 70],
+    ["description", 500],
+    ["packagingNotes", 500],
+  ]) {
+    if (input[key] === undefined) continue;
+    const value = String(input[key]).trim();
+    if (value.length > limit || (key !== "packagingNotes" && !value))
+      throw Error(
+        "Add a store name and description within the displayed limits.",
+      );
+    next[key] = value;
+  }
+  if (input.hours !== undefined) {
+    next.hours = { ...current.hours };
+    for (const key of ["weekdays", "saturday", "sunday"]) {
+      const value = String(input.hours[key] ?? "").trim();
+      if (!value || value.length > 40)
+        throw Error(
+          "Enter collection hours or Closed, within 40 characters per day.",
+        );
+      next.hours[key] = value;
+    }
+  }
+  if (input.payout !== undefined) {
+    const { method, reference, currency } = input.payout;
+    if (
+      !["Bank transfer", "EcoCash demo", "Manual demo settlement"].includes(
+        method,
+      ) ||
+      currency !== "USD" ||
+      !/^DEMO-[A-Za-z0-9_-]{1,35}$/.test(reference)
+    )
+      throw Error(
+        "Choose a demo payout method and fictional reference beginning DEMO-. No real payment details.",
+      );
+    next.payout = { method, reference, currency };
+  }
+  for (const key of ["cover", "logo"]) {
+    if (input[key] === undefined) continue;
+    if (
+      input[key] !== current[key] &&
+      !(key === "logo" && input[key] === null) &&
+      !(
+        typeof input[key] === "string" &&
+        input[key].startsWith("file://") &&
+        input[key].length < 2048
+      )
+    )
+      throw Error("Choose a local store photograph from your device.");
+    next[key] = input[key];
+  }
+  return { ...s, stores: { ...s.stores, [current.id]: next } };
+}
+export function saveRetailerCollection(s, input) {
+  const user = s.session;
+  if (
+    user?.role !== "retailer" ||
+    s.stores[user.sellerId]?.status !== "Approved"
+  )
+    throw Error("Approved retailer access required.");
+  const current = s.collections.find((c) => c.id === input.id);
+  if (current && current.sellerId !== user.sellerId)
+    throw Error("You can edit only your own collections.");
+  const validated = validateCollection(
+    {
+      ...input,
+      sellerId: user.sellerId,
+      productIds: [...new Set(input.productIds || [])],
+    },
+    s.catalog,
+    user,
+  );
+  return {
+    ...s,
+    collections: current
+      ? s.collections.map((c) => (c.id === validated.id ? validated : c))
+      : [...s.collections, validated],
   };
 }
 export function workspaceUrl(base, role, development) {

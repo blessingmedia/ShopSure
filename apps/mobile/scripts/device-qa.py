@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -99,4 +100,6 @@ elif args.action in ("type", "replace"):
         adb("shell", "input", "keyevent", "123", *(["67"] * len(fields[0].get("text", ""))))
     guard()
     if args.value:
-        adb("shell", "input", "text", args.value.replace(" ", "%s"))
+        # ADB joins shell arguments for Android's shell. Quote the input there
+        # so punctuation is entered literally rather than treated as shell code.
+        adb("shell", "input", "text", shlex.quote(args.value.replace(" ", "%s")))

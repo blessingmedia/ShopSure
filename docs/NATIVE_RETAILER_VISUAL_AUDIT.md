@@ -16,8 +16,8 @@ The Expo Go Tools gear is development chrome, not a ShopSure control.
 | Products | Large vertical photo cards; no prototype search/filter toolbar | Compact grid, real status badges, shared search/status/sort and retained tab filters. Physical Light/Dark, empty recovery, Published/Drafts/Low stock/Archived and price sorting checked. |
 | Listing and variants | Long ungrouped form; grey overwrote colour metadata; no published save | Three-step Details/Variants/Review editor, compact footer actions and category sheet. Colour/SKU metadata and untouched current stock retained. Published save uses the existing command. |
 | Orders and handoff | Long cards, raw status codes and always-visible actions | Search/filter queue with plain next steps, order detail, separate pickup code/checks/receipt. Stock confirmation/readiness and assigned pickup exercised on phone; independent acknowledgment retained. |
-| Insights | Plain recorded sales card | Refine actual persisted metrics and time range; no invented revenue or shoppers. |
-| Store and settings | Basic text card | Refine approved cover/identity and settings; preserve current store record and approval boundaries. |
+| Insights | Plain recorded sales card | Recorded metric grid, actual daily sales chart/ranking and low-stock links. Dark initial/scrolled reviewed; Light sweep pending. |
+| Store and settings | Basic text card | Approved wide cover/identity, snapshot, collections and settings. Dark forms/save paths reviewed; final avatar and Light review pending phone foreground. |
 
 ## Overview evidence and interactions
 
@@ -132,3 +132,93 @@ Retailer Insights, Store/settings, product action parity and the final full
 workflow sweep are still open. Customer compact animated navigation and Product
 Details follow-up from the supplied references are tracked separately. No
 all-dashboard completion or pixel-perfect claim.
+
+
+## Insights, Store and complete retailer handover follow-up
+
+Latest source/checks: 50 native / 15 core / 113 web tests pass. Mobile TypeScript,
+native lint and C1-C4 pass. Hermes export passes (1,984 modules / 4.9 MB / 69
+assets); a subsequent avatar-only layout adjustment awaits physical review.
+No dependency added. Native store/collection commands are added to the existing
+shared demo module: owner/Approved checks, whitelisted editable store fields,
+protected origin/location/approval, fictional payout references, and existing
+validateCollection rules. Draft collection members remain hidden from shoppers;
+the existing rule permits organising a retailer's own draft products.
+
+Insights uses calculateInsights with actual local completed orders and Harare
+dates. The phone's recorded US$507 / 4 completed orders / 12 units / 33% returning
+demo buyers is not production revenue or fabricated new records. Dark initial
+and scrolled screens are in after/insights-*.png. Date ranges and stock/ranking
+links remain to be included in the final tap sweep.
+
+Store cover cropping was corrected to the approved 768:167 banner ratio, keeping
+its lettering and model visible. Final initials/logo overlap matches the store
+identity treatment; that final avatar adjustment has not yet been recaptured.
+Store, details, hours, corridor, returns and payment Dark captures are in after/.
+Actual phone edits: store display name -> Emerald Boutique QA -> original;
+Sunday -> Closed (QA) -> Closed; fictional payout DEMO-EB-QA -> DEMO-EB; collection
+Workwear -> Workwear QA with Cami removed -> original name and product selection.
+All used normal Save actions. Photos remain local; store photo selection/cancel
+is not newly device-verified in this increment. The original listing-gallery
+baseline remains documented, but final wizard/gallery QA is still required.
+
+Product ellipsis menu now supports actual published preview, details, stock,
+archive and restore-to-draft. Phone archived the existing zero-stock Seasonal
+Blazer Edit, viewed it in Archived, and restored its original Draft status.
+The new component regression confirms published archive preserves all SKU stock,
+on-hand and reserved quantities (the shared command normalises derived fields).
+
+Physical handover now supersedes the earlier pending PB-0003 note: switched to
+Tawanda via development account controls; opened the assigned pickup; confirmed
+arrival; verified its actual manual credential; checked the one S/Emerald blazer;
+saved inspection and confirmed courier receipt. Switched independently back to
+Retailer; opened Review handover. Not yet left it pending with no receipt; the
+subsequent separate Confirm handover created actual receipt suffix 8861602B.
+The UI moved to Handover complete. Stock editor showed S on-hand 4 / available 4 /
+reserved 0, M available 6. Exactly one S unit was consumed; no arbitrary state
+edit or stock reset. This sample's onward hub/delivery progression is not claimed.
+The original collected customer order/receipt remains intact.
+
+Evidence: courier-accepted-pickup.png, handover-review-dark.png,
+handover-not-yet-dark.png, handover-complete-dark.png,
+order-handover-complete-dark.png and stock-after-handover-dark.png.
+The helper now shell-quotes typed text after parentheses exposed an Android
+input-command failure; the resumed literal Closed (QA) save passed.
+
+Phone moved to Android home before the final Light sweep. All automated input
+paused. Remaining: final Light/Dark avatar/settings/public preview/gallery review,
+Insights range/links, issue-report workflow and final retailer regression sweep.
+Retailer B is not declared complete yet. New compact animated Customer nav and
+Product Details, Courier C and Collect D remain on the tracker.
+
+
+## Final resumed device sweep
+
+Phone returned to ShopSure. Final Store avatar/banner is captured in both Light
+and Dark (store-light.png / store-dark.png). Public store opens with sellerId,
+verified on phone and in a component regression. Light details/hours/payment/
+returns/review screens and both-theme review status were opened and captured.
+Insights 7/90-day switches, actual chart, best-seller editor link and low-stock
+editor link passed; screenshots include insights-light.png, insights-90-light.png,
+insights-chart-light.png and insights-stock-link-light.png.
+
+Real listing gallery: chose the bundled clean blazer fixture from the dedicated
+ShopSure-QA device album (no personal photo captured). Native editor showed three
+photos; Save Draft -> Submit for Review -> close -> reopen retained the image.
+Removed test photo three and submitted again, restoring Studio Review Sample's
+original two-photo gallery and Submitted for Review status. Stable listing/SKUs
+and metadata use the same tested save path. Evidence: editor-gallery-added-light,
+editor-draft-saved-light, editor-submitted-light and editor-gallery-restored-light.
+No browser screenshot is used as native evidence.
+
+Legacy seed orders now also expose the existing supported unavailable-item
+workflow, with its cancellation consequence clearly stated. SmartHandoff order
+issues retain the separate stock-hold/review workflow and protected reservations.
+A new native regression verifies legacy cancellation creates no fake message or
+refund. The phone opened and confirmed the SS-STUDIO-1029 unavailable-item action
+using the shared transition rule; its demo cancellation is recorded. No reset or
+arbitrary state restoration is used. This does not claim production support
+notification/refund delivery. Latest combined native count: 51 tests passing;
+15 core / 113 web tests pass, TypeScript/lint pass. Final export is recorded in
+MOBILE_QA.md. New Customer navigation/Product Details follow-up remains next;
+Courier/Collect visual redesign and full final multi-role acceptance remain open.

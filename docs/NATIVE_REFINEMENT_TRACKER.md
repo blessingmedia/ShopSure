@@ -38,6 +38,15 @@ is sent after a failed foreground check. Metro is being restored without a data 
 
 ## B - Retailer, after A acceptance
 
+Current follow-up: editor, understandable Orders/pickup/receipt, Insights,
+Store/settings/collections and product options implemented. 51 native / 15 core /
+113 web tests, TypeScript/lint, C1-C4 and Hermes export pass. Real listing-gallery
+selection/persistence and normal two-party handover have been exercised; see the
+latest Retailer visual audit. Baseline and new phone orders remain real local
+demo records. Source checkpoint follows the completed phone sweep. New Customer
+navigation/Product Details steering is next; C/D and final multi-role acceptance
+remain open. This supersedes the older "next editor" notes below.
+
 Started after Customer checkpoint `9b885a9`. All five current main web/native tabs
 captured. Overview/shell refined and physically inspected in Light/Dark and
 scrolled states; 39 native tests, TypeScript/lint, C1-C4 and Android export pass.

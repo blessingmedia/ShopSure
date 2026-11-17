@@ -377,7 +377,7 @@ export function StudioOrderDetail() {
           </View>
         </Card>
       ))}
-      {status === "New" && order.smartHandoff && (
+      {status === "New" && (
         <Card>
           <Label strong>Something missing or damaged?</Label>
           <Label meta>
@@ -405,40 +405,65 @@ export function StudioOrderDetail() {
                   onPress={() => setSku(l.sku)}
                 />
               ))}
-              <Field
-                label="What is wrong with this item?"
-                value={reason}
-                onChangeText={setReason}
-                multiline
-                maxLength={1000}
-              />
+              {order.smartHandoff && (
+                <Field
+                  label="What is wrong with this item?"
+                  value={reason}
+                  onChangeText={setReason}
+                  multiline
+                  maxLength={1000}
+                />
+              )}
               <Label meta>
-                This pauses new sales of the affected option. Existing order
-                reservations stay protected while ShopSure reviews it.
+                {order.smartHandoff
+                  ? "This pauses new sales of the affected option. Existing order reservations stay protected while ShopSure reviews it."
+                  : "This demo order will be cancelled because an item is unavailable. ShopSure handles customer follow-up. No real message or refund is sent."}
               </Label>
               <Button
                 title="Send issue to ShopSure"
                 variant="studio"
-                disabled={busy || !reason.trim()}
+                disabled={busy || (order.smartHandoff && !reason.trim())}
                 onPress={() =>
                   Alert.alert(
                     "Report this item?",
-                    "ShopSure will review the issue. New sales of this option will be paused.",
+                    order.smartHandoff
+                      ? "ShopSure will review the issue. New sales of this option will be paused."
+                      : "Mark this item unavailable and cancel this demo order? No real message or refund will be sent.",
                     [
                       { text: "Cancel", style: "cancel" },
                       {
                         text: "Report issue",
                         onPress: () =>
-                          void act((s) =>
-                            Smart.reportAvailabilityIssue(
-                              s,
-                              s.session,
-                              id,
-                              sku || lines[0].sku,
-                              reason,
-                              context(),
-                            ),
-                          ),
+                          void act((s) => {
+                            const current = s.orders.find(
+                              (o: any) => o.id === id,
+                            );
+                            if (!current)
+                              throw Error("This order is no longer available.");
+                            return current.smartHandoff
+                              ? Smart.reportAvailabilityIssue(
+                                  s,
+                                  s.session,
+                                  id,
+                                  sku || lines[0].sku,
+                                  reason,
+                                  context(),
+                                )
+                              : {
+                                  ...s,
+                                  orders: s.orders.map((o: any) =>
+                                    o.id === id
+                                      ? transitionFulfillment(
+                                          o,
+                                          s.session,
+                                          "Unavailable",
+                                          context().now,
+                                          sku || lines[0].sku,
+                                        )
+                                      : o,
+                                  ),
+                                };
+                          }),
                       },
                     ],
                   )
