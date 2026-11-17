@@ -1,5 +1,25 @@
 # Native migration verification
 
+## Retailer photographs and post-update phone verification
+
+The SDK update has now run on the physical Samsung: all five Customer tabs,
+My Orders and the existing collected order/receipt reopened with saved records
+intact. Retailer Studio also reopened. Evidence: native-customer/after/
+sdk58-update-home.png and sdk58-update-persisted-order.png. This supersedes the
+pending device note below.
+
+Store photographs now support removing a custom logo and restoring the approved
+cover. Physical gallery selection used only the ShopSure-QA blazer fixture:
+square logo crop and wide cover crop, save, close/reopen and restore all executed.
+Original cover and no-custom-logo state were restored using normal Save actions.
+Photos remain local. Pending persistence retains its owned image copies even if
+the screen closes; cleanup never deletes a gallery original. Retry now saves
+the latest corrected fields, verified by a regression that failed before the fix.
+Latest: **71 native / 16 core tests**, TypeScript/native lint and Android Hermes
+export pass (1,991 modules / 69 assets). C1-C4 and the audit checklist reviewed;
+the existing injected seed clock remains a documented C4 exception.
+Courier and Collect redesign and final multi-role acceptance remain open.
+
 ## SDK 58 compatibility checkpoint
 
 Expo's compatibility installer aligned resolved Expo 58.0.26, FileSystem

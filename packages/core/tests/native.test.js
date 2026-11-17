@@ -63,6 +63,41 @@ test("native store edits preserve platform fields and reject real payout details
     /approved store/,
   );
 });
+test("native store photographs reset to approved artwork without changing store rules", () => {
+  const initial = switchProfile(nativeSeed(now), "retailer-demo", true);
+  const uploaded = saveRetailerStore(initial, {
+    id: "boutique",
+    cover: "file:///qa/cover.jpg",
+    logo: "file:///qa/logo.png",
+  });
+  const restored = saveRetailerStore(uploaded, {
+    id: "boutique",
+    cover: null,
+    logo: null,
+  });
+  assert.equal(restored.stores.boutique.cover, initial.stores.boutique.cover);
+  assert.equal(restored.stores.boutique.logo, null);
+  assert.equal(uploaded.stores.boutique.cover, "file:///qa/cover.jpg");
+  assert.equal(restored.stores.boutique.status, initial.stores.boutique.status);
+  assert.equal(restored.stores.boutique.origin, initial.stores.boutique.origin);
+  assert.throws(
+    () =>
+      saveRetailerStore(
+        { ...uploaded, session: customer },
+        { id: "boutique", cover: null },
+      ),
+    /approved store/,
+  );
+  assert.throws(
+    () =>
+      saveRetailerStore(uploaded, {
+        id: "boutique",
+        cover: "https://example.test/photo.jpg",
+      }),
+    /local store photograph/,
+  );
+});
+
 test("native collections accept only the retailer's own products", () => {
   let s = switchProfile(nativeSeed(now), "retailer-demo", true);
   s = saveRetailerCollection(s, {

@@ -284,25 +284,31 @@ export function StoreSettings() {
     [notes, setNotes] = useState(store?.packagingNotes || ""),
     [method, setMethod] = useState(store?.payout?.method || "Bank transfer"),
     [reference, setReference] = useState(store?.payout?.reference || "DEMO-"),
-    [photos, setPhotos] = useState<Record<string, string>>({}),
+    [photos, setPhotos] = useState<Record<string, string | null>>({}),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [picking, setPicking] = useState(false);
   const pending = useRef(false),
     mounted = useRef(true),
     owned = useRef(new Set<string>()),
-    retry = useRef<(() => void) | undefined>(undefined);
+    retry = useRef<"save" | "cover" | "logo">("save");
+  const clearDraftPhotos = () => {
+    for (const uri of owned.current) {
+      try {
+        new File(uri).delete();
+      } catch {
+        /* Only uncommitted application copies. */
+      }
+    }
+    owned.current.clear();
+  };
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      for (const uri of owned.current) {
-        try {
-          new File(uri).delete();
-        } catch {
-          /* Only uncommitted local copies. */
-        }
-      }
+      // A pending save owns its copies until persistence resolves. The save's
+      // finally block cleans up any copies that were not committed.
+      if (!pending.current) clearDraftPhotos();
     };
   }, []);
   if (!state) return null;
@@ -343,7 +349,7 @@ export function StoreSettings() {
     setError("");
     setNotice("");
     Keyboard.dismiss();
-    retry.current = () => void save();
+    retry.current = "save";
     try {
       const patch =
         section === "details"
@@ -353,20 +359,47 @@ export function StoreSettings() {
             : section === "returns"
               ? { packagingNotes: notes }
               : { payout: { method, reference, currency: "USD" } };
-      await mutate((s) => saveRetailerStore(s, { id: store.id, ...patch }));
-      for (const uri of Object.values(photos)) owned.current.delete(uri);
-      setNotice("Store settings saved.");
+      const next = await mutate((s) =>
+        saveRetailerStore(s, { id: store.id, ...patch }),
+      );
+      for (const uri of Object.values(photos))
+        if (uri) owned.current.delete(uri);
+      clearDraftPhotos();
+      const root = Paths.document.uri.endsWith("/")
+        ? Paths.document.uri
+        : Paths.document.uri + "/";
+      for (const key of Object.keys(photos)) {
+        const previous = store[key];
+        // Only generated store copies inside this app's documents directory.
+        // Never remove a gallery original or a file referenced by another record.
+        if (
+          typeof previous === "string" &&
+          previous.startsWith(root) &&
+          /^store-PHOTO-[a-z0-9-]+\.(jpg|png)$/i.test(
+            previous.slice(root.length),
+          ) &&
+          !JSON.stringify(next).includes(previous)
+        ) {
+          try {
+            new File(previous).delete();
+          } catch {
+            /* The old copy may already be absent. */
+          }
+        }
+      }
+      if (mounted.current) setNotice("Store settings saved.");
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
       pending.current = false;
+      if (!mounted.current) clearDraftPhotos();
     }
   };
   const pick = async (key: "cover" | "logo") => {
     if (pending.current || picking) return;
     setPicking(true);
     setError("");
-    retry.current = () => void pick(key);
+    retry.current = key;
     try {
       const permission = await Picker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted)
@@ -412,7 +445,14 @@ export function StoreSettings() {
         ) : undefined
       }
     >
-      {error && <Notice message={error} retry={retry.current} />}
+      {error && (
+        <Notice
+          message={error}
+          retry={() =>
+            retry.current === "save" ? void save() : void pick(retry.current)
+          }
+        />
+      )}
       {notice && (
         <View accessibilityLiveRegion="polite">
           <Label strong>{notice}</Label>
@@ -442,37 +482,76 @@ export function StoreSettings() {
             </Label>
           </Card>
           <Heading>Store photographs</Heading>
-          {(["cover", "logo"] as const).map((key) => (
-            <Card key={key}>
-              <Label strong>
-                {key === "cover" ? "Store cover" : "Store logo"}
-              </Label>
-              {photos[key] || store[key] ? (
-                <Photo
-                  name={photos[key] || store[key]}
-                  height={key === "logo" ? 80 : undefined}
-                  aspectRatio={key === "cover" ? 768 / 167 : undefined}
-                  fit={key === "cover" ? "cover" : "contain"}
-                />
-              ) : (
-                <Label meta>No custom store logo selected.</Label>
-              )}
-              <View style={{ alignItems: "flex-start" }}>
-                <Button
-                  title={
-                    key === "cover" ? "Change cover photo" : "Change store logo"
-                  }
-                  variant="outline"
-                  disabled={busy || picking}
-                  onPress={() => void pick(key)}
-                />
-              </View>
-            </Card>
-          ))}
+          {(["cover", "logo"] as const).map((key) => {
+            const selected = Object.prototype.hasOwnProperty.call(photos, key)
+              ? photos[key]
+              : store[key];
+            const photo =
+              key === "cover"
+                ? selected || "studio-store-cover.webp"
+                : selected;
+            const removable =
+              key === "logo" ? !!photo : photo !== "studio-store-cover.webp";
+            return (
+              <Card key={key}>
+                <Label strong>
+                  {key === "cover" ? "Store cover" : "Store logo"}
+                </Label>
+                {photo ? (
+                  <Photo
+                    key={photo}
+                    name={photo}
+                    label={
+                      key === "cover"
+                        ? "Store cover preview"
+                        : "Store logo preview"
+                    }
+                    height={key === "logo" ? 80 : undefined}
+                    aspectRatio={key === "cover" ? 768 / 167 : undefined}
+                    fit={key === "cover" ? "cover" : "contain"}
+                  />
+                ) : (
+                  <Label meta>No custom store logo selected.</Label>
+                )}
+                <Row>
+                  <Button
+                    title={
+                      key === "cover"
+                        ? "Change cover photo"
+                        : "Change store logo"
+                    }
+                    variant="outline"
+                    icon="image-outline"
+                    disabled={busy || picking}
+                    onPress={() => void pick(key)}
+                  />
+                  {removable && (
+                    <Button
+                      title={
+                        key === "cover"
+                          ? "Restore default cover"
+                          : "Remove store logo"
+                      }
+                      icon={
+                        key === "cover" ? "refresh-outline" : "trash-outline"
+                      }
+                      variant="secondary"
+                      disabled={busy || picking}
+                      onPress={() => {
+                        setPhotos((current) => ({ ...current, [key]: null }));
+                        setNotice("");
+                      }}
+                    />
+                  )}
+                </Row>
+              </Card>
+            );
+          })}
           {picking && (
             <ActivityIndicator accessibilityLabel="Selecting store photograph" />
           )}
           <Label meta>Photos stay on this phone. They are not uploaded.</Label>
+          <Label meta>Photo changes apply when you save settings.</Label>
         </>
       )}
       {section === "hours" && (

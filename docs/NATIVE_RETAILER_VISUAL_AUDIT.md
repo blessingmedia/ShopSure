@@ -1,5 +1,21 @@
 # Native Retailer visual audit
 
+## Store photograph follow-up
+
+Native now offers Change, Remove logo and Restore default cover, with draft
+previews and an explicit Save boundary. The web settings reference is
+`web/store-photo-controls-light.png`; native before is
+`before/store-photo-controls.png`. Physical ShopSure-QA fixture selection,
+square/wide cropping, saving, reopening, removal/restoration executed. Evidence:
+`after/store-logo-saved-light.png`, `store-logo-removed-light.png`,
+`store-cover-reopened-light.png` and `store-cover-restored-light.png`.
+Final stored images are the original approved cover and no custom logo.
+Only QA product photography was retained in evidence; a notification-contaminated
+capture was discarded. Safe owned-file cleanup and retry of corrected settings
+are covered by native regressions. Latest 71 native / 16 core tests pass;
+TypeScript, native lint and Hermes export pass. SDK post-update physical smoke
+also passed, preserving the existing Customer order and receipt.
+
 17 November 2026. Dashboard B is in progress after the Customer local-demo
 checkpoint `9b885a9`. No all-dashboard or pixel-perfect completion claim.
 

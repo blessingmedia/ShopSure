@@ -359,7 +359,7 @@ export function saveRetailerStore(s, input) {
     if (input[key] === undefined) continue;
     if (
       input[key] !== current[key] &&
-      !(key === "logo" && input[key] === null) &&
+      input[key] !== null &&
       !(
         typeof input[key] === "string" &&
         input[key].startsWith("file://") &&
@@ -367,7 +367,10 @@ export function saveRetailerStore(s, input) {
       )
     )
       throw Error("Choose a local store photograph from your device.");
-    next[key] = input[key];
+    next[key] =
+      key === "cover" && input[key] === null
+        ? "studio-store-cover.webp"
+        : input[key];
   }
   return { ...s, stores: { ...s.stores, [current.id]: next } };
 }

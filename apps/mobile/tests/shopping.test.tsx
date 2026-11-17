@@ -6,6 +6,7 @@ import {
   screen,
   fireEvent,
   waitFor,
+  act,
 } from "@testing-library/react-native";
 import ProductDetail from "../app/product/[id]";
 import Onboarding from "../app/index";
@@ -32,6 +33,7 @@ import {
 import { Bag, Checkout, Orders } from "../src/shopping";
 import { Browse, ProductTile } from "../src/catalog";
 import { CurrencySwitch } from "../src/currency";
+import { File } from "expo-file-system";
 import { router } from "expo-router";
 import { hashSync } from "bcryptjs";
 import { nativeSeed, switchProfile } from "@shopsure/core/demo/native.js";
@@ -87,11 +89,17 @@ jest.mock("expo-image-picker", () => ({
 }));
 jest.mock("expo-file-system", () => ({
   Paths: {
-    document: "file:///documents",
+    document: { uri: "file:///documents/" },
     cache: { uri: "file:///app/cache/" },
   },
   File: class {
-    uri = "file:///documents/fixture.jpg";
+    uri: string;
+    constructor(...parts: any[]) {
+      this.uri =
+        parts.length === 1 && typeof parts[0] === "string"
+          ? parts[0]
+          : "file:///documents/fixture.jpg";
+    }
     copy() {}
     delete() {}
   },
@@ -356,6 +364,66 @@ test("home offers currency and notifications without a duplicate profile utility
   expect(screen.getByLabelText("Display currency")).toBeTruthy();
   expect(screen.getByLabelText("Notifications")).toBeTruthy();
   expect(screen.queryByLabelText("Your profile")).toBeNull();
+});
+
+test("retailer can remove a logo and restore the approved cover without deleting a gallery original", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  const cover = "file:///documents/store-PHOTO-old-cover.jpg";
+  mockState.stores.boutique.cover = cover;
+  mockState.stores.boutique.logo = "file:///gallery/original-logo.png";
+  mockParams = { section: "details" };
+  const deletion = jest.spyOn(File.prototype, "delete");
+  await render(<StoreSettings />);
+  await fireEvent.press(screen.getByText("Remove store logo"));
+  expect(screen.getByText("No custom store logo selected.")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Restore default cover"));
+  expect(mockMutate).not.toHaveBeenCalled();
+  expect(mockState.stores.boutique.cover).toBe(cover);
+  await fireEvent.press(screen.getByText("Save settings"));
+  await screen.findByText("Store settings saved.");
+  expect(mockState.stores.boutique.cover).toBe("studio-store-cover.webp");
+  expect(mockState.stores.boutique.logo).toBeNull();
+  expect(deletion.mock.contexts.map((file: any) => file.uri)).toEqual([cover]);
+});
+
+test("leaving during a retailer photo save cannot delete the photo being committed", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  mockParams = { section: "details" };
+  const deletion = jest.spyOn(File.prototype, "delete");
+  const view = await render(<StoreSettings />);
+  await fireEvent.press(screen.getByText("Change store logo"));
+  await screen.findByLabelText("Store logo preview");
+  let finish!: () => void;
+  mockMutate.mockImplementationOnce(
+    (fn: any) =>
+      new Promise((resolve) => {
+        finish = () => {
+          mockState = fn(mockState);
+          resolve(mockState);
+        };
+      }),
+  );
+  await fireEvent.press(screen.getByText("Save settings"));
+  await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+  await view.unmount();
+  expect(deletion).not.toHaveBeenCalled();
+  await act(async () => finish());
+  expect(mockState.stores.boutique.logo).toBe("file:///documents/fixture.jpg");
+  expect(deletion).not.toHaveBeenCalled();
+});
+
+test("retailer save retry uses corrected form values", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  mockParams = { section: "details" };
+  await render(<StoreSettings />);
+  await fireEvent.changeText(screen.getByLabelText("Store display name"), "First draft");
+  mockMutate.mockRejectedValueOnce(Error("Could not save this draft."));
+  await fireEvent.press(screen.getByText("Save settings"));
+  await screen.findByText("Could not save this draft.");
+  await fireEvent.changeText(screen.getByLabelText("Store display name"), "Corrected draft");
+  await fireEvent.press(screen.getByText("Retry"));
+  await screen.findByText("Store settings saved.");
+  expect(mockState.stores.boutique.name).toBe("Corrected draft");
 });
 
 test("display currency persists across screens without changing USD product prices", async () => {
