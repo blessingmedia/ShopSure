@@ -1,5 +1,20 @@
 # Native migration verification
 
+## Collect prototype refinement checkpoint
+
+Collect's Scan, Parcels, parcel detail/journey, receiving, focused relocation,
+History, Profile/settings and staff notifications now follow rendered prototype
+references. Physical Gweru PB-0003 incoming verification, inspection/receipt,
+A-02 -> A-01 -> A-02 relocation, shift end/start, notification links/read and
+QA avatar save/reopen/removal passed. Its anonymous studio order remains READY
+for its own authorized customer; no customer reassignment/release was fabricated.
+Date selection was corrected after Android omitted a fourth alert option.
+81 native / 113 web / 16 core tests, TypeScript/native lint and C1-C4/audit pass.
+Android Hermes export passes (1,995 modules / 5 MB / 70 assets), including the
+existing prototype's sealed-parcel illustration bundled unchanged for offline use.
+Fresh signed-in customer release and final Operations/Control review remain.
+See NATIVE_COLLECT_VISUAL_AUDIT.md for before/after evidence and limitations.
+
 ## Courier prototype refinement checkpoint
 
 All four Courier tabs and assignment presentation refined against rendered web

@@ -1,5 +1,21 @@
 # Native refinement tracker
 
+## Latest verified checkpoint
+
+Retailer logo/cover selection, cropping, save/reopen/remove/restore and safe
+pending-save cleanup passed on the phone. SDK post-update Customer/order smoke
+also passed; Doctor 20/20 supersedes the older compatibility notes below.
+Courier's four tabs/detail were refined and its legitimate PB-0003 movement
+journey reached Gweru, where Collect then received and stored the parcel.
+Collect now follows the rendered four-tab prototype, with focused scanning,
+compact search/lists, parcel journey/receipts, capacity-checked storage moves,
+profile/settings and actual staff notifications. The temporary staff QA avatar
+was saved/reopened/removed; final shelf A-02 is restored through two real moves.
+81 native / 113 web / 16 core tests, TypeScript/native lint and C1-C4/audit pass.
+See the role visual audits for precise evidence. Fresh signed-in customer release
+and final responsive Operations/Control review remain; no blanket completion claim.
+The older sections below are chronological checkpoints, not current blockers.
+
 Latest steering: remove the category tray from Customer Shop; match Categories to
 the approved photographic prototype; refine every remaining screen, then all
 other dashboards. Preserve the existing app, rules and role separation.

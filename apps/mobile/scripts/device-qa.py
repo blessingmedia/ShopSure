@@ -41,7 +41,7 @@ def native_tree():
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type", "replace"])
+parser.add_argument("action", choices=["tree", "tap", "capture", "swipe", "back", "type", "replace", "paste"])
 parser.add_argument("value", nargs="?", default="")
 parser.add_argument("--picker", action="store_true", help="Guard the Android picker explicitly opened by ShopSure, never another app.")
 parser.add_argument("--cancel-camera", action="store_true", help="Only cancel the Samsung camera explicitly opened by ShopSure; never capture its view.")
@@ -97,6 +97,15 @@ elif args.action == "swipe":
     adb("shell", "input", "swipe", *(args.value.split(",") if args.value else ["540", "1900", "540", "850", "350"]))
 elif args.action == "back":
     adb("shell", "input", "keyevent", "4")
+elif args.action == "paste":
+    # Only after copying a fictional fixture through ShopSure's own control.
+    # Never read the system clipboard or paste into an unverified surface.
+    tree = native_tree()
+    fields = [node for node in tree.iter("node") if node.get("focused") == "true" and node.get("class") == "android.widget.EditText"]
+    if args.picker or args.cancel_camera or len(fields) != 1:
+        raise SystemExit("Paused: paste requires one focused ShopSure text field.")
+    guard()
+    adb("shell", "input", "keyevent", "279")
 elif args.action in ("type", "replace"):
     # Only use fictional QA data; call tap on the intended field first.
     if args.action == "replace":

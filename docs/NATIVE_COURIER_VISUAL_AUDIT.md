@@ -1,5 +1,11 @@
 # Native Courier visual audit
 
+The subsequent Collect sweep received and stored PB-0003 in Gweru through the
+authorized staff workflow. It is now READY on A-02, with recorded receiving and
+relocation history. The receiver-pending note below describes the earlier
+Courier checkpoint; customer release of this anonymous studio fixture is not
+claimed. See NATIVE_COLLECT_VISUAL_AUDIT.md.
+
 ## Implemented comparison checkpoint
 
 Tasks, Route, History, Profile and assignment detail now use the reference's

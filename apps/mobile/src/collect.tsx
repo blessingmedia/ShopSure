@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { Alert } from "react-native";
+import React, { useCallback, useRef, useState } from "react";
+import { Alert, BackHandler, View } from "react-native";
+import { useFocusEffect } from "expo-router";
 import * as Collect from "@shopsure/core/domain/collect.js";
 import { packageTypes } from "@shopsure/core/domain/collectStorage.js";
 import { useDemo, context } from "./state";
@@ -8,7 +9,6 @@ import {
   Card,
   Heading,
   Label,
-  Button,
   Field,
   Row,
   Notice,
@@ -17,17 +17,69 @@ import {
 } from "./ui";
 import { Scanner } from "./scanner";
 import { CollectEmployeePanel } from "./collect-profile";
+import { CollectRelocation } from "./collect-storage";
+import {
+  CollectAction,
+  CollectHeader,
+  CollectNavigation,
+  CollectCentre,
+  CollectScanHome,
+  CollectParcelList,
+  CollectHistory,
+  CollectParcelSummary,
+  CollectSettings,
+  CollectIdentity,
+  CollectEmpty,
+  parcelReference,
+} from "./collect-presentation";
 export function CollectWorkspace() {
-  const { state, mutate, busy } = useDemo(),
+  const { state, mutate, busy, reload } = useDemo(),
     [tab, setTab] = useState("Scan"),
+    [scanMode, setScanMode] = useState<"incoming" | "collection" | null>(null),
+    [search, setSearch] = useState(""),
+    [filter, setFilter] = useState("ALL"),
+    [profilePanel, setProfilePanel] = useState<"edit" | "notifications" | null>(
+      null,
+    ),
     [selected, setSelected] = useState<string | null>(null),
+    [moving, setMoving] = useState(false),
     [checks, setChecks] = useState<Record<string, boolean>>({}),
     [shelf, setShelf] = useState(""),
     [packageType, setPackageType] = useState("STANDARD"),
     [count, setCount] = useState(""),
     [pin, setPin] = useState(""),
     [reason, setReason] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const pending = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (moving) {
+          setMoving(false);
+          return true;
+        }
+        if (selected) {
+          setSelected(null);
+          setChecks({});
+          setPin("");
+          setError("");
+          return true;
+        }
+        if (scanMode) {
+          setScanMode(null);
+          setError("");
+          return true;
+        }
+        if (profilePanel) {
+          setProfilePanel(null);
+          return true;
+        }
+        return false;
+      });
+      return () => listener.remove();
+    }, [selected, scanMode, profilePanel, moving]),
+  );
   if (!state) return null;
   const user = state.session;
   if (user?.role !== "pickup")
@@ -49,6 +101,8 @@ export function CollectWorkspace() {
   const p = parcels.find((p) => p.parcelId === selected),
     onShift = state.collectShifts?.[user.id] !== false;
   const act = async (fn: any) => {
+    if (pending.current) throw Error("A handover action is already saving.");
+    pending.current = true;
     try {
       const next = await mutate(fn);
       setError("");
@@ -56,13 +110,19 @@ export function CollectWorkspace() {
     } catch (e) {
       setError((e as Error).message);
       throw e;
+    } finally {
+      pending.current = false;
     }
   };
-  const run = (fn: any) => {
-    void act(fn).catch(() => {});
+  const run = (fn: any, success?: string) => {
+    void act(fn)
+      .then(() => {
+        if (success) setNotice(success);
+      })
+      .catch(() => {});
   };
   const check = (key: string, label: string) => (
-    <Button
+    <CollectAction
       key={key}
       title={`${checks[key] ? "✓ " : ""}${label}`}
       variant={checks[key] ? "primary" : "secondary"}
@@ -70,6 +130,8 @@ export function CollectWorkspace() {
     />
   );
   const open = (id: string) => {
+    setMoving(false);
+    setNotice("");
     setSelected(id);
     setChecks({});
     setShelf("");
@@ -82,90 +144,166 @@ export function CollectWorkspace() {
     setReason("");
     setError("");
   };
+  const selectTab = (value: string) => {
+    setMoving(false);
+    setNotice("");
+    setTab(value);
+    setSelected(null);
+    setScanMode(null);
+    setProfilePanel(null);
+    setChecks({});
+    setPin("");
+    setError("");
+  };
+  const openScan = (mode: "incoming" | "collection") => {
+    setTab("Scan");
+    setSelected(null);
+    setScanMode(mode);
+    setError("");
+  };
   return (
-    <Screen title="ShopSure Collect">
-      <Label meta>{Collect.centreName(user.centreId)}</Label>
-      <Row>
-        {["Scan", "Parcels", "History", "Exceptions", "Profile"].map((v) => (
-          <Button
-            key={v}
-            title={v}
-            variant={v === tab ? "primary" : "secondary"}
-            onPress={() => {
-              setTab(v);
-              setSelected(null);
-            }}
-          />
-        ))}
-      </Row>
-      {error && <Notice message={error} />}
+    <Screen
+      title="Collect"
+      density="compact"
+      contentKey={`${tab}-${selected || scanMode || profilePanel || "home"}-${moving ? "move" : "view"}`}
+      header={
+        <CollectHeader
+          onProfile={() => selectTab("Profile")}
+          onNotifications={() => {
+            selectTab("Profile");
+            setProfilePanel("notifications");
+          }}
+        />
+      }
+      footerVariant="navigation"
+      footer={
+        <CollectNavigation
+          tab={tab === "Exceptions" ? "History" : tab}
+          onSelect={selectTab}
+        />
+      }
+    >
+      {((tab !== "Scan" && tab !== "Profile") || selected || scanMode) && (
+        <CollectCentre user={user} onShift={onShift} />
+      )}
+      {error && (
+        <Notice
+          message={error}
+          retry={() => {
+            setError("");
+            void reload();
+          }}
+        />
+      )}
+      {notice && (
+        <View accessibilityLiveRegion="polite">
+          <Label strong>{notice}</Label>
+        </View>
+      )}
       {tab === "Profile" ? (
         <>
-          <Card>
-            <Heading>{user.name}</Heading>
-            <Label>Assigned centre: {user.centreId}</Label>
-            <Label>{onShift ? "On shift" : "Off shift"}</Label>
-            <Button
-              title={onShift ? "End shift" : "Begin shift"}
-              onPress={() =>
-                run((s: any) =>
-                  Collect.setCollectShift(s, user, !onShift, context()),
-                )
-              }
-            />
-          </Card>
-          <CollectEmployeePanel
-            onParcel={(id) => {
-              setTab("Parcels");
-              if (id) open(id);
-              else setSelected(null);
-            }}
-          />
-        </>
-      ) : tab === "History" ? (
-        <>
-          {state.custodyReceipts
-            .filter(
-              (r: any) =>
-                r.receiverId === user.id ||
-                r.actorId === user.id ||
-                r.centreId === user.centreId,
-            )
-            .map((r: any) => (
-              <Card key={r.receiptId}>
-                <Label strong>{r.reference || r.receiptId}</Label>
-                <Label>{r.parcelId}</Label>
-                <Label meta>{r.verificationResult || r.type}</Label>
+          <Heading>My profile</Heading>
+          {profilePanel ? (
+            <>
+              <CollectAction
+                title="Back to profile"
+                variant="outline"
+                onPress={() => setProfilePanel(null)}
+              />
+              <CollectEmployeePanel
+                section={profilePanel}
+                onParcel={(id) => {
+                  setTab("Parcels");
+                  setProfilePanel(null);
+                  if (id) open(id);
+                  else setSelected(null);
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <Card>
+                <CollectIdentity state={state} user={user} />
+                <CollectAction
+                  title="Edit profile"
+                  variant="outline"
+                  onPress={() => setProfilePanel("edit")}
+                />
+                <Label>{Collect.centreName(user.centreId)}</Label>
               </Card>
-            ))}
-          {!parcels.some((p) => p.inwardReceiptId) && (
-            <Empty
-              title="No receiving receipts"
-              action="View parcels"
-              onPress={() => setTab("Parcels")}
-            />
+              <Heading>My shift</Heading>
+              <Card>
+                <Label strong>{onShift ? "On duty" : "Off duty"}</Label>
+                <Label meta>
+                  {onShift
+                    ? "Available for parcel handovers."
+                    : "You are not available for handovers."}
+                </Label>
+                <CollectAction
+                  title={onShift ? "End shift" : "Begin shift"}
+                  disabled={busy}
+                  variant="outline"
+                  onPress={() =>
+                    run((s: any) =>
+                      Collect.setCollectShift(s, user, !onShift, context()),
+                    )
+                  }
+                />
+              </Card>
+              <CollectSettings
+                state={state}
+                user={user}
+                onNotifications={() => setProfilePanel("notifications")}
+                onIssues={() => selectTab("Exceptions")}
+              />
+            </>
           )}
         </>
+      ) : tab === "History" ? (
+        <CollectHistory
+          state={state}
+          user={user}
+          parcels={parcels}
+          onOpen={(id: string) => {
+            setTab("Parcels");
+            open(id);
+          }}
+        />
       ) : tab === "Exceptions" ? (
         <>
+          <Heading>Parcel issues</Heading>
           {state.exceptions
             .filter((e: any) => parcels.some((p) => p.parcelId === e.parcelId))
             .map((e: any) => (
               <Card key={e.exceptionId || e.id}>
-                <Label strong>{e.reason || e.type}</Label>
+                <Label strong>{parcelReference(e.parcelId)}</Label>
+                <Label>{e.reason || "Parcel issue"}</Label>
                 <Label>{e.notes || e.description}</Label>
                 <Label>
-                  {e.status} · {e.parcelId}
+                  {e.status === "OPEN"
+                    ? "Open · keep this parcel secure"
+                    : e.status}
                 </Label>
+                <CollectAction
+                  title="View parcel"
+                  variant="outline"
+                  onPress={() => {
+                    setTab("Parcels");
+                    open(e.parcelId);
+                  }}
+                />
               </Card>
             ))}
           {!state.exceptions.some((e: any) =>
             parcels.some((p) => p.parcelId === e.parcelId),
           ) && (
-            <Empty
-              title="No parcel exceptions"
+            <CollectEmpty
+              title="No parcel issues"
               action="View parcels"
-              onPress={() => setTab("Parcels")}
+              onPress={() => {
+                selectTab("Parcels");
+                setFilter("ALL");
+              }}
             />
           )}
         </>
@@ -173,7 +311,29 @@ export function CollectWorkspace() {
         <>
           {!p ? (
             <>
-              {tab === "Scan" && (
+              {tab === "Scan" && !scanMode && (
+                <CollectScanHome
+                  state={state}
+                  user={user}
+                  parcels={parcels}
+                  onShift={onShift}
+                  onScan={openScan}
+                  onOpen={open}
+                  onReady={() => {
+                    selectTab("Parcels");
+                    setFilter("READY");
+                  }}
+                  onHistory={() => selectTab("History")}
+                />
+              )}
+              {tab === "Scan" && scanMode && (
+                <CollectAction
+                  title="Back to Scan"
+                  variant="outline"
+                  onPress={() => setScanMode(null)}
+                />
+              )}
+              {tab === "Scan" && scanMode === "incoming" && (
                 <>
                   <Heading>Receive incoming parcel</Heading>
                   <Scanner
@@ -186,6 +346,10 @@ export function CollectWorkspace() {
                       open(next.collectReceiving[user.id].parcelId);
                     }}
                   />
+                </>
+              )}
+              {tab === "Scan" && scanMode === "collection" && (
+                <>
                   <Heading>Verify customer collection</Heading>
                   <Scanner
                     purpose="Customer collection credential (not an incoming code)"
@@ -205,218 +369,257 @@ export function CollectWorkspace() {
                   />
                 </>
               )}
-              {!parcels.length ? (
-                <Empty
-                  title="No parcels assigned to this centre"
-                  action="Refresh parcels"
-                  onPress={() => setTab("Parcels")}
+              {tab === "Parcels" && (
+                <CollectParcelList
+                  parcels={parcels}
+                  search={search}
+                  filter={filter}
+                  onSearch={setSearch}
+                  onFilter={setFilter}
+                  onOpen={open}
+                  onReceive={() => openScan("incoming")}
                 />
-              ) : (
-                parcels.map((p) => (
-                  <Card key={p.parcelId}>
-                    <Label strong>{p.parcelId}</Label>
-                    <Label>
-                      {p.collectStatus || p.status} · {p.shelf || "Not stored"}
-                    </Label>
-                    <Button
-                      title="Parcel details"
-                      onPress={() => open(p.parcelId)}
-                    />
-                  </Card>
-                ))
               )}
             </>
           ) : (
             <>
-              <Button
-                title="Back to parcels"
-                variant="secondary"
-                onPress={() => setSelected(null)}
-              />
-              <Card>
-                <Heading>{p.parcelId}</Heading>
-                <Label>
-                  {p.collectStatus} · Custody: {p.custody}
-                </Label>
-                <Label>Order: {p.orderId}</Label>
-                <Label>Packages: {p.packageCount}</Label>
-                <Label>Expected seal: {p.expectedSeal}</Label>
-                {p.collectStatus === "INCOMING" && (
-                  <>
-                    <Label>Incoming credential: {p.incomingCode}</Label>
-                    <CopyCode value={p.incomingCode} />
-                  </>
-                )}
-                {p.shelf && (
-                  <Label>
-                    {p.collectStatus === "COLLECTED"
-                      ? "Last storage"
-                      : "Stored at"}{" "}
-                    {p.shelf}
-                  </Label>
-                )}
-                {p.inwardReceiptId && (
-                  <Label>Receiving receipt: {p.inwardReceiptId}</Label>
-                )}
-                {p.releaseReceiptId && (
-                  <Label>Release receipt: {p.releaseReceiptId}</Label>
-                )}
-              </Card>
-              {p.collectStatus === "INCOMING" && (
+              {!moving && (
                 <>
-                  {state.collectReceiving[user.id]?.parcelId !== p.parcelId ? (
-                    <Scanner
-                      purpose="Incoming parcel credential"
-                      manualLabel="Incoming parcel code"
-                      onCode={async (code) => {
-                        await act((s: any) =>
-                          Collect.identifyIncoming(s, user, code, context()),
-                        );
-                      }}
-                    />
-                  ) : (
-                    <Card>
-                      <Heading>Physical receiving inspection</Heading>
-                      {check("parcel", "Parcel identifier matches")}
-                      {check("seal", "Seal matches and is intact")}
-                      {check("undamaged", "Parcel is undamaged")}
-                      {check("courier", "Authorized courier verified")}
-                      <Field
-                        label="Physical package count"
-                        value={count}
-                        onChangeText={setCount}
-                        keyboardType="number-pad"
-                      />
-                      <Label strong>Configured storage</Label>
-                      <Label>Physical package class</Label>
-                      <Row>
-                        {packageTypes.map((type) => (
-                          <Button
-                            key={type}
-                            title={type}
-                            variant={
-                              packageType === type ? "primary" : "secondary"
-                            }
-                            onPress={() => {
-                              setPackageType(type);
-                              setShelf("");
-                            }}
+                  <CollectAction
+                    title="Back to parcels"
+                    variant="secondary"
+                    onPress={() => {
+                      setTab("Parcels");
+                      setSelected(null);
+                    }}
+                  />
+                  <CollectParcelSummary parcel={p} state={state} />
+                  <Card>
+                    {p.collectStatus === "INCOMING" && (
+                      <>
+                        <Label meta>Incoming credential</Label>
+                        <CopyCode
+                          value={p.incomingCode}
+                          title="Copy incoming code"
+                        />
+                      </>
+                    )}
+                    {p.inwardReceiptId && (
+                      <>
+                        <Label strong>Receiving receipt</Label>
+                        <CopyCode
+                          value={p.inwardReceiptId}
+                          title="Copy receiving receipt"
+                          hint="Recorded centre receiving"
+                        />
+                      </>
+                    )}
+                    {p.releaseReceiptId && (
+                      <>
+                        <Label strong>Collection receipt</Label>
+                        <CopyCode
+                          value={p.releaseReceiptId}
+                          title="Copy collection receipt"
+                          hint="Authorized parcel release recorded"
+                        />
+                      </>
+                    )}
+                  </Card>
+                  {p.collectStatus === "INCOMING" && (
+                    <>
+                      {state.collectReceiving[user.id]?.parcelId !==
+                      p.parcelId ? (
+                        <Scanner
+                          purpose="Incoming parcel credential"
+                          manualLabel="Incoming parcel code"
+                          onCode={async (code) => {
+                            await act((s: any) =>
+                              Collect.identifyIncoming(
+                                s,
+                                user,
+                                code,
+                                context(),
+                              ),
+                            );
+                          }}
+                        />
+                      ) : (
+                        <Card>
+                          <Heading>Physical receiving inspection</Heading>
+                          {check("parcel", "Parcel identifier matches")}
+                          {check("seal", "Seal matches and is intact")}
+                          {check("undamaged", "Parcel is undamaged")}
+                          {check("courier", "Authorized courier verified")}
+                          <Field
+                            label="Physical package count"
+                            value={count}
+                            onChangeText={setCount}
+                            keyboardType="number-pad"
                           />
-                        ))}
-                      </Row>
-                      {Collect.shelfAvailability(state, user, packageType).map(
-                        (l: any) => (
-                          <Button
-                            key={l.locationId}
-                            title={`${l.displayCode} · ${l.occupied}/${l.capacity} · ${l.reason}`}
-                            disabled={!l.available}
-                            variant={
-                              shelf === l.locationId ? "primary" : "secondary"
-                            }
-                            onPress={() => setShelf(l.locationId)}
-                          />
-                        ),
-                      )}
-                      {check(
-                        "stored",
-                        "Physically placed in the selected storage location",
-                      )}
-                      {error && <Notice message={error} />}
-                      <Button
-                        title="Confirm receipt and storage"
-                        disabled={busy || !onShift}
-                        onPress={() =>
-                          run((s: any) =>
-                            Collect.receiveAndStore(
-                              s,
-                              user,
-                              p.parcelId,
-                              {
-                                ...checks,
-                                count: Number(count),
-                                shelf,
-                                packageType,
-                              },
-                              context(),
-                            ),
-                          )
-                        }
-                      />
-                    </Card>
-                  )}
-                </>
-              )}
-              {p.collectStatus === "READY" && (
-                <>
-                  {state.collectVerifications[user.id]?.parcelId !==
-                    p.parcelId ||
-                  state.collectVerifications[user.id]?.expiresAt <=
-                    context().now ? (
-                    <Scanner
-                      purpose="Customer collection credential"
-                      manualLabel="Customer collection code"
-                      onCode={async (code) => {
-                        await act((s: any) =>
-                          Collect.verifyCollection(
-                            s,
+                          <Label strong>Configured storage</Label>
+                          <Label>Package size</Label>
+                          <Row>
+                            {packageTypes.map((type) => (
+                              <CollectAction
+                                key={type}
+                                title={type[0] + type.slice(1).toLowerCase()}
+                                variant={
+                                  packageType === type ? "primary" : "secondary"
+                                }
+                                onPress={() => {
+                                  setPackageType(type);
+                                  setShelf("");
+                                }}
+                              />
+                            ))}
+                          </Row>
+                          {Collect.shelfAvailability(
+                            state,
                             user,
-                            code,
-                            p.parcelId,
-                            context(),
-                          ),
-                        );
-                        setChecks({});
-                        setPin("");
-                      }}
-                    />
-                  ) : (
-                    <Card>
-                      <Heading>Confirm physical release</Heading>
-                      <Label>
-                        Credential verified. The parcel has not been released.
-                      </Label>
-                      {check("parcel", "Correct physical parcel selected")}
-                      {check("condition", "Seal and parcel condition checked")}
-                      {check("recipient", "Collector identity checked")}
-                      <Field
-                        label="Collector PIN provided by the customer"
-                        value={pin}
-                        onChangeText={setPin}
-                        secureTextEntry
-                        keyboardType="number-pad"
-                      />
-                      {error && <Notice message={error} />}
-                      <Button
-                        title="Confirm parcel release"
-                        disabled={busy || !onShift}
-                        onPress={() =>
-                          Alert.alert(
-                            "Release this parcel?",
-                            "Confirm the verified collector is receiving this physical parcel. This records custody transfer.",
-                            [
-                              { text: "Cancel", style: "cancel" },
-                              {
-                                text: "Release",
-                                onPress: () =>
-                                  run((s: any) =>
-                                    Collect.releaseParcel(
-                                      s,
-                                      user,
-                                      p.parcelId,
-                                      { ...checks, holderAnswer: pin },
-                                      context(),
-                                    ),
+                            packageType,
+                          ).map((l: any) => (
+                            <CollectAction
+                              key={l.locationId}
+                              title={`${l.displayCode} · ${l.occupied}/${l.capacity} · ${l.reason}`}
+                              disabled={!l.available}
+                              variant={
+                                shelf === l.locationId ? "primary" : "secondary"
+                              }
+                              onPress={() => setShelf(l.locationId)}
+                            />
+                          ))}
+                          {check(
+                            "stored",
+                            "Physically placed in the selected storage location",
+                          )}
+                          {error && <Notice message={error} />}
+                          <CollectAction
+                            title="Confirm receipt and storage"
+                            disabled={busy || !onShift}
+                            onPress={() =>
+                              run(
+                                (s: any) =>
+                                  Collect.receiveAndStore(
+                                    s,
+                                    user,
+                                    p.parcelId,
+                                    {
+                                      ...checks,
+                                      count: Number(count),
+                                      shelf,
+                                      packageType,
+                                    },
+                                    context(),
                                   ),
-                              },
-                            ],
-                          )
-                        }
-                      />
-                    </Card>
+                                "Received and stored. Ready for collection.",
+                              )
+                            }
+                          />
+                        </Card>
+                      )}
+                    </>
+                  )}
+                  {p.collectStatus === "READY" && (
+                    <>
+                      {state.collectVerifications[user.id]?.parcelId !==
+                        p.parcelId ||
+                      state.collectVerifications[user.id]?.expiresAt <=
+                        context().now ? (
+                        <Scanner
+                          purpose="Customer collection credential"
+                          manualLabel="Customer collection code"
+                          onCode={async (code) => {
+                            await act((s: any) =>
+                              Collect.verifyCollection(
+                                s,
+                                user,
+                                code,
+                                p.parcelId,
+                                context(),
+                              ),
+                            );
+                            setChecks({});
+                            setPin("");
+                          }}
+                        />
+                      ) : (
+                        <Card>
+                          <Heading>Confirm physical release</Heading>
+                          <Label>
+                            Credential verified. The parcel has not been
+                            released.
+                          </Label>
+                          {check("parcel", "Correct physical parcel selected")}
+                          {check(
+                            "condition",
+                            "Seal and parcel condition checked",
+                          )}
+                          {check("recipient", "Collector identity checked")}
+                          <Field
+                            label="Collector PIN provided by the customer"
+                            value={pin}
+                            onChangeText={setPin}
+                            secureTextEntry
+                            keyboardType="number-pad"
+                          />
+                          {error && <Notice message={error} />}
+                          <CollectAction
+                            title="Confirm parcel release"
+                            disabled={busy || !onShift}
+                            onPress={() =>
+                              Alert.alert(
+                                "Release this parcel?",
+                                "Confirm the verified collector is receiving this physical parcel. This records custody transfer.",
+                                [
+                                  { text: "Cancel", style: "cancel" },
+                                  {
+                                    text: "Release",
+                                    onPress: () =>
+                                      run((s: any) =>
+                                        Collect.releaseParcel(
+                                          s,
+                                          user,
+                                          p.parcelId,
+                                          { ...checks, holderAnswer: pin },
+                                          context(),
+                                        ),
+                                      ),
+                                  },
+                                ],
+                              )
+                            }
+                          />
+                        </Card>
+                      )}
+                    </>
                   )}
                 </>
               )}
-              {p.collectStatus !== "COLLECTED" && (
+              <CollectRelocation
+                open={moving}
+                onOpenChange={setMoving}
+                state={state}
+                user={user}
+                parcel={p}
+                busy={busy}
+                onMove={async (input: any) => {
+                  const next = await act((s: any) =>
+                    Collect.relocateCollectParcel(
+                      s,
+                      user,
+                      p.parcelId,
+                      input,
+                      context(),
+                    ),
+                  );
+                  setChecks({});
+                  setPin("");
+                  setNotice(
+                    `Parcel moved to Shelf ${next.parcels.find((item: any) => item.parcelId === p.parcelId).shelf}.`,
+                  );
+                }}
+              />
+              {!moving && p.collectStatus !== "COLLECTED" && (
                 <Card>
                   <Heading>Parcel exception</Heading>
                   <Field
@@ -425,7 +628,7 @@ export function CollectWorkspace() {
                     onChangeText={setReason}
                     multiline
                   />
-                  <Button
+                  <CollectAction
                     title="Report issue and hold parcel"
                     variant="secondary"
                     disabled={busy}

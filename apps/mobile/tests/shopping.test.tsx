@@ -20,6 +20,7 @@ import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { CourierWorkspace } from "../src/courier";
 import * as CourierDomain from "@shopsure/core/domain/courier.js";
+import * as CollectDomain from "@shopsure/core/domain/collect.js";
 import { Listing, Studio } from "../src/studio";
 import { StockEditor } from "../src/studio-stock";
 import {
@@ -1053,6 +1054,46 @@ test("native staff profile validates personal fields without changing assignment
   expect(mockState.session.centreId).toBe("gweru");
   expect(mockState.collectEmployeeProfiles).toBeUndefined();
 });
+
+test("Collect photo permission retry reopens selection without saving profile fields", async () => {
+  const picker = require("expo-image-picker");
+  mockState = switchProfile(mockState, "pickup-demo", true);
+  picker.requestMediaLibraryPermissionsAsync.mockResolvedValueOnce({
+    granted: false,
+  });
+  await render(<CollectEmployeePanel section="edit" onParcel={jest.fn()} />);
+  await fireEvent.press(screen.getByText("Choose profile photo"));
+  await screen.findByText(
+    "Photo access denied. Allow access in Android settings and retry.",
+  );
+  picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true });
+  await fireEvent.press(screen.getByText("Retry"));
+  await waitFor(() =>
+    expect(picker.requestMediaLibraryPermissionsAsync).toHaveBeenCalledTimes(2),
+  );
+  expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("Collect profile photo removal waits for Save and preserves staff assignment", async () => {
+  mockState = switchProfile(mockState, "pickup-demo", true);
+  mockState.collectEmployeeProfiles = {
+    "pickup-demo": {
+      fullName: "Gweru QA Team",
+      avatarUrl: "data:image/jpeg;base64,fixture",
+    },
+  };
+  await render(<CollectEmployeePanel section="edit" onParcel={jest.fn()} />);
+  await fireEvent.press(screen.getByText("Remove profile photo"));
+  expect(
+    mockState.collectEmployeeProfiles["pickup-demo"].avatarUrl,
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByText("Save personal profile"));
+  await screen.findByText(
+    "Personal profile saved. Your assigned centre and permissions are unchanged.",
+  );
+  expect(mockState.collectEmployeeProfiles["pickup-demo"].avatarUrl).toBe("");
+  expect(mockState.session.centreId).toBe("gweru");
+});
 test("expired collection verification returns staff to credential scanning", async () => {
   mockState = switchProfile(mockState, "pickup-demo", true);
   mockState.parcels = [
@@ -1071,9 +1112,187 @@ test("expired collection verification returns staff to credential scanning", asy
     expiresAt: 1799999999999,
   };
   await render(<CollectWorkspace />);
-  await fireEvent.press(screen.getByText("Parcel details"));
+  await fireEvent.press(screen.getByRole("button", { name: "Parcel details" }));
   expect(screen.getByLabelText("Customer collection code")).toBeTruthy();
   expect(screen.queryByText("Confirm physical release")).toBeNull();
+});
+
+test("Collect starts with a focused collection entry and separates incoming scans", async () => {
+  mockState = switchProfile(mockState, "pickup-demo", true);
+  await render(<CollectWorkspace />);
+  expect(screen.getByText("Verify collection")).toBeTruthy();
+  expect(screen.queryByLabelText("Incoming parcel code")).toBeNull();
+  await fireEvent.press(screen.getByText("Receive incoming parcel"));
+  expect(screen.getByLabelText("Incoming parcel code")).toBeTruthy();
+  expect(screen.queryByLabelText("Customer collection code")).toBeNull();
+});
+
+test("Collect parcel search filters only the assigned centre and clears without losing records", async () => {
+  mockState = switchProfile(mockState, "pickup-demo", true);
+  mockState.parcels = [
+    {
+      parcelId: "GWERU-ONE",
+      orderId: "QA-ORDER-ONE",
+      centreId: "gweru",
+      collectStatus: "READY",
+      shelf: "A-01",
+    },
+    {
+      parcelId: "GWERU-TWO",
+      orderId: "QA-ORDER-TWO",
+      centreId: "gweru",
+      collectStatus: "INCOMING",
+    },
+    {
+      parcelId: "OTHER-CENTRE",
+      orderId: "QA-FOREIGN",
+      centreId: "kadoma",
+      collectStatus: "READY",
+    },
+  ];
+  await render(<CollectWorkspace />);
+  await fireEvent.press(screen.getByRole("tab", { name: "Parcels" }));
+  await fireEvent.changeText(
+    screen.getByLabelText("Search order or parcel"),
+    "GWERU-TWO",
+  );
+  expect(screen.queryByText("GWERU-ONE")).toBeNull();
+  expect(screen.getByText("GWERU-TWO")).toBeTruthy();
+  expect(screen.queryByText("OTHER-CENTRE")).toBeNull();
+  await fireEvent.changeText(
+    screen.getByLabelText("Search order or parcel"),
+    "",
+  );
+  expect(screen.getByText("GWERU-ONE")).toBeTruthy();
+  expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("Collect receiving rejects an unchecked parcel then persists inspected storage", async () => {
+  mockState = switchProfile(mockState, "collect-kadoma-demo", true);
+  mockState.collectVersion = 0;
+  const fixtureContext = { now: 1800000000000 };
+  mockState = CollectDomain.prepareCollectDemo(
+    mockState,
+    mockState.session,
+    fixtureContext,
+  );
+  const parcel = CollectDomain.localParcels(mockState, mockState.session).find(
+    (item: any) => item.collectStatus === "INCOMING",
+  );
+  mockState = CollectDomain.identifyIncoming(
+    mockState,
+    mockState.session,
+    parcel.incomingCode,
+    fixtureContext,
+  );
+  const shelf = CollectDomain.shelfAvailability(
+    mockState,
+    mockState.session,
+    parcel.packageType || "STANDARD",
+  ).find((location: any) => location.available);
+  await render(<CollectWorkspace />);
+  await fireEvent.press(screen.getByText("Resume saved receiving"));
+  await fireEvent.press(screen.getByText("Confirm receipt and storage"));
+  expect(
+    mockState.parcels.find((item: any) => item.parcelId === parcel.parcelId)
+      .collectStatus,
+  ).toBe("INCOMING");
+  for (const label of [
+    "Parcel identifier matches",
+    "Seal matches and is intact",
+    "Parcel is undamaged",
+    "Authorized courier verified",
+    "Physically placed in the selected storage location",
+  ]) {
+    await fireEvent.press(screen.getByText(label));
+  }
+  await fireEvent.changeText(
+    screen.getByLabelText("Physical package count"),
+    String(parcel.packageCount),
+  );
+  await fireEvent.press(
+    screen.getByText(
+      `${shelf.displayCode} · ${shelf.occupied}/${shelf.capacity} · ${shelf.reason}`,
+    ),
+  );
+  await fireEvent.press(screen.getByText("Confirm receipt and storage"));
+  await screen.findByText("Received and stored. Ready for collection.");
+  const stored = mockState.parcels.find(
+    (item: any) => item.parcelId === parcel.parcelId,
+  );
+  expect(stored.collectStatus).toBe("READY");
+  expect(stored.custody).toBe("CENTRE");
+  expect(stored.inwardReceiptId).toBeTruthy();
+});
+
+test("Collect storage relocation requires physical confirmation and records the real move", async () => {
+  mockState = switchProfile(mockState, "collect-kadoma-demo", true);
+  mockState.collectVersion = 0;
+  mockState = CollectDomain.prepareCollectDemo(mockState, mockState.session, {
+    now: 1800000000000,
+  });
+  const parcel = CollectDomain.localParcels(mockState, mockState.session).find(
+    (item: any) => item.collectStatus === "READY",
+  );
+  const available = CollectDomain.shelfAvailability(
+    mockState,
+    mockState.session,
+    parcel.packageType,
+  ).find((slot: any) => slot.available);
+  await render(<CollectWorkspace />);
+  await fireEvent.press(
+    screen.getAllByRole("button", { name: "Parcel details" })[0],
+  );
+  await fireEvent.press(screen.getByText("Change storage location"));
+  await fireEvent.press(
+    screen.getByLabelText(`Move to ${available.displayCode}`),
+  );
+  expect(
+    screen.getByLabelText("Confirm storage move").props.accessibilityState
+      .disabled,
+  ).toBe(true);
+  await fireEvent.press(screen.getByText("I physically moved the parcel"));
+  await fireEvent.press(screen.getByText("Confirm storage move"));
+  await waitFor(() =>
+    expect(
+      mockState.parcels.find((item: any) => item.parcelId === parcel.parcelId)
+        .shelf,
+    ).toBe(available.displayCode),
+  );
+  expect(
+    mockState.custodyEvents.some(
+      (event: any) =>
+        event.type === "STORAGE_RELOCATED" &&
+        event.parcelId === parcel.parcelId,
+    ),
+  ).toBe(true);
+});
+
+test("Collect All dates is reachable and reveals older centre activity", async () => {
+  mockState = switchProfile(mockState, "pickup-demo", true);
+  mockState.parcels = [
+    {
+      parcelId: "QA-OLDER-PARCEL",
+      centreId: "gweru",
+      collectStatus: "COLLECTED",
+      orderId: "QA-OLD-ORDER",
+    },
+  ];
+  mockState.custodyEvents = [
+    {
+      handoffEventId: "QA-OLD-EVENT",
+      parcelId: "QA-OLDER-PARCEL",
+      centreId: "gweru",
+      type: "RECEIVED",
+      at: 1800000000000 - 45 * 86400000,
+    },
+  ];
+  await render(<CollectWorkspace />);
+  await fireEvent.press(screen.getByRole("tab", { name: "History" }));
+  expect(screen.queryByText("QA-OLDER-PARCEL")).toBeNull();
+  await fireEvent.press(screen.getByText("Last 7 days"));
+  await fireEvent.press(screen.getByText("All dates"));
+  expect(screen.getByText("QA-OLDER-PARCEL")).toBeTruthy();
 });
 test("retailer draft and review submission retain one listing and stable variant SKUs", async () => {
   mockState = switchProfile(mockState, "retailer-demo", true);
