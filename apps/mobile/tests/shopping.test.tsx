@@ -231,7 +231,11 @@ test("customer authentication restores Image Search and adopts the guest bag onc
       qty: 1,
     },
   ];
+  mockState.baskets["local-qa"] = [{ ...mockState.baskets.guest[0] }];
   await render(<Auth />);
+  expect(
+    screen.getByText(/Matching variants combine quantities once/),
+  ).toBeTruthy();
   await fireEvent.changeText(
     screen.getByLabelText("Email or phone"),
     "qa@example.test",
@@ -245,6 +249,7 @@ test("customer authentication restores Image Search and adopts the guest bag onc
     expect(router.replace).toHaveBeenCalledWith("/visual-search"),
   );
   expect(mockState.baskets["local-qa"]).toHaveLength(1);
+  expect(mockState.baskets["local-qa"][0].qty).toBe(2);
   expect(mockState.baskets.guest).toEqual([]);
 });
 
@@ -292,11 +297,22 @@ test("size guide converts the supplied measurements without fabricating new data
 });
 test("the product retailer opens its own storefront", async () => {
   await render(<ProductDetail />);
-  await fireEvent.press(screen.getByLabelText("Visit ShopSure Boutique"));
+  await fireEvent.press(screen.getByLabelText("Visit Emerald Boutique"));
   expect(router.push).toHaveBeenCalledWith({
     pathname: "/store",
     params: { sellerId: "boutique" },
   });
+});
+test("a guest storefront shows configured retailer details and only its catalog", async () => {
+  mockParams = { sellerId: "boutique" };
+  await render(<Browse mode="store" />);
+  expect(screen.getByText(mockState.stores.boutique.description)).toBeTruthy();
+  expect(screen.getByText("Harare, Zimbabwe")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Emerald Tailored Blazer, US$45.00"),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText("Linen Shirt, US$32.50")).toBeNull();
+  expect(mockState.session).toBeNull();
 });
 test("appearance preference persists per owner and updates native theme tokens", async () => {
   const view = await render(<Preferences />);

@@ -306,6 +306,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
   if (mode === "wishlist" && !canShop(state))
     return <CustomerAccess intent={{ next: "wishlist" }} />;
   const saved = state.wishlists[owner(state)] || [];
+  const store = params.sellerId ? state.stores[params.sellerId] : undefined;
   const searchIdle =
     mode === "search" &&
     !query.trim() &&
@@ -529,8 +530,10 @@ export function Browse({ mode = "home" }: { mode?: string }) {
         mode === "home"
           ? "ShopSure"
           : mode === "store"
-            ? state.catalog.find((p) => p.sellerId === params.sellerId)
-                ?.seller || "Retailer storefront"
+            ? store?.name ||
+              state.catalog.find((p) => p.sellerId === params.sellerId)
+                ?.seller ||
+              "Retailer storefront"
             : mode === "look"
               ? "Shop the Look"
               : mode === "wishlist"
@@ -613,6 +616,20 @@ export function Browse({ mode = "home" }: { mode?: string }) {
             }
       }
     >
+      {mode === "store" && store && (
+        <View style={{ gap: 12 }}>
+          {!!store.cover && (
+            <Photo
+              name={store.cover}
+              label={`${store.name} storefront cover`}
+              aspectRatio={768 / 167}
+              fit="contain"
+            />
+          )}
+          {!!store.location && <Label meta>{store.location}</Label>}
+          {!!store.description && <Label>{store.description}</Label>}
+        </View>
+      )}
       {mode === "home" && (
         <Pressable
           accessibilityRole="button"

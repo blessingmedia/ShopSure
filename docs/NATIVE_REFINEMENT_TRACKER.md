@@ -59,6 +59,14 @@ native-launcher/independent-session browser test passed in the Customer checkpoi
 
 ## Checkpoint status
 
+Current 17 November follow-up: last remote checkpoint is `32830df`. Storefront,
+merge-policy explanation and native pinch fix follow it. Physical pinch passed
+and was confirmed by the user; sideways panning passed physical inspection in
+both directions, with hand gestures confirmed by the user. 34 native tests, TypeScript/lint
+and Hermes export pass. Customer acceptance remains open for the final screen
+and theme sweep. Current acceptance details
+are at the top of `CUSTOMER_E2E_ACCEPTANCE.md`; older entries below are history.
+
 `3a79b70` was pushed to `feat/native-customer-excellence`: full collection evidence,
 privacy/navigation/sort/grid fixes, first photographic Categories implementation.
 The user's subsequent tray removal and category-overlay adjustment are being

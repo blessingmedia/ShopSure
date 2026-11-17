@@ -263,6 +263,13 @@ export function Auth() {
           </View>
         )}
         {error && <Notice message={error} retry={() => void submit()} />}
+        {mode !== "reset" && state.baskets.guest?.length > 0 && (
+          <Label meta>
+            {mode === "signup"
+              ? "Your guest bag will stay with your new account."
+              : "Your guest bag joins your saved bag. Matching variants combine quantities once; stock limits apply."}
+          </Label>
+        )}
         <Button
           title={
             busy

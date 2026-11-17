@@ -1,5 +1,24 @@
 # Native migration verification
 
+## Latest Customer follow-up - 17 November 2026
+
+User-reported hand pinch failure was reproduced by manual feedback and fixed
+using the already installed native gesture handler. Actual SDK two-pointer
+injection passed twice (100% -> 400% -> 100%); the user confirmed hand pinch now
+works. Subsequent missing sideways drag is implemented and physically inspected
+in both directions; the user confirmed hand pinch and sideways drag. See `CUSTOMER_E2E_ACCEPTANCE.md`
+for current status and screenshot links. Full checks including panning: 34 native
+tests, TypeScript, lint, Hermes Android export (1,972 modules / 4.8 MB / 68 assets).
+The legacy Android 17 verbose test reporter aborted before input; it is not a
+pass. The helper now uses SDK simple reporting and requires the successful
+gesture marker as well as the test result, rejecting aborts and exceptions.
+Panning input stays inside the photo to avoid Android's system Back edge.
+
+Storefront record identity/cover and explicit guest-bag merge explanation are
+implemented and tested. The older Ochre order was cancelled through the shared
+customer workflow. Customer acceptance and all other dashboard redesigns remain
+open; earlier baseline results below are preserved with their original scope.
+
 The core Android acceptance journey and the resumed account, gallery and browser
 checks are verified below. This record separates physical evidence from automated
 coverage and untested environments.

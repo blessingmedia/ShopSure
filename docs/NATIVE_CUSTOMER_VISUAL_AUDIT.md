@@ -3,6 +3,24 @@
 16 November 2026. Work in progress on `feat/native-customer-excellence`.
 The approved web app is the reference; this report does not certify Dashboard A.
 
+## Current review - 17 November
+
+Historical findings below record the original baseline, not current open defects.
+Shop's category tray is removed; Categories uses the prototype's six photographic
+tiles. Storefront now uses actual configured retailer identity and cover (see
+`before/storefront-dark.png` and `after/storefront-dark.png`).
+
+The user rejected the old gallery pinch behavior. Native recognition now passes
+actual two-pointer phone injection (100% -> 400% -> 100%) and the user confirmed
+hand pinch works. The three `after/pinch-device-*.png` captures demonstrate real
+photo scaling. These new captures are Light; older `product-zoom-dark.png` records
+the earlier viewer and is not proof of the gesture fix. The viewer uses safe-area
+insets and retains accessible zoom/reset controls. Sideways panning was then
+requested and implemented. Physical pan-left/pan-right captures now show actual
+movement without leaving the viewer; reset and inward pinch remain valid. The
+user confirmed hand pinch and sideways drag. Final Dark review remains open. No pixel-perfect or
+all-dashboard completion claim.
+
 ## Environment and method
 
 Existing stack inspected: Expo ~58.0.25, React Native 0.88.1, React 19.3.0,

@@ -4,6 +4,48 @@
 USB ADB / Metro 8081. No demo database reset and no direct runtime-state edits.
 Dashboard A is **not yet certified complete**.
 
+## Current status - 17 November
+
+This section supersedes older pending/results below; the remaining sections are
+the chronological evidence log. The expanded Retailer/Courier/Collect redesign
+has not started. Customer acceptance remains open.
+
+- The user reported that hand pinch did not work. Replaced the JS responder
+  with the installed native gesture recognizer inside the Android modal root.
+  Physical SDK two-pointer tests passed twice: 100% -> 400% -> 100%. The user
+  independently confirmed pinch in/out works. Screenshots:
+  [normal](verification/native-customer/after/pinch-device-before.png),
+  [enlarged](verification/native-customer/after/pinch-device-out.png),
+  [reduced](verification/native-customer/after/pinch-device-in.png).
+- The user's follow-up found sideways movement missing. Bounded native panning
+  is now component-tested and physically reviewed. A one-finger interior drag
+  visibly reveals the blazer's side and the reverse drag restores its centre:
+  [left](verification/native-customer/after/pinch-device-pan-left.png),
+  [right](verification/native-customer/after/pinch-device-pan-right.png).
+  Pinch still returns 400% -> 100%; reset recentres. The first automated drag
+  began at Android's Back edge and closed the modal; the helper now keeps both
+  endpoints in the interior. The user confirmed: zoom and sideways drag work.
+- Storefront now displays the configured Emerald Boutique identity, cover,
+  location and description; products remain scoped to its retailer ID.
+  [Before](verification/native-customer/before/storefront-dark.png),
+  [after](verification/native-customer/after/storefront-dark.png).
+- Guest bag policy: distinct variants are preserved; matching SKU quantities
+  are summed once, subject to stock limits. Successful authentication clears
+  the guest bag. This existing shared policy is now explained on sign-in and
+  covered by the account restoration test (saved 1 + guest 1 = 2).
+- The earlier Ochre order `ORDER-e5c46fab-08ca-4aca-aaec-db815a8c6c59`
+  was cancelled through the supported customer action and confirmation. Its
+  current status is Cancelled, not Placed. The completed blazer order and
+  collection receipt HO-6F2BAF8C remain unchanged.
+  [Cancellation](verification/native-customer/after/order-cancelled-dark.png).
+- Latest completed full checks including panning: 34 native tests, mobile
+  TypeScript/lint and Android Hermes export passed (1,972 modules, 4.8 MB,
+  68 assets). ReUI C1-C4 clean; audit checklist reviewed. Web/core/Doctor
+  results below are earlier runs; this increment does not modify domain code.
+- Portrait lock was verified. No landscape support claim. Camera was opened
+  and cancelled; no new camera photo was taken. Production OAuth, payment,
+  remote support, AI visual search and AI virtual fitting remain unconfigured.
+
 ## Executed on this phone
 
 | Journey | Result and evidence |

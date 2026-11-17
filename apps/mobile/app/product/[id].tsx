@@ -8,6 +8,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Image } from "expo-image";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { addLine } from "@shopsure/core/domain/commerce.js";
 import {
@@ -78,6 +80,8 @@ export default function ProductDetail() {
       </Screen>
     );
   const selected = p.variants.find((v) => v.size === size && v.color === color);
+  const retailerName =
+    state.stores[p.sellerId]?.name || p.seller || "ShopSure retailer";
   const photos: string[] = p.colorImages?.[color] || p.gallery;
   const measurement = (value: string) =>
     unit === "in" && /\b(cm|mm)\b/.test(value)
@@ -227,7 +231,7 @@ export default function ProductDetail() {
         <Heading>{p.name}</Heading>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Visit ${p.seller || "ShopSure retailer"}`}
+          accessibilityLabel={`Visit ${retailerName}`}
           onPress={() =>
             router.push({
               pathname: "/store",
@@ -236,7 +240,7 @@ export default function ProductDetail() {
           }
           style={{ minHeight: 44, justifyContent: "center" }}
         >
-          <Label meta>{p.seller || "ShopSure retailer"} →</Label>
+          <Label meta>{retailerName} →</Label>
         </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Label strong>{money(p.priceCents)}</Label>
@@ -430,12 +434,18 @@ export default function ProductDetail() {
         </Screen>
       </Modal>
       <Modal visible={!!zoom} onRequestClose={() => setZoom(null)}>
-        <View
-          style={{ flex: 1, backgroundColor: t.background, paddingTop: 50 }}
+        <GestureHandlerRootView
+          unstable_forceActive
+          style={{ flex: 1, backgroundColor: t.background }}
         >
-          <Button title="Close image" onPress={() => setZoom(null)} />
-          {zoom && <ZoomPhoto name={zoom} />}
-        </View>
+          <SafeAreaView
+            edges={["top", "bottom", "left", "right"]}
+            style={{ flex: 1, padding: 16, gap: 12 }}
+          >
+            <Button title="Close image" onPress={() => setZoom(null)} />
+            {zoom && <ZoomPhoto name={zoom} />}
+          </SafeAreaView>
+        </GestureHandlerRootView>
       </Modal>
     </Screen>
   );

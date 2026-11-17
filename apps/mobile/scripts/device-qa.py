@@ -48,7 +48,8 @@ if args.action in ("tree", "tap"):
                 print(text, node.get("bounds"))
     else:
         matches = [n for n in nodes if args.value in (n.get("text"), n.get("content-desc")) and n.get("enabled") == "true"]
-        matches = [n for n in matches if (lambda b: b[2] > b[0] and b[3] > b[1])(list(map(int, re.findall(r"\d+", n.get("bounds")))))]
+        # Ignore clipped one-pixel pages/labels at a scroll viewport edge.
+        matches = [n for n in matches if (lambda b: b[2] - b[0] >= 16 and b[3] - b[1] >= 16)(list(map(int, re.findall(r"\d+", n.get("bounds")))))]
         if args.within:
             parents = {child: parent for parent in tree.iter() for child in parent}
             anchors = [n for n in nodes if args.within in (n.get("text"), n.get("content-desc"))]
