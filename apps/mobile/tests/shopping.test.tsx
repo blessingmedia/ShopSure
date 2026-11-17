@@ -16,6 +16,7 @@ import { tryOnPreviewService } from "../src/try-on-service";
 import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { Listing, Studio } from "../src/studio";
+import { StockEditor } from "../src/studio-stock";
 import { Checkout } from "../src/shopping";
 import { Browse } from "../src/catalog";
 import { router } from "expo-router";
@@ -617,7 +618,77 @@ test("Studio overview counts owned published products and its native tabs naviga
   await fireEvent.press(screen.getByText("Add product"));
   expect(router.push).toHaveBeenCalledWith("/listing");
   await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
-  expect(screen.getByText("Create a listing")).toBeTruthy();
+  expect(screen.getByLabelText("Search Studio products")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Overview" }));
   expect(screen.getByText("Your store, at a glance")).toBeTruthy();
+});
+
+test("Studio product search and status filters persist across native tab changes", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  await render(<Studio />);
+  await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
+  expect(screen.queryByLabelText("Edit Linen Shirt")).toBeNull();
+  await fireEvent.changeText(
+    screen.getByLabelText("Search Studio products"),
+    "no-listing-qa",
+  );
+  expect(screen.getByText("No listings match")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Clear listing filters"));
+  expect(screen.getByLabelText("Edit Emerald Tailored Blazer")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Filter Published" }),
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Search Studio products"),
+    "blazer",
+  );
+  await fireEvent.press(screen.getByRole("tab", { name: "Overview" }));
+  await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
+  expect(screen.getByLabelText("Search Studio products").props.value).toBe(
+    "blazer",
+  );
+  expect(
+    screen.getByRole("button", { name: "Filter Published" }).props
+      .accessibilityState.selected,
+  ).toBe(true);
+});
+
+test("stock editing protects reserved units and keeps a published listing intact", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  const product = mockState.catalog.find(
+    (p: any) => p.id === "tailored-blazer",
+  );
+  const variant = product.variants[0];
+  variant.onHand = 5;
+  variant.reserved = 2;
+  variant.stock = 3;
+  const colors = product.colors.map((color: any) => ({ ...color }));
+  mockParams = { id: product.id, stock: "1" };
+  await render(<StockEditor />);
+  const field = screen.getByLabelText(
+    `On-hand stock · ${variant.size} / ${variant.color}`,
+  );
+  await fireEvent.changeText(field, "1");
+  await fireEvent.press(screen.getByText("Save stock"));
+  await screen.findByText(/On-hand stock cannot be below reserved units/);
+  expect(router.back).not.toHaveBeenCalled();
+  // A different variant can change while this editor is open. Saving the
+  // edited SKU must not restore an untouched variant's older physical count.
+  const untouched = product.variants[1];
+  untouched.onHand += 2;
+  untouched.stock += 2;
+  const untouchedOnHand = untouched.onHand;
+  await fireEvent.changeText(field, "6");
+  await fireEvent.press(screen.getByText("Save stock"));
+  await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+  const saved = mockState.catalog.find((p: any) => p.id === product.id);
+  expect(saved.status).toBe("Published");
+  expect(saved.colors).toEqual(colors);
+  expect(saved.variants[1].onHand).toBe(untouchedOnHand);
+  expect(saved.variants[0]).toMatchObject({
+    sku: variant.sku,
+    reserved: 2,
+    onHand: 6,
+    stock: 4,
+  });
 });

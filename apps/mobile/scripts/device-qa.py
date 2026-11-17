@@ -98,4 +98,5 @@ elif args.action in ("type", "replace"):
         guard()
         adb("shell", "input", "keyevent", "123", *(["67"] * len(fields[0].get("text", ""))))
     guard()
-    adb("shell", "input", "text", args.value.replace(" ", "%s"))
+    if args.value:
+        adb("shell", "input", "text", args.value.replace(" ", "%s"))

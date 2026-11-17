@@ -9,6 +9,7 @@ import { calculateInsights } from "@shopsure/core/studio/domain.js";
 import { saveListing } from "@shopsure/core/demo/native.js";
 import { useDemo, context, Product } from "./state";
 import { CredentialQR } from "./qr";
+import { StudioProducts } from "./studio-products";
 import {
   StudioHeader,
   StudioNavigation,
@@ -55,6 +56,11 @@ export function Studio() {
   const { state, mutate, busy } = useDemo(),
     [tab, setTab] = useState("Overview"),
     [days, setDays] = useState(30),
+    [listingFilters, setListingFilters] = useState({
+      query: "",
+      status: "All",
+      sort: "newest",
+    }),
     [error, setError] = useState("");
   if (!state) return null;
   const user = state.session;
@@ -159,39 +165,11 @@ export function Studio() {
         </>
       )}
       {tab === "Products" && (
-        <>
-          <Button
-            title="Create a listing"
-            variant="studio"
-            onPress={() => router.push("/listing")}
-          />
-          {!products.length ? (
-            <Empty
-              title="No listings yet"
-              action="Create listing"
-              onPress={() => router.push("/listing")}
-            />
-          ) : (
-            products.map((p) => (
-              <Card key={p.id}>
-                <Photo name={p.image} height={180} />
-                <Label strong>{p.name}</Label>
-                <Label>
-                  {money(p.priceCents)} · {p.status}
-                </Label>
-                <Label meta>
-                  {p.variants.reduce((n, v) => n + v.stock, 0)} available units
-                  across {p.variants.length} variants
-                </Label>
-                <Button
-                  title="Edit product / stock"
-                  variant="studio"
-                  onPress={() => router.push(`/listing?id=${p.id}`)}
-                />
-              </Card>
-            ))
-          )}
-        </>
+        <StudioProducts
+          products={products}
+          filters={listingFilters}
+          onFilters={setListingFilters}
+        />
       )}
       {tab === "Orders" && (
         <>

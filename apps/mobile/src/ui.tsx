@@ -33,6 +33,8 @@ const light = {
   info: "#2869ba",
   danger: "#9c332b",
   warning: "#9a5a09",
+  warningSurface: "#fff1d6",
+  dangerSurface: "#fbe9e5",
   overlay: "rgba(0, 0, 0, 0.38)",
   photoShade: "#08160f",
   onPhoto: "#ffffff",
@@ -50,6 +52,8 @@ const dark = {
   info: "#8bbaff",
   danger: "#ffaaa0",
   warning: "#f3c275",
+  warningSurface: "#493619",
+  dangerSurface: "#492622",
   overlay: "rgba(0, 0, 0, 0.6)",
   photoShade: "#08160f",
   onPhoto: "#ffffff",
@@ -177,10 +181,25 @@ export function CopyCode({
 export function Row({ children }: { children: React.ReactNode }) {
   return <View style={s.row}>{children}</View>;
 }
-export function Card({ children }: { children: React.ReactNode }) {
+export function Card({
+  children,
+  spacing = "default",
+  fill = false,
+}: {
+  children: React.ReactNode;
+  spacing?: "default" | "compact";
+  fill?: boolean;
+}) {
   const t = useTokens();
   return (
-    <View style={[s.card, { backgroundColor: t.card, borderColor: t.border }]}>
+    <View
+      style={[
+        s.card,
+        spacing === "compact" && { padding: 8, gap: 8 },
+        fill && { flex: 1 },
+        { backgroundColor: t.card, borderColor: t.border },
+      ]}
+    >
       {children}
     </View>
   );
@@ -195,7 +214,7 @@ export function Button({
 }: {
   title: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "studio";
+  variant?: "primary" | "secondary" | "studio" | "outline";
   disabled?: boolean;
   accessibilityLabel?: string;
   selected?: boolean;
@@ -212,12 +231,16 @@ export function Button({
         s.button,
         {
           backgroundColor:
-            variant === "secondary"
-              ? t.accent
-              : variant === "studio"
-                ? t.info
-                : t.primary,
+            variant === "outline"
+              ? t.card
+              : variant === "secondary"
+                ? t.accent
+                : variant === "studio"
+                  ? t.info
+                  : t.primary,
           opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+          borderWidth: variant === "outline" ? 1 : 0,
+          borderColor: t.border,
         },
       ]}
     >
@@ -227,7 +250,10 @@ export function Button({
           fontWeight: "600",
           fontFamily: "Inter-SemiBold",
           textAlign: "center",
-          color: variant === "secondary" ? t.foreground : t.onPrimary,
+          color:
+            variant === "secondary" || variant === "outline"
+              ? t.foreground
+              : t.onPrimary,
         }}
       >
         {title}

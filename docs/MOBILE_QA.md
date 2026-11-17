@@ -2,6 +2,13 @@
 
 ## Retailer refinement in progress
 
+Products/stock follow-up: compact scoped grid, search/status/sort, retained tab
+filters and focused stock editor verified in Light/Dark. Phone rejected an empty
+quantity, saved S/Emerald 5 -> 6 -> 5 and retained Published; total availability
+returned to 19. Native test protects reserved units and newer untouched variant
+counts. 41 native tests, TypeScript/lint, C1-C4 and Hermes export pass (1,975
+modules / 4.8 MB / 68 assets). Full editor and remaining Studio screens are next.
+
 After Customer checkpoint `9b885a9`, Studio overview/shell now follows the actual
 rendered web hierarchy: blue identity, recorded metric cards, order panels and
 fixed native tabs. Physical Light/Dark/scroll/tab/profile/Add product checks

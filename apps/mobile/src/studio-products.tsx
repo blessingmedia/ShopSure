@@ -1,0 +1,327 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  Modal,
+  Keyboard,
+  useWindowDimensions,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { router } from "expo-router";
+import {
+  filterListings,
+  lowStockVariants,
+} from "@shopsure/core/studio/domain.js";
+import type { Product } from "./state";
+import {
+  Card,
+  Label,
+  Heading,
+  Field,
+  Button,
+  Photo,
+  Empty,
+  Row,
+  money,
+  useTokens,
+} from "./ui";
+
+export type ListingFilters = { query: string; status: string; sort: string };
+const statuses = [
+  "All",
+  "Published",
+  "Drafts",
+  "Low stock",
+  "Archived",
+  "Submitted for Review",
+  "Changes Required",
+];
+const sorts = [
+  { value: "newest", label: "Newest first" },
+  { value: "name", label: "Name A–Z" },
+  { value: "price", label: "Price low to high" },
+  { value: "stock", label: "Stock low to high" },
+];
+
+export function StudioBadge({ status }: { status: string }) {
+  const t = useTokens();
+  const danger = [
+    "Stock issue",
+    "Out of stock",
+    "Cancelled",
+    "Unavailable",
+    "Exception",
+    "Rejected",
+  ].includes(status);
+  const warning = [
+    "Low stock",
+    "Changes Required",
+    "New",
+    "Available",
+  ].includes(status);
+  const neutral = ["Draft", "Archived", "Submitted for Review"].includes(
+    status,
+  );
+  const color = danger
+    ? t.danger
+    : warning
+      ? t.warning
+      : neutral
+        ? t.muted
+        : t.primary;
+  const backgroundColor = danger
+    ? t.dangerSurface
+    : warning
+      ? t.warningSurface
+      : neutral
+        ? t.background
+        : t.accent;
+  return (
+    <View
+      style={{
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        backgroundColor,
+        borderRadius: 12,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+      }}
+    >
+      <Ionicons
+        name={
+          danger || warning
+            ? "alert-circle-outline"
+            : neutral
+              ? "document-text-outline"
+              : "checkmark-circle-outline"
+        }
+        size={14}
+        color={color}
+      />
+      <Text
+        style={{
+          flexShrink: 1,
+          color,
+          fontFamily: "Inter-Medium",
+          fontSize: 12,
+          lineHeight: 18,
+        }}
+      >
+        {status === "New"
+          ? "Awaiting confirmation"
+          : status === "Available"
+            ? "Availability confirmed"
+            : status}
+      </Text>
+    </View>
+  );
+}
+
+function StudioProduct({ product: p }: { product: Product }) {
+  const t = useTokens();
+  const stock = p.variants.reduce((sum, v) => sum + v.stock, 0);
+  const status = p.variants.some((v) => v.stockHold)
+    ? "Stock issue"
+    : p.status === "Published" && stock === 0
+      ? "Out of stock"
+      : p.status === "Published" && lowStockVariants(p).length
+        ? "Low stock"
+        : p.status;
+  const edit = () =>
+    router.push({ pathname: "/listing", params: { id: p.id } });
+  return (
+    <Card spacing="compact" fill>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${p.name}`}
+        onPress={edit}
+      >
+        <Photo name={p.image} label={p.name} aspectRatio={4 / 3} fit="cover" />
+      </Pressable>
+      <Text
+        numberOfLines={2}
+        style={{
+          fontFamily: "Inter-Medium",
+          color: t.foreground,
+          fontSize: 14,
+          lineHeight: 21,
+          minHeight: 42,
+        }}
+      >
+        {p.name}
+      </Text>
+      <Text
+        style={{
+          color: t.primary,
+          fontSize: 14,
+          lineHeight: 21,
+          fontFamily: "Inter-Bold",
+        }}
+      >
+        {money(p.priceCents)}
+      </Text>
+      <Label meta>Available: {stock}</Label>
+      <StudioBadge status={status} />
+      <Label meta>
+        {p.variants.reduce((n, v) => n + (v.onHand ?? v.stock), 0)} on hand /{" "}
+        {p.variants.reduce((n, v) => n + (v.reserved || 0), 0)} reserved
+      </Label>
+      <View style={{ flex: 1 }} />
+      <Button
+        title="Edit stock"
+        accessibilityLabel={`Edit stock for ${p.name}`}
+        variant="secondary"
+        onPress={() =>
+          router.push({
+            pathname: "/listing",
+            params: { id: p.id, stock: "1" },
+          })
+        }
+      />
+    </Card>
+  );
+}
+
+export function StudioProducts({
+  products,
+  filters,
+  onFilters,
+}: {
+  products: Product[];
+  filters: ListingFilters;
+  onFilters: (filters: ListingFilters) => void;
+}) {
+  const t = useTokens();
+  const { height } = useWindowDimensions();
+  const [sortOpen, setSortOpen] = useState(false);
+  const results: Product[] = filterListings(products, filters);
+  return (
+    <>
+      <View style={{ gap: 8 }}>
+        <Heading>Products</Heading>
+        <Label meta>Manage listings, stock and drafts.</Label>
+      </View>
+      <Field
+        label="Search Studio products"
+        hideLabel
+        placeholder="Search products…"
+        value={filters.query}
+        onChangeText={(query) => onFilters({ ...filters, query })}
+        returnKeyType="search"
+        onSubmitEditing={() => Keyboard.dismiss()}
+      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 8 }}
+      >
+        {statuses.map((status) => (
+          <Button
+            key={status}
+            title={status}
+            accessibilityLabel={`Filter ${status}`}
+            selected={filters.status === status}
+            variant={filters.status === status ? "studio" : "outline"}
+            onPress={() => {
+              Keyboard.dismiss();
+              onFilters({ ...filters, status });
+            }}
+          />
+        ))}
+      </ScrollView>
+      <Button
+        title="Add product"
+        variant="studio"
+        onPress={() => router.push("/listing")}
+      />
+      <Row>
+        <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
+          <Label meta>
+            {results.length} {results.length === 1 ? "product" : "products"}
+          </Label>
+        </View>
+        <Button
+          title={
+            sorts.find((s) => s.value === filters.sort)?.label ||
+            "Sort listings"
+          }
+          accessibilityLabel="Sort listings"
+          variant="outline"
+          onPress={() => {
+            Keyboard.dismiss();
+            setSortOpen(true);
+          }}
+        />
+      </Row>
+      {!results.length ? (
+        <Empty
+          title={products.length ? "No listings match" : "No listings yet"}
+          action={
+            products.length ? "Clear listing filters" : "Create a listing"
+          }
+          onPress={() =>
+            products.length
+              ? onFilters({ query: "", status: "All", sort: "newest" })
+              : router.push("/listing")
+          }
+        />
+      ) : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {results.map((p) => (
+            <View key={p.id} style={{ width: "48%" }}>
+              <StudioProduct product={p} />
+            </View>
+          ))}
+        </View>
+      )}
+      <Modal
+        visible={sortOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSortOpen(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: t.overlay }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close listing sort choices"
+            style={{ flex: 1 }}
+            onPress={() => setSortOpen(false)}
+          />
+          <SafeAreaView
+            edges={["bottom", "left", "right"]}
+            style={{ padding: 16, maxHeight: height * 0.85 }}
+          >
+            <ScrollView>
+              <Card>
+                <Heading>Sort listings</Heading>
+                {sorts.map((sort) => (
+                  <Button
+                    key={sort.value}
+                    title={sort.label}
+                    selected={filters.sort === sort.value}
+                    variant={filters.sort === sort.value ? "studio" : "outline"}
+                    onPress={() => {
+                      onFilters({ ...filters, sort: sort.value });
+                      setSortOpen(false);
+                    }}
+                  />
+                ))}
+                <Button
+                  title="Cancel"
+                  variant="secondary"
+                  onPress={() => setSortOpen(false)}
+                />
+              </Card>
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
+    </>
+  );
+}

@@ -33,6 +33,14 @@ captured. Overview/shell refined and physically inspected in Light/Dark and
 scrolled states; 39 native tests, TypeScript/lint, C1-C4 and Android export pass.
 See `NATIVE_RETAILER_VISUAL_AUDIT.md`. Products and editor are next; B remains open.
 
+`999e79d` pushed the overview/shell. Products grid/filter/sort and focused stock
+editing are now verified on phone, Light/Dark. Actual S stock 5 -> 6 -> 5,
+Published preserved; tests protect reservations and untouched concurrent counts.
+41 native tests, TypeScript/lint/C1-C4 and Android export pass. Full listing
+editor is next; its old save path must preserve existing color hex values and
+offer the supported Save published changes action. Then Orders, Insights and
+Store/settings, followed by full B workflow regression. B/C/D remain open.
+
 Inventory Studio overview, products/listing/gallery, stock/variants, order detail,
 fulfillment and handoff, and store settings. Compare each with existing web Studio;
 refine one screen at a time with native primitives. Acceptance: no lost listing
