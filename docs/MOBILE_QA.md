@@ -2,6 +2,13 @@
 
 ## Latest Customer follow-up - 17 November 2026
 
+Subsequent final sweep: 113 web / 13 core / 35 native tests pass; TypeScript,
+native lint and Android Hermes export pass. Wishlist filtered-empty recovery
+and actual guest-to-existing-bag SKU sum passed on phone (US$105 -> US$150,
+restored to US$105). Latest Expo Doctor is 19/20 because Expo's schema request
+failed before TLS connection. Do not confuse the older 20/20 with this run.
+Final onboarding review remains open.
+
 User-reported hand pinch failure was reproduced by manual feedback and fixed
 using the already installed native gesture handler. Actual SDK two-pointer
 injection passed twice (100% -> 400% -> 100%); the user confirmed hand pinch now

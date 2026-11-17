@@ -59,6 +59,12 @@ native-launcher/independent-session browser test passed in the Customer checkpoi
 
 ## Checkpoint status
 
+`24f9e6e` is pushed: native pinch/pan, storefront identity, merge explanation and
+physical evidence. Following slice: accurate filtered-empty Wishlist recovery,
+final theme captures and physical saved-bag merge; 35 native / 113 web / 13 core
+tests pass, TypeScript/lint/export pass. Latest Doctor schema fetch failed TLS
+(19/20). Welcome/onboarding final visual review remains before A acceptance.
+
 Current 17 November follow-up: last remote checkpoint is `32830df`. Storefront,
 merge-policy explanation and native pinch fix follow it. Physical pinch passed
 and was confirmed by the user; sideways panning passed physical inspection in

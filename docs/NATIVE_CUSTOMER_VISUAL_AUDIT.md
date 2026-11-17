@@ -5,6 +5,12 @@ The approved web app is the reference; this report does not certify Dashboard A.
 
 ## Current review - 17 November
 
+Final Wishlist Light/Dark and scrolled odd-grid captures inspected. Filtered
+empty results now have an accurate label and Clear filters recovery, verified
+on phone. Final storefront Light/Dark captures use configured photography and
+record identity. `after/product-viewer-final-dark.png` verifies the updated
+gallery theme. Welcome/onboarding review remains open before A acceptance.
+
 Historical findings below record the original baseline, not current open defects.
 Shop's category tray is removed; Categories uses the prototype's six photographic
 tiles. Storefront now uses actual configured retailer identity and cover (see

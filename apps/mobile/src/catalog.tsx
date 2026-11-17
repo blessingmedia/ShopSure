@@ -306,6 +306,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
   if (mode === "wishlist" && !canShop(state))
     return <CustomerAccess intent={{ next: "wishlist" }} />;
   const saved = state.wishlists[owner(state)] || [];
+  const hasBrowseFilters = !!query.trim() || category !== "All" || inStock;
   const store = params.sellerId ? state.stores[params.sellerId] : undefined;
   const searchIdle =
     mode === "search" &&
@@ -597,16 +598,17 @@ export function Browse({ mode = "home" }: { mode?: string }) {
               empty: (
                 <Empty
                   title={
-                    mode === "wishlist"
+                    mode === "wishlist" && !hasBrowseFilters && !saved.length
                       ? "Save something you love"
                       : "No styles found"
                   }
-                  action="Explore styles"
+                  action={hasBrowseFilters ? "Clear filters" : "Explore styles"}
                   onPress={() => {
                     setQuery("");
                     setCategory("All");
                     setInStock(false);
                     setSort("featured");
+                    if (hasBrowseFilters) return;
                     if (mode === "wishlist") router.push("/(tabs)");
                     if (params.newOnly === "true" || mode === "store")
                       router.push("/search");

@@ -6,6 +6,28 @@ Dashboard A is **not yet certified complete**.
 
 ## Current status - 17 November
 
+Follow-up after the gallery checkpoint `24f9e6e`: Wishlist's filtered empty state
+now says No styles found and clears filters locally. Physical Men filter -> empty
+-> Clear filters -> three saved styles passed. Final Light/Dark Wishlist,
+storefront and Dark gallery captures were inspected. An external notification
+obscured one capture; that file was discarded and the screen recaptured.
+
+Physical saved-bag merge: guest M/Emerald blazer quantity one merged into the
+existing account's identical quantity one as quantity two. Bag became four items
+/ US$150, retaining the handbag and camisole. Checkout reopened. The blazer was
+then reduced to one, restoring three items / US$105. No additional order placed.
+See `after/merge-guest-bag-light.png`, `after/merge-policy-auth-light.png`,
+`after/merge-saved-bag-dark.png` and `after/merge-bag-restored-dark.png`.
+Samsung Pass offered autofill saving after sign-in; Back dismissed it. This run
+verifies the merge and subsequent checkout reopening, not an uninterrupted
+post-auth redirect (the earlier guest-checkout journey covers restoration).
+
+Latest regression: 113 web, 13 shared-core and 35 native tests pass. Mobile
+TypeScript/lint, ReUI C1-C4 and Android export pass (1,972 modules / 4.8 MB / 68
+assets). Latest Expo Doctor is 19/20: schema lookup failed before TLS connected
+to the Expo API. Earlier 20/20 remains a historical result, not this run's result.
+Onboarding's final native visual review remains before Customer acceptance.
+
 This section supersedes older pending/results below; the remaining sections are
 the chronological evidence log. The expanded Retailer/Courier/Collect redesign
 has not started. Customer acceptance remains open.

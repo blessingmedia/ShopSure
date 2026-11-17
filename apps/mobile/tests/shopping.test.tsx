@@ -295,6 +295,24 @@ test("size guide converts the supplied measurements without fabricating new data
   await fireEvent.press(screen.getByText("in"));
   expect(screen.getByText(/Chest 33.1–35.0; waist 26.0–28.0 in/)).toBeTruthy();
 });
+test("filtered wishlist empty results clear locally without losing saved products", async () => {
+  mockState = switchProfile(mockState, "customer-demo", true);
+  mockState.wishlists[mockState.session.id] = [
+    mockState.catalog.find((p: any) => p.name === "Emerald Tailored Blazer").id,
+  ];
+  await render(<Browse mode="wishlist" />);
+  await fireEvent.press(screen.getByLabelText("Filters"));
+  await fireEvent.press(screen.getByLabelText("Category Men"));
+  await fireEvent.press(screen.getByText("Show styles"));
+  expect(screen.getByText("No styles found")).toBeTruthy();
+  expect(screen.queryByText("Save something you love")).toBeNull();
+  await fireEvent.press(screen.getByText("Clear filters"));
+  expect(
+    screen.getByLabelText("Emerald Tailored Blazer, US$45.00"),
+  ).toBeTruthy();
+  expect(router.push).not.toHaveBeenCalled();
+});
+
 test("the product retailer opens its own storefront", async () => {
   await render(<ProductDetail />);
   await fireEvent.press(screen.getByLabelText("Visit Emerald Boutique"));
