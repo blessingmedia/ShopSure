@@ -1,5 +1,17 @@
 # Native migration verification
 
+## SDK 58 compatibility checkpoint
+
+Expo's compatibility installer aligned resolved Expo 58.0.26, FileSystem
+58.0.14, Router 58.0.32, SQLite 58.0.18, WebBrowser 58.1.0 and jest-expo 58.0.15.
+React Native remains 0.88.1. **68 native tests**, TypeScript/native lint,
+**Doctor 20/20** and Android Hermes export pass (1,991 modules / 69 assets).
+Metro was restarted after package installation and automatically rebuilt its
+old serialized file cache; no phone data was reset. Post-update device review
+is pending while the phone is in another app. This is a source/build checkpoint,
+not a claim that the physical regression has run. npm also reports 73 audit
+findings (6 moderate / 67 high); no unrelated or force audit updates were made.
+
 ## Customer presentation follow-up
 
 Orders now show plain-language status/next steps, actual receipt, item/charge

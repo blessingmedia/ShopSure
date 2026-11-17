@@ -4,6 +4,12 @@ Latest steering: remove the category tray from Customer Shop; match Categories t
 the approved photographic prototype; refine every remaining screen, then all
 other dashboards. Preserve the existing app, rules and role separation.
 
+SDK compatibility follow-up: six recommended SDK 58 packages now resolve to the
+expected versions. 68 native tests, TypeScript/lint, Doctor 20/20 and Android
+export pass; Metro restarted without a data reset. Physical post-update review
+is pending because Android is outside ShopSure. Continue independent web/reference
+work while waiting, then resume device validation and Retailer photo/C/D review.
+
 Latest shopping follow-up: currency/notifications-only Home utilities; persisted
 USD/ZiG/ZAR display selection using existing illustrative domain rates; red saved
 hearts; filled product-card images; actual variant-aware quick add; inviting
