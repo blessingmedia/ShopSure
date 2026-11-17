@@ -10,6 +10,7 @@ export const BRAND_ASSETS = {
 export default function BrandLogo({
   compact = false,
   lightSrc = BRAND_ASSETS.light,
+  darkSrc = BRAND_ASSETS.dark,
   className = "",
   ...props
 }) {
@@ -23,7 +24,7 @@ export default function BrandLogo({
         compact
           ? BRAND_ASSETS.compact
           : resolvedTheme === "dark"
-            ? BRAND_ASSETS.dark
+            ? darkSrc
             : lightSrc
       }
     />

@@ -343,6 +343,7 @@ export default function OperationsWorkspace({
           <BrandLogo
             compact={collapsed && !mobile}
             lightSrc="/assets/shopsure_logo_transparent_background.png"
+            darkSrc={`${import.meta.env.BASE_URL}assets/shopsure-operations-dark.png`}
           />
         </a>
         {!mobile && (
@@ -425,7 +426,10 @@ export default function OperationsWorkspace({
   if (!allowed)
     return (
       <div className="op-access">
-        <BrandLogo lightSrc="/assets/shopsure_logo_transparent_background.png" />
+        <BrandLogo
+          lightSrc="/assets/shopsure_logo_transparent_background.png"
+          darkSrc={`${import.meta.env.BASE_URL}assets/shopsure-operations-dark.png`}
+        />
         <span className="op-eyebrow">OPERATIONS WORKSPACE</span>
         <h1>
           {expired

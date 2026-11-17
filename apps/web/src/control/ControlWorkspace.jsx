@@ -239,7 +239,10 @@ export default function ControlWorkspace({ user, operations, onLogout }) {
   if (!user || !isOwner(s, user))
     return (
       <div className="ct-access">
-        <BrandLogo lightSrc="/assets/shopsure_logo_transparent_background.png" />
+        <BrandLogo
+          lightSrc="/assets/shopsure_logo_transparent_background.png"
+          darkSrc={`${import.meta.env.BASE_URL}assets/shopsure-control-dark.png`}
+        />
         <ShieldCheck size={32} />
         <h1>{user ? "Access restricted" : "Sign in to Control"}</h1>
         <p>
@@ -316,6 +319,7 @@ export default function ControlWorkspace({ user, operations, onLogout }) {
           <BrandLogo
             compact={collapsed && !mobile}
             lightSrc="/assets/shopsure_logo_transparent_background.png"
+            darkSrc={`${import.meta.env.BASE_URL}assets/shopsure-control-dark.png`}
           />
         </a>
         {!mobile && (
