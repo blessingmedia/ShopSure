@@ -1,45 +1,78 @@
-import React, { useState } from "react";
-import { Redirect, router } from "expo-router";
+import React, { useRef, useState } from "react";
+import { View, useWindowDimensions } from "react-native";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import { useDemo } from "../src/state";
-import { Screen, Heading, Label, Button, Photo, Notice } from "../src/ui";
+import { Screen, Heading, Label, Button, Notice } from "../src/ui";
 import { assets } from "../src/assets";
 export default function Onboarding() {
+  const { review } = useLocalSearchParams<{ review?: string }>();
   const { state, mutate } = useDemo();
-  const [error, setError] = useState("");
-  if (state?.onboarded) return <Redirect href="/(tabs)" />;
+  const { height } = useWindowDimensions();
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const enter = async (destination: "/(tabs)" | "/auth") => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await mutate((s) => ({ ...s, onboarded: true }));
+      router.replace(destination);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  if (state?.onboarded && !(__DEV__ && review === "welcome"))
+    return <Redirect href="/(tabs)" />;
   return (
-    <Screen title="Welcome to ShopSure" back={false}>
+    <Screen
+      title="Welcome to ShopSure"
+      back={false}
+      header={<View />}
+      footer={
+        <>
+          {error && <Notice message={error} />}
+          <Button
+            title="Start shopping"
+            disabled={busy}
+            onPress={() => void enter("/(tabs)")}
+          />
+          <Button
+            title="Sign in"
+            variant="secondary"
+            disabled={busy}
+            onPress={() => void enter("/auth")}
+          />
+        </>
+      }
+    >
+      <View style={{ alignItems: "center", gap: 8, paddingTop: 16 }}>
+        <Image
+          source={assets["shopsure_logo_transparent_background.png"]}
+          accessibilityLabel="ShopSure"
+          style={{ width: 260, maxWidth: "100%", height: 82 }}
+          contentFit="contain"
+        />
+        <Heading>Style closer to home</Heading>
+      </View>
       <Image
-        source={assets["shopsure_logo_transparent_background.png"]}
-        style={{ width: "100%", height: 90 }}
+        source={assets["splash-clean.webp"]}
+        accessibilityLabel="Discover local fashion with ShopSure"
         contentFit="contain"
+        style={{
+          width: "100%",
+          height: Math.max(220, Math.min(380, height * 0.42)),
+        }}
       />
-      <Photo name="splash-clean.webp" height={300} fit="contain" />
-      <Heading>Your style. Closer to home.</Heading>
-      <Label>
-        Discover fashion from local retailers. Follow your order all the way to
-        a verified handoff.
-      </Label>
-      <Label meta>Harare–Gweru pilot · USD · Local demo</Label>
-      <Button
-        title="Start shopping"
-        onPress={() =>
-          void mutate((s) => ({ ...s, onboarded: true }))
-            .then(() => router.replace("/(tabs)"))
-            .catch((e) => setError(e.message))
-        }
-      />
-      <Button
-        title="Sign in"
-        variant="secondary"
-        onPress={() =>
-          void mutate((s) => ({ ...s, onboarded: true }))
-            .then(() => router.replace("/auth"))
-            .catch((e) => setError(e.message))
-        }
-      />
-      {error && <Notice message={error} />}
+      <View style={{ alignItems: "center", gap: 8 }}>
+        <Label>Discover local fashion. Follow every order.</Label>
+        <Label meta>Harare–Gweru pilot · USD · Local demo</Label>
+      </View>
     </Screen>
   );
 }

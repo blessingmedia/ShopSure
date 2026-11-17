@@ -59,6 +59,14 @@ native-launcher/independent-session browser test passed in the Customer checkpoi
 
 ## Checkpoint status
 
+Latest welcome increment: real web/native before/after review complete in both
+themes. Guest entry / completion / failure retry tested; existing account bag
+remains intact. 113 web / 13 core / 38 native tests, TypeScript/lint, C1-C4,
+Doctor 20/20 and Android export pass. Customer local-demo checkpoint is ready
+for the next role review, with production integrations explicitly pending.
+Proceed to Retailer B using actual rendered web/native comparisons. No claim
+that B/C/D or all dashboard screens are redesigned yet.
+
 `24f9e6e` is pushed: native pinch/pan, storefront identity, merge explanation and
 physical evidence. Following slice: accurate filtered-empty Wishlist recovery,
 final theme captures and physical saved-bag merge; 35 native / 113 web / 13 core

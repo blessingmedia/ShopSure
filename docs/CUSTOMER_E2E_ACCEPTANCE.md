@@ -2,9 +2,29 @@
 
 16 November 2026. Physical Samsung SM-S928N, Android 17, Expo Go SDK 58;
 USB ADB / Metro 8081. No demo database reset and no direct runtime-state edits.
-Dashboard A is **not yet certified complete**.
+Customer demo journeys and the final welcome review are verified. This is an
+engineering checkpoint for the local Android demo, not pixel-perfect or
+production/backend certification. Expanded other-dashboard work remains open.
 
 ## Current status - 17 November
+
+Welcome is now compared against the rendered web splash and physically captured
+before/after in Dark plus after in Light. The extra page heading and image panel
+were removed; the original logo, tagline and transparent illustration lead the
+screen, with safe-area entry actions. Start shopping and optional Sign in work.
+The existing development tools can reopen this same screen without resetting
+accounts or orders; production still skips completed onboarding. This was a
+review of the actual native screen, not a fresh app-data installation. Guest
+entry, completion persistence and failed-save retry are component-tested.
+The saved three-item / US$105 bag remained intact after both review actions.
+
+Current checks: **113 web / 13 core / 38 native tests**, mobile TypeScript/lint,
+ReUI C1-C4, **Expo Doctor 20/20** and Android Hermes export all pass. The TLS
+failure recorded below was transient; the final rerun passed without bypasses.
+Evidence: [web welcome](verification/native-customer/web/welcome-light.png),
+[before](verification/native-customer/before/welcome-dark.png),
+[Light](verification/native-customer/after/welcome-light.png),
+[Dark](verification/native-customer/after/welcome-dark.png).
 
 Follow-up after the gallery checkpoint `24f9e6e`: Wishlist's filtered empty state
 now says No styles found and clears filters locally. Physical Men filter -> empty
@@ -16,7 +36,7 @@ Physical saved-bag merge: guest M/Emerald blazer quantity one merged into the
 existing account's identical quantity one as quantity two. Bag became four items
 / US$150, retaining the handbag and camisole. Checkout reopened. The blazer was
 then reduced to one, restoring three items / US$105. No additional order placed.
-See `after/merge-guest-bag-light.png`, `after/merge-policy-auth-light.png`,
+See `after/merge-guest-bag-dark.png`, `after/merge-policy-auth-dark.png`,
 `after/merge-saved-bag-dark.png` and `after/merge-bag-restored-dark.png`.
 Samsung Pass offered autofill saving after sign-in; Back dismissed it. This run
 verifies the merge and subsequent checkout reopening, not an uninterrupted

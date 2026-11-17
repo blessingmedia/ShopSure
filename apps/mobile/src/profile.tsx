@@ -205,6 +205,13 @@ export function Developer() {
         does not grant production access.
       </Label>
       <Heading>Demo accounts</Heading>
+      <Button
+        title="Review welcome screen"
+        variant="secondary"
+        onPress={() =>
+          router.push({ pathname: "/", params: { review: "welcome" } })
+        }
+      />
       {profiles.map((p: any) => (
         <Card key={p.id}>
           <Label strong>{p.name}</Label>

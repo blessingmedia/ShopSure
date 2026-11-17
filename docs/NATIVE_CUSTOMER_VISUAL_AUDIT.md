@@ -5,6 +5,16 @@ The approved web app is the reference; this report does not certify Dashboard A.
 
 ## Current review - 17 November
 
+Welcome now matches the reference's logo/tagline/illustration hierarchy, adapting
+it to two required native entry actions and safe areas. Actual web capture:
+`web/welcome-light.png`; native `before/welcome-dark.png`,
+`after/welcome-light.png`, `after/welcome-dark.png`. Inspected after settling;
+the refresh-banner capture was replaced. The transparent illustration blends
+with both themes. No extra entrance or artificial loading motion was added.
+Existing data preserved through the development-only screen review. Latest
+38 native tests, TypeScript/lint, C1-C4, Doctor 20/20 and export pass.
+The historical pending onboarding findings below are now resolved.
+
 Final Wishlist Light/Dark and scrolled odd-grid captures inspected. Filtered
 empty results now have an accurate label and Clear filters recovery, verified
 on phone. Final storefront Light/Dark captures use configured photography and

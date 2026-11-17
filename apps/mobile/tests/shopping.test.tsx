@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import ProductDetail from "../app/product/[id]";
+import Onboarding from "../app/index";
 import { Auth } from "../src/auth";
 import { Scanner } from "../src/scanner";
 import { Notifications, Preferences } from "../src/profile";
@@ -37,6 +38,7 @@ jest.mock("../src/state", () => ({
   context: () => ({ now: 1800000000000, id: () => "demo-id" }),
 }));
 jest.mock("expo-router", () => ({
+  Redirect: () => null,
   router: {
     push: jest.fn(),
     back: jest.fn(),
@@ -92,6 +94,44 @@ test("guest Shop has no category tray and collection links stay accessible", asy
     pathname: "/search",
     params: { category: "Women", newOnly: "false" },
   });
+});
+
+test("welcome permits guest shopping and remembers completion without discarding a bag", async () => {
+  mockState.onboarded = false;
+  mockState.baskets.guest = [
+    { id: "tailored-blazer", sku: "preserved-variant", qty: 1 },
+  ];
+  const bag = mockState.baskets.guest;
+  await render(<Onboarding />);
+  expect(screen.getByText("Start shopping")).toBeTruthy();
+  expect(screen.getByText("Sign in")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Start shopping"));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/(tabs)"));
+  expect(mockState.onboarded).toBe(true);
+  expect(mockState.session).toBeNull();
+  expect(mockState.baskets.guest).toEqual(bag);
+});
+
+test("completed welcome stays hidden on a normal returning launch", async () => {
+  mockState.onboarded = true;
+  await render(<Onboarding />);
+  expect(screen.queryByText("Start shopping")).toBeNull();
+  expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("welcome persistence failure keeps entry available for a real retry", async () => {
+  mockState.onboarded = false;
+  mockMutate.mockRejectedValueOnce(
+    new Error("Could not save welcome preference."),
+  );
+  await render(<Onboarding />);
+  await fireEvent.press(screen.getByText("Start shopping"));
+  await screen.findByText("Could not save welcome preference.");
+  expect(mockState.onboarded).toBe(false);
+  expect(router.replace).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText("Start shopping"));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/(tabs)"));
+  expect(mockState.onboarded).toBe(true);
 });
 test("all native sort choices are reachable and change catalog ordering", async () => {
   await render(<Browse mode="trends" />);
