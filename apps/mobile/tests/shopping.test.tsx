@@ -18,6 +18,8 @@ import Look from "../app/look";
 import { tryOnPreviewService } from "../src/try-on-service";
 import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
+import { CourierWorkspace } from "../src/courier";
+import * as CourierDomain from "@shopsure/core/domain/courier.js";
 import { Listing, Studio } from "../src/studio";
 import { StockEditor } from "../src/studio-stock";
 import {
@@ -114,6 +116,63 @@ beforeEach(() => {
     .mockResolvedValue(true);
 });
 afterEach(() => jest.restoreAllMocks());
+
+test("courier route is a planned itinerary and opens its actual assignment", async () => {
+  mockState = switchProfile(mockState, "deliverer-demo", true);
+  mockState = CourierDomain.prepareCourierDemo(mockState, mockState.session, {
+    now: 1800000000000,
+    id: (prefix: string) => `${prefix}-courier-ui`,
+  });
+  await render(<CourierWorkspace />);
+  await fireEvent.press(screen.getByRole("tab", { name: "Route" }));
+  expect(screen.getByText("Planned route")).toBeTruthy();
+  expect(screen.getByText(/No live location/)).toBeTruthy();
+  await fireEvent.press(screen.getAllByText("View assignment")[0]);
+  expect(screen.getByText("Next action")).toBeTruthy();
+  expect(screen.getByText("Confirm arrival at retailer")).toBeTruthy();
+  expect(mockMutate).not.toHaveBeenCalled();
+});
+
+test("courier history hides another courier's records and profile shows provisioned identity", async () => {
+  mockState = switchProfile(mockState, "deliverer-demo", true);
+  mockState.custodyReceipts = [
+    {
+      receiptId: "foreign-receipt",
+      collectorId: "another-courier",
+      reference: "Private receipt",
+    },
+  ];
+  await render(<CourierWorkspace />);
+  await fireEvent.press(screen.getByRole("tab", { name: "History" }));
+  expect(screen.getByText("No activity yet")).toBeTruthy();
+  expect(screen.queryByText("Private receipt")).toBeNull();
+  await fireEvent.press(screen.getByRole("tab", { name: "Profile" }));
+  expect(screen.getByText("CR-024")).toBeTruthy();
+  expect(screen.getByText("ShopSure Logistics")).toBeTruthy();
+});
+
+test("courier issue reporting saves a scoped record and shows it in history", async () => {
+  mockState = switchProfile(mockState, "deliverer-demo", true);
+  mockState = CourierDomain.prepareCourierDemo(mockState, mockState.session, {
+    now: 1800000000000,
+    id: (prefix: string) => `${prefix}-courier-issue`,
+  });
+  await render(<CourierWorkspace />);
+  await fireEvent.press(screen.getAllByText("View assignment")[0]);
+  await fireEvent.changeText(
+    screen.getByLabelText("Describe the issue"),
+    "QA parcel label needs review",
+  );
+  await fireEvent.press(screen.getByText("Save issue"));
+  await screen.findByText("Issue saved. View it in History.");
+  const issue = mockState.exceptions.find(
+    (item: any) => item.reason === "QA parcel label needs review",
+  );
+  expect(issue.courierId).toBe("deliverer-demo");
+  await fireEvent.press(screen.getByRole("tab", { name: "History" }));
+  await fireEvent.press(screen.getByText("Issues"));
+  expect(screen.getByText("QA parcel label needs review")).toBeTruthy();
+});
 
 function customerOrderFixture(status = "Placed") {
   mockState = switchProfile(mockState, "customer-demo", true);
@@ -416,11 +475,17 @@ test("retailer save retry uses corrected form values", async () => {
   mockState = switchProfile(mockState, "retailer-demo", true);
   mockParams = { section: "details" };
   await render(<StoreSettings />);
-  await fireEvent.changeText(screen.getByLabelText("Store display name"), "First draft");
+  await fireEvent.changeText(
+    screen.getByLabelText("Store display name"),
+    "First draft",
+  );
   mockMutate.mockRejectedValueOnce(Error("Could not save this draft."));
   await fireEvent.press(screen.getByText("Save settings"));
   await screen.findByText("Could not save this draft.");
-  await fireEvent.changeText(screen.getByLabelText("Store display name"), "Corrected draft");
+  await fireEvent.changeText(
+    screen.getByLabelText("Store display name"),
+    "Corrected draft",
+  );
   await fireEvent.press(screen.getByText("Retry"));
   await screen.findByText("Store settings saved.");
   expect(mockState.stores.boutique.name).toBe("Corrected draft");

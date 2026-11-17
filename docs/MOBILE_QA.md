@@ -1,5 +1,16 @@
 # Native migration verification
 
+## Courier prototype refinement checkpoint
+
+All four Courier tabs and assignment presentation refined against rendered web
+references. Physical Light/Dark navigation, real receipt reopening, PB-0003
+movement progression to Gweru receiver-pending, off-duty rejection and local issue
+save/history executed. Authorized Collect receiving/release remains next; no
+arbitrary record edits. See NATIVE_COURIER_VISUAL_AUDIT.md for evidence and limits.
+Latest **74 native tests**, TypeScript/native lint, C1-C4/audit and Android Hermes
+export pass (1,992 modules / 69 assets). Shared-core baseline remains 16 passing.
+Collect redesign and final complete multi-role acceptance are not finished.
+
 ## Retailer photographs and post-update phone verification
 
 The SDK update has now run on the physical Samsung: all five Customer tabs,
