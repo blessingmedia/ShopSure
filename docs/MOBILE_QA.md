@@ -2,6 +2,19 @@
 
 ## Retailer refinement in progress
 
+Latest editor/Orders increment: **46 native tests pass**, mobile TypeScript and
+native lint pass, ReUI C1-C4/audit reviewed, Android Hermes export passes
+(1,980 modules / 4.8 MB / 69 assets). Three-step editor preserves colour metadata,
+stable SKUs/current untouched stock, validates prices and saves published changes.
+Physical Light/Dark steps, category-sheet cancel, keyboard/back and published
+save passed. The queue now uses plain-language next actions and scoped details.
+Phone opened the existing completed handover receipt; SS-STUDIO-1028 moved
+through stock confirmation/readiness and normal demo assignment to PB-0003.
+That pickup is pending, not collected; original customer receipt remains intact.
+Approved glossy dark logo now resolves through one native BrandLogo component.
+No dependency or shared-rule change. New Customer animated-nav/compact-product
+requests and remaining Retailer screens are still open; see the tracker/audit.
+
 Products/stock follow-up: compact scoped grid, search/status/sort, retained tab
 filters and focused stock editor verified in Light/Dark. Phone rejected an empty
 quantity, saved S/Emerald 5 -> 6 -> 5 and retained Published; total availability

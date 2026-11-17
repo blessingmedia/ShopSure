@@ -98,6 +98,25 @@ export function useTokens() {
   return studio ? (isDark ? studioDark : studioLight) : isDark ? dark : light;
 }
 export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
+export function BrandLogo(
+  props: Omit<React.ComponentProps<typeof Image>, "source">,
+) {
+  const t = useTokens();
+  return (
+    <Image
+      {...props}
+      accessibilityLabel="ShopSure"
+      source={
+        assets[
+          t.scheme === "dark"
+            ? "shopsure-logo-dark.png"
+            : "shopsure_logo_transparent_background.png"
+        ]
+      }
+      contentFit="contain"
+    />
+  );
+}
 export function Label({
   children,
   meta = false,

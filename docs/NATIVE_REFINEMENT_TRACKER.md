@@ -4,6 +4,16 @@ Latest steering: remove the category tray from Customer Shop; match Categories t
 the approved photographic prototype; refine every remaining screen, then all
 other dashboards. Preserve the existing app, rules and role separation.
 
+17 November follow-up: keep the current Customer menu order, replace the rigid
+tab bar with a compact animated native treatment inspired by the supplied
+references, tighten Product Details and button widths without pink branding,
+and use the approved glossy dark logo across native. Web Operations/Control
+already use that asset. Orders must explain the next task in plain language.
+Complete working, polished Retailer journeys as the active priority, then return
+to the requested Customer presentation changes and remaining roles. These new
+presentation requests reopen that part of Customer acceptance; they are not yet
+claimed complete.
+
 Each slice requires rendered reference inspection, before/after native evidence,
 working taps, relevant regression checks and a scoped remote checkpoint. An
 implementation check is not physical acceptance. No further approval is needed

@@ -1,5 +1,6 @@
 // Existing official artwork and catalog photography, bundled for offline native use.
 export const assets: Record<string, number> = {
+  "shopsure-logo-dark.png": require("../assets/shopsure-logo-dark.png"),
   "shopsure_logo_transparent_background.png": require("../assets/shopsure_logo_transparent_background.png"),
   "ShopSure Green Cart Icon.png": require("../assets/ShopSure Green Cart Icon.png"),
   "hero-green.webp": require("../assets/hero-green.webp"),

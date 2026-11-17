@@ -17,6 +17,11 @@ import { CollectEmployeePanel } from "../src/collect-profile";
 import { CollectWorkspace } from "../src/collect";
 import { Listing, Studio } from "../src/studio";
 import { StockEditor } from "../src/studio-stock";
+import {
+  StudioOrders,
+  StudioOrderDetail,
+  StudioPickupDetail,
+} from "../src/studio-orders";
 import { Checkout } from "../src/shopping";
 import { Browse } from "../src/catalog";
 import { router } from "expo-router";
@@ -583,9 +588,11 @@ test("retailer draft and review submission retain one listing and stable variant
     screen.getByLabelText("Description"),
     "A local demo listing for acceptance.",
   );
-  await fireEvent.press(screen.getByText("Configure variants"));
   await fireEvent.press(screen.getByText("Add product photographs"));
   await screen.findByText("Remove photo 1");
+  await fireEvent.press(screen.getByText("Continue"));
+  await fireEvent.press(screen.getByText("Configure variants"));
+  await fireEvent.press(screen.getByText("Continue"));
   await fireEvent.press(screen.getByText("Save draft"));
   await screen.findByText("Draft saved.");
   const listing = mockState.catalog.find(
@@ -605,6 +612,72 @@ test("retailer draft and review submission retain one listing and stable variant
   expect(saved[0].priceCents).toBe(1250);
 });
 
+test("published editor preserves colours, SKUs and current untouched inventory", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  const product = mockState.catalog.find(
+    (p: any) => p.id === "tailored-blazer",
+  );
+  const colors = structuredClone(product.colors);
+  const skus = product.variants.map((v: any) => v.sku);
+  await render(<Listing />);
+  await fireEvent.changeText(screen.getByLabelText("Price in USD"), "45.001");
+  await fireEvent.press(screen.getByText("Continue"));
+  expect(screen.getByText(/with at most two decimal places/)).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText("Price in USD"), "45.00");
+  await fireEvent.press(screen.getByText("Continue"));
+  product.variants[1].onHand += 2;
+  product.variants[1].stock += 2;
+  const latestStock = product.variants[1].stock;
+  await fireEvent.press(screen.getByText("Continue"));
+  await fireEvent.press(screen.getByText("Save published changes"));
+  await screen.findByText("Published changes saved.");
+  const saved = mockState.catalog.find((p: any) => p.id === product.id);
+  expect(saved.status).toBe("Published");
+  expect(saved.colors).toEqual(colors);
+  expect(saved.variants.map((v: any) => v.sku)).toEqual(skus);
+  expect(saved.variants[1].stock).toBe(latestStock);
+});
+
+test("new bag listing uses one-size options and stable combination SKUs", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  mockParams = {};
+  await render(<Listing />);
+  await fireEvent.changeText(screen.getByLabelText("Product name"), "QA bag");
+  await fireEvent.press(screen.getByLabelText("Choose product category"));
+  await fireEvent.press(screen.getByText("Bags"));
+  await fireEvent.changeText(screen.getByLabelText("Price in USD"), "20");
+  await fireEvent.press(screen.getByText("Add product photographs"));
+  await screen.findByText("Remove photo 1");
+  await fireEvent.press(screen.getByText("Continue"));
+  expect(screen.getByLabelText("Sizes (comma separated)").props.value).toBe(
+    "One Size",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Colors (comma separated)"),
+    "Black, Ivory",
+  );
+  await fireEvent.press(screen.getByText("Configure variants"));
+  await fireEvent.press(screen.getByText("Continue"));
+  await fireEvent.press(screen.getByText("Save draft"));
+  await screen.findByText("Draft saved.");
+  const first = mockState.catalog.find((p: any) => p.name === "QA bag");
+  const ivorySku = first.variants.find((v: any) => v.color === "Ivory").sku;
+  await fireEvent.press(screen.getByText("Previous"));
+  await fireEvent.changeText(
+    screen.getByLabelText("Colors (comma separated)"),
+    "Ivory, Black",
+  );
+  await fireEvent.press(screen.getByText("Continue"));
+  await fireEvent.press(screen.getByText("Save draft"));
+  await screen.findByText("Draft saved.");
+  const saved = mockState.catalog.find((p: any) => p.name === "QA bag");
+  expect(saved.variants[0].sku).toBe(ivorySku);
+  expect(saved.variants.map((v: any) => v.size)).toEqual([
+    "One Size",
+    "One Size",
+  ]);
+});
+
 test("Studio overview counts owned published products and its native tabs navigate", async () => {
   mockState = switchProfile(mockState, "retailer-demo", true);
   const published = mockState.catalog.filter(
@@ -621,6 +694,64 @@ test("Studio overview counts owned published products and its native tabs naviga
   expect(screen.getByLabelText("Search Studio products")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Overview" }));
   expect(screen.getByText("Your store, at a glance")).toBeTruthy();
+});
+
+test("retailer order queue recovers from empty search and opens the assigned order", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  await render(<StudioOrders />);
+  await fireEvent.changeText(
+    screen.getByLabelText("Search orders"),
+    "no-order-found",
+  );
+  expect(screen.getByText("No orders match")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Clear order filters"));
+  const order = mockState.orders.find((o: any) =>
+    o.lines.some((l: any) => l.sellerId === mockState.session.sellerId),
+  );
+  const action = screen
+    .getAllByRole("button")
+    .find((node: any) =>
+      node.props.accessibilityLabel?.endsWith(`· ${order.id}`),
+    );
+  await fireEvent.press(action!);
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/studio-order",
+    params: { id: order.id },
+  });
+});
+
+test("retailer legacy order follows actual stock confirmation and readiness rules", async () => {
+  mockState = switchProfile(mockState, "retailer-demo", true);
+  const order = mockState.orders.find((o: any) => o.id === "SS-STUDIO-1028");
+  mockParams = { id: order.id };
+  const view = await render(<StudioOrderDetail />);
+  expect(screen.queryByText("Items ready for pickup")).toBeNull();
+  await fireEvent.press(screen.getByText("Confirm items available"));
+  await waitFor(() =>
+    expect(
+      mockState.orders.find((o: any) => o.id === order.id).fulfillment[
+        mockState.session.sellerId
+      ].availabilityStatus,
+    ).toBe("Available"),
+  );
+  await view.rerender(<StudioOrderDetail />);
+  await fireEvent.press(screen.getByText("Items ready for pickup"));
+  await waitFor(() =>
+    expect(
+      mockState.orders.find((o: any) => o.id === order.id).fulfillment[
+        mockState.session.sellerId
+      ].collectionStatus,
+    ).toBe("Ready for ShopSure collection"),
+  );
+});
+
+test("retailer order and pickup routes reject another role", async () => {
+  mockParams = { id: "SS-STUDIO-1028" };
+  const view = await render(<StudioOrderDetail />);
+  expect(screen.getByText("This order is unavailable")).toBeTruthy();
+  await view.rerender(<StudioPickupDetail />);
+  expect(screen.getByText("This pickup is unavailable")).toBeTruthy();
+  expect(mockMutate).not.toHaveBeenCalled();
 });
 
 test("Studio product search and status filters persist across native tab changes", async () => {

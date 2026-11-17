@@ -46,7 +46,13 @@ const sorts = [
   { value: "stock", label: "Stock low to high" },
 ];
 
-export function StudioBadge({ status }: { status: string }) {
+export function StudioBadge({
+  status,
+  label,
+}: {
+  status: string;
+  label?: string;
+}) {
   const t = useTokens();
   const danger = [
     "Stock issue",
@@ -112,11 +118,12 @@ export function StudioBadge({ status }: { status: string }) {
           lineHeight: 18,
         }}
       >
-        {status === "New"
-          ? "Awaiting confirmation"
-          : status === "Available"
-            ? "Availability confirmed"
-            : status}
+        {label ||
+          (status === "New"
+            ? "Awaiting confirmation"
+            : status === "Available"
+              ? "Availability confirmed"
+              : status)}
       </Text>
     </View>
   );

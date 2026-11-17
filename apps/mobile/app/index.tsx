@@ -1,3 +1,4 @@
+import { BrandLogo } from "../src/ui";
 import React, { useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
@@ -52,8 +53,7 @@ export default function Onboarding() {
       }
     >
       <View style={{ alignItems: "center", gap: 8, paddingTop: 16 }}>
-        <Image
-          source={assets["shopsure_logo_transparent_background.png"]}
+        <BrandLogo
           accessibilityLabel="ShopSure"
           style={{ width: 260, maxWidth: "100%", height: 82 }}
           contentFit="contain"

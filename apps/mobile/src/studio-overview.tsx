@@ -1,13 +1,12 @@
+import { BrandLogo } from "./ui";
 import React from "react";
 import { View, Text, Pressable } from "react-native";
-import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import {
   fulfillmentStatus,
   lowStockVariants,
 } from "@shopsure/core/studio/domain.js";
-import { assets } from "./assets";
 import { useTokens, Label, Heading, Card, Button, Photo, Row } from "./ui";
 import { IconAction } from "./catalog";
 
@@ -34,8 +33,7 @@ export function StudioHeader() {
         backgroundColor: t.card,
       }}
     >
-      <Image
-        source={assets["shopsure_logo_transparent_background.png"]}
+      <BrandLogo
         accessibilityLabel="ShopSure"
         contentFit="contain"
         style={{ width: 126, height: 48 }}

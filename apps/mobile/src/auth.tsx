@@ -1,6 +1,6 @@
+import { BrandLogo } from "./ui";
 import React, { useState, useRef } from "react";
 import { View, Pressable, Text, Switch, Modal } from "react-native";
-import { Image } from "expo-image";
 import * as Crypto from "expo-crypto";
 import {
   genSalt,
@@ -24,7 +24,6 @@ import {
   Card,
   useTokens,
 } from "./ui";
-import { assets } from "./assets";
 import { IconAction } from "./catalog";
 import {
   CustomerIntent,
@@ -145,11 +144,7 @@ export function Auth() {
               router.canGoBack() ? router.back() : router.replace("/(tabs)")
             }
           />
-          <Image
-            source={assets["shopsure_logo_transparent_background.png"]}
-            contentFit="contain"
-            style={{ width: 140, height: 52 }}
-          />
+          <BrandLogo contentFit="contain" style={{ width: 140, height: 52 }} />
         </View>
       }
       title={

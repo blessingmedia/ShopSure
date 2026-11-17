@@ -1,3 +1,4 @@
+import { BrandLogo } from "../../src/ui";
 import React, { useState, useRef } from "react";
 import {
   Modal,
@@ -7,7 +8,6 @@ import {
   Text,
   useWindowDimensions,
 } from "react-native";
-import { Image } from "expo-image";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -32,7 +32,6 @@ import {
   money,
   useTokens,
 } from "../../src/ui";
-import { assets } from "../../src/assets";
 import { ZoomPhoto } from "../../src/zoom";
 import { IconAction } from "../../src/catalog";
 import { canShop, customerAction } from "../../src/customer-access";
@@ -145,11 +144,7 @@ export default function ProductDetail() {
               router.canGoBack() ? router.back() : router.replace("/(tabs)")
             }
           />
-          <Image
-            source={assets["shopsure_logo_transparent_background.png"]}
-            contentFit="contain"
-            style={{ width: 132, height: 52 }}
-          />
+          <BrandLogo contentFit="contain" style={{ width: 132, height: 52 }} />
           <View style={{ flex: 1 }} />
           <IconAction
             name="bag-handle-outline"

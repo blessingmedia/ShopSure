@@ -14,8 +14,8 @@ The Expo Go Tools gear is development chrome, not a ShopSure control.
 | --- | --- | --- |
 | Overview and shell | Wrapped navigation buttons, sparse counts, oversized empty space | Branded blue Studio header; fixed five-tab navigation; equal metric cards using actual shared-rule counts; actual pending/ready order panels. Light/Dark and scrolled inspection passed. |
 | Products | Large vertical photo cards; no prototype search/filter toolbar | Compact grid, real status badges, shared search/status/sort and retained tab filters. Physical Light/Dark, empty recovery, Published/Drafts/Low stock/Archived and price sorting checked. |
-| Listing and variants | Long ungrouped form; Customer palette | Focused stock editor verified. Full details/gallery/variants/review refinement remains, including existing color metadata and published-save action. |
-| Orders and handoff | Long cards and always-visible actions | Refine queue/detail and credential presentation; preserve independent acknowledgment and actual custody states. |
+| Listing and variants | Long ungrouped form; grey overwrote colour metadata; no published save | Three-step Details/Variants/Review editor, compact footer actions and category sheet. Colour/SKU metadata and untouched current stock retained. Published save uses the existing command. |
+| Orders and handoff | Long cards, raw status codes and always-visible actions | Search/filter queue with plain next steps, order detail, separate pickup code/checks/receipt. Stock confirmation/readiness and assigned pickup exercised on phone; independent acknowledgment retained. |
 | Insights | Plain recorded sales card | Refine actual persisted metrics and time range; no invented revenue or shoppers. |
 | Store and settings | Basic text card | Refine approved cover/identity and settings; preserve current store record and approval boundaries. |
 
@@ -82,3 +82,53 @@ modules / 4.8 MB / 68 assets). Audit checklist reviewed. No new dependency or
 domain-rule changes. Native Card compact spacing/fill and Button outline are
 optional variants; Customer defaults remain. The QA helper supports clearing an
 input without sending an invalid empty Android input-text command.
+
+
+## Listing editor, dark logo and understandable Orders
+
+The rendered web Details reference is `web/editor-details-light.png`; the old
+native form is `before/editor-published-light.png`. New native evidence is
+`after/editor-{details,variants,review,saved}-{light,dark}.png` where present.
+The editor uses the existing gallery picker and persistent app-owned copies.
+Unsaved copies are removed on exit; catalog assets and original device photos
+are not deleted. New combination SKUs use colour/size keys rather than indexes.
+Only edited stock quantities override current inventory; reservations and holds
+remain under the shared inventory rules. Compare-at and decimal prices validate.
+Draft -> review retains one listing ID; published changes retain the live status.
+
+`after/orders-dark.png`, `order-completed-dark.png`, `pickup-receipt-dark.png`,
+`order-check-stock-dark.png`, `order-available-dark.png`, `order-ready-dark.png`
+and `pickup-code-dark.png` show actual native screens. The queue uses plain
+next steps instead of raw handoff state codes. Full order references remain
+available to copy; completed handovers open their actual existing receipt.
+The UI does not offer stock/readiness actions on completed/cancelled orders.
+
+Physical normal taps: opened the earlier collected customer blazer order and
+its existing retailer receipt; filtered Check stock; opened SS-STUDIO-1028;
+confirmed available -> marked ready -> assigned the existing demo courier ->
+opened actual pickup PB-0003. That sample remains ready/assigned, not collected.
+No new handover or final delivery is claimed for this sample. The earlier full
+customer custody test remains the evidence for the complete shared journey.
+
+The approved glossy dark logo already used by web Operations/Control is copied
+unchanged into native. One BrandLogo component resolves the persisted/system
+theme for all existing native logo placements. `overview-logo-dark.png` shows
+it on the phone. Light logo artwork is retained.
+
+QA caught stale native rendering after USB reconnection: ADB port forwarding
+had disappeared. Restored tcp:8081 and reloaded Expo without resetting data.
+Old-bundle Orders captures were replaced with the actual new queue. Evidence
+filenames are corrected to their displayed theme. The Expo Tools gear and
+Android status bar are development/device chrome.
+
+Checks at this increment: all 46 native tests pass, including search recovery,
+legacy confirmation/readiness and role rejection. TypeScript/lint and C1-C4 pass.
+Android Hermes export passes: 1,980 modules / 4.8 MB / 69 assets. No dependency
+or shared-domain changes. Final Light/Dark editor steps and published save,
+category-sheet cancel and keyboard/back were physically checked. The sample
+assignment correctly reserves one S/Emerald unit (on-hand 5, available 4); the
+published editor preserves that real reservation.
+Retailer Insights, Store/settings, product action parity and the final full
+workflow sweep are still open. Customer compact animated navigation and Product
+Details follow-up from the supplied references are tracked separately. No
+all-dashboard completion or pixel-perfect claim.

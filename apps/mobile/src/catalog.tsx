@@ -1,3 +1,4 @@
+import { BrandLogo } from "./ui";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -61,8 +62,7 @@ function BrandBrowseHeader() {
         justifyContent: "space-between",
       }}
     >
-      <Image
-        source={assets["shopsure_logo_transparent_background.png"]}
+      <BrandLogo
         contentFit="contain"
         style={{ width: 140, height: 52 }}
         accessibilityLabel="ShopSure"
@@ -455,8 +455,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           justifyContent: "space-between",
         }}
       >
-        <Image
-          source={assets["shopsure_logo_transparent_background.png"]}
+        <BrandLogo
           contentFit="contain"
           style={{ width: 140, height: 52 }}
           accessibilityLabel="ShopSure"
