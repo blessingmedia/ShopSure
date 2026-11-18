@@ -1,5 +1,21 @@
 # Native Customer visual audit
 
+## Latest review - 18 November
+
+The fresh signed-in physical order FC952F24 completed the redesigned customer,
+retailer, courier and centre journey through actual shared commands. Customer
+confirmation, Ready to collect, final receipt C888EE87 and all nine recorded
+updates are captured in `after/final-*.png`; details and limitations are in
+CUSTOMER_E2E_ACCEPTANCE.md. Wishlist cards now retry failed saves and clear their
+error without changing the bag. Save/unsave plus garment quick add passed on the
+phone; failure/retry is covered by a meaningful regression. 83 native / 113 web /
+16 core tests, native TypeScript/lint, Doctor 20/20 and Hermes export pass.
+The older dated entries below are chronological evidence. Expanded Retailer,
+Courier and Collect checkpoints are now implemented. Final Collect error/retry
+and grouped Dark screenshots passed after connection recovery. No pixel-perfect
+certificate is asserted.
+
+
 16 November 2026. Work in progress on `feat/native-customer-excellence`.
 The approved web app is the reference; this report does not certify Dashboard A.
 

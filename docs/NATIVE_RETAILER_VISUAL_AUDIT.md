@@ -1,5 +1,21 @@
 # Native Retailer visual audit
 
+## Latest review - 18 November
+
+The fresh signed-in customer order FC952F24 / pickup PB-0004 completed normal
+retailer availability, preparation, courier inspection and independent retailer
+handover confirmation, then reached authorized customer collection. See
+CUSTOMER_E2E_ACCEPTANCE.md. All five retailer tabs and the editor, stock, Insights,
+Store/settings/collection flows have existing Light/Dark phone evidence below;
+older "Light pending" notes are superseded by those later captures. Overview
+now uses the same compact order reference as the Orders queue. Full identifiers
+remain available in detail. The completed PB-0004 receipt F3BDF2FD reopened on the
+phone (`after/final-pb0004-receipt-dark.png`). Read-only stock review confirmed
+Blazer M 5 available / 0 reserved, S 4 / 0; total product stock 17 / 0
+(`after/final-blazer-stock-dark.png`). Consumed stock was not reset. No new
+domain/dependency changes.
+
+
 ## Store photograph follow-up
 
 Native now offers Change, Remove logo and Restore default cover, with draft
@@ -32,8 +48,8 @@ The Expo Go Tools gear is development chrome, not a ShopSure control.
 | Products | Large vertical photo cards; no prototype search/filter toolbar | Compact grid, real status badges, shared search/status/sort and retained tab filters. Physical Light/Dark, empty recovery, Published/Drafts/Low stock/Archived and price sorting checked. |
 | Listing and variants | Long ungrouped form; grey overwrote colour metadata; no published save | Three-step Details/Variants/Review editor, compact footer actions and category sheet. Colour/SKU metadata and untouched current stock retained. Published save uses the existing command. |
 | Orders and handoff | Long cards, raw status codes and always-visible actions | Search/filter queue with plain next steps, order detail, separate pickup code/checks/receipt. Stock confirmation/readiness and assigned pickup exercised on phone; independent acknowledgment retained. |
-| Insights | Plain recorded sales card | Recorded metric grid, actual daily sales chart/ranking and low-stock links. Dark initial/scrolled reviewed; Light sweep pending. |
-| Store and settings | Basic text card | Approved wide cover/identity, snapshot, collections and settings. Dark forms/save paths reviewed; final avatar and Light review pending phone foreground. |
+| Insights | Plain recorded sales card | Recorded metric grid, actual daily sales chart/ranking and low-stock links. Dark initial/scrolled and Light chart/range/stock-link sweep captured. |
+| Store and settings | Basic text card | Approved wide cover/identity, snapshot, collections and settings. Light/Dark forms/save paths and actual photo crop/save/reopen/remove/default restoration verified. |
 
 ## Overview evidence and interactions
 

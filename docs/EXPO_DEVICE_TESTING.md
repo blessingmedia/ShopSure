@@ -10,7 +10,8 @@ npm run dev:mobile
 Install SDK 58-compatible Android Expo Go from [Expo](https://expo.dev/go).
 Connect computer and phone to the same Wi-Fi; scan the terminal QR in Expo Go.
 Allow Node through Windows Firewall when prompted. Avoid isolated guest Wi-Fi.
-Never use localhost as the phone's server address.
+Use a reachable LAN address for Wi-Fi; loopback works only with the explicit
+USB reverse mapping below.
 
 Connection recovery, from `apps/mobile`:
 
@@ -32,6 +33,30 @@ npx expo start --android
 An empty ADB device list is not physical acceptance. If Expo Go reports an SDK
 mismatch, install the matching Android build rather than changing individual
 React Native packages.
+
+## Verified USB recovery - 18 November
+
+After reconnecting, verify `adb devices` and recreate
+`adb reverse tcp:8081 tcp:8081`; a previous mapping can disappear. In
+`apps/mobile`, the verified Metro invocation was:
+
+```powershell
+$env:REACT_NATIVE_PACKAGER_HOSTNAME='127.0.0.1'
+$env:EXPO_OFFLINE='1'
+node ../../node_modules/expo/bin/cli start --lan --go --port 8081
+```
+
+This binds Metro to network interfaces while advertising USB loopback. Open
+`exp://127.0.0.1:8081` only after the reverse mapping exists. Offline mode skips
+external Expo tooling lookups; it does not reset app data. Keep the app foreground
+and stop automated input on another app, notification shade or Android home.
+
+Operations/Control require the web server on the port already configured by
+`EXPO_PUBLIC_WEB_URL`; this phone fixture uses port 5175. Start the existing web
+app with `npm run dev -w @shopsure/web -- --host 0.0.0.0 --port 5175 --strictPort`.
+Do not substitute an unreachable loopback URL for the LAN browser address.
+Browser authentication is separate. The native launcher uses `createTask: false`
+so closing the authorized browser returns to ShopSure, verified on both launchers.
 
 ## Complete one-phone collection journey
 

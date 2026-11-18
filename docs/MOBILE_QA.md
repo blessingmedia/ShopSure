@@ -12,8 +12,16 @@ New physical order FC952F24 / PB-0004 completed customer checkout, retailer and
 courier independent handover, actual hub movements, Gweru receiving/storage,
 wrong-PIN rejection, correct release and used-code rejection. Customer receipt
 C888EE87 and all nine events reopened. See CUSTOMER_E2E_ACCEPTANCE.md for exact
-references, evidence and final-presentation checks still pending. 83 native tests
+references and evidence; final inline error/Retry and Dark list checks passed. 83 native tests
 pass; web 113/core 16 remain passing. No shared domain/dependency changes here.
+
+Final Operations/Control phone launch, separate authorized browser demo selection
+and close-to-native checks passed. `createTask: false` keeps the browser in the
+app task; closing previously returned to Expo Go Home. Final TypeScript/lint and
+Hermes export passed after this fix. Reviewed phone/browser evidence and all 17
+responsive routes are in RESPONSIVE_WORKSPACES_VISUAL_AUDIT.md. Customer receipt
+and retailer PB-0004 receipt reopened; phone left on Customer Shop. Historical
+pending notes below are superseded by these current results.
 
 
 ## Collect prototype refinement checkpoint

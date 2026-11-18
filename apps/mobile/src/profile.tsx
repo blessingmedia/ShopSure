@@ -277,7 +277,7 @@ export function Workspace() {
       } finally {
         clearTimeout(timer);
       }
-      await WebBrowser.openBrowserAsync(url);
+      await WebBrowser.openBrowserAsync(url, { createTask: false });
     } catch (e) {
       setError(
         "Could not open the dashboard. Check the configured web address, server and Wi-Fi connection. " +

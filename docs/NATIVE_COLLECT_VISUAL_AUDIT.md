@@ -62,4 +62,7 @@ closer to the rendered prototype; Light phone captures are refreshed. Scan avoid
 repeating the brand in its page heading. Show all activity also resets the date
 cutoff, including older records. Scanner/relocation errors belong to their local
 component; receiving, release and issue errors appear once by their action.
-The final single-error phone rerun and grouped Dark refresh remain pending.
+The final phone rerun confirmed one inline used-code error and working Retry;
+the existing transient repository toast is separate. Grouped Dark Scan, Parcels,
+History and Profile screenshots are refreshed and visually inspected. Evidence:
+`after/final-used-code-rejected-light.png` and `after/*-dark.png`.

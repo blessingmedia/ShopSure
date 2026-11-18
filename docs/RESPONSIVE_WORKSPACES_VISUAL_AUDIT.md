@@ -29,4 +29,15 @@ Dark navigation/desktop captures confirm the glossy official brand asset remains
 in both workspaces. Native uses the same approved dark artwork via BrandLogo.
 113 web tests and C1-C4 pass. Production build passes (2,489 modules), with existing ReUI module-directive
 and main-chunk-size warnings. No runtime page error was observed.
-Final native launcher reopen remains part of the phone connection recovery.
+Physical Samsung checks also passed for both native launchers: open configured
+web URL, see restricted access before the proper separate browser demo session,
+choose the provisioned Admin or Superadmin through normal UI, inspect the
+authorized workspace, then close back to its native launcher. Control correctly
+denied the Operations Admin session. Browser auth is not native SSO.
+
+`WebBrowser.openBrowserAsync(url, { createTask: false })` fixes the observed return
+to Expo Go Home under the SDK's default separate task. TypeScript/lint, C1-C4
+and final Android export pass after this change. Phone evidence in each directory:
+`native-launch-phone.png`, `native-authorized-phone.png`; Operations also has
+`native-orders-phone.png`, Control `native-return-phone.png`. These browser
+screenshots are not evidence of native-rendered dashboard content.

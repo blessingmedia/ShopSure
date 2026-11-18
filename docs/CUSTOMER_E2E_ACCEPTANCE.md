@@ -9,13 +9,14 @@ and visual review are recorded in RESPONSIVE_WORKSPACES_VISUAL_AUDIT.md.
 USB ADB / Metro 8081. No demo database reset and no direct runtime-state edits.
 Customer demo journeys and the final welcome review are verified. This is an
 engineering checkpoint for the local Android demo, not pixel-perfect or
-production/backend certification. Expanded other-dashboard work remains open.
+production/backend certification. The latest status below supersedes older scope notes.
 
 ## Current status - 18 November
 
 This section supersedes the historical SDK/count and remaining-role notes below.
 Customer, Retailer, Courier and Collect visual checkpoints are now implemented;
-see their role visual audits. Final responsive Operations/Control review remains.
+see their role visual audits. Responsive Operations/Control route/layout review
+and physical native launcher entry, separate browser authorization and return passed.
 
 A fresh signed-in physical journey used order
 `ORDER-f0cf764d-0e48-4646-951d-0509fc952f24`, M/Emerald x1, pickup PB-0004.
@@ -42,9 +43,10 @@ Evidence: `verification/native-customer/after/final-checkout-review-dark.png`,
 83 native / 113 web / 16 shared-core tests pass. Wishlist card failure/retry and
 history reset regressions protect the final polish. The used-code test exposed
 duplicate error messages; error ownership is now scoped to its form and tested.
-Physical confirmation of that final error treatment and refreshed Dark grouped
-lists is pending while the phone is outside ShopSure. Earlier physical results
-above remain valid; this is not a blanket pixel-perfect/all-dashboard certificate.
+Physical used-code rejection and Retry confirmed one inline error; the existing
+transient repository toast remains separate. Dark grouped lists were recaptured.
+The customer receipt reopened after the browser tests; the phone was left on
+Customer Shop. This is not a blanket pixel-perfect/all-dashboard certificate.
 
 ## Current status - 17 November
 
