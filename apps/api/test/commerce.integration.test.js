@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import sharp from "sharp";
 import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
@@ -176,6 +177,34 @@ test(
     );
     assert.equal(product.price_minor, 125);
     assert.ok(product.variants.every((variant) => variant.size));
+    const imagePath = `/api/admin/products/${product.id}/image`;
+    const upload = (cookie, body) =>
+      app.request(imagePath, {
+        method: "PUT",
+        headers: {
+          cookie,
+          "content-type": "image/png",
+          "x-shopsure-request": "1",
+        },
+        body,
+      });
+    const image = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: "black" },
+    })
+      .png()
+      .toBuffer();
+    assert.equal((await upload(customer, image)).status, 403);
+    assert.equal((await upload(admin, Buffer.from("<svg/>"))).status, 415);
+    const uploaded = await upload(admin, image);
+    assert.equal(uploaded.status, 200);
+    const { image_key } = await uploaded.json();
+    const media = await app.request(`/media/${image_key}/thumb`);
+    assert.equal(media.status, 200);
+    assert.equal(media.headers.get("content-type"), "image/webp");
+    assert.equal(
+      (await sharp(Buffer.from(await media.arrayBuffer())).metadata()).format,
+      "webp",
+    );
     const variantId = product.variants[0].id;
     const key = randomUUID();
     assert.equal(

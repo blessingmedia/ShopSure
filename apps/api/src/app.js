@@ -309,10 +309,11 @@ export function createApp({
       [key],
     );
     if (!product.rowCount) throw new HttpError(404, "not_found");
+    const image = await storage.read(key, variant);
     c.header("Content-Type", "image/webp");
     c.header("Cache-Control", "public, max-age=3600, immutable");
     c.header("Cross-Origin-Resource-Policy", "cross-origin");
-    return c.body(await storage.read(key, variant));
+    return c.body(image);
   });
   app.notFound((c) => c.json({ error: "not_found" }, 404));
   app.onError((error, c) => {

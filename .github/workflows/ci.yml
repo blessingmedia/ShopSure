@@ -84,11 +84,26 @@ jobs:
           EXPO_PUBLIC_API_URL: https://api.example.invalid
       - name: Build API image
         run: docker build --file apps/api/Dockerfile --tag shopsure-api:ci .
+      - name: Verify health in the API image
+        env:
+          DATABASE_URL: postgres://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/shopsure_ci
+          BETTER_AUTH_URL: https://api.example.invalid
+          PORT: 38417
+        run: |
+          export BETTER_AUTH_SECRET=$(openssl rand -hex 48)
+          cid=$(docker run -d --network host --env DATABASE_URL --env BETTER_AUTH_URL \
+            --env BETTER_AUTH_SECRET --env PORT shopsure-api:ci)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          docker exec "$cid" node -e 'if (process.getuid() === 0) process.exit(1)'
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:38417/health/live
+          curl --fail --silent --show-error http://127.0.0.1:38417/health/ready
       - name: Scan introduced Git changes for secrets
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            BASE_SHA=$(git merge-base HEAD "origin/${{ github.event.repository.default_branch }}")
+            BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT_BRANCH")
           fi
-          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.28.0 git --redact --log-opts "$BASE_SHA..HEAD" .
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo \
+            zricethezav/gitleaks:v8.28.0 git --redact --log-opts "$BASE_SHA..HEAD" .
