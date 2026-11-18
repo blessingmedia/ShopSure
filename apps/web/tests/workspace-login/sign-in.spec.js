@@ -95,8 +95,10 @@ test("workspace copy, layout, labels and contrast across the requested viewports
     await mkdir(evidence, { recursive: true });
   for (const [width, height, capture] of [
     [1440, 900, "desktop"],
+    [1366, 632, "compact-desktop"],
     [1280, 800],
     [1024, 768],
+    [1024, 550],
     [768, 1024, "tablet"],
     [430, 932],
     [390, 844, "mobile"],
@@ -115,6 +117,22 @@ test("workspace copy, layout, labels and contrast across the requested viewports
       .boundingBox();
     expect(bounds.height).toBeGreaterThanOrEqual(44);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
+    if (width >= 1024) {
+      const password = page.getByLabel("Password", { exact: true });
+      const action = page.getByRole("button", { name: "Sign in", exact: true });
+      await password.focus();
+      await expect(action).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() =>
+          page.evaluate(() => ({
+            overflow:
+              document.documentElement.scrollHeight > window.innerHeight,
+            position: window.scrollY,
+          })),
+        )
+        .toEqual({ overflow: false, position: 0 });
+      await password.blur();
+    }
     const toggle = await page
       .getByRole("button", { name: "Show password" })
       .boundingBox();

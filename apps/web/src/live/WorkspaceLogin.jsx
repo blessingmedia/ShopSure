@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  LoaderCircle,
+  LockKeyhole,
+  Mail,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -114,8 +121,13 @@ export function WorkspaceLogin({
               {!checking && (
                 <>
                   <div className="workspace-login-field">
+                    <label htmlFor="workspace-email">Email</label>
                     <div className="workspace-login-input">
-                      <label htmlFor="workspace-email">Email</label>
+                      <Mail
+                        className="workspace-login-field-icon"
+                        size={18}
+                        aria-hidden="true"
+                      />
                       <Input
                         id="workspace-email"
                         name="email"
@@ -140,8 +152,13 @@ export function WorkspaceLogin({
                     )}
                   </div>
                   <div className="workspace-login-field">
-                    <div className="workspace-login-input workspace-login-password">
-                      <label htmlFor="workspace-password">Password</label>
+                    <label htmlFor="workspace-password">Password</label>
+                    <div className="workspace-login-input">
+                      <LockKeyhole
+                        className="workspace-login-field-icon"
+                        size={18}
+                        aria-hidden="true"
+                      />
                       <Input
                         id="workspace-password"
                         name="password"
@@ -168,9 +185,9 @@ export function WorkspaceLogin({
                         onClick={() => setVisible((value) => !value)}
                       >
                         {visible ? (
-                          <EyeOff aria-hidden="true" />
+                          <EyeOff className="size-[18px]" aria-hidden="true" />
                         ) : (
-                          <Eye aria-hidden="true" />
+                          <Eye className="size-[18px]" aria-hidden="true" />
                         )}
                       </Button>
                     </div>
@@ -203,7 +220,6 @@ export function WorkspaceLogin({
               )}
             </div>
             <footer className="workspace-login-footer">
-              <p>Secure access for authorised ShopSure staff.</p>
               {!checking && (
                 <Button
                   type="submit"
@@ -218,8 +234,10 @@ export function WorkspaceLogin({
                     />
                   )}
                   {busy ? "Signing in…" : "Sign in"}
+                  {!busy && <ArrowRight aria-hidden="true" />}
                 </Button>
               )}
+              <p>Secure access for authorised ShopSure staff.</p>
             </footer>
           </form>
           {busy && (
