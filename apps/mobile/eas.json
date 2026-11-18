@@ -9,6 +9,9 @@
     },
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://shopsure-api.54llhf.easypanel.host"
+      },
       "android": {
         "buildType": "apk"
       }

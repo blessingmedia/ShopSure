@@ -1,10 +1,24 @@
 # Demonstration evidence
 
-- Landing is deployed independently at https://shopsure-landing.pages.dev. HTTPS checks returned 200 for the homepage, retailer page and hero image.
-- Pages projects and initial assets are deployed at https://shopsure-operator.pages.dev and https://shopsure-control.pages.dev. Both returned HTTPS 200 and rendered the API-unavailable state with Retry in Chrome at 390 px. Rebuild with the generated API origin after Easypanel setup.
-- SSH access verified on 2026-11-18. The existing PostgreSQL 18 service has no published port and is actively using the existing bind mount. The live service and schema were left untouched. Easypanel API authorization is pending.
-- The PostgreSQL 16 integration test applied migrations twice, provisioned accounts, verified login and logout, rejected missing and incorrect roles and client-supplied prices, and confirmed that repeated checkout, callback and pickup requests created only one corresponding state change. The payment transport used signed fixtures. A separate Chrome test against local HTTPS origins verified host-only, Secure, HttpOnly partitioned session cookies and persistence across reloads. The real provider and physical device session require live verification.
-- The operations rehearsal used the backup and restore scripts with a local Rclone backend. Snapshot inspection, `restic check --read-data`, archive validation, a full PostgreSQL restore and byte equality of the restored upload all passed. VPS timers and the Google Drive destination still require verification.
-- On the VPS, Restic and Rclone were installed and the system timezone was set to Africa/Harare. Systemd validated all three schedules and service units. Snapshot `790c7312` in the VPS-local rehearsal repository contains the live PostgreSQL dump, uploads directory and operations files. Inspection, full repository data check, archive validation and a full restore to an isolated PostgreSQL 18 container passed. The API image built on the VPS, migrations passed twice on that restore, and liveness and readiness returned 200. A second isolated restore verified catalogue reads, an idempotent superadmin bootstrap, role enforcement, a secure session cookie, and logout. Offsite backup and public API verification remain pending.
-- Gitleaks scanned the platform changes and both extracted repository histories with redaction and reported zero findings. The workspace npm audit reported 20 moderate findings in the Expo/Jest dependency chains. No high or critical findings were reported.
-- Do not admit real funds or customer data before a remote backup, full restore rehearsal, verified role-scoped commerce, and a separate backup destination. Losing all copies of the Restic password makes backups unrecoverable.
+Verified on 2026-11-19 Africa/Harare. Production image source commit `357b16b`. See the [service map](easypanel-map.md) and [risk register](risk-register.md).
+
+## Live
+
+- The public HTTPS API returned 200 from both health endpoints. Catalogue and cart used the live PostgreSQL 18 database. Five migrations were applied and the repeat run succeeded. The PostgreSQL service still uses the original bind and has no published port.
+- Login, logout and secure host-only partitioned cookies passed. Private requests returned 401 without a session and 403 for an insufficient role. Credentialed CORS accepted the exact dashboard origins and rejected an untrusted origin. The Expo-origin email login and logout passed over HTTP at the API boundary.
+- Both Cloudflare dashboards loaded live API data in Chrome. Sessions persisted across reload and were rejected after logout.
+- With Paynow disabled, repeated public checkout returned 503 and retained the cart without creating an order. A separate rollback-only test against the live PostgreSQL database verified authoritative price, stock reservation once per checkout key, and rejection of premature pickup. No test order or stock change was retained.
+- VPS baseline after deployment was 4 cores, 0.73 one-minute load, 6951 MiB available RAM, and 88 GiB free disk. API used about 58 MiB and PostgreSQL about 44 MiB. The successful deployment and runtime logs showed zero matches for configured secrets and zero unexpected errors in the inspected window.
+- The encrypted local snapshot `aba694f6` was created at `2026-11-19T00:25:59.698494505+02:00` immediately before migration. Restic verified all data in both local snapshots. The earlier snapshot `790c7312` previously restored in an isolated PostgreSQL 18 container and was preserved. The host backup timers remain disabled.
+
+## CI and build evidence
+
+- GitHub Actions on the API source revision verified locked installation, TypeScript, native lint, Android export, dashboard production builds, Docker health, and secret scanning. PostgreSQL integration verified payment callback and pickup replay using signed fixtures.
+- The Expo preview profile embeds the live HTTPS URL, and a local Android export confirmed it in the Hermes bundle. The landing's independent build and browser suite passed.
+- Gitleaks found no leaks in the platform deployment commits or extracted repository histories. The workspace npm audit reported 20 moderate Expo/Jest dependency-chain findings and zero high or critical findings.
+
+## Pending
+
+- Paynow provider sandbox checkout, payment callback, paid fulfillment and duplicate release through the public service. Do these before opening the production pull request.
+- Install the Expo preview on a physical device and verify secure session persistence after app restart, logout and payment return.
+- Verify an offsite encrypted backup and full restore before using real customer data or payments. Keep all backup timers disabled until the offsite repository has passed verification.

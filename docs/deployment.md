@@ -1,8 +1,8 @@
 # Deploy the ShopSure demonstration
 
 1. Check CI on the candidate revision. In Easypanel inspect the existing database's service label, PostgreSQL major version, database name, published ports and volume. The committed schema requires PostgreSQL 15 or later. Preserve the service, credentials and volume. Inspect existing schemas for collisions with shopsure, shopsure_auth and shopsure_migrations.
-2. Install the host backup tooling from [ShopSure Ops](https://github.com/blessingmedia/shopsure-ops). Verify an initial remote snapshot and restore before migrations. Restrict database access to internal networking. Record pre-migration row counts or an equivalent read-only preservation check for existing data.
-3. Create /srv/shopsure/uploads as UID/GID 1000 with mode 0750. Create the Easypanel api App under shopsure from the candidate GitHub branch. The Docker build context is the root npm lock directory, with apps/api/Dockerfile as the selected Dockerfile. Map the generated HTTPS primary domain to port 3000. Apply the service limits in [the map](easypanel-map.md).
+2. Install the host backup tooling from [ShopSure Ops](https://github.com/blessingmedia/shopsure-ops). For the demonstration the owner approved deferring offsite backups. Leave the timers disabled, preserve prior snapshots, and take a fresh encrypted local snapshot immediately before running live migrations. Verify it with `restic check --read-data` and record its ID and timestamp. Keep database access on the internal network. Offsite backup and full restore are required before accepting real customer data or payments.
+3. Create /srv/shopsure/uploads as UID/GID 1000 with mode 0750. Use the existing Easypanel api App under shopsure. Build the verified image from the root npm lock directory with apps/api/Dockerfile. The current release is pinned to the locally built 357b16b image, staged through a VPS-loopback registry. The HTTPS primary domain is https://shopsure-api.54llhf.easypanel.host and routes to port 3000. Apply the service limits in [the map](easypanel-map.md).
 4. Set the runtime variables from apps/api/.env.example. Set BETTER_AUTH_URL to the exact API origin, use a generated high-entropy secret and set TRUSTED_ORIGINS to the exact operator and control URLs plus shopsure://. Set DATABASE_URL from the existing internal connection parameters. Inspect actual proxy addresses and configure AUTH_TRUSTED_PROXIES with exact IPs if reliable. Without those, rate limiting uses the direct socket peer and may group clients behind the proxy.
 5. Run `node apps/api/src/migrate.js` once in the API image with runtime environment and database networking. Verify migration status and run it a second time to confirm idempotency. Deploy the runtime and check both health endpoints before exposing the demonstration.
 6. With `AUTH_ALLOW_SIGNUP=false`, run `node apps/api/src/provision.js` with protected PROVISION_NAME, PROVISION_EMAIL, PROVISION_PASSWORD and PROVISION_ROLE input. Keep these variables out of the persistent runtime service. The role defaults to superadmin. Seed the demo only with the deliberate `SHOPSURE_DEMO_SEED=true` environment and `node apps/api/src/seed.js`. Seed retailer ID d0000000-0000-4000-8000-000000000001 and pickup site ID d0000000-0000-4000-8000-000000000005 are used with PROVISION_RETAILER_ID and PROVISION_PICKUP_SITE_ID respectively.
@@ -14,7 +14,23 @@
 
 - Generate a user API key with access to the shopsure project in Easypanel under Settings → Server → Users. Enter it with `sudoedit /etc/shopsure/easypanel-api-key` on the VPS. The file is owned by root with mode 600.
 - Run `sudo rclone --config /etc/shopsure/rclone.conf config` and authorize the dedicated Google account for a Drive remote named gdrive. Ensure the file is root-owned and mode 600. Enter a strong Restic password with `sudoedit /etc/shopsure/restic-password` and keep a separate copy in the owner’s password manager.
-- The VPS-local rehearsal repository is separate from `rclone:gdrive:shopsure-prod-restic`. Verify the offsite repository before scheduling backups or applying the live schema migrations.
+- The VPS-local repository is separate from `rclone:gdrive:shopsure-prod-restic`. Verify the offsite repository before enabling the timers or accepting real customer data or payments.
+- Demo credentials are stored in a root-only file at `/root/shopsure-deploy/demo-accounts.json`. Retrieve them in a private SSH session. Keep credential values out of chat, logs and source control.
+
+## Stage the pinned image again
+
+Easypanel pulls image sources, so it needs the loopback registry for a fresh pull. The service previously cloned the repository successfully through a read-only SSH deploy key. Easypanel selected Nixpacks for that build attempt. If using Git for a future release, set the Dockerfile builder explicitly after setting the source, and verify that runtime secrets are excluded from the build.
+
+To restage the current image if the registry is absent, run these commands on the VPS with root privileges. They use the cached verified image and bind the registry only to loopback.
+
+```bash
+docker run --rm -d --name shopsure-release-registry --memory 256m --cpus 0.5 \
+  --publish 127.0.0.1:5001:5000 registry:3
+docker tag shopsure-api:357b16b 127.0.0.1:5001/shopsure-api:357b16b
+docker push 127.0.0.1:5001/shopsure-api:357b16b
+```
+
+After pulling, compare the release digest with the service map. Review the live health endpoints and deployment logs before changing the primary route or shipping a client update.
 
 ## Generated hostname migration
 
