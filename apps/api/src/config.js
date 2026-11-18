@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { isIP } from "node:net";
+
+const schema = z.object({
+  NODE_ENV: z
+    .enum(["production", "development", "test"])
+    .default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  DATABASE_URL: z.string().regex(/^postgres(?:ql)?:\/\//),
+  BETTER_AUTH_URL: z.url(),
+  BETTER_AUTH_SECRET: z.string().min(32),
+  TRUSTED_ORIGINS: z.string().default("shopsure://"),
+  UPLOAD_ROOT: z.string().min(1).default("/app/data/uploads"),
+  AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
+  AUTH_TRUSTED_PROXIES: z.string().default(""),
+  PAYNOW_MODE: z.enum(["disabled", "sandbox"]).default("disabled"),
+  PAYNOW_INTEGRATION_ID: z.string().regex(/^\d+$/).optional(),
+  PAYNOW_INTEGRATION_KEY: z.string().min(1).optional(),
+  PAYNOW_TEST_EMAIL: z.email().optional(),
+  AUTH_GOOGLE_ENABLED: z.enum(["true", "false"]).default("false"),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  AUTH_APPLE_ENABLED: z.enum(["true", "false"]).default("false"),
+  APPLE_CLIENT_ID: z.string().min(1).optional(),
+  APPLE_CLIENT_SECRET: z.string().min(1).optional(),
+});
+
+export function readConfig(env = process.env) {
+  const result = schema.safeParse(env);
+  if (!result.success) {
+    throw new Error(
+      `Invalid environment variable names: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`,
+    );
+  }
+  const config = result.data;
+  const httpsOnly = config.NODE_ENV === "production";
+  function webOrigin(value) {
+    const url = new URL(value);
+    if (
+      (httpsOnly
+        ? url.protocol !== "https:"
+        : !["http:", "https:"].includes(url.protocol)) ||
+      url.origin !== value ||
+      value.includes("*")
+    ) {
+      throw new Error(
+        "Expected an exact web origin in BETTER_AUTH_URL or TRUSTED_ORIGINS",
+      );
+    }
+    return url.origin;
+  }
+  config.BETTER_AUTH_URL = webOrigin(config.BETTER_AUTH_URL);
+  config.origins = [
+    ...new Set(
+      config.TRUSTED_ORIGINS.split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
+  ].map((value) => (value === "shopsure://" ? value : webOrigin(value)));
+  config.proxyIps = config.AUTH_TRUSTED_PROXIES.split(",")
+    .map((ip) => ip.trim())
+    .filter(Boolean);
+  if (config.proxyIps.some((ip) => !isIP(ip)))
+    throw new Error("AUTH_TRUSTED_PROXIES requires exact IP addresses");
+  config.socialProviders = {};
+  for (const provider of ["google", "apple"]) {
+    const name = provider.toUpperCase();
+    if (config[`AUTH_${name}_ENABLED`] !== "true") continue;
+    const clientId = config[`${name}_CLIENT_ID`];
+    const clientSecret = config[`${name}_CLIENT_SECRET`];
+    if (!clientId || !clientSecret)
+      throw new Error(`Missing enabled ${provider} configuration`);
+    config.socialProviders[provider] = {
+      clientId,
+      clientSecret,
+      disableImplicitSignUp: true,
+    };
+  }
+  if (
+    config.PAYNOW_MODE === "sandbox" &&
+    !(
+      config.PAYNOW_INTEGRATION_ID &&
+      config.PAYNOW_INTEGRATION_KEY &&
+      config.PAYNOW_TEST_EMAIL
+    )
+  ) {
+    throw new Error(
+      "Sandbox requires PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY and PAYNOW_TEST_EMAIL",
+    );
+  }
+  return config;
+}

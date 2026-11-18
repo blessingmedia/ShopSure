@@ -1,0 +1,330 @@
+import { randomUUID } from "node:crypto";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
+import { secureHeaders } from "hono/secure-headers";
+import { z } from "zod";
+import {
+  audit,
+  cart,
+  catalogue,
+  checkout,
+  fulfill,
+  listOrders,
+  pickupCode,
+  updateCart,
+} from "./commerce.js";
+import { transaction } from "./db.js";
+import { createAuth, HttpError, requireIdentity } from "./identity.js";
+import { createPayments } from "./payments.js";
+import { createLocalStorage, maxUploadBytes } from "./storage.js";
+
+const roles = [
+  "customer",
+  "retailer",
+  "pickup_operator",
+  "admin",
+  "superadmin",
+];
+const cartItem = z.strictObject({
+  variantId: z.uuid(),
+  quantity: z.number().int().min(0).max(10),
+});
+const checkoutInput = z.strictObject({ key: z.uuid() });
+const fulfillment = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("pack") }),
+  z.strictObject({ action: z.literal("ready") }),
+  z.strictObject({
+    action: z.literal("release"),
+    code: z.string().regex(/^[0-9A-F]{16}$/),
+  }),
+]);
+const markup = z.strictObject({ minor: z.number().int().min(0).max(1000000) });
+const emptyObject = z.strictObject({});
+
+function validated(schema, value) {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new HttpError(400, "invalid_input");
+  return result.data;
+}
+
+async function json(c, schema) {
+  if (
+    c.req.header("x-shopsure-request") !== "1" ||
+    !/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")
+  ) {
+    throw new HttpError(415, "json_required");
+  }
+  return validated(schema, await c.req.json().catch(() => null));
+}
+
+export function createApp({
+  config,
+  pool,
+  fetcher,
+  peerIp = () => "127.0.0.1",
+  log = console.log,
+}) {
+  const app = new Hono();
+  const auth = createAuth(pool, config);
+  const payments = createPayments(pool, config, fetcher);
+  const storage = createLocalStorage(config.UPLOAD_ROOT);
+  const smallBody = bodyLimit({
+    maxSize: 16 * 1024,
+    onError: () => {
+      throw new HttpError(413, "body_too_large");
+    },
+  });
+  const imageBody = bodyLimit({
+    maxSize: maxUploadBytes,
+    onError: () => {
+      throw new HttpError(413, "body_too_large");
+    },
+  });
+  const admins = ["admin", "superadmin"];
+
+  function authHeaders(c) {
+    const headers = new Headers(c.req.raw.headers);
+    headers.set("x-shopsure-peer-ip", peerIp(c) || "127.0.0.1");
+    return headers;
+  }
+  const identity = (c, allowed) =>
+    requireIdentity(auth, pool, authHeaders(c), allowed);
+  const sandbox = () => {
+    if (config.PAYNOW_MODE !== "sandbox")
+      throw new HttpError(503, "sandbox_unavailable");
+  };
+
+  app.use("*", async (c, next) => {
+    const requestId = randomUUID();
+    const started = performance.now();
+    c.set("requestId", requestId);
+    c.header("X-Request-ID", requestId);
+    await next();
+    // Route templates omit URL parameters, tokens and query strings.
+    const route = c.req.matchedRoutes.at(-1)?.path ?? "unmatched";
+    log(
+      JSON.stringify({
+        event: "request",
+        requestId,
+        method: c.req.method,
+        route,
+        status: c.res.status,
+        elapsedMs: Math.round(performance.now() - started),
+      }),
+    );
+  });
+  app.use("*", secureHeaders());
+  app.use("/api/*", async (c, next) => {
+    c.header("Cache-Control", "private, no-store");
+    const origin = c.req.header("origin");
+    if (
+      origin &&
+      origin !== config.BETTER_AUTH_URL &&
+      !config.origins.includes(origin)
+    ) {
+      throw new HttpError(403, "origin_denied");
+    }
+    return next();
+  });
+  app.use(
+    "/api/*",
+    cors({
+      origin: (origin) =>
+        config.origins.includes(origin) || origin === config.BETTER_AUTH_URL
+          ? origin
+          : "",
+      credentials: true,
+      allowHeaders: ["Content-Type", "X-ShopSure-Request"],
+      allowMethods: ["GET", "POST", "PUT", "OPTIONS"],
+    }),
+  );
+  app.use("/api/*", (c, next) => {
+    const upload =
+      c.req.method === "PUT" &&
+      /^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path);
+    return (upload ? imageBody : smallBody)(c, next);
+  });
+
+  app.get("/health/live", (c) => c.json({ status: "ok" }));
+  app.get("/health/ready", async (c) => {
+    try {
+      await pool.query("select poll_url from shopsure.orders limit 0");
+      await pool.query("select id from shopsure_auth.session limit 0");
+      await storage.ready();
+      return c.json({ status: "ready" });
+    } catch {
+      return c.json({ status: "unavailable" }, 503);
+    }
+  });
+  app.get("/payments/return", (c) =>
+    c.text("Return to ShopSure and refresh your orders to check your payment."),
+  );
+
+  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+    // Only the supported interactive auth endpoints are public.
+    const endpoint = c.req.path.slice("/api/auth/".length);
+    const allowed =
+      c.req.method === "GET" ? ["get-session"] : ["sign-in/email", "sign-out"];
+    if (c.req.method === "POST" && config.AUTH_ALLOW_SIGNUP === "true")
+      allowed.push("sign-up/email");
+    const providers = Object.keys(config.socialProviders);
+    if (providers.length) {
+      if (c.req.method === "POST") allowed.push("sign-in/social");
+      if (c.req.method === "GET")
+        allowed.push(...providers.map((provider) => `callback/${provider}`));
+    }
+    if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
+    // Forward the existing body without attempting to consume it.
+    return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
+  });
+
+  app.get("/api/catalogue", async (c) => c.json(await catalogue(pool)));
+  app.get("/api/me", async (c) => {
+    const actor = await identity(c, roles);
+    return c.json({ role: actor.role });
+  });
+  app.get("/api/cart", async (c) => {
+    const actor = await identity(c, ["customer"]);
+    return c.json(await cart(pool, actor.userId));
+  });
+  app.put("/api/cart", async (c) => {
+    const actor = await identity(c, ["customer"]);
+    await updateCart(pool, actor.userId, await json(c, cartItem));
+    return c.json(await cart(pool, actor.userId));
+  });
+  app.post("/api/checkout", async (c) => {
+    const actor = await identity(c, ["customer"]);
+    const { key } = await json(c, checkoutInput);
+    sandbox();
+    const { order, created } = await checkout(pool, actor.userId, key);
+    if (!created && order.status === "awaiting_payment" && !order.payment_url) {
+      throw new HttpError(503, "payment_initiation_unconfirmed");
+    }
+    return c.json(
+      created ? await payments.initiate(order) : order,
+      created ? 201 : 200,
+    );
+  });
+  app.post("/api/payments/paynow/callback", async (c) => {
+    sandbox();
+    if (
+      !/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(
+        c.req.header("content-type") ?? "",
+      )
+    ) {
+      throw new HttpError(415, "invalid_callback_type");
+    }
+    await payments.callback(await c.req.text());
+    return c.body(null, 204);
+  });
+  app.get("/api/orders", async (c) => {
+    const actor = await identity(c, [
+      "customer",
+      "retailer",
+      "pickup_operator",
+      ...admins,
+    ]);
+    return c.json(await listOrders(pool, actor));
+  });
+  app.post("/api/orders/:id/payment", async (c) => {
+    const actor = await identity(c, ["customer"]);
+    const id = validated(z.uuid(), c.req.param("id"));
+    await json(c, emptyObject);
+    sandbox();
+    return c.json(await payments.reconcile(id, actor.userId));
+  });
+  app.get("/api/orders/:id/pickup", async (c) => {
+    const actor = await identity(c, ["customer"]);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const { rowCount } = await pool.query(
+      `select 1 from shopsure.orders
+      where id=$1 and customer_id=$2 and status='ready_for_pickup'`,
+      [id, actor.userId],
+    );
+    if (!rowCount) throw new HttpError(404, "pickup_unavailable");
+    return c.json({ code: pickupCode(config.BETTER_AUTH_SECRET, id) });
+  });
+  app.post("/api/orders/:id/fulfillment", async (c) => {
+    const actor = await identity(c, ["retailer", "pickup_operator"]);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const { action, code } = await json(c, fulfillment);
+    return c.json(
+      await fulfill(pool, actor, id, action, code, config.BETTER_AUTH_SECRET),
+    );
+  });
+  app.get("/api/admin/audit", async (c) => {
+    await identity(c, admins);
+    const { rows } = await pool.query(
+      "select id,action,subject_id,occurred_at from shopsure.audit order by id desc limit 100",
+    );
+    return c.json(rows);
+  });
+  app.put("/api/admin/products/:id/markup", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const { minor } = await json(c, markup);
+    return transaction(pool, async (db) => {
+      const { rowCount } = await db.query(
+        "update shopsure.products set markup_minor=$2 where id=$1",
+        [id, minor],
+      );
+      if (!rowCount) throw new HttpError(404, "product_not_found");
+      await audit(db, actor.userId, "product_markup_updated", id);
+      return c.json({ id, markup_minor: minor });
+    });
+  });
+  app.put("/api/admin/products/:id/image", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    if (c.req.header("x-shopsure-request") !== "1")
+      throw new HttpError(415, "unsupported_image");
+    const product = await pool.query(
+      "select 1 from shopsure.products where id=$1",
+      [id],
+    );
+    if (!product.rowCount) throw new HttpError(404, "product_not_found");
+    const key = await storage.store(
+      Buffer.from(await c.req.arrayBuffer()),
+      c.req.header("content-type"),
+    );
+    return transaction(pool, async (db) => {
+      const result = await db.query(
+        "update shopsure.products set image_key=$2 where id=$1",
+        [id, key],
+      );
+      if (!result.rowCount) throw new HttpError(404, "product_not_found");
+      await audit(db, actor.userId, "product_image_updated", id);
+      return c.json({ id, image_key: key });
+    });
+  });
+  app.get("/media/:key/:variant", async (c) => {
+    const key = validated(z.uuid(), c.req.param("key"));
+    const variant = validated(
+      z.enum(["main", "thumb"]),
+      c.req.param("variant"),
+    );
+    const product = await pool.query(
+      "select 1 from shopsure.products where active and image_key=$1",
+      [key],
+    );
+    if (!product.rowCount) throw new HttpError(404, "not_found");
+    c.header("Content-Type", "image/webp");
+    c.header("Cache-Control", "public, max-age=3600, immutable");
+    c.header("Cross-Origin-Resource-Policy", "cross-origin");
+    return c.body(await storage.read(key, variant));
+  });
+  app.notFound((c) => c.json({ error: "not_found" }, 404));
+  app.onError((error, c) => {
+    if (error instanceof HttpError)
+      return c.json({ error: error.code }, error.status);
+    log(
+      JSON.stringify({
+        event: "request_failed",
+        requestId: c.get("requestId"),
+      }),
+    );
+    return c.json({ error: "internal_error" }, 500);
+  });
+  return app;
+}

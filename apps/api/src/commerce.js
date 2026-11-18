@@ -1,0 +1,221 @@
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { transaction } from "./db.js";
+import { HttpError } from "./identity.js";
+
+export const openStatuses = ["paid", "packed", "ready_for_pickup", "released"];
+const publicOrder = "id, status, total_minor, created_at";
+
+export async function catalogue(pool) {
+  const { rows } = await pool.query(`
+    select p.id, p.name, p.requires_size, p.image_key, p.base_minor + p.markup_minor as price_minor,
+      json_agg(json_build_object('id',v.id,'size',v.size,'inStock',v.stock > 0) order by v.size) as variants
+    from shopsure.products p join shopsure.variants v on v.product_id = p.id
+    where p.active and (not p.requires_size or nullif(trim(v.size),'') is not null)
+    group by p.id order by p.id limit 100`);
+  return rows;
+}
+
+async function lockCart(db, customerId) {
+  await db.query("select pg_advisory_xact_lock(40817,hashtext($1))", [
+    customerId,
+  ]);
+}
+
+export async function updateCart(pool, customerId, { variantId, quantity }) {
+  await transaction(pool, async (db) => {
+    await lockCart(db, customerId);
+    if (quantity === 0) {
+      await db.query(
+        "delete from shopsure.cart_items where customer_id=$1 and variant_id=$2",
+        [customerId, variantId],
+      );
+      return;
+    }
+    const { rowCount } = await db.query(
+      `
+      insert into shopsure.cart_items(customer_id,variant_id,quantity)
+      select $1,v.id,$3 from shopsure.variants v join shopsure.products p on p.id=v.product_id
+      where v.id=$2 and p.active and v.stock >= $3
+        and (not p.requires_size or nullif(trim(v.size),'') is not null)
+        and (exists(select 1 from shopsure.cart_items where customer_id=$1 and variant_id=$2)
+          or (select count(*) from shopsure.cart_items where customer_id=$1) < 20)
+      on conflict(customer_id,variant_id) do update set quantity=excluded.quantity`,
+      [customerId, variantId, quantity],
+    );
+    if (!rowCount) throw new HttpError(409, "variant_unavailable_or_cart_full");
+  });
+}
+
+export async function cart(pool, customerId) {
+  const { rows } = await pool.query(
+    `
+    select v.id as variant_id,p.name,v.size,c.quantity,p.base_minor+p.markup_minor as unit_minor
+    from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
+    join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
+    [customerId],
+  );
+  return rows;
+}
+
+export async function checkout(pool, customerId, key) {
+  return transaction(pool, async (db) => {
+    await lockCart(db, customerId);
+    const prior = await db.query(
+      `select ${publicOrder},payment_url from shopsure.orders
+      where customer_id=$1 and checkout_key=$2`,
+      [customerId, key],
+    );
+    if (prior.rowCount) return { order: prior.rows[0], created: false };
+    const { rows: lines } = await db.query(
+      `
+      select v.id,p.name,v.size,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
+        p.base_minor+p.markup_minor as unit_minor
+      from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
+      join shopsure.products p on p.id=v.product_id
+      where c.customer_id=$1 order by v.id for update of v for share of p`,
+      [customerId],
+    );
+    if (!lines.length) throw new HttpError(409, "cart_empty");
+    const retailerId = lines[0].retailer_id;
+    if (lines.some((line) => line.retailer_id !== retailerId))
+      throw new HttpError(409, "select_one_retailer");
+    if (
+      lines.some(
+        (line) =>
+          !line.active ||
+          line.stock < line.quantity ||
+          (line.requires_size && !line.size?.trim()),
+      )
+    ) {
+      throw new HttpError(409, "variant_unavailable");
+    }
+    const location = await db.query(
+      "select pickup_site_id from shopsure.retailers where id=$1 for share",
+      [retailerId],
+    );
+    const pickupSiteId = location.rows[0]?.pickup_site_id;
+    if (!pickupSiteId) throw new HttpError(409, "pickup_site_unavailable");
+    const total = lines.reduce(
+      (sum, line) => sum + line.quantity * line.unit_minor,
+      0,
+    );
+    const id = randomUUID();
+    const {
+      rows: [order],
+    } = await db.query(
+      `
+      insert into shopsure.orders(id,customer_id,retailer_id,checkout_key,status,total_minor,pickup_site_id)
+      values($1,$2,$3,$4,'awaiting_payment',$5,$6) returning ${publicOrder},payment_url`,
+      [id, customerId, retailerId, key, total, pickupSiteId],
+    );
+    for (const line of lines) {
+      await db.query(
+        "update shopsure.variants set stock=stock-$2 where id=$1",
+        [line.id, line.quantity],
+      );
+      await db.query(
+        `insert into shopsure.order_items(order_id,variant_id,name,size,quantity,unit_minor)
+        values($1,$2,$3,$4,$5,$6)`,
+        [id, line.id, line.name, line.size, line.quantity, line.unit_minor],
+      );
+    }
+    await db.query("delete from shopsure.cart_items where customer_id=$1", [
+      customerId,
+    ]);
+    await audit(db, customerId, "checkout_created", id);
+    return { order, created: true };
+  });
+}
+
+export function audit(db, actor, action, subject) {
+  return db.query(
+    "insert into shopsure.audit(actor_id,action,subject_id) values($1,$2,$3)",
+    [actor, action, subject],
+  );
+}
+
+const filters = {
+  customer: ["customer_id=$1", (identity) => identity.userId],
+  retailer: [
+    "retailer_id=$1 and status in ('paid','packed','ready_for_pickup','released')",
+    (identity) => identity.retailerId,
+  ],
+  pickup_operator: [
+    "pickup_site_id=$1 and status in ('packed','ready_for_pickup','released')",
+    (identity) => identity.pickupSiteId ?? null,
+  ],
+  admin: ["true"],
+  superadmin: ["true"],
+};
+
+export async function listOrders(pool, identity) {
+  const [where, value] = filters[identity.role];
+  const { rows } = await pool.query(
+    `
+    select ${publicOrder},
+      (select json_agg(json_build_object('name',i.name,'size',i.size,'quantity',i.quantity,'unit_minor',i.unit_minor)
+        order by i.variant_id) from shopsure.order_items i where i.order_id=o.id) as items,
+      case when $${value ? 2 : 1}::boolean and status='awaiting_payment' then payment_url end as payment_url
+    from shopsure.orders o where ${where} order by created_at desc,id desc limit 100`,
+    value ? [value(identity), identity.role === "customer"] : [false],
+  );
+  return rows;
+}
+
+export function pickupCode(secret, orderId) {
+  return createHmac("sha256", secret)
+    .update(`shopsure-pickup-v1:${orderId}`)
+    .digest("hex")
+    .slice(0, 16)
+    .toUpperCase();
+}
+
+const actions = {
+  pack: { role: "retailer", from: "paid", to: "packed" },
+  ready: { role: "pickup_operator", from: "packed", to: "ready_for_pickup" },
+  release: {
+    role: "pickup_operator",
+    from: "ready_for_pickup",
+    to: "released",
+  },
+};
+
+export async function fulfill(pool, identity, orderId, action, code, secret) {
+  const { role, from, to } = actions[action];
+  if (identity.role !== role) throw new HttpError(403, "access_denied");
+  return transaction(pool, async (db) => {
+    const {
+      rows: [order],
+    } = await db.query(
+      `
+      select id,status,retailer_id,pickup_site_id from shopsure.orders where id=$1 for update`,
+      [orderId],
+    );
+    if (
+      !order ||
+      (role === "retailer" && order.retailer_id !== identity.retailerId) ||
+      (role === "pickup_operator" &&
+        (!identity.pickupSiteId ||
+          order.pickup_site_id !== identity.pickupSiteId))
+    ) {
+      throw new HttpError(404, "order_not_found");
+    }
+    if (
+      action === "release" &&
+      !timingSafeEqual(
+        Buffer.from(code),
+        Buffer.from(pickupCode(secret, orderId)),
+      )
+    ) {
+      throw new HttpError(403, "invalid_pickup_code");
+    }
+    if (order.status === to) return { id: order.id, status: to };
+    if (order.status !== from) throw new HttpError(409, "invalid_order_state");
+    await db.query("update shopsure.orders set status=$2 where id=$1", [
+      orderId,
+      to,
+    ]);
+    await audit(db, identity.userId, `order_${to}`, orderId);
+    return { id: order.id, status: to };
+  });
+}

@@ -1,0 +1,52 @@
+import { serve } from "@hono/node-server";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import { createApp } from "./app.js";
+import { readConfig } from "./config.js";
+import { openDatabase } from "./db.js";
+
+try {
+  const config = readConfig();
+  const pool = openDatabase(config);
+  pool.on("error", () =>
+    console.error(JSON.stringify({ event: "database_connection_error" })),
+  );
+  const app = createApp({
+    config,
+    pool,
+    peerIp: (c) => getConnInfo(c).remote.address,
+  });
+  const server = serve(
+    {
+      fetch: app.fetch,
+      hostname: "0.0.0.0",
+      port: config.PORT,
+    },
+    () =>
+      console.log(JSON.stringify({ event: "listening", port: config.PORT })),
+  );
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+  server.on("error", () => {
+    console.error(JSON.stringify({ event: "server_error" }));
+    process.exit(1);
+  });
+
+  function shutdown() {
+    const timeout = setTimeout(() => process.exit(1), 15000);
+    timeout.unref();
+    server.close(async () => {
+      try {
+        await pool.end();
+      } catch {
+        process.exitCode = 1;
+      }
+      clearTimeout(timeout);
+    });
+    server.closeIdleConnections();
+  }
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+} catch {
+  console.error(JSON.stringify({ event: "startup_configuration_error" }));
+  process.exitCode = 1;
+}

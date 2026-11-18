@@ -7,6 +7,7 @@ import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
 import { DemoProvider, useDemo, repository } from "../src/state";
 import { Button, Notice, Skeleton, useTokens } from "../src/ui";
+import { LiveMarketplace } from "../src/live-marketplace";
 function Routes() {
   const [fontsReady, setFontsReady] = useState(false),
     [fontError, setFontError] = useState("");
@@ -103,6 +104,9 @@ export function ErrorBoundary({
   );
 }
 export default function Layout() {
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return <SafeAreaProvider><LiveMarketplace /></SafeAreaProvider>;
+  }
   return (
     <SafeAreaProvider>
       <DemoProvider>

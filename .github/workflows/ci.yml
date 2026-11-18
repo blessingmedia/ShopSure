@@ -41,3 +41,54 @@ jobs:
 
       - name: Export Android bundle
         run: npm run export:android -w @shopsure/mobile
+
+  production-demo:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: shopsure_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shopsure_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check formatting of production code
+        run: npx --no-install prettier --check "apps/api/{src,test}/*.js" apps/web/src/live/main.jsx apps/mobile/src/live-marketplace.tsx
+      - name: Test PostgreSQL, migrations, identity, and commerce
+        run: npm test -w @shopsure/api
+        env:
+          TEST_DATABASE_URL: postgres://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/shopsure_ci
+      - name: Build the operator dashboard
+        run: npm run build -w @shopsure/web -- --outDir dist-operator
+        env:
+          VITE_SHOPSURE_WORKSPACE: operator
+      - name: Build the control dashboard
+        run: npm run build -w @shopsure/web -- --outDir dist-control
+        env:
+          VITE_SHOPSURE_WORKSPACE: control
+      - name: Export the API-connected Android bundle
+        run: npm run export:android -w @shopsure/mobile
+        env:
+          EXPO_PUBLIC_API_URL: https://api.example.invalid
+      - name: Build API image
+        run: docker build --file apps/api/Dockerfile --tag shopsure-api:ci .
+      - name: Scan introduced Git changes for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            BASE_SHA=$(git merge-base HEAD "origin/${{ github.event.repository.default_branch }}")
+          fi
+          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.28.0 git --redact --log-opts "$BASE_SHA..HEAD" .

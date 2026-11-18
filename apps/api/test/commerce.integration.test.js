@@ -1,0 +1,291 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../src/app.js";
+import { readConfig } from "../src/config.js";
+import { openDatabase } from "../src/db.js";
+import { migrate } from "../src/migrate.js";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const config = readConfig({
+  NODE_ENV: "test",
+  DATABASE_URL: databaseUrl ?? "postgres://localhost/unused",
+  BETTER_AUTH_URL: "http://localhost:3000",
+  BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
+  TRUSTED_ORIGINS: "https://operator.example,shopsure://",
+  PAYNOW_MODE: "sandbox",
+  PAYNOW_INTEGRATION_ID: "123",
+  PAYNOW_INTEGRATION_KEY: randomBytes(32).toString("hex"),
+  PAYNOW_TEST_EMAIL: "merchant@example.com",
+});
+
+function signed(fields) {
+  const input = new URLSearchParams(fields);
+  input.set(
+    "Hash",
+    createHash("sha512")
+      .update([...input.values()].join("") + config.PAYNOW_INTEGRATION_KEY)
+      .digest("hex"),
+  );
+  return input.toString();
+}
+
+test(
+  "auth and commerce use PostgreSQL through checkout, payment, pickup and audit",
+  { skip: !databaseUrl },
+  async (t) => {
+    const pool = openDatabase(config);
+    t.after(() => pool.end());
+    const uploadRoot = await mkdtemp(join(tmpdir(), "shopsure-api-test-"));
+    t.after(() => rm(uploadRoot, { recursive: true, force: true }));
+    await migrate(pool);
+    await migrate(pool);
+    const env = { ...process.env, ...config, NODE_ENV: "test" };
+    const run = (name, extra) =>
+      execFileSync(
+        process.execPath,
+        [fileURLToPath(new URL(`../src/${name}.js`, import.meta.url))],
+        { env: { ...env, ...extra }, encoding: "utf8" },
+      );
+    run("seed", { SHOPSURE_DEMO_SEED: "true" });
+    const suffix = randomUUID();
+    const credentials = (role) => ({
+      PROVISION_NAME: role,
+      PROVISION_EMAIL: `${role}-${suffix}@example.com`,
+      PROVISION_PASSWORD: randomBytes(32).toString("hex"),
+      PROVISION_ROLE: role,
+      ...(role === "retailer" && {
+        PROVISION_RETAILER_ID: "d0000000-0000-4000-8000-000000000001",
+      }),
+      ...(role === "pickup_operator" && {
+        PROVISION_PICKUP_SITE_ID: "d0000000-0000-4000-8000-000000000005",
+      }),
+    });
+    const accounts = Object.fromEntries(
+      ["customer", "admin", "retailer", "pickup_operator"].map((role) => [
+        role,
+        credentials(role),
+      ]),
+    );
+    for (const account of Object.values(accounts)) run("provision", account);
+    assert.match(run("provision", accounts.admin), /already_provisioned/);
+
+    const pollUrl =
+      "https://www.paynow.co.zw/Interface/CheckPayment/?guid=test";
+    const browserUrl = "https://www.paynow.co.zw/Payment/ConfirmPayment/test";
+    let reference;
+    let counter = 0;
+    let providerStatus = "Created";
+    const update = () =>
+      signed({
+        Reference: reference,
+        PaynowReference: String(
+          1000000 + Math.floor(Math.random() * 100000000),
+        ),
+        Amount: "1.25",
+        Status: providerStatus,
+        PollUrl: pollUrl,
+      });
+    let peer = 1;
+    const subnet = randomBytes(2);
+    const app = createApp({
+      config: { ...config, UPLOAD_ROOT: uploadRoot },
+      pool,
+      log: () => {},
+      peerIp: () => `10.${subnet[0]}.${subnet[1]}.${peer}`,
+      fetcher: async (url, init) => {
+        if (url.endsWith("initiatetransaction")) {
+          counter++;
+          reference = init.body.get("reference");
+          assert.equal(init.body.get("amount"), "1.25");
+          return new Response(
+            signed({ Status: "Ok", BrowserUrl: browserUrl, PollUrl: pollUrl }),
+          );
+        }
+        assert.equal(url, pollUrl);
+        return new Response(update());
+      },
+    });
+    const request = (
+      path,
+      { method = "GET", cookie, body, type = "application/json", origin } = {},
+    ) =>
+      app.request(path, {
+        method,
+        headers: {
+          ...(cookie && { cookie }),
+          ...(origin && { origin }),
+          ...(body !== undefined && {
+            "content-type": type,
+            "x-shopsure-request": "1",
+          }),
+        },
+        body:
+          body === undefined
+            ? undefined
+            : type === "application/json"
+              ? JSON.stringify(body)
+              : body,
+      });
+    const authPath = "/api/auth/sign-in/email";
+    const cookies = {};
+    for (const [role, account] of Object.entries(accounts)) {
+      peer++;
+      const response = await request(authPath, {
+        method: "POST",
+        body: {
+          email: account.PROVISION_EMAIL,
+          password: account.PROVISION_PASSWORD,
+        },
+      });
+      assert.equal(response.status, 200);
+      cookies[role] = response.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+    }
+    const { customer, admin, retailer, pickup_operator: operator } = cookies;
+    assert.deepEqual(
+      await (await request("/api/me", { cookie: customer })).json(),
+      { role: "customer" },
+    );
+    assert.equal((await request("/api/admin/audit")).status, 401);
+    assert.equal(
+      (await request("/api/admin/audit", { cookie: customer })).status,
+      403,
+    );
+    assert.equal(
+      (await request("/api/catalogue", { origin: "https://untrusted.example" }))
+        .status,
+      403,
+    );
+    const products = await request("/api/catalogue", {
+      origin: "https://operator.example",
+    });
+    assert.equal(
+      products.headers.get("access-control-allow-origin"),
+      "https://operator.example",
+    );
+    const product = (await products.json()).find(
+      (item) => item.name === "Demo cotton tee",
+    );
+    assert.equal(product.price_minor, 125);
+    assert.ok(product.variants.every((variant) => variant.size));
+    const variantId = product.variants[0].id;
+    const key = randomUUID();
+    assert.equal(
+      (
+        await request("/api/cart", {
+          method: "PUT",
+          cookie: customer,
+          body: { variantId, quantity: 1, price: 1 },
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request("/api/cart", {
+          method: "PUT",
+          cookie: customer,
+          body: { variantId, quantity: 1 },
+        })
+      ).status,
+      200,
+    );
+    const checkout = () =>
+      request("/api/checkout", {
+        method: "POST",
+        cookie: customer,
+        body: { key },
+      });
+    const created = await checkout();
+    assert.equal(created.status, 201);
+    const order = await created.json();
+    assert.equal(order.total_minor, 125);
+    assert.equal(order.payment_url, browserUrl);
+    assert.equal((await (await checkout()).json()).id, order.id);
+    assert.equal(counter, 1);
+    assert.deepEqual(
+      await (
+        await request("/api/orders", { cookie: retailer })
+      )
+        .json()
+        .then((orders) => orders.filter((item) => item.id === order.id)),
+      [],
+    );
+    const callback = (body) =>
+      request("/api/payments/paynow/callback", {
+        method: "POST",
+        body,
+        type: "application/x-www-form-urlencoded",
+      });
+    assert.equal((await callback("reference=" + order.id)).status, 400);
+    providerStatus = "Paid";
+    assert.equal((await callback(update())).status, 204);
+    assert.equal((await callback(update())).status, 204);
+    const orders = await (
+      await request("/api/orders", { cookie: retailer })
+    ).json();
+    assert.equal(orders.find((item) => item.id === order.id).status, "paid");
+    assert.doesNotMatch(
+      JSON.stringify(orders),
+      /@example\.com|customer_id|retailer_id|merchant/,
+    );
+    const fulfill = (cookie, body) =>
+      request(`/api/orders/${order.id}/fulfillment`, {
+        method: "POST",
+        cookie,
+        body,
+      });
+    assert.equal((await fulfill(customer, { action: "pack" })).status, 403);
+    assert.equal((await fulfill(retailer, { action: "pack" })).status, 200);
+    assert.equal((await fulfill(operator, { action: "ready" })).status, 200);
+    assert.equal(
+      (await fulfill(operator, { action: "release", code: "0000000000000000" }))
+        .status,
+      403,
+    );
+    const { code } = await (
+      await request(`/api/orders/${order.id}/pickup`, { cookie: customer })
+    ).json();
+    const release = await Promise.all([
+      fulfill(operator, { action: "release", code }),
+      fulfill(operator, { action: "release", code }),
+    ]);
+    assert.deepEqual(
+      release.map((result) => result.status),
+      [200, 200],
+    );
+    const audit = (
+      await (await request("/api/admin/audit", { cookie: admin })).json()
+    ).filter((event) => event.subject_id === order.id);
+    for (const action of [
+      "checkout_created",
+      "payment_confirmed",
+      "order_packed",
+      "order_ready_for_pickup",
+      "order_released",
+    ]) {
+      assert.equal(audit.filter((event) => event.action === action).length, 1);
+    }
+    assert.equal(
+      (
+        await request("/api/auth/sign-out", {
+          method: "POST",
+          cookie: customer,
+          origin: "https://operator.example",
+          body: {},
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await request("/api/me", { cookie: customer })).status, 401);
+    assert.equal((await request("/health/ready")).status, 200);
+  },
+);

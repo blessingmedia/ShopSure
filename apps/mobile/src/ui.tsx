@@ -472,8 +472,10 @@ export function Screen({
     empty: React.ReactNode;
   };
 }) {
-  const t = useTokens(),
-    { reload, error: storageError } = useDemo();
+  const t = useTokens();
+  const demo = useOptionalDemo();
+  const reload = demo?.reload;
+  const storageError = demo?.error;
   const [refreshing, setRefreshing] = useState(false);
   return (
     <SafeAreaView
@@ -509,7 +511,7 @@ export function Screen({
         )}
         {storageError && (
           <View style={{ padding: 16 }}>
-            <Notice message={storageError} retry={() => void reload()} />
+            <Notice message={storageError} retry={() => void reload?.()} />
           </View>
         )}
         {list ? (
@@ -532,11 +534,11 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
             ListEmptyComponent={<>{list.empty}</>}
-            onRefresh={async () => {
+            onRefresh={reload ? async () => {
               setRefreshing(true);
               await reload();
               setRefreshing(false);
-            }}
+            } : undefined}
             refreshing={refreshing}
           />
         ) : (
@@ -551,7 +553,7 @@ export function Screen({
                 paddingBottom: 24,
               },
             ]}
-            refreshControl={
+            refreshControl={reload ? (
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={async () => {
@@ -560,7 +562,7 @@ export function Screen({
                   setRefreshing(false);
                 }}
               />
-            }
+            ) : undefined}
           >
             {children}
           </ScrollView>
