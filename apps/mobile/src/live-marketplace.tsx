@@ -43,6 +43,7 @@ const auth = baseURL
       plugins: [
         expoClient({
           scheme: "shopsure",
+          cookiePrefix: "shopsure",
           storagePrefix: "shopsure-live",
           storage: SecureStore,
         }),

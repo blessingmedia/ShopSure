@@ -76,7 +76,9 @@ function Region({ heading, path, children, version }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{heading}</CardTitle>
+        <CardTitle role="heading" aria-level={2}>
+          {heading}
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {request.loading && (
@@ -244,7 +246,9 @@ function Workspace() {
       <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col justify-center p-4 text-sm">
         <Card>
           <CardHeader>
-            <CardTitle>{title}</CardTitle>
+            <CardTitle role="heading" aria-level={1}>
+              {title}
+            </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {account === undefined && !problem && (

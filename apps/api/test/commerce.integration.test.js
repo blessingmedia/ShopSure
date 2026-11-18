@@ -114,13 +114,21 @@ test(
     });
     const request = (
       path,
-      { method = "GET", cookie, body, type = "application/json", origin } = {},
+      {
+        method = "GET",
+        cookie,
+        body,
+        type = "application/json",
+        origin,
+        expoOrigin,
+      } = {},
     ) =>
       app.request(path, {
         method,
         headers: {
           ...(cookie && { cookie }),
           ...(origin && { origin }),
+          ...(expoOrigin && { "expo-origin": expoOrigin }),
           ...(body !== undefined && {
             "content-type": type,
             "x-shopsure-request": "1",
@@ -139,12 +147,18 @@ test(
       peer++;
       const response = await request(authPath, {
         method: "POST",
+        ...(role === "customer" && { expoOrigin: "shopsure://" }),
         body: {
           email: account.PROVISION_EMAIL,
           password: account.PROVISION_PASSWORD,
         },
       });
       assert.equal(response.status, 200);
+      assert.ok(
+        response.headers
+          .getSetCookie()
+          .some((value) => value.startsWith("shopsure.session_token=")),
+      );
       cookies[role] = response.headers
         .getSetCookie()
         .map((value) => value.split(";")[0])
@@ -308,7 +322,7 @@ test(
         await request("/api/auth/sign-out", {
           method: "POST",
           cookie: customer,
-          origin: "https://operator.example",
+          expoOrigin: "shopsure://",
           body: {},
         })
       ).status,
