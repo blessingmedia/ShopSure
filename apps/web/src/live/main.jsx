@@ -5,23 +5,28 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WorkspaceLogin, loginVariants } from "./WorkspaceLogin";
 import "../styles.css";
 import "../theme/primitives.css";
 
 const apiOrigin = import.meta.env.VITE_API_BASE_URL;
 const control = import.meta.env.VITE_SHOPSURE_WORKSPACE === "control";
-const title = control ? "ShopSure Control" : "ShopSure Operations";
-const accepted = control
-  ? ["admin", "superadmin"]
-  : ["retailer", "pickup_operator"];
+const variant = loginVariants[control ? "control" : "operations"];
+const { title, roles: accepted } = variant;
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
 
+class WorkspaceUnavailable extends Error {
+  retryable = true;
+}
+
 async function api(path, body) {
   if (!apiOrigin)
-    throw new Error("The ShopSure API address has not been configured.");
+    throw new WorkspaceUnavailable(
+      "The ShopSure API address has not been configured.",
+    );
   const response = await fetch(new URL(path, apiOrigin), {
     credentials: "include",
     ...(body !== undefined && {
@@ -33,9 +38,19 @@ async function api(path, body) {
       body: JSON.stringify(body),
     }),
   }).catch(() => {
-    throw new Error("ShopSure is temporarily unavailable. Please retry.");
+    throw new WorkspaceUnavailable(
+      "ShopSure is temporarily unavailable. Please retry.",
+    );
   });
   if (response.status === 401 && path === "/api/me") return null;
+  if (response.status === 403 && path === "/api/me") return { role: null };
+  if (
+    response.status >= 500 &&
+    (path === "/api/me" || path === "/api/auth/sign-in/email")
+  )
+    throw new WorkspaceUnavailable(
+      "ShopSure is temporarily unavailable. Please retry.",
+    );
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     if (error.error === "invalid_pickup_code")
@@ -195,37 +210,23 @@ function Workspace() {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+  const [sessionError, setSessionError] = useState(null);
   const refresh = useCallback(() => {
-    setProblem("");
-    return api("/api/me").then(setAccount, (error) =>
-      setProblem(error.message),
-    );
+    setSessionError(null);
+    return api("/api/me").then(setAccount, setSessionError);
   }, []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  async function signIn(event) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    setBusy(true);
-    setProblem("");
-    try {
-      await api("/api/auth/sign-in/email", {
-        email: data.get("email"),
-        password: data.get("password"),
-      });
-      const result = await api("/api/me");
-      if (!result)
-        throw new Error(
-          "Your browser did not retain the session. Open this workspace in a browser that supports partitioned cookies.",
-        );
-      setAccount(result);
-    } catch (error) {
-      setProblem(error.message);
-    } finally {
-      setBusy(false);
-    }
+  async function signIn(credentials) {
+    await api("/api/auth/sign-in/email", credentials);
+    const result = await api("/api/me");
+    if (!result)
+      throw new Error(
+        "Your browser did not retain the session. Open this workspace in a browser that supports partitioned cookies.",
+      );
+    setAccount(result);
   }
 
   async function signOut() {
@@ -243,64 +244,13 @@ function Workspace() {
 
   if (!account)
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col justify-center p-4 text-sm">
-        <Card>
-          <CardHeader>
-            <CardTitle role="heading" aria-level={1}>
-              {title}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {account === undefined && !problem && (
-              <div role="status">
-                <span className="sr-only">Checking session</span>
-                <Skeleton className="h-20 w-full" />
-              </div>
-            )}
-            {account === null && (
-              <form onSubmit={signIn} className="flex flex-col gap-3">
-                <label className="flex flex-col gap-1">
-                  Email
-                  <Input
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    required
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  Password
-                  <Input
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                  />
-                </label>
-                <Button type="submit" disabled={busy}>
-                  Sign in
-                </Button>
-              </form>
-            )}
-            {problem && (
-              <div className="flex flex-col gap-2">
-                <p role="status" className="text-destructive">
-                  {problem}
-                </p>
-                {account === undefined && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void refresh()}
-                  >
-                    Retry
-                  </Button>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </main>
+      <WorkspaceLogin
+        variant={variant}
+        checking={account === undefined}
+        sessionError={sessionError}
+        onRetry={refresh}
+        onSignIn={signIn}
+      />
     );
 
   return (

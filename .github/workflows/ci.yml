@@ -65,7 +65,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Check formatting of production code
-        run: npx --no-install prettier --check "apps/api/{src,test}/*.js" apps/web/src/live/main.jsx apps/mobile/src/live-marketplace.tsx
+        run: npx --no-install prettier --check "apps/api/{src,test}/*.js" "apps/web/src/live/*.{jsx,css}" apps/web/playwright.workspace-login.config.js "apps/web/tests/workspace-login/*.js" apps/mobile/src/live-marketplace.tsx
       - name: Test PostgreSQL, migrations, identity, and commerce
         run: npm test -w @shopsure/api
         env:
@@ -74,10 +74,16 @@ jobs:
         run: npm run build -w @shopsure/web -- --outDir dist-operator
         env:
           VITE_SHOPSURE_WORKSPACE: operator
+          VITE_API_BASE_URL: https://workspace-api.example.test
       - name: Build the control dashboard
         run: npm run build -w @shopsure/web -- --outDir dist-control
         env:
           VITE_SHOPSURE_WORKSPACE: control
+          VITE_API_BASE_URL: https://workspace-api.example.test
+      - name: Test workspace sign-in in Chromium
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npx --no-install playwright test --config apps/web/playwright.workspace-login.config.js
       - name: Export the API-connected Android bundle
         run: npm run export:android -w @shopsure/mobile
         env:
