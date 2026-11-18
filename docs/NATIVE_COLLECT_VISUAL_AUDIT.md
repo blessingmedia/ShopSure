@@ -43,14 +43,23 @@ compact row/detail treatment; use the named main/detail captures for visual comp
   regression also verifies that 45-day-old scoped activity can be revealed.
 
 PB-0003 belongs to the legacy anonymous studio fixture. It is not reassigned to
-a customer account and is not claimed customer-collected. A fresh signed-in
-customer-to-release regression remains after this visual checkpoint; the earlier
-complete physical customer journeys and shared custody tests remain preserved.
+a customer account and is not claimed customer-collected. The separate fresh
+signed-in PB-0004 order completed collection through normal shared commands; see
+CUSTOMER_E2E_ACCEPTANCE.md for its exact reference, safeguards and evidence.
 
 ## Checks
 
-81 native / 113 web / 16 shared-core tests pass. TypeScript, native lint, C1-C4
+83 native / 113 web / 16 shared-core tests pass. TypeScript, native lint, C1-C4
 and the ReUI audit checklist pass. Initial loading remains owned by the existing
 root Skeleton/error/retry gate; these local lists do not add artificial loaders.
 Real/injected clocks read actual event dates and date-filter cutoffs. Current
 Android Hermes export is recorded in MOBILE_QA.md. No dependency changes.
+
+## Final density and error follow-up
+
+Parcels and History now use grouped rows and horizontal outlined filter chips,
+closer to the rendered prototype; Light phone captures are refreshed. Scan avoids
+repeating the brand in its page heading. Show all activity also resets the date
+cutoff, including older records. Scanner/relocation errors belong to their local
+component; receiving, release and issue errors appear once by their action.
+The final single-error phone rerun and grouped Dark refresh remain pending.

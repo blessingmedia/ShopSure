@@ -9,6 +9,7 @@ import {
 } from "@shopsure/core/studio/domain.js";
 import { useTokens, Label, Heading, Card, Button, Photo, Row } from "./ui";
 import { IconAction } from "./catalog";
+import { shortReference } from "./studio-orders";
 
 export const studioTabs = [
   { title: "Overview", icon: "home-outline" },
@@ -221,7 +222,7 @@ export function StudioOverview({
             const product = products.find((p) => p.id === line?.id);
             return (
               <View key={order.id} style={{ gap: 8 }}>
-                <Label meta>{order.id}</Label>
+                <Label meta>{shortReference(order.id)}</Label>
                 <View style={{ flexDirection: "row", gap: 12 }}>
                   <View style={{ width: 56 }}>
                     <Photo

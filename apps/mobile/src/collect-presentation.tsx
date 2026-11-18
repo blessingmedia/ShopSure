@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { context } from "./state";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
@@ -190,46 +190,47 @@ export function CollectCentre({
 export function CollectParcelCard({
   parcel,
   onOpen,
+  grouped = false,
 }: {
   parcel: any;
   onOpen: (id: string) => void;
+  grouped?: boolean;
 }) {
   const t = useTokens();
-  return (
-    <Card spacing="compact">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Parcel details"
-        accessibilityHint={`${parcelReference(parcel.parcelId)}. ${collectStatus(parcel.collectStatus)}. ${parcel.shelf || "Not stored"}`}
-        onPress={() => onOpen(parcel.parcelId)}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          minHeight: 64,
-          paddingHorizontal: 8,
-        }}
-      >
-        <Ionicons
-          name={
-            parcel.collectStatus === "COLLECTED"
-              ? "checkmark-circle-outline"
-              : "cube-outline"
-          }
-          size={25}
-          color={t.primary}
-        />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Label strong>{parcelReference(parcel.parcelId)}</Label>
-          <Label meta>
-            {collectStatus(parcel.collectStatus)}
-            {parcel.shelf ? ` · ${parcel.shelf}` : ""}
-          </Label>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={t.muted} />
-      </Pressable>
-    </Card>
+  const row = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Parcel details"
+      accessibilityHint={`${parcelReference(parcel.parcelId)}. ${collectStatus(parcel.collectStatus)}. ${parcel.shelf || "Not stored"}`}
+      onPress={() => onOpen(parcel.parcelId)}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 64,
+        paddingHorizontal: 8,
+      }}
+    >
+      <Ionicons
+        name={
+          parcel.collectStatus === "COLLECTED"
+            ? "checkmark-circle-outline"
+            : "cube-outline"
+        }
+        size={25}
+        color={t.primary}
+      />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Label strong>{parcelReference(parcel.parcelId)}</Label>
+        <Label meta>
+          {collectStatus(parcel.collectStatus)}
+          {parcel.shelf ? ` · ${parcel.shelf}` : ""}
+        </Label>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={t.muted} />
+    </Pressable>
   );
+  return grouped ? row : <Card spacing="compact">{row}</Card>;
 }
 export function CollectScanHome({
   state,
@@ -259,7 +260,7 @@ export function CollectScanHome({
     verification = state.collectVerifications?.[user.id];
   return (
     <>
-      <Heading>ShopSure Collect</Heading>
+      <Heading>Collections</Heading>
       <CollectCentre user={user} onShift={onShift} />
       {receiving && (
         <CollectAction
@@ -365,22 +366,31 @@ export function CollectParcelList({
         onChangeText={onSearch}
         autoCapitalize="none"
       />
-      <Row>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8 }}
+      >
         {options.map(([value, title]) => (
           <Button
             key={value}
             title={`${title} (${parcels.filter((p: any) => value === "ALL" || p.collectStatus === value).length})`}
             shape="pill"
             selected={filter === value}
-            variant={filter === value ? "primary" : "secondary"}
+            variant={filter === value ? "primary" : "outline"}
             onPress={() => onFilter(value)}
           />
         ))}
-      </Row>
+      </ScrollView>
       {shown.length ? (
-        shown.map((p: any) => (
-          <CollectParcelCard key={p.parcelId} parcel={p} onOpen={onOpen} />
-        ))
+        <Card spacing="compact">
+          {shown.map((p: any, index: number) => (
+            <View key={p.parcelId}>
+              {index > 0 && <ParcelSeparator />}
+              <CollectParcelCard grouped parcel={p} onOpen={onOpen} />
+            </View>
+          ))}
+        </Card>
       ) : (
         <CollectEmpty
           title="No matching parcels"
@@ -487,7 +497,11 @@ export function CollectHistory({ state, user, parcels, onOpen }: any) {
         onChangeText={setSearch}
         autoCapitalize="none"
       />
-      <Row>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8 }}
+      >
         {[
           ["ALL", "All"],
           ["RELEASED", "Collected"],
@@ -500,47 +514,52 @@ export function CollectHistory({ state, user, parcels, onOpen }: any) {
             title={title}
             shape="pill"
             selected={filter === value}
-            variant={filter === value ? "primary" : "secondary"}
+            variant={filter === value ? "primary" : "outline"}
             onPress={() => setFilter(value)}
           />
         ))}
-      </Row>
-      {records.map((record: any) => (
-        <Card key={record.key} spacing="compact">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="View parcel and receipts"
-            accessibilityHint={`${parcelReference(record.parcelId)}. ${record.title}. ${stamp(record.at)}`}
-            onPress={() => onOpen(record.parcelId)}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              minHeight: 72,
-              paddingHorizontal: 8,
-            }}
-          >
-            <Ionicons
-              name={
-                record.type === "RELEASED"
-                  ? "checkmark-circle-outline"
-                  : record.type === "STORED"
-                    ? "file-tray-outline"
-                    : "time-outline"
-              }
-              size={23}
-              color={t.primary}
-            />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Label strong>{parcelReference(record.parcelId)}</Label>
-              <Label meta>
-                {record.title} · {stamp(record.at)}
-              </Label>
+      </ScrollView>
+      {!!records.length && (
+        <Card spacing="compact">
+          {records.map((record: any, index: number) => (
+            <View key={record.key}>
+              {index > 0 && <ParcelSeparator />}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="View parcel and receipts"
+                accessibilityHint={`${parcelReference(record.parcelId)}. ${record.title}. ${stamp(record.at)}`}
+                onPress={() => onOpen(record.parcelId)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  minHeight: 72,
+                  paddingHorizontal: 8,
+                }}
+              >
+                <Ionicons
+                  name={
+                    record.type === "RELEASED"
+                      ? "checkmark-circle-outline"
+                      : record.type === "STORED"
+                        ? "file-tray-outline"
+                        : "time-outline"
+                  }
+                  size={23}
+                  color={t.primary}
+                />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Label strong>{parcelReference(record.parcelId)}</Label>
+                  <Label meta>
+                    {record.title} · {stamp(record.at)}
+                  </Label>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={t.muted} />
+              </Pressable>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={t.muted} />
-          </Pressable>
+          ))}
         </Card>
-      ))}
+      )}
       {!records.length && (
         <CollectEmpty
           title="No activity matches these filters"
@@ -548,11 +567,17 @@ export function CollectHistory({ state, user, parcels, onOpen }: any) {
           onPress={() => {
             setSearch("");
             setFilter("ALL");
+            setPeriod("All dates");
+            setCutoff(0);
           }}
         />
       )}
     </>
   );
+}
+function ParcelSeparator() {
+  const t = useTokens();
+  return <View style={{ borderTopWidth: 1, borderColor: t.border }} />;
 }
 function ParcelFact({
   label,

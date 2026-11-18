@@ -1941,13 +1941,13 @@ button.op-metric:hover .op-metric-arrow {
     min-width: 0;
   }
   .op-toolbar > select {
-    flex: 1;
-    min-width: 0;
-    font-size: 11px;
+    flex: 1 1 10rem;
+    min-width: min(100%, 10rem);
+    font-size: 12px;
   }
   .op-toolbar > .op-button {
-    flex: 1;
-    font-size: 11px;
+    flex: 0 0 auto;
+    font-size: 12px;
   }
   .op-page-actions {
     align-items: flex-start;

@@ -1,5 +1,5 @@
 import { BrandLogo } from "./ui";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   ScrollView,
@@ -187,6 +187,7 @@ export function ProductTile({ product: p }: { product: Product }) {
   const t = useTokens(),
     { state, mutate, busy } = useDemo();
   const [error, setError] = useState("");
+  const savingWish = useRef(false);
   const [quick, setQuick] = useState(false),
     [added, setAdded] = useState(false);
   const saved = !!state?.wishlists[owner(state)]?.includes(p.id);
@@ -194,6 +195,22 @@ export function ProductTile({ product: p }: { product: Product }) {
   const availableSizeCount = new Set(
     p.variants.filter((v) => v.stock > 0 && !v.stockHold).map((v) => v.size),
   ).size;
+  const saveWish = async () => {
+    if (!canShop(state)) {
+      customerAction(state, { next: "save-wishlist", productId: p.id });
+      return;
+    }
+    if (busy || savingWish.current) return;
+    savingWish.current = true;
+    setError("");
+    try {
+      await mutate((s) => toggleWish(s, p.id));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      savingWish.current = false;
+    }
+  };
   return (
     <View style={{ flex: 1, gap: 8 }}>
       <View>
@@ -209,17 +226,7 @@ export function ProductTile({ product: p }: { product: Product }) {
             name={saved ? "heart" : "heart-outline"}
             label={`${saved ? "Unsave" : "Save"} ${p.name}`}
             selected={saved}
-            onPress={() => {
-              if (!canShop(state))
-                customerAction(state, {
-                  next: "save-wishlist",
-                  productId: p.id,
-                });
-              else if (!busy)
-                void mutate((s) => toggleWish(s, p.id)).catch((e) =>
-                  setError(e.message),
-                );
-            }}
+            onPress={() => void saveWish()}
           />
         </View>
         {(p.originalCents || p.isNew) && (
@@ -335,7 +342,7 @@ export function ProductTile({ product: p }: { product: Product }) {
           }}
         />
       )}
-      {error && <Notice message={error} />}
+      {error && <Notice message={error} retry={() => void saveWish()} />}
     </View>
   );
 }

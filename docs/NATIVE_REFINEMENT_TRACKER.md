@@ -11,9 +11,10 @@ Collect now follows the rendered four-tab prototype, with focused scanning,
 compact search/lists, parcel journey/receipts, capacity-checked storage moves,
 profile/settings and actual staff notifications. The temporary staff QA avatar
 was saved/reopened/removed; final shelf A-02 is restored through two real moves.
-81 native / 113 web / 16 core tests, TypeScript/native lint and C1-C4/audit pass.
-See the role visual audits for precise evidence. Fresh signed-in customer release
-and final responsive Operations/Control review remain; no blanket completion claim.
+83 native / 113 web / 16 core tests, TypeScript/native lint and C1-C4/audit pass.
+See the role visual audits for precise evidence. Fresh PB-0004 signed-in customer release passed, including wrong-PIN and
+used-code rejection, final receipt and nine-event timeline. Final error/theme
+phone refresh and responsive Operations/Control review remain; no blanket completion claim.
 The older sections below are chronological checkpoints, not current blockers.
 
 Latest steering: remove the category tray from Customer Shop; match Categories to

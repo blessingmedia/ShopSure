@@ -26,7 +26,7 @@ import {
 import { StudioBadge } from "./studio-products";
 import { CredentialQR } from "./qr";
 
-const shortReference = (id: string) =>
+export const shortReference = (id: string) =>
   id.startsWith("ORDER-")
     ? `Order ${id.slice(-8).toUpperCase()}`
     : id.replace("SS-STUDIO-", "SS-");

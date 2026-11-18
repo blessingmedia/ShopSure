@@ -515,6 +515,23 @@ test("currency save failure retries the requested currency", async () => {
   await waitFor(() => expect(mockState.displayCurrency).toBe("ZWG"));
 });
 
+test("product card wishlist retry clears the error and never adds to bag", async () => {
+  mockState = switchProfile(mockState, "customer-demo", true);
+  const product = mockState.catalog.find(
+    (p: any) => p.id === "tailored-blazer",
+  );
+  await render(<ProductTile product={product} />);
+  mockMutate.mockRejectedValueOnce(Error("Wishlist could not be saved."));
+  await fireEvent.press(screen.getByLabelText("Save Emerald Tailored Blazer"));
+  await screen.findByText("Wishlist could not be saved.");
+  await fireEvent.press(screen.getByText("Retry"));
+  await waitFor(() =>
+    expect(mockState.wishlists["customer-demo"]).toContain(product.id),
+  );
+  expect(screen.queryByText("Wishlist could not be saved.")).toBeNull();
+  expect(mockState.baskets["customer-demo"] || []).toHaveLength(0);
+});
+
 test("guest quick add requires a real available size and keeps browsing in place", async () => {
   await render(
     <ProductTile
@@ -1127,6 +1144,26 @@ test("Collect starts with a focused collection entry and separates incoming scan
   expect(screen.queryByLabelText("Customer collection code")).toBeNull();
 });
 
+test("Collect scan rejection has one inline error and retries the entered code", async () => {
+  mockState = switchProfile(mockState, "pickup-demo", true);
+  const message = "This collection code has already been used.";
+  mockMutate
+    .mockRejectedValueOnce(Error(message))
+    .mockRejectedValueOnce(Error(message));
+  await render(<CollectWorkspace />);
+  await fireEvent.press(screen.getByText("Open scanner"));
+  await fireEvent.changeText(
+    screen.getByLabelText("Customer collection code"),
+    "QA-USED-CODE",
+  );
+  await fireEvent.press(screen.getByText("Verify manual code"));
+  await screen.findByText(message);
+  expect(screen.getAllByText(message)).toHaveLength(1);
+  await fireEvent.press(screen.getByText("Retry"));
+  await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(2));
+  expect(screen.getAllByText(message)).toHaveLength(1);
+});
+
 test("Collect parcel search filters only the assigned centre and clears without losing records", async () => {
   mockState = switchProfile(mockState, "pickup-demo", true);
   mockState.parcels = [
@@ -1290,6 +1327,10 @@ test("Collect All dates is reachable and reveals older centre activity", async (
   await render(<CollectWorkspace />);
   await fireEvent.press(screen.getByRole("tab", { name: "History" }));
   expect(screen.queryByText("QA-OLDER-PARCEL")).toBeNull();
+  await fireEvent.press(screen.getByText("Show all activity"));
+  expect(screen.getByText("QA-OLDER-PARCEL")).toBeTruthy();
+  await fireEvent.press(screen.getByText("All dates"));
+  await fireEvent.press(screen.getByText("Last 7 days"));
   await fireEvent.press(screen.getByText("Last 7 days"));
   await fireEvent.press(screen.getByText("All dates"));
   expect(screen.getByText("QA-OLDER-PARCEL")).toBeTruthy();

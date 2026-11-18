@@ -1,5 +1,21 @@
 # Native migration verification
 
+Latest build checks: native TypeScript/lint, C1-C4/audit and Android Hermes export
+pass (1,995 modules / 5 MB / 70 assets). Web production build also passes
+(2,489 modules; existing ReUI directives/chunk-size warnings). Expo Doctor initially hit a remote TLS
+schema lookup failure; its normal retry passed 20/20. Responsive web navigation
+and visual review are recorded in RESPONSIVE_WORKSPACES_VISUAL_AUDIT.md.
+
+## 18 November - fresh cross-role collection regression
+
+New physical order FC952F24 / PB-0004 completed customer checkout, retailer and
+courier independent handover, actual hub movements, Gweru receiving/storage,
+wrong-PIN rejection, correct release and used-code rejection. Customer receipt
+C888EE87 and all nine events reopened. See CUSTOMER_E2E_ACCEPTANCE.md for exact
+references, evidence and final-presentation checks still pending. 83 native tests
+pass; web 113/core 16 remain passing. No shared domain/dependency changes here.
+
+
 ## Collect prototype refinement checkpoint
 
 Collect's Scan, Parcels, parcel detail/journey, receiving, focused relocation,

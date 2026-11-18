@@ -1,10 +1,50 @@
 # Customer acceptance - device evidence
 
+Latest build checks: native TypeScript/lint, C1-C4/audit and Android Hermes export
+pass (1,995 modules / 5 MB / 70 assets). Expo Doctor initially hit a remote TLS
+schema lookup failure; its normal retry passed 20/20. Responsive web navigation
+and visual review are recorded in RESPONSIVE_WORKSPACES_VISUAL_AUDIT.md.
+
 16 November 2026. Physical Samsung SM-S928N, Android 17, Expo Go SDK 58;
 USB ADB / Metro 8081. No demo database reset and no direct runtime-state edits.
 Customer demo journeys and the final welcome review are verified. This is an
 engineering checkpoint for the local Android demo, not pixel-perfect or
 production/backend certification. Expanded other-dashboard work remains open.
+
+## Current status - 18 November
+
+This section supersedes the historical SDK/count and remaining-role notes below.
+Customer, Retailer, Courier and Collect visual checkpoints are now implemented;
+see their role visual audits. Final responsive Operations/Control review remains.
+
+A fresh signed-in physical journey used order
+`ORDER-f0cf764d-0e48-4646-951d-0509fc952f24`, M/Emerald x1, pickup PB-0004.
+Normal phone taps completed quick add, US$45 items + US$8 configured 276 km
+Harare-Gweru quote = US$53 demo checkout, availability, ready for pickup,
+assigned courier verification/inspection and independent retailer acknowledgment.
+The actual hub drop-off, packaged collection, inter-hub transfer and Gweru arrival
+used existing shared commands and explicit development-only receiver controls.
+Gweru staff verified incoming code, inspected one package and physically stored
+it on available A-01; occupied A-02 was unavailable. The owning customer then saw
+Ready to collect and eight real updates. A wrong PIN failed without release;
+correct separate PIN released once. My Orders now shows Collected, receipt
+C888EE87 and all nine actual updates. Reused code was rejected. No database reset,
+account reassignment, arbitrary record edit, payment or real parcel delivery.
+
+Evidence: `verification/native-customer/after/final-checkout-review-dark.png`,
+`final-order-confirmed-dark.png`, `final-ready-tracking-dark.png`,
+`final-collected-receipt-dark.png`, `final-all-nine-updates-dark.png`;
+`verification/native-courier/after/final-gweru-receiver-pending-light.png`;
+`verification/native-collect/after/final-order-stored-light.png`,
+`final-wrong-pin-blocked-light.png`, `final-release-receipt-light.png`,
+`final-used-code-rejected-light.png`. No collector PIN or personal photograph is saved in evidence.
+
+83 native / 113 web / 16 shared-core tests pass. Wishlist card failure/retry and
+history reset regressions protect the final polish. The used-code test exposed
+duplicate error messages; error ownership is now scoped to its form and tested.
+Physical confirmation of that final error treatment and refreshed Dark grouped
+lists is pending while the phone is outside ShopSure. Earlier physical results
+above remain valid; this is not a blanket pixel-perfect/all-dashboard certificate.
 
 ## Current status - 17 November
 

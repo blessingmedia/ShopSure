@@ -50,6 +50,7 @@ export function CollectWorkspace() {
     [pin, setPin] = useState(""),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
+    [errorSlot, setErrorSlot] = useState("page"),
     [notice, setNotice] = useState("");
   const pending = useRef(false);
   useFocusEffect(
@@ -100,21 +101,24 @@ export function CollectWorkspace() {
   }
   const p = parcels.find((p) => p.parcelId === selected),
     onShift = state.collectShifts?.[user.id] !== false;
-  const act = async (fn: any) => {
+  const act = async (fn: any, reportError = true) => {
     if (pending.current) throw Error("A handover action is already saving.");
     pending.current = true;
+    setError("");
     try {
       const next = await mutate(fn);
       setError("");
       return next;
     } catch (e) {
-      setError((e as Error).message);
+      if (reportError) setError((e as Error).message);
       throw e;
     } finally {
       pending.current = false;
     }
   };
-  const run = (fn: any, success?: string) => {
+  const localAct = (fn: any) => act(fn, false);
+  const run = (fn: any, success?: string, slot = "page") => {
+    setErrorSlot(slot);
     void act(fn)
       .then(() => {
         if (success) setNotice(success);
@@ -186,7 +190,7 @@ export function CollectWorkspace() {
       {((tab !== "Scan" && tab !== "Profile") || selected || scanMode) && (
         <CollectCentre user={user} onShift={onShift} />
       )}
-      {error && (
+      {error && errorSlot === "page" && (
         <Notice
           message={error}
           retry={() => {
@@ -340,7 +344,7 @@ export function CollectWorkspace() {
                     purpose="Incoming parcel credential (not a customer collection code)"
                     manualLabel="Incoming parcel code"
                     onCode={async (code) => {
-                      const next = await act((s: any) =>
+                      const next = await localAct((s: any) =>
                         Collect.identifyIncoming(s, user, code, context()),
                       );
                       open(next.collectReceiving[user.id].parcelId);
@@ -355,7 +359,7 @@ export function CollectWorkspace() {
                     purpose="Customer collection credential (not an incoming code)"
                     manualLabel="Customer collection code"
                     onCode={async (code) => {
-                      const next = await act((s: any) =>
+                      const next = await localAct((s: any) =>
                         Collect.verifyCollection(
                           s,
                           user,
@@ -433,7 +437,7 @@ export function CollectWorkspace() {
                           purpose="Incoming parcel credential"
                           manualLabel="Incoming parcel code"
                           onCode={async (code) => {
-                            await act((s: any) =>
+                            await localAct((s: any) =>
                               Collect.identifyIncoming(
                                 s,
                                 user,
@@ -492,7 +496,9 @@ export function CollectWorkspace() {
                             "stored",
                             "Physically placed in the selected storage location",
                           )}
-                          {error && <Notice message={error} />}
+                          {error && errorSlot === "receiving" && (
+                            <Notice message={error} />
+                          )}
                           <CollectAction
                             title="Confirm receipt and storage"
                             disabled={busy || !onShift}
@@ -512,6 +518,7 @@ export function CollectWorkspace() {
                                     context(),
                                   ),
                                 "Received and stored. Ready for collection.",
+                                "receiving",
                               )
                             }
                           />
@@ -529,7 +536,7 @@ export function CollectWorkspace() {
                           purpose="Customer collection credential"
                           manualLabel="Customer collection code"
                           onCode={async (code) => {
-                            await act((s: any) =>
+                            await localAct((s: any) =>
                               Collect.verifyCollection(
                                 s,
                                 user,
@@ -562,7 +569,9 @@ export function CollectWorkspace() {
                             secureTextEntry
                             keyboardType="number-pad"
                           />
-                          {error && <Notice message={error} />}
+                          {error && errorSlot === "release" && (
+                            <Notice message={error} />
+                          )}
                           <CollectAction
                             title="Confirm parcel release"
                             disabled={busy || !onShift}
@@ -575,14 +584,17 @@ export function CollectWorkspace() {
                                   {
                                     text: "Release",
                                     onPress: () =>
-                                      run((s: any) =>
-                                        Collect.releaseParcel(
-                                          s,
-                                          user,
-                                          p.parcelId,
-                                          { ...checks, holderAnswer: pin },
-                                          context(),
-                                        ),
+                                      run(
+                                        (s: any) =>
+                                          Collect.releaseParcel(
+                                            s,
+                                            user,
+                                            p.parcelId,
+                                            { ...checks, holderAnswer: pin },
+                                            context(),
+                                          ),
+                                        undefined,
+                                        "release",
                                       ),
                                   },
                                 ],
@@ -603,7 +615,7 @@ export function CollectWorkspace() {
                 parcel={p}
                 busy={busy}
                 onMove={async (input: any) => {
-                  const next = await act((s: any) =>
+                  const next = await localAct((s: any) =>
                     Collect.relocateCollectParcel(
                       s,
                       user,
@@ -628,19 +640,23 @@ export function CollectWorkspace() {
                     onChangeText={setReason}
                     multiline
                   />
+                  {error && errorSlot === "issue" && <Notice message={error} />}
                   <CollectAction
                     title="Report issue and hold parcel"
                     variant="secondary"
                     disabled={busy}
                     onPress={() =>
-                      run((s: any) =>
-                        Collect.reportCollectIssue(
-                          s,
-                          user,
-                          p.parcelId,
-                          { reason: "Other issue", notes: reason },
-                          context(),
-                        ),
+                      run(
+                        (s: any) =>
+                          Collect.reportCollectIssue(
+                            s,
+                            user,
+                            p.parcelId,
+                            { reason: "Other issue", notes: reason },
+                            context(),
+                          ),
+                        undefined,
+                        "issue",
                       )
                     }
                   />
