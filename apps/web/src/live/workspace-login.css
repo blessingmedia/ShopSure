@@ -340,8 +340,10 @@
   }
 
   .workspace-login-footer p {
+    max-width: 100%;
     padding: 0;
     text-align: center;
+    text-wrap: pretty;
   }
 
   .workspace-login .workspace-login-submit {
