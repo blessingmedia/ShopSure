@@ -10,6 +10,12 @@
 8. Rebuild independently with VITE_SHOPSURE_WORKSPACE=operator or control and VITE_API_BASE_URL set to the exact API origin. Run `npm run build -w @shopsure/web -- --outDir dist-operator` or use dist-control. Deploy the corresponding build to its Pages project. Export the Expo demo with EXPO_PUBLIC_API_URL set. Check that sign-in, app restart, logout, auth denial and the sandbox flow all pass on target browsers and an Expo device.
 9. Review logs and measure CPU, memory, disk and health when idle and during a checkout and rollout. Enable Easypanel automatic deployment once the initial revision and end-to-end checks are green. Clean aged unused Docker build cache only with a bounded age filter. Never prune volumes.
 
+## Protected owner setup on the VPS
+
+- Generate a user API key with access to the shopsure project in Easypanel under Settings → Server → Users. Enter it with `sudoedit /etc/shopsure/easypanel-api-key` on the VPS. The file is owned by root with mode 600.
+- Run `sudo rclone --config /etc/shopsure/rclone.conf config` and authorize the dedicated Google account for a Drive remote named gdrive. Ensure the file is root-owned and mode 600. Enter a strong Restic password with `sudoedit /etc/shopsure/restic-password` and keep a separate copy in the owner’s password manager.
+- The VPS-local rehearsal repository is separate from `rclone:gdrive:shopsure-prod-restic`. Verify the offsite repository before scheduling backups or applying the live schema migrations.
+
 ## Generated hostname migration
 
 - Provision the API, operator, control, and landing domains with TLS. Configure public link and metadata origins in the landing project.
