@@ -16,6 +16,9 @@
   - `040-discovery-and-operations.sql`: `ef122e6a08043cf2e8edf657c21062f8e8ddc1c269eaad33231375a5955d58be`
 - WSL has a running PostgreSQL 16 cluster and `psql`; no PostgreSQL 18 binaries or Docker command are installed. The corrected release regression requires exactly PostgreSQL 18.7 (`server_version_num = 180007`). No new PostgreSQL rehearsal was run against the incompatible 16 server.
 - No SSH host alias/configuration or active SSH agent was found in the local inspection. No production credential or private key material was read or emitted.
+- Read-only source inspection confirms the API still reads/writes the legacy `shopsure.*` schema; no `ss_next` integration adapter was found in the API source. Its Better Auth membership lookup is single-row per user, so it does not implement the proposed multi-role grant model.
+- The current legacy checkout snapshots price from `base_minor + markup_minor` and immediately decrements variant stock. The Paynow initiation path stores the poll URL only after a successful response. If initiation is ambiguous, the order remains `awaiting_payment` with stock already deducted and no poll URL available to the reconcile endpoint. No automatic expiry/release path was found in the inspected API/migrations. These are source-review findings only; no runtime reproduction was performed.
+- Legacy orders do not store an explicit currency. The candidate schema has currency-aware structures, but the API does not yet use them. This requires a policy and integration gate before historical or new payment amounts can be treated as commercially authoritative.
 
 ## Current gate
 
