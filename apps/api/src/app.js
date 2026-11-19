@@ -48,6 +48,14 @@ const fulfillment = z.discriminatedUnion("action", [
 ]);
 const markup = z.strictObject({ minor: z.number().int().min(0).max(1000000) });
 const emptyObject = z.strictObject({});
+const staffProfile = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{Cc}]+$/u),
+});
 const handoffStart = z.strictObject({ state: z.uuid() });
 const handoffRedeem = z.strictObject({
   state: z.uuid(),
@@ -272,6 +280,43 @@ export function createApp({
     const actor = await identity(c, roles);
     return c.json({ role: actor.role });
   });
+
+  async function staffAccount(c) {
+    const workspace = staffOrigin(c);
+    const headers = authHeaders(c);
+    const current = await auth.api.getSession({ headers });
+    if (!current) throw new HttpError(401, "authentication_required");
+    const { role } = await membership(pool, current.user.id);
+    if (staffWorkspace[role] !== workspace)
+      throw new HttpError(403, "access_denied");
+    return { current, role, headers };
+  }
+
+  app.get("/api/staff/account", async (c) => {
+    const { current, role } = await staffAccount(c);
+    return c.json({
+      name: current.user.name,
+      email: current.user.email,
+      role,
+      session: {
+        startedAt: current.session.createdAt,
+        expiresAt: current.session.expiresAt,
+      },
+    });
+  });
+  app.post("/api/staff/account", async (c) => {
+    const { headers } = await staffAccount(c);
+    const { name } = await json(c, staffProfile);
+    await auth.api.updateUser({ headers, body: { name } });
+    return c.json({ name });
+  });
+  app.post("/api/staff/account/sign-out-others", async (c) => {
+    const { headers } = await staffAccount(c);
+    await json(c, emptyObject);
+    await auth.api.revokeOtherSessions({ headers });
+    return c.json({ ok: true });
+  });
+
   app.get("/api/cart", async (c) => {
     const actor = await identity(c, ["customer"]);
     return c.json(await cart(pool, actor.userId));

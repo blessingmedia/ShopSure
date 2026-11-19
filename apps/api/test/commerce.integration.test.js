@@ -274,6 +274,81 @@ test(
       assert.ok(transferredCookie);
       assert.equal(transferredCookie.split(";")[0], cookie.split(";")[0]);
     }
+    const accountPath = "/api/staff/account";
+    const controlOrigin = "https://control.example";
+    const readAccount = (cookie, origin = controlOrigin) =>
+      request(accountPath, { cookie, origin });
+    assert.equal((await readAccount(undefined)).status, 401);
+    assert.equal((await readAccount(customer)).status, 403);
+    assert.equal(
+      (await readAccount(admin, "https://operator.example")).status,
+      403,
+    );
+    const profile = await (await readAccount(admin)).json();
+    assert.deepEqual(Object.keys(profile).sort(), [
+      "email",
+      "name",
+      "role",
+      "session",
+    ]);
+    assert.equal(profile.email, accounts.admin.PROVISION_EMAIL);
+    assert.equal(profile.role, "admin");
+    assert.deepEqual(Object.keys(profile.session).sort(), [
+      "expiresAt",
+      "startedAt",
+    ]);
+    const patchProfile = (body) =>
+      request(accountPath, {
+        method: "POST",
+        cookie: admin,
+        origin: controlOrigin,
+        body,
+      });
+    assert.equal(
+      (
+        await patchProfile({
+          name: "Changes only the name",
+          role: "superadmin",
+        })
+      ).status,
+      400,
+    );
+    assert.equal((await patchProfile({ name: "  " })).status, 400);
+    const saved = await patchProfile({
+      name: "  Updated demonstration name  ",
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(await saved.json(), {
+      name: "Updated demonstration name",
+    });
+    assert.equal(
+      (await (await readAccount(admin)).json()).name,
+      "Updated demonstration name",
+    );
+    peer++;
+    unusedTokens.add("second-admin-session");
+    const second = await login(staffPath, accounts.admin, {
+      origin: "https://operator.example",
+      captchaToken: "second-admin-session",
+    });
+    assert.equal(second.status, 200);
+    const secondCookie = second.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    const revoke = await request(`${accountPath}/sign-out-others`, {
+      method: "POST",
+      cookie: admin,
+      origin: controlOrigin,
+      body: {},
+    });
+    assert.equal(revoke.status, 200);
+    assert.equal(
+      (await request("/api/me", { cookie: secondCookie })).status,
+      401,
+    );
+    assert.equal((await request("/api/me", { cookie: admin })).status, 200);
+    assert.equal((await request("/api/me", { cookie: operator })).status, 200);
     assert.deepEqual(
       await (await request("/api/me", { cookie: customer })).json(),
       { role: "customer" },
