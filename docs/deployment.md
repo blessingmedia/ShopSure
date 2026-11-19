@@ -39,8 +39,8 @@ To restage the current image if the registry is absent, run these commands on th
 ```bash
 docker run --rm -d --name shopsure-release-registry --memory 256m --cpus 0.5 \
   --publish 127.0.0.1:5001:5000 registry:3
-docker tag shopsure-api:7b0dae9 127.0.0.1:5001/shopsure-api:7b0dae9
-docker push 127.0.0.1:5001/shopsure-api:7b0dae9
+docker tag shopsure-api:b208f28 127.0.0.1:5001/shopsure-api:b208f28
+docker push 127.0.0.1:5001/shopsure-api:b208f28
 ```
 
 After pulling, compare the release digest with the service map. Review the live health endpoints and deployment logs before changing the primary route or shipping a client update.
