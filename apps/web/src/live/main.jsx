@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WorkspaceLogin, loginVariants } from "./WorkspaceLogin";
+import { StaffVerificationError } from "./staff-verification";
 import "../styles.css";
 import "../theme/primitives.css";
 
@@ -13,6 +14,7 @@ const apiOrigin = import.meta.env.VITE_API_BASE_URL;
 const control = import.meta.env.VITE_SHOPSURE_WORKSPACE === "control";
 const variant = loginVariants[control ? "control" : "operations"];
 const { title, roles: accepted } = variant;
+const staffSignIn = "/api/auth/staff/sign-in/email";
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -22,7 +24,7 @@ class WorkspaceUnavailable extends Error {
   retryable = true;
 }
 
-async function api(path, body) {
+async function api(path, body, captchaToken) {
   if (!apiOrigin)
     throw new WorkspaceUnavailable(
       "The ShopSure API address has not been configured.",
@@ -34,6 +36,7 @@ async function api(path, body) {
       headers: {
         "Content-Type": "application/json",
         "X-ShopSure-Request": "1",
+        ...(captchaToken && { "X-Captcha-Response": captchaToken }),
       },
       body: JSON.stringify(body),
     }),
@@ -44,22 +47,26 @@ async function api(path, body) {
   });
   if (response.status === 401 && path === "/api/me") return null;
   if (response.status === 403 && path === "/api/me") return { role: null };
-  if (
-    response.status >= 500 &&
-    (path === "/api/me" || path === "/api/auth/sign-in/email")
-  )
-    throw new WorkspaceUnavailable(
-      "ShopSure is temporarily unavailable. Please retry.",
-    );
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
+    if (
+      path === staffSignIn &&
+      ["MISSING_RESPONSE", "VERIFICATION_FAILED", "UNKNOWN_ERROR"].includes(
+        error.code,
+      )
+    )
+      throw new StaffVerificationError();
+    if (response.status >= 500 && (path === "/api/me" || path === staffSignIn))
+      throw new WorkspaceUnavailable(
+        "ShopSure is temporarily unavailable. Please retry.",
+      );
     if (error.error === "invalid_pickup_code")
       throw new Error("Check the pickup code and try again.");
     if (response.status === 409)
       throw new Error("This order has changed. Refresh and try again.");
     if (response.status === 429)
       throw new Error("Too many attempts. Wait before trying again.");
-    if (path === "/api/auth/sign-in/email" && response.status < 500) {
+    if (path === staffSignIn) {
       throw new Error("The email or password was not accepted.");
     }
     throw new Error("ShopSure could not complete this request. Please retry.");
@@ -219,8 +226,8 @@ function Workspace() {
     void refresh();
   }, [refresh]);
 
-  async function signIn(credentials) {
-    await api("/api/auth/sign-in/email", credentials);
+  async function signIn(credentials, token) {
+    await api(staffSignIn, credentials, token);
     const result = await api("/api/me");
     if (!result)
       throw new Error(

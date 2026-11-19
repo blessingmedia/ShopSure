@@ -19,6 +19,7 @@ const config = readConfig({
   BETTER_AUTH_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
   TRUSTED_ORIGINS: "https://operator.example,shopsure://",
+  TURNSTILE_SECRET_KEY: "fixture-turnstile-key",
   PAYNOW_MODE: "sandbox",
   PAYNOW_INTEGRATION_ID: "123",
   PAYNOW_INTEGRATION_KEY: randomBytes(32).toString("hex"),
@@ -121,6 +122,7 @@ test(
         type = "application/json",
         origin,
         expoOrigin,
+        captchaToken,
       } = {},
     ) =>
       app.request(path, {
@@ -129,6 +131,7 @@ test(
           ...(cookie && { cookie }),
           ...(origin && { origin }),
           ...(expoOrigin && { "expo-origin": expoOrigin }),
+          ...(captchaToken && { "x-captcha-response": captchaToken }),
           ...(body !== undefined && {
             "content-type": type,
             "x-shopsure-request": "1",
@@ -142,17 +145,76 @@ test(
               : body,
       });
     const authPath = "/api/auth/sign-in/email";
-    const cookies = {};
-    for (const [role, account] of Object.entries(accounts)) {
-      peer++;
-      const response = await request(authPath, {
+    const staffPath = "/api/auth/staff/sign-in/email";
+    const unusedTokens = new Set();
+    let verificationCalls = 0;
+    t.mock.method(globalThis, "fetch", async (input, options) => {
+      assert.equal(
+        String(input),
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      );
+      const { secret, response } = JSON.parse(options.body);
+      assert.equal(secret, config.TURNSTILE_SECRET_KEY);
+      verificationCalls++;
+      if (response === "offline") throw new Error("provider offline");
+      return Response.json({
+        success:
+          unusedTokens.delete(response) ||
+          ["wrong-host", "wrong-action"].includes(response),
+        hostname:
+          response === "wrong-host" ? "other.example" : "operator.example",
+        action: response === "wrong-action" ? "signup" : "staff-login",
+        "error-codes": ["timeout-or-duplicate"],
+      });
+    });
+    const login = (path, account, options) =>
+      request(path, {
         method: "POST",
-        ...(role === "customer" && { expoOrigin: "shopsure://" }),
         body: {
           email: account.PROVISION_EMAIL,
           password: account.PROVISION_PASSWORD,
         },
+        ...options,
       });
+    const rejectedLogin = async (status, code, token) => {
+      peer++;
+      const response = await login(staffPath, accounts.admin, {
+        origin: "https://operator.example",
+        captchaToken: token,
+      });
+      assert.equal(response.status, status);
+      assert.equal((await response.json()).code, code);
+      assert.equal(response.headers.get("set-cookie"), null);
+    };
+    await rejectedLogin(400, "MISSING_RESPONSE");
+    assert.equal(verificationCalls, 0);
+    for (const token of ["invalid", "wrong-host", "wrong-action"]) {
+      await rejectedLogin(403, "VERIFICATION_FAILED", token);
+    }
+    await rejectedLogin(500, "UNKNOWN_ERROR", "offline");
+    peer++;
+    const unverifiedStaff = await login(authPath, accounts.admin, {
+      expoOrigin: "shopsure://",
+    });
+    assert.equal(unverifiedStaff.status, 401);
+    assert.equal(
+      (await unverifiedStaff.json()).code,
+      "INVALID_EMAIL_OR_PASSWORD",
+    );
+    assert.equal(unverifiedStaff.headers.get("set-cookie"), null);
+
+    const cookies = {};
+    for (const [role, account] of Object.entries(accounts)) {
+      peer++;
+      const staff = role !== "customer";
+      if (staff) unusedTokens.add(role);
+      const response = await login(
+        staff ? staffPath : authPath,
+        account,
+        staff
+          ? { origin: "https://operator.example", captchaToken: role }
+          : { expoOrigin: "shopsure://" },
+      );
       assert.equal(response.status, 200);
       assert.ok(
         response.headers
@@ -164,6 +226,8 @@ test(
         .map((value) => value.split(";")[0])
         .join("; ");
     }
+    assert.equal(unusedTokens.size, 0);
+    await rejectedLogin(403, "VERIFICATION_FAILED", "admin");
     const { customer, admin, retailer, pickup_operator: operator } = cookies;
     assert.deepEqual(
       await (await request("/api/me", { cookie: customer })).json(),

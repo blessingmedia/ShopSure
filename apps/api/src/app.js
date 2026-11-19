@@ -15,7 +15,12 @@ import {
   updateCart,
 } from "./commerce.js";
 import { transaction } from "./db.js";
-import { createAuth, HttpError, requireIdentity } from "./identity.js";
+import {
+  createAuth,
+  HttpError,
+  requireIdentity,
+  staffAuthBasePath,
+} from "./identity.js";
 import { createPayments } from "./payments.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
@@ -67,6 +72,7 @@ export function createApp({
 }) {
   const app = new Hono();
   const auth = createAuth(pool, config);
+  const staffAuth = createAuth(pool, config, { staff: true });
   const payments = createPayments(pool, config, fetcher);
   const storage = createLocalStorage(config.UPLOAD_ROOT);
   const smallBody = bodyLimit({
@@ -135,7 +141,11 @@ export function createApp({
           ? origin
           : "",
       credentials: true,
-      allowHeaders: ["Content-Type", "X-ShopSure-Request"],
+      allowHeaders: [
+        "Content-Type",
+        "X-ShopSure-Request",
+        "X-Captcha-Response",
+      ],
       allowMethods: ["GET", "POST", "PUT", "OPTIONS"],
     }),
   );
@@ -159,6 +169,10 @@ export function createApp({
   });
   app.get("/payments/return", (c) =>
     c.text("Return to ShopSure and refresh your orders to check your payment."),
+  );
+
+  app.post(`${staffAuthBasePath}/sign-in/email`, (c) =>
+    staffAuth.handler(new Request(c.req.raw, { headers: authHeaders(c) })),
   );
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => {

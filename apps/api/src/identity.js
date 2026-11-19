@@ -1,8 +1,23 @@
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
+import { captcha } from "better-auth/plugins";
 
-export function createAuth(database, config) {
+export const staffAuthBasePath = "/api/auth/staff";
+
+async function membership(database, userId) {
+  const { rows } = await database.query(
+    "select role, retailer_id, pickup_site_id from shopsure.memberships where user_id = $1",
+    [userId],
+  );
+  return rows[0] ?? { role: "customer" };
+}
+
+export function createAuth(database, config, { staff = false } = {}) {
   const production = config.NODE_ENV === "production";
+  const allowedHostnames = config.origins
+    .map((origin) => new URL(origin).hostname)
+    .filter(Boolean);
   return betterAuth({
     appName: "ShopSure",
     baseURL: config.BETTER_AUTH_URL,
@@ -18,8 +33,41 @@ export function createAuth(database, config) {
       minPasswordLength: 12,
       maxPasswordLength: 128,
     },
-    plugins: [expo()],
-    socialProviders: config.socialProviders,
+    ...(staff
+      ? {
+          basePath: staffAuthBasePath,
+          plugins: [
+            captcha({
+              provider: "cloudflare-turnstile",
+              secretKey: allowedHostnames.length
+                ? config.TURNSTILE_SECRET_KEY
+                : undefined,
+              endpoints: ["/sign-in/email"],
+              expectedAction: "staff-login",
+              allowedHostnames,
+            }),
+          ],
+        }
+      : {
+          plugins: [expo()],
+          socialProviders: config.socialProviders,
+          // The customer handler cannot establish staff sessions, regardless of request headers.
+          databaseHooks: {
+            session: {
+              create: {
+                before: async (session) => {
+                  const { role } = await membership(database, session.userId);
+                  if (role !== "customer") {
+                    throw new APIError("UNAUTHORIZED", {
+                      code: "INVALID_EMAIL_OR_PASSWORD",
+                      message: "Invalid email or password",
+                    });
+                  }
+                },
+              },
+            },
+          },
+        }),
     advanced: {
       cookiePrefix: "shopsure",
       useSecureCookies: production,
@@ -45,11 +93,10 @@ export class HttpError extends Error {
 export async function requireIdentity(auth, database, headers, allowed) {
   const session = await auth.api.getSession({ headers });
   if (!session) throw new HttpError(401, "authentication_required");
-  const { rows } = await database.query(
-    "select role, retailer_id, pickup_site_id from shopsure.memberships where user_id = $1",
-    [session.user.id],
+  const { role, retailer_id, pickup_site_id } = await membership(
+    database,
+    session.user.id,
   );
-  const { role, retailer_id, pickup_site_id } = rows[0] ?? { role: "customer" };
   if (!allowed.includes(role)) throw new HttpError(403, "access_denied");
   return {
     userId: session.user.id,

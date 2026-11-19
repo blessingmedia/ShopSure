@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import campaign from "./assets/workspace-campaign.webp";
+import { createStaffVerification } from "./staff-verification";
 import "./workspace-login.css";
 
 export const loginVariants = {
@@ -38,14 +39,19 @@ export function WorkspaceLogin({
   const [invalid, setInvalid] = useState({});
   const [failure, setFailure] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [interactive, setInteractive] = useState(false);
   const pending = useRef(false);
   const form = useRef(null);
   const errorSummary = useRef(null);
+  const widgetHost = useRef(null);
+  const verification = useRef(null);
   const problem = sessionError || failure;
 
   useEffect(() => {
     if (problem) errorSummary.current?.focus();
   }, [problem]);
+
+  useEffect(() => () => verification.current?.dispose(), []);
 
   function clearField(field) {
     setInvalid((errors) => ({ ...errors, [field]: undefined }));
@@ -78,10 +84,17 @@ export function WorkspaceLogin({
     pending.current = true;
     setBusy(true);
     try {
-      await onSignIn({ email, password });
+      verification.current ??= createStaffVerification(
+        widgetHost.current,
+        import.meta.env.VITE_TURNSTILE_SITE_KEY,
+        setInteractive,
+      );
+      const token = await verification.current.execute();
+      await onSignIn({ email, password }, token);
     } catch (error) {
       setFailure(error);
     } finally {
+      verification.current?.reset();
       pending.current = false;
       setBusy(false);
     }
@@ -199,6 +212,11 @@ export function WorkspaceLogin({
                   </div>
                 </>
               )}
+              <div
+                ref={widgetHost}
+                className="workspace-login-verification"
+                data-interactive={interactive || undefined}
+              />
               {problem && (
                 <div className="workspace-login-error">
                   <p ref={errorSummary} tabIndex={-1} role="alert">

@@ -16,7 +16,52 @@ const workspaces = {
   },
 };
 
+async function mockTurnstile(page, state) {
+  await page.route(
+    "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
+    (route) => {
+      if (state.scriptOffline) return route.abort("internetdisconnected");
+      return route.fulfill({
+        contentType: "text/javascript",
+        body: `
+          window.verification = { executions: 0, renders: 0, resets: 0 };
+          window.turnstile = {
+            render(host, options) {
+              window.verification.renders++;
+              window.verification.size = options.size;
+              window.verification.appearance = options.appearance;
+              window.verification.execution = options.execution;
+              window.verification.options = options;
+              return "staff-widget";
+            },
+            execute(host) {
+              const { options } = window.verification;
+              window.verification.executions++;
+              if (!${Boolean(state.interactive)}) {
+                options.callback("fixture-response-" + window.verification.executions);
+                return;
+              }
+              options["before-interactive-callback"]();
+              const button = document.createElement("button");
+              button.type = "button";
+              button.textContent = "Complete verification";
+              button.onclick = () => options["expired-callback"]();
+              host.replaceChildren(button);
+            },
+            reset() {
+              window.verification.resets++;
+              document.querySelector(".workspace-login-verification")?.replaceChildren();
+            },
+            remove() {},
+          };
+        `,
+      });
+    },
+  );
+}
+
 async function mockApi(page, state) {
+  await mockTurnstile(page, state);
   await page.route(
     (url) => url.pathname.startsWith("/api/"),
     async (route) => {
@@ -26,7 +71,8 @@ async function mockApi(page, state) {
         "access-control-allow-origin": request.headers().origin,
         "access-control-allow-credentials": "true",
         "access-control-allow-methods": "GET, POST, OPTIONS",
-        "access-control-allow-headers": "content-type, x-shopsure-request",
+        "access-control-allow-headers":
+          "content-type, x-shopsure-request, x-captcha-response",
       };
       if (request.method() === "OPTIONS")
         return route.fulfill({ status: 204, headers });
@@ -39,8 +85,11 @@ async function mockApi(page, state) {
           ? reply(200, { role: state.account })
           : reply(401, { error: "unauthenticated" });
       }
-      if (path === "/api/auth/sign-in/email") {
-        state.calls.push(request.postDataJSON());
+      if (path === "/api/auth/staff/sign-in/email") {
+        state.calls.push({
+          ...request.postDataJSON(),
+          captcha: request.headers()["x-captcha-response"],
+        });
         await state.hold;
         if (state.loginOffline) return route.abort("internetdisconnected");
         if (state.invalid)
@@ -87,6 +136,7 @@ test("workspace copy, layout, labels and contrast across the requested viewports
   await expect(
     page.getByRole("button", { name: /google|apple|register/i }),
   ).toHaveCount(0);
+  await expect(page.locator(".workspace-login-verification")).toBeHidden();
   const evidence = new URL(
     "../../../../docs/verification/workspace-login/",
     import.meta.url,
@@ -226,8 +276,15 @@ test("submits with Enter once, restores the session and logs out", async ({
     page.getByRole("heading", { name: variant.title, level: 1 }),
   ).toBeVisible();
   expect(state.calls).toEqual([
-    { email: "staff@example.test", password: "test-only-password" },
+    {
+      email: "staff@example.test",
+      password: "test-only-password",
+      captcha: "fixture-response-1",
+    },
   ]);
+  await expect
+    .poll(() => page.evaluate(() => window.verification.resets))
+    .toBeGreaterThan(0);
   await page.reload();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -251,12 +308,19 @@ test("focuses generic credentials errors and denies a role outside the workspace
   const error = page.getByRole("alert", { name: "" });
   await expect(error).toHaveText("The email or password was not accepted.");
   await expect(error).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => window.verification.resets))
+    .toBe(1);
   state.invalid = false;
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.getByText("This account does not have access to this workspace."),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Orders" })).toHaveCount(0);
+  expect(state.calls.map((call) => call.captcha)).toEqual([
+    "fixture-response-1",
+    "fixture-response-2",
+  ]);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(
     page.getByRole("heading", { name: "Welcome back" }),
@@ -291,4 +355,77 @@ test("retries session lookup and sign-in after network failure", async ({
   await expect(
     page.getByRole("heading", { name: variant.title }),
   ).toBeVisible();
+  expect(state.calls.map((call) => call.captcha)).toEqual([
+    "fixture-response-1",
+    "fixture-response-2",
+  ]);
 });
+
+test("blocks submission while the script is down and loads a fresh challenge on Retry", async ({
+  page,
+}, info) => {
+  const state = {
+    calls: [],
+    scriptOffline: true,
+    role: workspaces[info.project.name].role,
+  };
+  await mockApi(page, state);
+  await page.goto("/");
+  await fill(page);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Verification could not load.",
+  );
+  expect(state.calls).toHaveLength(0);
+  state.scriptOffline = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  expect(state.calls[0].captcha).toBe("fixture-response-1");
+});
+
+for (const [width, height, size] of [
+  [360, 800, "compact"],
+  [390, 844, "flexible"],
+]) {
+  test(`reveals an interactive ${size} widget at ${width}×${height} only when needed`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const state = { calls: [], interactive: true };
+    await mockApi(page, state);
+    await page.goto("/");
+    await fill(page);
+    const host = page.locator(".workspace-login-verification");
+    await expect(host).toBeHidden();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const challenge = page.getByRole("button", {
+      name: "Complete verification",
+    });
+    await expect(challenge).toBeInViewport({ ratio: 1 });
+    expect(
+      await host.evaluate((element) => getComputedStyle(element).animationName),
+    ).toBe("none");
+    expect(
+      await page.evaluate(() => {
+        const { renders, appearance, execution, size } = window.verification;
+        return { renders, appearance, execution, size };
+      }),
+    ).toEqual({
+      renders: 1,
+      appearance: "interaction-only",
+      execution: "execute",
+      size,
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    await challenge.click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Verification failed or expired.",
+    );
+    await expect(host).toBeHidden();
+    expect(state.calls).toHaveLength(0);
+    expect(await page.evaluate(() => window.verification.resets)).toBe(1);
+  });
+}

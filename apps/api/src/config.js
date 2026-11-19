@@ -9,6 +9,7 @@ const schema = z.object({
   DATABASE_URL: z.string().regex(/^postgres(?:ql)?:\/\//),
   BETTER_AUTH_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
+  TURNSTILE_SECRET_KEY: z.string().trim().min(1).optional(),
   TRUSTED_ORIGINS: z.string().default("shopsure://"),
   UPLOAD_ROOT: z.string().min(1).default("/app/data/uploads"),
   AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),

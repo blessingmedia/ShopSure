@@ -8,6 +8,13 @@
 6. With `AUTH_ALLOW_SIGNUP=false`, run `node apps/api/src/provision.js` with protected PROVISION_NAME, PROVISION_EMAIL, PROVISION_PASSWORD and PROVISION_ROLE input. Keep these variables out of the persistent runtime service. The role defaults to superadmin. Seed the demo only with the deliberate `SHOPSURE_DEMO_SEED=true` environment and `node apps/api/src/seed.js`. Seed retailer ID d0000000-0000-4000-8000-000000000001 and pickup site ID d0000000-0000-4000-8000-000000000005 are used with PROVISION_RETAILER_ID and PROVISION_PICKUP_SITE_ID respectively.
 7. Leave Paynow disabled until the owner verifies that the integration is in provider test mode. Set PAYNOW_MODE=sandbox, PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY and PAYNOW_TEST_EMAIL in Easypanel. Paynow test-mode approval requires the merchant account. Fulfill only from independently polled, signed statuses. An ambiguous initiation leaves stock reserved and requires operator reconciliation against the provider before correction.
 8. Rebuild independently with VITE_SHOPSURE_WORKSPACE=operator or control and VITE_API_BASE_URL set to the exact API origin. Run `npm run build -w @shopsure/web -- --outDir dist-operator` or use dist-control. Deploy the corresponding build to its Pages project. Export the Expo demo with EXPO_PUBLIC_API_URL set. Check that sign-in, app restart, logout, auth denial and the sandbox flow all pass on target browsers and an Expo device.
+
+### Staff sign-in verification
+
+- Keep both staff hostnames on the same Managed Turnstile widget. Set its public key as `VITE_TURNSTILE_SITE_KEY` in both Pages production environments and in the build shell for direct uploads. Keep `TURNSTILE_SECRET_KEY` in the Easypanel API runtime environment.
+- Both dashboards use `POST /api/auth/staff/sign-in/email`. Better Auth verifies the token, the dashboard hostname and the `staff-login` action before checking credentials. The Expo customer endpoint keeps its existing URL and only creates customer sessions.
+- Release the paired API image and dashboard builds in the same deployment window. Verify both API health endpoints, then sign in, reload and sign out on each production hostname. Confirm that a sign-in without verification receives `400 MISSING_RESPONSE` and an invalid token receives `403 VERIFICATION_FAILED`.
+- When changing staff domains, update the widget hostname allowlist and API trusted origins before publishing the new dashboard builds.
 9. Review logs and measure CPU, memory, disk and health when idle and during a checkout and rollout. Enable Easypanel automatic deployment once the initial revision and end-to-end checks are green. Clean aged unused Docker build cache only with a bounded age filter. Never prune volumes.
 
 ## Protected owner setup on the VPS
