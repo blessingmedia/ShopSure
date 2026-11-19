@@ -1,0 +1,18 @@
+# Source 8f8b1fafe96daddb4a619523bbba4c941689cb40
+# SHA-256 of pinned Git blob bytes. SQL blobs are LF.
+# For the legacy ledger, migrate.js normalizes CRLF to LF before hashing.
+1967378296e55ed46f6a94c54fede6df0639c3f92daed274c4dc99051b1d61ff  Shein/database/outputs/09-proposed-migrations/000-read-only.sql
+19d4f3f606a92343840db728d89618a06bed77496f6eefb5ac963814cb73205c  Shein/database/outputs/09-proposed-migrations/010-foundation.sql
+94a3f1342c582783e247b1ac9da462bfd3bc5c046111a54c3eaed4b6136ec21b  Shein/database/outputs/09-proposed-migrations/020-commerce.sql
+bf544725a4b0a148b7067fb6a9a5bb4f9376142ea598dca81e01f1ccf7ed10b9  Shein/database/outputs/09-proposed-migrations/030-payments-and-fulfilment.sql
+ef122e6a08043cf2e8edf657c21062f8e8ddc1c269eaad33231375a5955d58be  Shein/database/outputs/09-proposed-migrations/040-discovery-and-operations.sql
+2a947c2beb914f9f86d60cca0bc0f696fe4564980a396f7e02594ea1d4f9d24f  Shein/database/outputs/09-proposed-migrations/050-transaction-kernels.sql
+175ec324b0ca26e65f49725812620fb4b75d990ea795cee61945a31397240b3b  Shein/database/outputs/09-proposed-migrations/055-payment-capability.sql
+2efb798c49b86c1a84342c03a09acaf8dedac81de90c9ab609375855be237bb1  Shein/database/outputs/09-proposed-migrations/060-expand-identity-backfill.sql
+4309e76194e5267c4db88e03195e4b36d0112278f02d5bbcc93e93ef72ae0697  Shein/database/outputs/09-proposed-migrations/070-validate-shadow.sql
+994c577251b80aa19f0320ae013ab203d72f826cadf1b267f195b184db7ba1d7  Shein/database/outputs/09-proposed-migrations/080-legacy-index-example.sql
+f7f74daddb5c278a4e482afedc281e24d23296795c2241dfa1a3c868d7135541  apps/api/migrations/001_identity.sql
+0da459e6482d163636d49cb0cb552ba933e0b860b2a0ad058a7f6a5e2b1accab  apps/api/migrations/002_commerce.sql
+3da15382fa7e9d79c79e038b46d17d8ac4d09a0c95950b375a7e098731ec1a37  apps/api/migrations/003_paynow.sql
+0871d5dc9baffe188fbe376caeffeae4c533b13b8cc5660cd36e4270b9b889ad  apps/api/migrations/004_pickup_sites.sql
+c5844e61ed68189d4dff32a2849b6192db952b7c25f4aba93743ae03d46bea4a  apps/api/migrations/005_media_lookup.sql
