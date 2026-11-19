@@ -1,5 +1,7 @@
 # Live database expansion operator record
 
+> Historical preflight at d4f1f0b. See the [revision 2 candidate](shadow-v2.md) for the corrected sequence and current release gates.
+
 **Status:** STOP for production DDL. **Recorded:** 2026-11-19 Africa/Harare. **Source:** `docs/postgresql-production-architecture` at `8f8b1fafe96daddb4a619523bbba4c941689cb40`, confirmed as the remote tip for this run.
 
 The attached release pack has four files and SHA-256 `bdb1b92523fe259cff4c9977a8dc2a2770a7b40064f6450d1fc4851281f77ba9`. Use its two DbGate SQL files as read-only evidence inputs. The pack's prompt and runbook describe prerequisites and do not provide deployment approval. The source SQL remains byte-for-byte unchanged. The tracked API migration files and migration-runner implementation match the version at the documented live image revision `94973ec` by repository comparison. The running container digest must still be independently captured.

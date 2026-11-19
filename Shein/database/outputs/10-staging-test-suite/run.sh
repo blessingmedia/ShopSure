@@ -18,7 +18,7 @@ unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIO
 "$pg_bin/createdb" -h "$work" shopsure_lab
 psql=("$pg_bin/psql" -X -h "$work" -d shopsure_lab -v ON_ERROR_STOP=1)
 "${psql[@]}" -Atc "select version()" | tee "$work/version.txt"
-for file in "$root"/apps/api/migrations/[0-9]*.sql "$migrations"/0{10,20,30,40,50,55}-*.sql; do
+for file in "$root"/apps/api/migrations/[0-9]*.sql "$migrations"/0{11,21,31,40,50,55}-*.sql; do
   "${psql[@]}" -qf "$file"
 done
 "${psql[@]}" -qf "$migrations/000-read-only.sql" >"$work/catalog.txt"

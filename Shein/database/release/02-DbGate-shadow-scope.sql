@@ -38,6 +38,27 @@ ORDER BY 1,2,3;
 DO $audit$
 DECLARE relation record; occupied boolean;
 BEGIN
+  IF EXISTS (
+    SELECT FROM pg_namespace n
+    CROSS JOIN LATERAL aclexplode(coalesce(n.nspacl,acldefault('n',n.nspowner))) a
+    WHERE n.nspname='ss_next' AND a.grantee<>n.nspowner
+  ) OR EXISTS (
+    SELECT FROM pg_class c
+    CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
+    WHERE c.relnamespace=to_regnamespace('ss_next') AND c.relkind IN ('r','p')
+      AND a.grantee<>c.relowner
+  ) OR EXISTS (
+    SELECT FROM pg_class c JOIN pg_attribute col ON col.attrelid=c.oid
+    CROSS JOIN LATERAL aclexplode(col.attacl) a
+    WHERE c.relnamespace=to_regnamespace('ss_next') AND a.grantee<>c.relowner
+  ) OR EXISTS (
+    SELECT FROM pg_type t CROSS JOIN LATERAL aclexplode(t.typacl) a
+    WHERE t.typnamespace=to_regnamespace('ss_next') AND a.grantee<>t.typowner
+      AND (a.grantee<>0 OR a.privilege_type<>'USAGE' OR a.is_grantable)
+  ) THEN
+    RAISE EXCEPTION 'Unexpected non-owner shadow privileges';
+  END IF;
+
   FOR relation IN SELECT c.relname FROM pg_class c
     WHERE c.relnamespace=to_regnamespace('ss_next') AND c.relkind IN ('r','p')
   LOOP

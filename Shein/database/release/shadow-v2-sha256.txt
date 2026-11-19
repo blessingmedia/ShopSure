@@ -1,0 +1,5 @@
+# SHA-256 of LF Git blob bytes. Listed in proposed execution order.
+298d9e523fc017e7a7de2558aef4ba807ab91ea6ee8eddd5e094466b8cd497b5  Shein/database/outputs/09-proposed-migrations/011-foundation-shadow.sql
+320728cf402f78f4e356a297964a96b0de9203c59500fefe00c5d79aaba223b2  Shein/database/outputs/09-proposed-migrations/021-commerce-shadow.sql
+eb6d73f0be788ce2fcf7ce92c77fdd582158aa0c6c9cc4c3b5f7e1966f7b7fe1  Shein/database/outputs/09-proposed-migrations/031-payments-and-fulfilment-shadow.sql
+ef122e6a08043cf2e8edf657c21062f8e8ddc1c269eaad33231375a5955d58be  Shein/database/outputs/09-proposed-migrations/040-discovery-and-operations.sql
