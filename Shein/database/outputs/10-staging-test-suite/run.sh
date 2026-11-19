@@ -18,7 +18,7 @@ unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIO
 "$pg_bin/createdb" -h "$work" shopsure_lab
 psql=("$pg_bin/psql" -X -h "$work" -d shopsure_lab -v ON_ERROR_STOP=1)
 "${psql[@]}" -Atc "select version()" | tee "$work/version.txt"
-for file in "$root"/apps/api/migrations/[0-9]*.sql "$migrations"/0{10,20,30,40,50}-*.sql; do
+for file in "$root"/apps/api/migrations/[0-9]*.sql "$migrations"/0{10,20,30,40,50,55}-*.sql; do
   "${psql[@]}" -qf "$file"
 done
 "${psql[@]}" -qf "$migrations/000-read-only.sql" >"$work/catalog.txt"
@@ -34,15 +34,17 @@ elif [[ $status1 != 0 && $status2 == 0 ]]; then loser=1
 else cat "$work"/reserve-*.txt; exit 1; fi
 grep -q stock_unavailable "$work/reserve-$loser.txt"
 echo 'PASS two independent connections, one last-unit reservation'
+verified=$("${psql[@]}" -qAtc "select a.id,p.id from ss_next.reservations r join ss_next.payment_attempts a on a.order_id=r.order_id join ss_next.payment_observations p on p.attempt_id=a.id")
+IFS='|' read -r attempt_id observation_id <<< "$verified"
 for id in 1 2; do
-  "${psql[@]}" -qAtc "select ss_next.record_receipt(a.id,p.id) from ss_next.reservations r join ss_next.payment_attempts a on a.order_id=r.order_id join ss_next.payment_observations p on p.attempt_id=a.id" >"$work/receipt-$id.txt" 2>&1 &
+  "${psql[@]}" -qAtc "set role ss_payment_posting; select ss_next.record_receipt('$attempt_id','$observation_id')" >"$work/receipt-$id.txt" 2>&1 &
   if [[ $id == 1 ]]; then first=$!; else second=$!; fi
 done
 wait "$first"
 wait "$second"
 test -s "$work/receipt-1.txt"
 diff -u "$work/receipt-1.txt" "$work/receipt-2.txt"
-echo 'PASS concurrent verified observations returned one receipt'
+echo 'PASS concurrent delivery of the same verified observation returned one receipt'
 "${psql[@]}" -qf "$here/assertions.sql"
 "${psql[@]}" -qc "insert into shopsure_auth.\"user\"(id,name,email,\"emailVerified\") values ('late','Late','late@example.invalid',true)"
 for attempt in 1 2; do

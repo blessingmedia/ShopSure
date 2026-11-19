@@ -39,9 +39,11 @@ INSERT INTO orders(quote_id,subject_id,retailer_id,currency,request_key,request_
 INSERT INTO order_lines(order_id,retailer_id,currency,variant_id,price_version,title,sku,quantity,base_minor,markup_minor,discount_minor)
  SELECT o.id,o.retailer_id,o.currency,v.id,1,'test-'||right(s.auth_user_id,1),v.sku,1,1000,50,0
  FROM orders o JOIN subjects s ON s.id=o.subject_id CROSS JOIN variants v;
+INSERT INTO order_destinations(order_id,site_id)
+ SELECT o.id,q.pickup_site_id FROM orders o JOIN checkout_quotes q ON q.id=o.quote_id;
 COMMIT;
 INSERT INTO payment_attempts(order_id,account_id,currency,amount_minor,trace,provider_reference,state)
  SELECT o.id,a.id,'USD',1050,replace(o.id::text,'-',''),o.id::text,'pending'
  FROM orders o CROSS JOIN payment_accounts a;
-INSERT INTO payment_observations(attempt_id,account_id,source,digest,provider_status,provider_reference,amount_minor)
- SELECT id,account_id,'poll',decode(repeat('22',32),'hex'),'funds_verified',provider_reference,amount_minor FROM payment_attempts;
+INSERT INTO payment_observations(attempt_id,account_id,source,digest,provider_status,provider_reference,amount_minor,verified_currency)
+ SELECT id,account_id,'poll',decode(repeat('22',32),'hex'),'funds_verified',provider_reference,amount_minor,currency FROM payment_attempts;

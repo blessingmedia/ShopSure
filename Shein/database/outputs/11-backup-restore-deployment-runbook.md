@@ -10,6 +10,7 @@
 3. Verify backup manifests and restore into an isolated equivalent PostgreSQL 18 environment with space for replay. Restore DB, policy-controlled roles, runtime app and object inventory. Choose a pre-incident recovery point adjacent to known test transactions. Confirm replay, reconcile migration ledger, typed totals, stock, active holds, provider references, pending finance and custody. Verify sample media and run old/new app smoke.
 4. Record end-to-end measured RPO/RTO, bytes, failures and remediation. Test a missing WAL segment/invalid manifest in disposable staging and confirm it refuses to promote. Probe encrypted backups from a clean host. Alert on stale backup, archive lag, restore failure and expiring credential. Run recurring restore drills after major changes.
 5. At recovery, prevent duplicate Paynow initiation/payout by fencing all writers and reconciling provider/bank observations from the recovery gap. Renew callback routing only after controlled verification. Keep unresolved bookings in suspense. Restoring DB is necessary to recover records and cannot reverse external money movement.
+6. Validate contiguous offsite WAL and timeline before promotion; measure age from an independently readable restore marker during idle and load. Restore to a chosen target and pause. Prove a before-marker row exists and an after-marker row does not. Tune archive cadence to approved RPO and reject missing required WAL. Replay independently retained erasure and legal-hold actions before exposing media. Fence pickup/courier generation, redemption and reissue until the recovery gap is reconciled with site records; invalidate pre-recovery tokens before reopening.
 
 ## Expand, backfill, validate, switch, contract
 
@@ -23,6 +24,8 @@
 | Contract | Retire legacy writers after supported clients and open callback windows drain; review dependencies and custody/financial evidence before separate DDL approval. | Keep historical legacy reads for approved retention. No destructive SQL in proposal. |
 
 Existing `migrate.js` takes a transaction advisory lock and validates immutable SHA-256 entries. Do not place research SQL into its auto-discovered directory. Prepare reviewed phase-specific checksums with a serialised coordinator and immutable applied ledger. Treat concurrent index creation as a separate resumable run with catalog inspection and its own execution status. Never silently amend an applied migration.
+
+Before traffic switch, run both supported old and new clients against the intended routing. Route requests by persisted intent or attempt ownership, including lost responses from just before cutover. Keep legacy response/redirect semantics and resolve the existing intent before any new initiation. Compare completed and unsettled cohorts on both writer routes.
 
 **Release gate.** Record restore proof, signed migration hash, scope/grants, clock/lock and disk thresholds, kill-switch and paging instructions. Require app version compatibility, real Paynow sandbox, negative authorisation, payment/stock/custody/returns/settlement flow, owner/finance/SRE sign-off and separate explicit migration approval. Production verification samples committed behaviour and reconciliation totals without exposing users' records. Until these exist the state is PROPOSED.
 

@@ -11,6 +11,8 @@ PG_BIN=/path/to/postgresql/18/bin bash Shein/database/outputs/10-staging-test-su
 
 The script starts a new trust-authenticated cluster on a private socket in a mode-0700 temporary directory with TCP disabled and stops it on exit. It uses fixtures and leaves local result files, including a synthetic dump. Never pass a deployed database connection to the test runner. Record the source commit, PostgreSQL version, OS, UTC/Harare date, test case, input cohort, expected/actual result, exit code, duration, redacted plan and remaining risks. Inspect the evidence directory printed by the runner.
 
+[Executed synthetic results](results.md) record the SQL runs and their limits.
+
 | Staging scenario | Entry point, failure and success criteria | Status beyond local synthetic |
 |---|---|---|
 | Protected HTTP / scope | Two subjects, retailers, sites and courier grants. Switch persona/account, mutate foreign ID, query lists, media and exports, then revoke mid-operation. Deny with scoped error and unchanged rows. | Pending API integration and exact service grants |

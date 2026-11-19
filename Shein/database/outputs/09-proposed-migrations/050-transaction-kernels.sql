@@ -11,8 +11,11 @@ BEGIN
   ELSE target := NEW.order_id; END IF;
   SELECT * INTO STRICT header FROM orders WHERE id=target;
   SELECT count(*),sum(line_minor) INTO n,total FROM order_lines WHERE order_id=target;
-  IF n=0 OR header.total_minor<>total+header.delivery_minor THEN
+  IF n=0 OR n>20 OR header.total_minor<>total+header.delivery_minor THEN
     RAISE EXCEPTION 'order_total_mismatch' USING ERRCODE='23514';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM order_destinations WHERE order_id=target) THEN
+    RAISE EXCEPTION 'order_destination_missing' USING ERRCODE='23514';
   END IF;
   RETURN NULL;
 END $$;
@@ -21,6 +24,38 @@ CREATE CONSTRAINT TRIGGER order_header_total AFTER INSERT ON orders
 CREATE CONSTRAINT TRIGGER order_line_total AFTER INSERT ON order_lines
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_order_total();
 ALTER TABLE order_lines ADD CONSTRAINT positive_sealed_line CHECK (line_minor>0);
+
+CREATE FUNCTION guard_order_snapshot() RETURNS trigger LANGUAGE plpgsql
+SET search_path=ss_next,pg_catalog AS $$
+BEGIN
+  IF TG_TABLE_NAME='orders' AND TG_OP='UPDATE' THEN
+    IF (to_jsonb(NEW)-'state'-'reserve_until') = (to_jsonb(OLD)-'state'-'reserve_until') THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  RAISE EXCEPTION 'sealed_order_snapshot' USING ERRCODE='23514';
+END $$;
+CREATE TRIGGER order_snapshot_guard BEFORE UPDATE OR DELETE ON orders
+  FOR EACH ROW EXECUTE FUNCTION guard_order_snapshot();
+CREATE TRIGGER order_line_snapshot_guard BEFORE UPDATE OR DELETE ON order_lines
+  FOR EACH ROW EXECUTE FUNCTION guard_order_snapshot();
+
+CREATE FUNCTION guard_order_destination() RETURNS trigger LANGUAGE plpgsql
+SET search_path=pg_catalog,ss_next,pg_temp AS $$
+DECLARE selected_site uuid;
+BEGIN
+  IF TG_OP='INSERT' THEN
+    SELECT q.pickup_site_id INTO STRICT selected_site
+      FROM orders o JOIN checkout_quotes q ON q.id=o.quote_id WHERE o.id=NEW.order_id;
+    IF selected_site IS NOT DISTINCT FROM NEW.site_id THEN RETURN NEW; END IF;
+  ELSIF TG_OP='UPDATE' THEN
+    IF (to_jsonb(NEW)-'route_cipher')=(to_jsonb(OLD)-'route_cipher') AND NEW.route_cipher IS NULL
+    THEN RETURN NEW; END IF;
+  END IF;
+  RAISE EXCEPTION 'sealed_order_destination' USING ERRCODE='23514';
+END $$;
+CREATE TRIGGER order_destination_snapshot_guard BEFORE INSERT OR UPDATE OR DELETE ON order_destinations
+  FOR EACH ROW EXECUTE FUNCTION guard_order_destination();
 
 CREATE FUNCTION reserve_line(p_order uuid,p_line uuid,p_location uuid,p_quantity integer)
 RETURNS uuid LANGUAGE plpgsql SET search_path=ss_next,pg_catalog AS $$
@@ -86,19 +121,21 @@ END $$;
 CREATE FUNCTION record_receipt(p_attempt uuid,p_observation uuid) RETURNS uuid LANGUAGE plpgsql
 SET search_path=ss_next,pg_catalog AS $$
 DECLARE attempt payment_attempts%ROWTYPE; header orders%ROWTYPE; evidence payment_observations%ROWTYPE;
-  result uuid; apply_payment boolean; event_id uuid; debit uuid; credit uuid;
+  result uuid; apply_payment boolean; event_id uuid; debit uuid; credit uuid; decision_time timestamptz;
 BEGIN
   SELECT * INTO STRICT attempt FROM payment_attempts WHERE id=p_attempt;
   SELECT * INTO STRICT header FROM orders WHERE id=attempt.order_id FOR UPDATE;
   SELECT * INTO STRICT attempt FROM payment_attempts WHERE id=p_attempt FOR UPDATE;
-  SELECT id INTO result FROM receipts WHERE attempt_id=p_attempt;
-  IF FOUND THEN RETURN result; END IF;
   SELECT * INTO STRICT evidence FROM payment_observations WHERE attempt_id=p_attempt AND id=p_observation;
   IF evidence.source NOT IN ('poll','statement') OR evidence.provider_status<>'funds_verified'
       OR evidence.amount_minor IS DISTINCT FROM attempt.amount_minor OR attempt.provider_reference IS NULL
+      OR evidence.verified_currency IS DISTINCT FROM attempt.currency
       OR evidence.provider_reference IS DISTINCT FROM attempt.provider_reference
   THEN RAISE EXCEPTION 'receipt_evidence_mismatch' USING ERRCODE='23514'; END IF;
-  apply_payment := header.state='pending_payment' AND header.reserve_until>clock_timestamp()
+  SELECT id INTO result FROM receipts WHERE attempt_id=p_attempt;
+  IF FOUND THEN RETURN result; END IF;
+  decision_time := clock_timestamp();
+  apply_payment := header.state='pending_payment' AND header.reserve_until>decision_time
     AND NOT EXISTS (
       SELECT 1 FROM order_lines l WHERE l.order_id=header.id AND l.quantity<>coalesce(
        (SELECT sum(r.quantity) FROM reservations r WHERE r.order_id=header.id AND r.line_id=l.id AND r.state='held'),0)
@@ -108,8 +145,16 @@ BEGIN
     UPDATE orders SET state='confirmed' WHERE id=header.id;
     INSERT INTO order_events(order_id,revision,state,reason)
       SELECT header.id,coalesce(max(revision),0)+1,'confirmed','verified payment' FROM order_events WHERE order_id=header.id;
-  ELSIF header.state='pending_payment' AND header.reserve_until<=clock_timestamp() THEN
-    PERFORM expire_order(header.id);
+  ELSIF header.state='pending_payment' THEN
+    IF header.reserve_until<=decision_time THEN
+      PERFORM expire_order(header.id);
+    ELSE
+      PERFORM settle_holds(header.id,false);
+      UPDATE orders SET state='cancelled' WHERE id=header.id;
+      INSERT INTO order_events(order_id,revision,state,reason)
+        SELECT header.id,coalesce(max(revision),0)+1,'cancelled','verified funds without complete stock'
+        FROM order_events WHERE order_id=header.id;
+    END IF;
   END IF;
   INSERT INTO receipts(attempt_id,order_id,currency,amount_minor,observation_id,applied)
     VALUES(attempt.id,header.id,header.currency,attempt.amount_minor,evidence.id,apply_payment) RETURNING id INTO result;
@@ -139,6 +184,8 @@ BEGIN
   SELECT order_id INTO STRICT parent_order FROM parcels WHERE id=p_parcel AND site_id=p_site;
   PERFORM 1 FROM orders WHERE id=parent_order AND state IN ('confirmed','closed') FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'order_not_confirmed' USING ERRCODE='23514'; END IF;
+  PERFORM 1 FROM order_destinations WHERE order_id=parent_order AND site_id=p_site FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pickup_destination_mismatch' USING ERRCODE='23514'; END IF;
   SELECT * INTO STRICT parcel FROM parcels
     WHERE id=p_parcel AND order_id=parent_order AND site_id=p_site FOR UPDATE;
   SELECT * INTO prior FROM custody_events WHERE parcel_id=p_parcel AND command_key=p_key;

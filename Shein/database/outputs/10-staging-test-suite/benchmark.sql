@@ -17,4 +17,23 @@ WHERE p.state='published' AND r.state='approved'
  AND EXISTS (SELECT 1 FROM variants v JOIN stock s ON s.variant_id=v.id JOIN locations l ON l.id=s.location_id
   WHERE v.product_id=p.id AND v.active AND l.active AND s.on_hand-s.reserved-s.allocated>0)
 ORDER BY p.published_at DESC,p.id DESC LIMIT 40;
+
+EXPLAIN (ANALYZE,BUFFERS,SETTINGS)
+SELECT s.variant_id,v.sku,s.on_hand-s.reserved-s.allocated AS available
+FROM stock s JOIN variants v ON v.id=s.variant_id
+WHERE s.location_id=(SELECT id FROM locations WHERE name='warehouse')
+  AND s.variant_id>'00000000-0000-0000-0000-000000000000'::uuid
+  AND s.on_hand-s.reserved-s.allocated<=2
+ORDER BY s.variant_id LIMIT 40;
+
+INSERT INTO jobs(kind,dedup_key,payload,state,run_after,finished_at)
+SELECT 'bench',s::text,'{}',
+       CASE WHEN s%20=0 THEN 'queued' ELSE 'done' END,
+       now()-s*interval '1 second',
+       CASE WHEN s%20=0 THEN NULL ELSE now() END
+FROM generate_series(1,10000) s;
+ANALYZE jobs;
+EXPLAIN (ANALYZE,BUFFERS,SETTINGS)
+SELECT id FROM jobs WHERE state='queued' AND run_after<=now()
+ORDER BY run_after,id LIMIT 20 FOR UPDATE SKIP LOCKED;
 ROLLBACK;

@@ -3,7 +3,7 @@
 **Status:** Design review and synthetic evidence. **Owner / approver:** Engineering / independent production reviewers. **Updated:** 2026-11-19 Africa/Harare.
 **Sources:** Lines of authority in 01 and the SQL proposals. **Dependencies:** External review and restored staging. **Open questions:** Runtime privileges and finance rules.
 
-Five discipline-specific passes were performed within this assignment. They are engineering lenses from a single author. Independent reviewer sign-off remains a release gate.
+Three fresh-context reviewers covered DBA and payments, security and privacy, and reliability and mobile integration. Each reviewed a scoped artifact independently and revisited the fixes. External production review and sign-off remain release gates.
 
 | Lens / finding | Severity and counterexample | Change and second-pass verification | Residual exposure |
 |---|---|---|---|
@@ -17,5 +17,10 @@ Five discipline-specific passes were performed within this assignment. They are 
 | Mobile QA-08 | High. App process death loses request key. Variant removed while in cart. | Persist subject-bound key and read outcome after restart, confirm quote/cart generation and availability. | Android process-death and legacy/client compatibility tests pending. |
 | Mobile QA-09 | High. Import dies on row 68 or exchanges photos between retailers. | Job/source row idempotency and tenant-consistent image FK, publish gated by approval. | Worker implementation plus crash/restart and concurrent import tests pending. |
 | Reliability QA-10 | High. WAL archive backlog fills 100 GB, disabling payment writes. | Alerts, admission control and replay-based recovery; preserve durable reconciliation through outage. | Limited-volume load and replica/slot fault drill pending. |
+| DBA QA-11 | Critical. Insert-only arithmetic checks allowed existing order snapshots to be rewritten or sealed without a destination. | Guard header, lines and destination. Commit requires destination and a positive bounded line count/total. Added negative snapshot assertions. | Prove checkout link and immutable converted quote in integrated command. |
+| Security QA-12 | Critical. An invoker-only posting role needed both direct writes and private stock helper execution. | Proposal 055 bounds elevated ownership to two routines. Run as the posting role and assert direct stock/helper denial. | Bootstrap roles via approved DBA path. Verified evidence and callback intake separation remain release gates. |
+| Payments QA-13 | Critical. Returning an existing receipt before validating evidence could hide a mismatch. Incomplete holds could leave pending stock after booking suspense. | Validate typed source, currency, amount and provider reference before replay return. Release incomplete holds and book suspense. | Sandbox worker must persist and reconcile discrepancies before posting. Race expiry/capture with real command flows. |
+| Security QA-14 | High. A locally consistent parcel could release at a different site. Support assets could attach across cases or visibility classes. | Bind release to sealed pickup destination and asset to support class/case/visibility. Retention tombstones clear locator/digest while retaining links. | Prove QR issuance, signed URLs, lifecycle and hold/erase race in staging. |
+| Reliability QA-15 | High. Restore could reissue a used QR or re-expose an erased photo. Cutover could lose a buyer's pre-switch uncertain checkout. | Fence custody writers during recovery, reconcile physical side effects, replay erasure records, and route by durable original intent across versions. | Offsite PITR and Android replay at cutover still require integrated drills. |
 
 Keep status at proposed until release evidence addresses each residual risk. PostgreSQL state vocabulary, foreign keys and tested kernels are different from complete production API invariants.

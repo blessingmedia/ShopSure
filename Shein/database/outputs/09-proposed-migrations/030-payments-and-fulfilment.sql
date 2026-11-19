@@ -28,7 +28,8 @@ CREATE TABLE payment_observations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), attempt_id uuid NOT NULL, account_id uuid NOT NULL,
   source text NOT NULL CHECK (source IN ('callback','poll','statement')),
   digest sha256 NOT NULL, provider_status label NOT NULL, provider_reference label,
-  amount_minor minor, observed_at timestamptz NOT NULL DEFAULT now(),
+  amount_minor minor, verified_currency currency_code, observed_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (source<>'callback' OR verified_currency IS NULL),
   FOREIGN KEY(attempt_id,account_id) REFERENCES payment_attempts(id,account_id),
   UNIQUE(attempt_id,source,digest), UNIQUE(attempt_id,id)
 );

@@ -61,7 +61,10 @@ CREATE TABLE support_cases (
 CREATE TABLE support_events (
   case_id uuid NOT NULL REFERENCES support_cases, sequence bigint NOT NULL CHECK (sequence>0),
   actor_id uuid NOT NULL REFERENCES subjects, visibility text NOT NULL CHECK (visibility IN ('requester','staff')),
-  body_cipher bytea NOT NULL, asset_id uuid REFERENCES assets, at timestamptz NOT NULL DEFAULT now(),
+  body_cipher bytea NOT NULL, asset_id uuid,
+  asset_class text NOT NULL DEFAULT 'support' CHECK (asset_class='support'),
+  at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(asset_id,asset_class,case_id,visibility) REFERENCES assets(id,class,case_scope_id,support_visibility),
   PRIMARY KEY(case_id,sequence)
 );
 CREATE TABLE audit_events (

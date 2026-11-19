@@ -85,14 +85,18 @@ CREATE TABLE staff_invites (
 );
 CREATE TABLE assets (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_id uuid NOT NULL REFERENCES subjects,
-  retailer_id uuid REFERENCES retailers, store label NOT NULL, object_key label NOT NULL,
-  digest sha256 NOT NULL, mime label NOT NULL, bytes bigint NOT NULL CHECK (bytes BETWEEN 1 AND 104857600),
+  retailer_id uuid REFERENCES retailers, store label, object_key label,
+  digest sha256, mime label NOT NULL, bytes bigint NOT NULL CHECK (bytes BETWEEN 1 AND 104857600),
   width integer CHECK (width>0), height integer CHECK (height>0),
   class text NOT NULL CHECK (class IN ('catalogue','verification','return','support','lens','import')),
   state text NOT NULL CHECK (state IN ('staged','ready','quarantined','deleted')),
-  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz, hold_until timestamptz,
+  case_scope_id uuid, support_visibility text CHECK (support_visibility IN ('staff','requester')),
+  CHECK ((class='support')=(case_scope_id IS NOT NULL) AND (case_scope_id IS NULL)=(support_visibility IS NULL)),
+  CHECK ((state='deleted' AND store IS NULL AND object_key IS NULL AND digest IS NULL)
+      OR (state<>'deleted' AND store IS NOT NULL AND object_key IS NOT NULL AND digest IS NOT NULL)),
   CHECK ((width IS NULL)=(height IS NULL)), UNIQUE(store,object_key),
-  UNIQUE(retailer_id,id,class), UNIQUE(id,class), UNIQUE(owner_id,id,class)
+  UNIQUE(retailer_id,id,class), UNIQUE(owner_id,id,class), UNIQUE(id,class,case_scope_id,support_visibility)
 );
 CREATE TABLE retailer_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), retailer_id uuid NOT NULL REFERENCES retailers,
