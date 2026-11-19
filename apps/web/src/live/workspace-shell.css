@@ -1,0 +1,131 @@
+.staff-shell {
+  font-family: "Workspace Inter", Inter, "Segoe UI", sans-serif;
+}
+
+.staff-shell .staff-content {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.5rem;
+  overflow-y: auto;
+}
+
+.staff-shell .ct-content {
+  padding: clamp(1rem, 2.5vw, 2rem);
+}
+
+.staff-workspace-context {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.875rem;
+}
+
+.staff-workspace-context > :first-child {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.staff-shell-tools {
+  flex: none;
+}
+
+.staff-shell .staff-sidebar-bottom {
+  margin-top: auto;
+}
+
+.staff-rail-account {
+  cursor: default;
+}
+
+.staff-rail-account small {
+  display: block;
+}
+
+.staff-search-results {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.staff-search-results > a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+}
+
+.staff-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.staff-overview-grid > .ct-metrics {
+  grid-column: 1 / -1;
+}
+
+.staff-overview-links > a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.875rem;
+  border-block-end: 1px solid hsl(var(--border));
+  font-weight: 500;
+}
+
+.staff-overview-links > a:hover {
+  color: hsl(var(--primary));
+}
+
+.staff-rail-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: hsl(var(--accent));
+}
+
+.staff-rail-label svg {
+  flex: none;
+  color: hsl(var(--primary));
+}
+
+.staff-rail-label small {
+  display: block;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+}
+
+.staff-shell .is-collapsed .staff-rail-label span {
+  display: none;
+}
+
+.staff-mobile-rail {
+  max-height: 65dvh;
+  overflow-y: auto;
+}
+
+.staff-mobile-rail .ct-brand-row,
+.staff-mobile-rail .op-brand-row {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .staff-shell-tools > :first-child {
+    display: none;
+  }
+
+  .staff-shell-search > span {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .staff-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

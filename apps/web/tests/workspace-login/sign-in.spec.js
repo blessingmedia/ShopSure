@@ -6,11 +6,13 @@ import { fileURLToPath } from "node:url";
 const workspaces = {
   operations: {
     title: "ShopSure Operations",
+    overview: "Operations overview",
     description: "Sign in to coordinate orders, pickups and fulfilment.",
     role: "pickup_operator",
   },
   control: {
     title: "ShopSure Control",
+    overview: "Platform overview",
     description: "Sign in to manage the marketplace, partners and performance.",
     role: "superadmin",
   },
@@ -62,6 +64,12 @@ async function mockTurnstile(page, state) {
 
 async function mockApi(page, state) {
   await mockTurnstile(page, state);
+  const getAccount = (origin) =>
+    state.sessions ? state.sessions.get(origin) : state.account;
+  const setAccount = (origin, role) => {
+    if (state.sessions) state.sessions.set(origin, role);
+    else state.account = role;
+  };
   await page.route(
     (url) => url.pathname.startsWith("/api/"),
     async (route) => {
@@ -81,8 +89,9 @@ async function mockApi(page, state) {
       if (path === "/api/me") {
         if (state.offline) return route.abort("internetdisconnected");
         if (state.forbidden) return reply(403, { error: "access_denied" });
-        return state.account
-          ? reply(200, { role: state.account })
+        const account = getAccount(request.headers().origin);
+        return account
+          ? reply(200, { role: account })
           : reply(401, { error: "unauthenticated" });
       }
       if (path === "/api/auth/staff/sign-in/email") {
@@ -94,17 +103,149 @@ async function mockApi(page, state) {
         if (state.loginOffline) return route.abort("internetdisconnected");
         if (state.invalid)
           return reply(401, { message: "Incorrect account details" });
-        state.account = state.role;
+        setAccount(request.headers().origin, state.role);
         return reply(200, {});
       }
+      if (path === "/api/auth/staff/handoff") {
+        const account = getAccount(request.headers().origin);
+        const { state: nonce } = request.postDataJSON();
+        state.transfer = { nonce, account };
+        return account
+          ? reply(200, { code: "one-time-code-fixture" })
+          : reply(401, {});
+      }
+      if (path === "/api/auth/staff/handoff/redeem") {
+        const body = request.postDataJSON();
+        if (
+          body.state !== state.transfer?.nonce ||
+          body.code !== "one-time-code-fixture"
+        )
+          return reply(400, {});
+        setAccount(request.headers().origin, state.transfer.account);
+        state.transfer = null;
+        return reply(200, { ok: true });
+      }
       if (path === "/api/auth/sign-out") {
-        state.account = null;
+        setAccount(request.headers().origin, null);
+        return reply(200, {});
+      }
+      if (path === "/api/orders") return reply(200, state.orders ?? []);
+      if (path === "/api/admin/audit") return reply(200, state.events ?? []);
+      if (path.endsWith("/fulfillment")) {
+        state.fulfillment = request.postDataJSON();
         return reply(200, {});
       }
       return reply(200, []);
     },
   );
 }
+
+test("sign-in on the other hostname opens the role's own workspace and restores its session", async ({
+  page,
+}, info) => {
+  const fromControl = info.project.name === "control";
+  const target = fromControl ? workspaces.operations : workspaces.control;
+  const state = { calls: [], role: target.role, sessions: new Map() };
+  await mockApi(page, state);
+  await page.goto("/");
+  await fill(page);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(
+    `http://127.0.0.1:${fromControl ? 4174 : 4175}/`,
+  );
+  await expect(
+    page.getByRole("heading", { name: target.overview, level: 1 }),
+  ).toBeVisible();
+  expect(state.calls).toHaveLength(1);
+  expect(state.transfer).toBeNull();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: target.overview, level: 1 }),
+  ).toBeVisible();
+});
+
+test("restored dashboard navigation uses the role's live data panels", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const state = {
+    account: workspaces[info.project.name].role,
+    orders: [
+      {
+        id: "fixture-order",
+        status: "packed",
+        total_minor: 2575,
+        items: [{ name: "Fixture jacket", quantity: 1, size: "M" }],
+      },
+    ],
+    events: [
+      {
+        id: "fixture-event",
+        action: "order_packed",
+        subject_id: "fixture-order",
+        occurred_at: "2026-11-19T08:00:00Z",
+      },
+    ],
+  };
+  await mockApi(page, state);
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  await expect(
+    nav.getByRole("link", {
+      name: control ? "Platform Overview" : "Overview",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("Visible orders")).toBeVisible();
+  await expect(
+    page.getByText("Fixture jacket", { exact: false }),
+  ).toBeVisible();
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await page.screenshot({
+      path: `.local-demo/${info.project.name}-restored-desktop.png`,
+      animations: "disabled",
+    });
+  }
+  await nav
+    .getByRole("link", { name: control ? "Audit Logs" : "Orders", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: control ? "Audit events" : "Orders",
+      level: 2,
+    }),
+  ).toBeVisible();
+  if (control) {
+    await expect(
+      page.getByText("order packed", { exact: true }).first(),
+    ).toBeVisible();
+  } else {
+    await page.getByRole("button", { name: "Ready for pickup" }).click();
+    expect(state.fulfillment).toEqual({ action: "ready" });
+  }
+  await nav
+    .getByRole("link", {
+      name: control ? "Administrators" : "Retailers",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByText("This section is awaiting its live API connection."),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await page.goto("/");
+    await expect(page.getByText("Visible orders")).toBeVisible();
+    await page.screenshot({
+      path: `.local-demo/${info.project.name}-restored-mobile.png`,
+      animations: "disabled",
+    });
+  }
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(
+    page.getByRole("navigation", { name: "Mobile workspace navigation" }),
+  ).toBeVisible();
+});
 
 async function fill(page) {
   await page.getByLabel("Email", { exact: true }).fill("staff@example.test");
@@ -273,7 +414,7 @@ test("submits with Enter once, restores the session and logs out", async ({
   await expect.poll(() => state.calls.length).toBe(1);
   release();
   await expect(
-    page.getByRole("heading", { name: variant.title, level: 1 }),
+    page.getByRole("heading", { name: variant.overview, level: 1 }),
   ).toBeVisible();
   expect(state.calls).toEqual([
     {
@@ -353,7 +494,7 @@ test("retries session lookup and sign-in after network failure", async ({
   state.loginOffline = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(
-    page.getByRole("heading", { name: variant.title }),
+    page.getByRole("heading", { name: variant.overview }),
   ).toBeVisible();
   expect(state.calls.map((call) => call.captcha)).toEqual([
     "fixture-response-1",

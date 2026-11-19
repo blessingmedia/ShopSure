@@ -76,12 +76,16 @@ jobs:
           VITE_SHOPSURE_WORKSPACE: operator
           VITE_API_BASE_URL: https://workspace-api.example.test
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          VITE_STAFF_OPERATOR_ORIGIN: http://127.0.0.1:4174
+          VITE_STAFF_CONTROL_ORIGIN: http://127.0.0.1:4175
       - name: Build the control dashboard
         run: npm run build -w @shopsure/web -- --outDir dist-control
         env:
           VITE_SHOPSURE_WORKSPACE: control
           VITE_API_BASE_URL: https://workspace-api.example.test
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          VITE_STAFF_OPERATOR_ORIGIN: http://127.0.0.1:4174
+          VITE_STAFF_CONTROL_ORIGIN: http://127.0.0.1:4175
       - name: Test workspace sign-in in Chromium
         run: |
           npx --no-install playwright install --with-deps chromium

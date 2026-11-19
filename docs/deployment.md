@@ -15,6 +15,12 @@
 - Both dashboards use `POST /api/auth/staff/sign-in/email`. Better Auth verifies the token, the dashboard hostname and the `staff-login` action before checking credentials. The Expo customer endpoint keeps its existing URL and only creates customer sessions.
 - Release the paired API image and dashboard builds in the same deployment window. Verify both API health endpoints, then sign in, reload and sign out on each production hostname. Confirm that a sign-in without verification receives `400 MISSING_RESPONSE` and an invalid token receives `403 VERIFICATION_FAILED`.
 - When changing staff domains, update the widget hostname allowlist and API trusted origins before publishing the new dashboard builds.
+
+### Staff workspace routing
+
+- Admins and superadmins land in Control. Retailers and pickup operators land in Operations. The default production origins are the two existing Pages hostnames. When changing them, set `STAFF_CONTROL_ORIGIN` and `STAFF_OPERATOR_ORIGIN` on the API, and the matching `VITE_STAFF_CONTROL_ORIGIN` and `VITE_STAFF_OPERATOR_ORIGIN` on both web builds.
+- Deploy the API before the dashboard builds. If a user signs in at the other hostname, Better Auth hands off the session with a one-minute, hashed, single-use code bound to the destination and a browser-tab nonce. The browser clears the code from the address bar and the target receives its own secure, partitioned cookie.
+- Check both directions from fresh browser sessions. Confirm that the intended dashboard loads after a single sign-in, that reloading keeps the session, and that signing out clears access. The server already provides orders, fulfillment and audit. The other prototype sections identify their pending API connections in the workspace.
 9. Review logs and measure CPU, memory, disk and health when idle and during a checkout and rollout. Enable Easypanel automatic deployment once the initial revision and end-to-end checks are green. Clean aged unused Docker build cache only with a bounded age filter. Never prune volumes.
 
 ## Protected owner setup on the VPS
