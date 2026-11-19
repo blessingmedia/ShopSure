@@ -1,11 +1,18 @@
+import { randomBytes } from "node:crypto";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
-import { captcha } from "better-auth/plugins";
+import { captcha, oneTimeToken } from "better-auth/plugins";
 
 export const staffAuthBasePath = "/api/auth/staff";
+export const staffWorkspace = {
+  admin: "control",
+  superadmin: "control",
+  retailer: "operator",
+  pickup_operator: "operator",
+};
 
-async function membership(database, userId) {
+export async function membership(database, userId) {
   const { rows } = await database.query(
     "select role, retailer_id, pickup_site_id from shopsure.memberships where user_id = $1",
     [userId],
@@ -46,6 +53,16 @@ export function createAuth(database, config, { staff = false } = {}) {
               expectedAction: "staff-login",
               allowedHostnames,
             }),
+            oneTimeToken({
+              disableClientRequest: true,
+              expiresIn: 1,
+              storeToken: "hashed",
+              generateToken: (_session, ctx) => {
+                const binding = ctx.headers?.get("x-shopsure-handoff-binding");
+                if (!binding) throw new APIError("BAD_REQUEST");
+                return `${binding}.${randomBytes(32).toString("base64url")}`;
+              },
+            }),
           ],
         }
       : {
@@ -78,7 +95,13 @@ export function createAuth(database, config, { staff = false } = {}) {
         ? { trustedProxies: config.proxyIps }
         : { ipAddressHeaders: ["x-shopsure-peer-ip"] },
     },
-    rateLimit: { enabled: true, storage: "database" },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      ...(staff && {
+        customRules: { "/one-time-token/verify": { window: 60, max: 15 } },
+      }),
+    },
   });
 }
 

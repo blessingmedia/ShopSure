@@ -11,6 +11,12 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   TURNSTILE_SECRET_KEY: z.string().trim().min(1).optional(),
   TRUSTED_ORIGINS: z.string().default("shopsure://"),
+  STAFF_CONTROL_ORIGIN: z
+    .string()
+    .default("https://shopsure-control.pages.dev"),
+  STAFF_OPERATOR_ORIGIN: z
+    .string()
+    .default("https://shopsure-operator.pages.dev"),
   UPLOAD_ROOT: z.string().min(1).default("/app/data/uploads"),
   AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
   AUTH_TRUSTED_PROXIES: z.string().default(""),
@@ -58,6 +64,12 @@ export function readConfig(env = process.env) {
         .filter(Boolean),
     ),
   ].map((value) => (value === "shopsure://" ? value : webOrigin(value)));
+  config.staffOrigins = {
+    control: webOrigin(config.STAFF_CONTROL_ORIGIN),
+    operator: webOrigin(config.STAFF_OPERATOR_ORIGIN),
+  };
+  if (config.staffOrigins.control === config.staffOrigins.operator)
+    throw new Error("Staff workspace origins must be distinct");
   config.proxyIps = config.AUTH_TRUSTED_PROXIES.split(",")
     .map((ip) => ip.trim())
     .filter(Boolean);

@@ -18,8 +18,10 @@ import { transaction } from "./db.js";
 import {
   createAuth,
   HttpError,
+  membership,
   requireIdentity,
   staffAuthBasePath,
+  staffWorkspace,
 } from "./identity.js";
 import { createPayments } from "./payments.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
@@ -46,6 +48,11 @@ const fulfillment = z.discriminatedUnion("action", [
 ]);
 const markup = z.strictObject({ minor: z.number().int().min(0).max(1000000) });
 const emptyObject = z.strictObject({});
+const handoffStart = z.strictObject({ state: z.uuid() });
+const handoffRedeem = z.strictObject({
+  state: z.uuid(),
+  code: z.string().max(100),
+});
 
 function validated(schema, value) {
   const result = schema.safeParse(value);
@@ -174,6 +181,73 @@ export function createApp({
   app.post(`${staffAuthBasePath}/sign-in/email`, (c) =>
     staffAuth.handler(new Request(c.req.raw, { headers: authHeaders(c) })),
   );
+
+  function staffOrigin(c) {
+    const origin = c.req.header("origin");
+    if (!origin || !config.origins.includes(origin))
+      throw new HttpError(403, "origin_denied");
+    const workspace = Object.keys(config.staffOrigins).find(
+      (key) => config.staffOrigins[key] === origin,
+    );
+    if (!workspace) throw new HttpError(403, "origin_denied");
+    return workspace;
+  }
+
+  app.post("/api/auth/staff/handoff", async (c) => {
+    const source = staffOrigin(c);
+    const { state } = await json(c, handoffStart);
+    const headers = authHeaders(c);
+    const actor = await requireIdentity(
+      auth,
+      pool,
+      headers,
+      Object.keys(staffWorkspace),
+    );
+    const destination = staffWorkspace[actor.role];
+    if (
+      source === destination ||
+      !config.origins.includes(config.staffOrigins[destination])
+    )
+      throw new HttpError(403, "handoff_denied");
+    headers.set("x-shopsure-handoff-binding", `${destination}.${state}`);
+    const { token } = await staffAuth.api.generateOneTimeToken({ headers });
+    return c.json({ code: token });
+  });
+
+  app.post("/api/auth/staff/handoff/redeem", async (c) => {
+    const destination = staffOrigin(c);
+    const { state, code } = await json(c, handoffRedeem);
+    const prefix = `${destination}.${state}.`;
+    if (
+      !code.startsWith(prefix) ||
+      !/^[\w-]{43}$/.test(code.slice(prefix.length))
+    )
+      throw new HttpError(400, "invalid_handoff");
+    const headers = authHeaders(c);
+    headers.delete("content-length");
+    const result = await staffAuth.handler(
+      new Request(
+        new URL(
+          `${staffAuthBasePath}/one-time-token/verify`,
+          config.BETTER_AUTH_URL,
+        ),
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ token: code }),
+        },
+      ),
+    );
+    if (result.status === 429) throw new HttpError(429, "handoff_limited");
+    if (!result.ok) throw new HttpError(400, "invalid_handoff");
+    const { user } = await result.json();
+    const { role } = await membership(pool, user.id);
+    if (staffWorkspace[role] !== destination)
+      throw new HttpError(403, "handoff_denied");
+    for (const cookie of result.headers.getSetCookie())
+      c.header("Set-Cookie", cookie, { append: true });
+    return c.json({ ok: true });
+  });
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
     // Only the supported interactive auth endpoints are public.

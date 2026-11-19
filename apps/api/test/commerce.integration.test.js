@@ -18,7 +18,10 @@ const config = readConfig({
   DATABASE_URL: databaseUrl ?? "postgres://localhost/unused",
   BETTER_AUTH_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
-  TRUSTED_ORIGINS: "https://operator.example,shopsure://",
+  TRUSTED_ORIGINS:
+    "https://operator.example,https://control.example,shopsure://",
+  STAFF_OPERATOR_ORIGIN: "https://operator.example",
+  STAFF_CONTROL_ORIGIN: "https://control.example",
   TURNSTILE_SECRET_KEY: "fixture-turnstile-key",
   PAYNOW_MODE: "sandbox",
   PAYNOW_INTEGRATION_ID: "123",
@@ -229,6 +232,48 @@ test(
     assert.equal(unusedTokens.size, 0);
     await rejectedLogin(403, "VERIFICATION_FAILED", "admin");
     const { customer, admin, retailer, pickup_operator: operator } = cookies;
+    const handoff = "/api/auth/staff/handoff";
+    for (const [cookie, source, destination] of [
+      [admin, "https://operator.example", "https://control.example"],
+      [operator, "https://control.example", "https://operator.example"],
+    ]) {
+      peer++;
+      const state = randomUUID();
+      const issue = (origin, session = cookie) =>
+        request(handoff, {
+          method: "POST",
+          origin,
+          cookie: session,
+          body: { state },
+        });
+      assert.equal((await issue(destination)).status, 403);
+      assert.equal((await issue(source, customer)).status, 403);
+      const issued = await issue(source);
+      assert.equal(issued.status, 200);
+      const { code } = await issued.json();
+      const redeem = (origin, body = { state, code }) =>
+        request(`${handoff}/redeem`, { method: "POST", origin, body });
+      assert.equal((await redeem(source)).status, 400);
+      assert.equal(
+        (await redeem(destination, { state: randomUUID(), code })).status,
+        400,
+      );
+      const attempts = await Promise.all([
+        redeem(destination),
+        redeem(destination),
+      ]);
+      assert.deepEqual(
+        attempts.map((response) => response.status).sort(),
+        [200, 400],
+      );
+      const redeemed = attempts.find((response) => response.ok);
+      assert.deepEqual(await redeemed.json(), { ok: true });
+      const transferredCookie = redeemed.headers
+        .getSetCookie()
+        .find((value) => value.startsWith("shopsure.session_token="));
+      assert.ok(transferredCookie);
+      assert.equal(transferredCookie.split(";")[0], cookie.split(";")[0]);
+    }
     assert.deepEqual(
       await (await request("/api/me", { cookie: customer })).json(),
       { role: "customer" },
