@@ -5,12 +5,13 @@ DECLARE winner uuid; loser uuid; paid_uuid uuid; late_uuid uuid; attempt uuid; o
  parcel uuid; site uuid; other_site uuid; actor uuid; grant_uuid uuid; challenge bytea;
  cmd uuid := gen_random_uuid(); request_sha bytea := decode(repeat('44',32),'hex'); seq bigint;
 BEGIN
-  IF (SELECT count(*) FROM reservations WHERE state='held')<>1 OR
-     (SELECT reserved FROM stock)<>1 THEN RAISE EXCEPTION 'stock_not_conserved'; END IF;
+  IF (SELECT count(*) FROM reservations WHERE state='allocated')<>1 OR
+     (SELECT reserved FROM stock)<>0 OR (SELECT allocated FROM stock)<>1
+     THEN RAISE EXCEPTION 'stock_not_conserved'; END IF;
   SELECT order_id INTO STRICT winner FROM reservations;
   SELECT id INTO STRICT loser FROM orders WHERE id<>winner;
   SELECT a.id,p.id INTO STRICT attempt,observation FROM payment_attempts a JOIN payment_observations p
-    ON p.attempt_id=a.id WHERE a.order_id=winner;
+    ON p.attempt_id=a.id WHERE a.order_id=loser;
   -- Callback evidence alone cannot book a receipt.
   INSERT INTO payment_observations(attempt_id,account_id,source,digest,provider_status,provider_reference,amount_minor)
     SELECT id,account_id,'callback',decode(repeat('99',32),'hex'),'funds_verified',provider_reference,amount_minor
@@ -20,16 +21,24 @@ BEGIN
     RAISE EXCEPTION 'callback_treated_as_proof';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
-  paid_uuid := record_receipt(attempt,observation);
-  IF record_receipt(attempt,observation)<>paid_uuid OR
+  SELECT id INTO STRICT paid_uuid FROM receipts WHERE order_id=winner AND applied;
+  IF (SELECT count(*) FROM receipts)<>1 OR
      (SELECT state FROM orders WHERE id=winner)<>'confirmed' OR (SELECT allocated FROM stock)<>1
     THEN RAISE EXCEPTION 'receipt_retry_or_allocation_failure'; END IF;
+  UPDATE stock SET on_hand=on_hand+1;
+  INSERT INTO stock_movements(variant_id,location_id,command_key,phase,on_hand_delta,reason)
+    SELECT variant_id,location_id,gen_random_uuid(),'restock',1,'fixture restock' FROM stock;
+  PERFORM reserve_line(loser,l.id,s.location_id,1)
+    FROM order_lines l CROSS JOIN stock s WHERE l.order_id=loser;
   -- Fixtures need a valid created_at/reserve_until interval even after simulating clock progression.
   UPDATE orders SET created_at=clock_timestamp()-interval '2 seconds',
     reserve_until=clock_timestamp()-interval '1 second' WHERE id=loser;
   IF NOT expire_order(loser) OR expire_order(loser) THEN RAISE EXCEPTION 'expiry_not_idempotent'; END IF;
+  IF (SELECT reserved FROM stock)<>0 OR
+     (SELECT state FROM reservations WHERE order_id=loser)<>'released'
+    THEN RAISE EXCEPTION 'expiry_did_not_release_held_stock'; END IF;
   SELECT a.id,p.id INTO STRICT attempt,observation FROM payment_attempts a JOIN payment_observations p
-    ON p.attempt_id=a.id WHERE a.order_id=loser;
+    ON p.attempt_id=a.id WHERE a.order_id=loser AND p.source='poll';
   late_uuid := record_receipt(attempt,observation);
   IF (SELECT applied FROM receipts WHERE id=late_uuid) OR (SELECT count(*) FROM jobs WHERE kind='payment_exception')<>1
       OR (SELECT count(*) FROM ledger_transfers)<>2 OR (SELECT state FROM orders WHERE id=loser)<>'expired'

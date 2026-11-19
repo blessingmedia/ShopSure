@@ -38,4 +38,9 @@ FROM pg_stat_user_tables WHERE schemaname IN ('shopsure','shopsure_auth','shopsu
 ORDER BY 1,2;
 SELECT name, setting, unit FROM pg_settings WHERE name IN
  ('max_connections','work_mem','wal_level','archive_mode','max_wal_size','max_slot_wal_keep_size');
+SELECT coalesce(has_table_privilege(to_regclass('shopsure_migrations.applied'),'SELECT'),false)
+  AS can_read_ledger \gset
+\if :can_read_ledger
+SELECT name,checksum,applied_at FROM shopsure_migrations.applied ORDER BY name;
+\endif
 COMMIT;

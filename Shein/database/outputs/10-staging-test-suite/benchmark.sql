@@ -9,7 +9,7 @@ INSERT INTO variants(retailer_id,product_id,sku,active)
 INSERT INTO stock(retailer_id,variant_id,location_id,on_hand)
  SELECT v.retailer_id,v.id,l.id,CASE WHEN right(v.sku,1) IN ('1','2','3') THEN 10 ELSE 0 END
  FROM variants v JOIN locations l USING(retailer_id) WHERE v.sku LIKE 'BENCH-%';
-ANALYZE products; ANALYZE variants; ANALYZE stock;
+ANALYZE products; ANALYZE variants; ANALYZE stock; ANALYZE retailers; ANALYZE locations;
 EXPLAIN (ANALYZE,BUFFERS,SETTINGS)
 SELECT p.id,p.title,p.published_at FROM products p JOIN retailers r ON r.id=p.retailer_id
 WHERE p.state='published' AND r.state='approved'

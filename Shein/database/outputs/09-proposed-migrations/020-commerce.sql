@@ -71,7 +71,7 @@ CREATE TABLE orders (
   created_at timestamptz NOT NULL DEFAULT now(), reserve_until timestamptz NOT NULL,
   FOREIGN KEY(quote_id,subject_id,retailer_id,currency) REFERENCES checkout_quotes(id,subject_id,retailer_id,currency),
   CHECK (reserve_until>created_at), UNIQUE(subject_id,request_key),
-  UNIQUE(id,retailer_id,currency), UNIQUE(id,currency), UNIQUE(id,retailer_id), UNIQUE(id,currency,total_minor)
+  UNIQUE(id,retailer_id,currency), UNIQUE(id,currency), UNIQUE(id,subject_id), UNIQUE(id,currency,total_minor)
 );
 CREATE TABLE order_destinations (
   order_id uuid PRIMARY KEY REFERENCES orders, site_id uuid REFERENCES pickup_sites,
@@ -118,7 +118,7 @@ CREATE TABLE reservations (
   state text NOT NULL CHECK (state IN ('held','allocated','released','shipped')),
   FOREIGN KEY(order_id,line_id,variant_id) REFERENCES order_lines(order_id,id,variant_id),
   FOREIGN KEY(variant_id,location_id) REFERENCES stock,
-  UNIQUE(order_id,line_id,location_id), UNIQUE(id,variant_id,location_id)
+  UNIQUE(order_id,line_id,location_id), UNIQUE(id,variant_id,location_id), UNIQUE(order_id,line_id,id)
 );
 CREATE TABLE stock_movements (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), variant_id uuid NOT NULL, location_id uuid NOT NULL,

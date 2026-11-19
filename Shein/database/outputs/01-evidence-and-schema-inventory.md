@@ -15,6 +15,7 @@
 | Existing 15-table footprint | Supplied/checked-in DDL | Three schemas with 9 commerce, 5 auth and 1 migration table. Live exact version 18.7, column types, counts, constraints, indexes, triggers, role memberships, default ACLs, RLS and WAL remain unverified. |
 | Disaster recovery | Prior evidence | `docs/demo-readiness.md` records a local encrypted snapshot check and an earlier isolated PG18 restore. Offsite repository and restore were deferred for the demo. No fresh offsite drill was evidenced here. |
 | Research pack | In repo | `Shein/DECISIONS.md`, `Shein/outputs/00–17` and the 137-item acceptance matrix are research inputs. The historical claim that no backend exists predates the current API. Neither research status nor later demo evidence certifies production behaviour. |
+| Other research kit | Observed | The existing untracked OpenCode research ZIP contains templates, prompts and an output README. The tracked research outputs provide the 137 requirements. No standalone 265-item evidence ledger was established from this ZIP. |
 | Live SQL access | Blocked | No dedicated classified database connection available in the workspace or environment. The service map documents private ingress. A local PostgreSQL installation and an SSH key alone establish neither target identity nor read-only authority. |
 
 ### ZIP contents reviewed

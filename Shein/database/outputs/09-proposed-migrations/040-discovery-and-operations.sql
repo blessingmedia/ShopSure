@@ -36,8 +36,10 @@ CREATE TABLE preferences (
 );
 CREATE TABLE lens_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), subject_id uuid NOT NULL REFERENCES subjects,
-  asset_id uuid REFERENCES assets, request_key uuid NOT NULL, model_version label NOT NULL,
+  asset_id uuid, asset_class text NOT NULL DEFAULT 'lens' CHECK (asset_class='lens'),
+  request_key uuid NOT NULL, model_version label NOT NULL,
   state text NOT NULL CHECK (state IN ('queued','ready','failed','purged')), expires_at timestamptz NOT NULL,
+  FOREIGN KEY(subject_id,asset_id,asset_class) REFERENCES assets(owner_id,id,class),
   UNIQUE(subject_id,request_key)
 );
 CREATE TABLE lens_matches (
@@ -51,9 +53,10 @@ CREATE TABLE customer_reviews (
 );
 CREATE TABLE support_cases (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), requester_id uuid NOT NULL REFERENCES subjects,
-  order_id uuid REFERENCES orders, assignee_id uuid REFERENCES subjects,
+  order_id uuid, assignee_id uuid REFERENCES subjects,
   state text NOT NULL CHECK (state IN ('open','in_progress','resolved','closed')),
-  topic label NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+  topic label NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(order_id,requester_id) REFERENCES orders(id,subject_id)
 );
 CREATE TABLE support_events (
   case_id uuid NOT NULL REFERENCES support_cases, sequence bigint NOT NULL CHECK (sequence>0),

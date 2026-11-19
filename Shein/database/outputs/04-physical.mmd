@@ -1,0 +1,205 @@
+flowchart LR
+  auth_user["shopsure_auth.user (Better Auth)"]
+  subjects["subjects"]
+  profiles["profiles"]
+  consent_events["consent_events"]
+  addresses["addresses"]
+  retailers["retailers"]
+  logistics_providers["logistics_providers"]
+  locations["locations"]
+  pickup_sites["pickup_sites"]
+  bins["bins"]
+  role_grants["role_grants"]
+  staff_invites["staff_invites"]
+  assets["assets"]
+  retailer_reviews["retailer_reviews"]
+  categories["categories"]
+  brands["brands"]
+  colours["colours"]
+  sizes["sizes"]
+  products["products"]
+  product_reviews["product_reviews"]
+  variants["variants"]
+  product_media["product_media"]
+  import_jobs["import_jobs"]
+  import_rows["import_rows"]
+  markup_policies["markup_policies"]
+  variant_prices["variant_prices"]
+  promotions["promotions"]
+  carts["carts"]
+  cart_lines["cart_lines"]
+  checkout_quotes["checkout_quotes"]
+  quote_lines["quote_lines"]
+  orders["orders"]
+  order_destinations["order_destinations"]
+  order_lines["order_lines"]
+  order_events["order_events"]
+  promotion_uses["promotion_uses"]
+  stock["stock"]
+  reservations["reservations"]
+  stock_movements["stock_movements"]
+  payment_accounts["payment_accounts"]
+  payment_attempts["payment_attempts"]
+  payment_observations["payment_observations"]
+  receipts["receipts"]
+  refunds["refunds"]
+  ledger_accounts["ledger_accounts"]
+  ledger_events["ledger_events"]
+  ledger_transfers["ledger_transfers"]
+  settlements["settlements"]
+  settlement_items["settlement_items"]
+  parcels["parcels"]
+  parcel_lines["parcel_lines"]
+  parcel_allocations["parcel_allocations"]
+  courier_assignments["courier_assignments"]
+  custody_events["custody_events"]
+  handover_challenges["handover_challenges"]
+  returns["returns"]
+  return_lines["return_lines"]
+  wishlists["wishlists"]
+  wishlist_items["wishlist_items"]
+  collections["collections"]
+  collection_items["collection_items"]
+  outfits["outfits"]
+  outfit_items["outfit_items"]
+  preferences["preferences"]
+  lens_requests["lens_requests"]
+  lens_matches["lens_matches"]
+  customer_reviews["customer_reviews"]
+  support_cases["support_cases"]
+  support_events["support_events"]
+  audit_events["audit_events"]
+  jobs["jobs"]
+  legacy_links["legacy_links"]
+  subjects -->|1 FK| auth_user
+  profiles -->|1 FK| subjects
+  consent_events -->|1 FK| subjects
+  addresses -->|1 FK| subjects
+  locations -->|1 FK| retailers
+  pickup_sites -->|1 FK| locations
+  bins -->|1 FK| pickup_sites
+  role_grants -->|1 FK| logistics_providers
+  role_grants -->|1 FK| pickup_sites
+  role_grants -->|1 FK| retailers
+  role_grants -->|2 FK| subjects
+  staff_invites -->|1 FK| logistics_providers
+  staff_invites -->|1 FK| pickup_sites
+  staff_invites -->|1 FK| retailers
+  staff_invites -->|1 FK| role_grants
+  staff_invites -->|1 FK| subjects
+  assets -->|1 FK| retailers
+  assets -->|1 FK| subjects
+  retailer_reviews -->|1 FK| assets
+  retailer_reviews -->|1 FK| retailers
+  retailer_reviews -->|1 FK| subjects
+  categories -->|1 FK| categories
+  products -->|1 FK| brands
+  products -->|1 FK| categories
+  products -->|1 FK| retailers
+  product_reviews -->|1 FK| products
+  product_reviews -->|1 FK| subjects
+  variants -->|1 FK| colours
+  variants -->|1 FK| products
+  variants -->|1 FK| sizes
+  product_media -->|1 FK| assets
+  product_media -->|1 FK| products
+  product_media -->|1 FK| variants
+  import_jobs -->|1 FK| assets
+  import_jobs -->|1 FK| retailers
+  import_jobs -->|1 FK| subjects
+  import_rows -->|1 FK| assets
+  import_rows -->|1 FK| import_jobs
+  import_rows -->|1 FK| variants
+  markup_policies -->|1 FK| subjects
+  variant_prices -->|1 FK| markup_policies
+  variant_prices -->|1 FK| variants
+  carts -->|1 FK| subjects
+  cart_lines -->|1 FK| carts
+  cart_lines -->|1 FK| variants
+  checkout_quotes -->|1 FK| addresses
+  checkout_quotes -->|1 FK| carts
+  checkout_quotes -->|1 FK| pickup_sites
+  checkout_quotes -->|1 FK| promotions
+  checkout_quotes -->|1 FK| retailers
+  quote_lines -->|1 FK| checkout_quotes
+  quote_lines -->|1 FK| variant_prices
+  quote_lines -->|1 FK| variants
+  orders -->|1 FK| checkout_quotes
+  orders -->|1 FK| retailers
+  orders -->|1 FK| subjects
+  order_destinations -->|1 FK| orders
+  order_destinations -->|1 FK| pickup_sites
+  order_lines -->|1 FK| orders
+  order_lines -->|1 FK| variant_prices
+  order_lines -->|1 FK| variants
+  order_events -->|1 FK| orders
+  order_events -->|1 FK| subjects
+  promotion_uses -->|1 FK| orders
+  promotion_uses -->|1 FK| promotions
+  stock -->|1 FK| locations
+  stock -->|1 FK| variants
+  reservations -->|1 FK| order_lines
+  reservations -->|1 FK| stock
+  stock_movements -->|1 FK| reservations
+  stock_movements -->|1 FK| stock
+  stock_movements -->|1 FK| subjects
+  payment_attempts -->|1 FK| orders
+  payment_attempts -->|1 FK| payment_accounts
+  payment_observations -->|1 FK| payment_attempts
+  receipts -->|1 FK| payment_attempts
+  receipts -->|1 FK| payment_observations
+  refunds -->|1 FK| receipts
+  refunds -->|2 FK| subjects
+  ledger_accounts -->|1 FK| retailers
+  ledger_events -->|1 FK| orders
+  ledger_events -->|1 FK| subjects
+  ledger_transfers -->|2 FK| ledger_accounts
+  ledger_transfers -->|1 FK| ledger_events
+  settlements -->|1 FK| retailers
+  settlements -->|2 FK| subjects
+  settlement_items -->|1 FK| orders
+  settlement_items -->|1 FK| settlements
+  parcels -->|1 FK| bins
+  parcels -->|1 FK| orders
+  parcels -->|1 FK| pickup_sites
+  parcel_lines -->|1 FK| order_lines
+  parcel_lines -->|1 FK| parcels
+  parcel_allocations -->|1 FK| parcel_lines
+  parcel_allocations -->|1 FK| reservations
+  courier_assignments -->|1 FK| logistics_providers
+  courier_assignments -->|1 FK| parcels
+  courier_assignments -->|1 FK| role_grants
+  courier_assignments -->|1 FK| subjects
+  custody_events -->|1 FK| courier_assignments
+  custody_events -->|1 FK| parcels
+  custody_events -->|1 FK| pickup_sites
+  custody_events -->|1 FK| subjects
+  handover_challenges -->|1 FK| custody_events
+  handover_challenges -->|1 FK| parcels
+  returns -->|1 FK| orders
+  return_lines -->|1 FK| order_lines
+  return_lines -->|1 FK| returns
+  wishlists -->|1 FK| subjects
+  wishlist_items -->|1 FK| products
+  wishlist_items -->|1 FK| wishlists
+  collections -->|1 FK| retailers
+  collection_items -->|1 FK| collections
+  collection_items -->|1 FK| products
+  outfits -->|1 FK| subjects
+  outfit_items -->|1 FK| outfits
+  outfit_items -->|1 FK| variants
+  preferences -->|1 FK| categories
+  preferences -->|1 FK| subjects
+  lens_requests -->|1 FK| assets
+  lens_requests -->|1 FK| subjects
+  lens_matches -->|1 FK| lens_requests
+  lens_matches -->|1 FK| products
+  customer_reviews -->|1 FK| order_lines
+  customer_reviews -->|1 FK| subjects
+  support_cases -->|1 FK| orders
+  support_cases -->|2 FK| subjects
+  support_events -->|1 FK| assets
+  support_events -->|1 FK| subjects
+  support_events -->|1 FK| support_cases
+  audit_events -->|1 FK| role_grants
+  audit_events -->|1 FK| subjects

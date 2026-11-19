@@ -30,7 +30,9 @@ BEGIN
   SELECT * INTO STRICT item FROM order_lines WHERE order_id=p_order AND id=p_line;
   SELECT * INTO prior FROM reservations WHERE order_id=p_order AND line_id=p_line AND location_id=p_location;
   IF FOUND THEN
-    IF prior.quantity<>p_quantity THEN RAISE EXCEPTION 'reservation_payload_changed' USING ERRCODE='23514'; END IF;
+    IF prior.quantity IS DISTINCT FROM p_quantity THEN
+      RAISE EXCEPTION 'reservation_payload_changed' USING ERRCODE='23514';
+    END IF;
     RETURN prior.id;
   END IF;
   IF p_quantity IS NULL OR p_quantity<=0 OR header.state<>'pending_payment'
@@ -129,15 +131,19 @@ CREATE FUNCTION redeem_pickup(p_subject uuid,p_grant uuid,p_parcel uuid,p_site u
  p_digest sha256,p_key uuid,p_request sha256) RETURNS bigint LANGUAGE plpgsql
 SET search_path=ss_next,pg_catalog AS $$
 DECLARE parcel parcels%ROWTYPE; challenge handover_challenges%ROWTYPE;
-  prior custody_events%ROWTYPE; next_revision bigint;
+  prior custody_events%ROWTYPE; next_revision bigint; parent_order uuid;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM role_grants WHERE id=p_grant AND subject_id=p_subject
     AND site_id=p_site AND role='pickup_operator' AND revoked_at IS NULL FOR SHARE)
   THEN RAISE EXCEPTION 'pickup_forbidden' USING ERRCODE='42501'; END IF;
-  SELECT * INTO STRICT parcel FROM parcels WHERE id=p_parcel AND site_id=p_site FOR UPDATE;
+  SELECT order_id INTO STRICT parent_order FROM parcels WHERE id=p_parcel AND site_id=p_site;
+  PERFORM 1 FROM orders WHERE id=parent_order AND state IN ('confirmed','closed') FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'order_not_confirmed' USING ERRCODE='23514'; END IF;
+  SELECT * INTO STRICT parcel FROM parcels
+    WHERE id=p_parcel AND order_id=parent_order AND site_id=p_site FOR UPDATE;
   SELECT * INTO prior FROM custody_events WHERE parcel_id=p_parcel AND command_key=p_key;
   IF FOUND THEN
-    IF prior.request_digest<>p_request OR prior.actor_id<>p_subject OR prior.state_to<>'released' THEN
+    IF prior.request_digest IS DISTINCT FROM p_request OR prior.actor_id<>p_subject OR prior.state_to<>'released' THEN
       RAISE EXCEPTION 'handover_payload_changed' USING ERRCODE='23514';
     END IF;
     RETURN prior.sequence;

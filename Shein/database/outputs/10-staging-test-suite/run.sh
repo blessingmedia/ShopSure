@@ -2,7 +2,7 @@
 # STAGING-ONLY TEST. Creates a brand-new private PostgreSQL cluster with synthetic data.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-root=$(git -C "$here" rev-parse --show-toplevel)
+root=$(cd -- "$here/../../../.." && pwd)
 migrations="$here/../09-proposed-migrations"
 pg_bin=${PG_BIN:-$(pg_config --bindir)}
 work=$(mktemp -d /tmp/shopsure-architecture.XXXXXXXX)
@@ -34,8 +34,26 @@ elif [[ $status1 != 0 && $status2 == 0 ]]; then loser=1
 else cat "$work"/reserve-*.txt; exit 1; fi
 grep -q stock_unavailable "$work/reserve-$loser.txt"
 echo 'PASS two independent connections, one last-unit reservation'
+for id in 1 2; do
+  "${psql[@]}" -qAtc "select ss_next.record_receipt(a.id,p.id) from ss_next.reservations r join ss_next.payment_attempts a on a.order_id=r.order_id join ss_next.payment_observations p on p.attempt_id=a.id" >"$work/receipt-$id.txt" 2>&1 &
+  if [[ $id == 1 ]]; then first=$!; else second=$!; fi
+done
+wait "$first"
+wait "$second"
+test -s "$work/receipt-1.txt"
+diff -u "$work/receipt-1.txt" "$work/receipt-2.txt"
+echo 'PASS concurrent verified observations returned one receipt'
 "${psql[@]}" -qf "$here/assertions.sql"
+"${psql[@]}" -qc "insert into shopsure_auth.\"user\"(id,name,email,\"emailVerified\") values ('late','Late','late@example.invalid',true)"
+for attempt in 1 2; do
+  "${psql[@]}" -qAt -v after_user_id= -v batch_size=10 \
+    -f "$migrations/060-expand-identity-backfill.sql" >"$work/backfill-$attempt.txt"
+done
+grep -qx 'staff|4|1' "$work/backfill-1.txt"
+grep -qx 'staff|4|0' "$work/backfill-2.txt"
+echo 'PASS bounded identity backfill and retry'
 "${psql[@]}" -qf "$migrations/070-validate-shadow.sql" >"$work/reconciliation.txt"
+test "$(grep -cE '^[[:space:]]+0$' "$work/reconciliation.txt")" -eq 5
 "${psql[@]}" -qf "$here/benchmark.sql" >"$work/explain.txt"
 "$pg_bin/pg_dump" -h "$work" -Fc -f "$work/shopsure_lab.dump" shopsure_lab
 "$pg_bin/createdb" -h "$work" shopsure_restore

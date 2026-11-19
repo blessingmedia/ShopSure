@@ -31,7 +31,8 @@ CREATE TABLE consent_events (
 );
 CREATE TABLE addresses (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), subject_id uuid NOT NULL REFERENCES subjects,
-  alias label NOT NULL, address_cipher bytea NOT NULL, region_code label NOT NULL,
+  alias label NOT NULL, address_cipher bytea, region_code label NOT NULL, retired_at timestamptz,
+  CHECK (retired_at IS NOT NULL OR address_cipher IS NOT NULL),
   UNIQUE(subject_id,id)
 );
 CREATE TABLE retailers (
@@ -91,7 +92,7 @@ CREATE TABLE assets (
   state text NOT NULL CHECK (state IN ('staged','ready','quarantined','deleted')),
   created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz,
   CHECK ((width IS NULL)=(height IS NULL)), UNIQUE(store,object_key),
-  UNIQUE(retailer_id,id,class), UNIQUE(id,class)
+  UNIQUE(retailer_id,id,class), UNIQUE(id,class), UNIQUE(owner_id,id,class)
 );
 CREATE TABLE retailer_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), retailer_id uuid NOT NULL REFERENCES retailers,
@@ -169,6 +170,5 @@ CREATE TABLE import_rows (
 CREATE INDEX catalog_feed ON products(published_at DESC,id DESC) WHERE state='published';
 CREATE INDEX catalog_category_feed ON products(category_id,published_at DESC,id DESC) WHERE state='published';
 CREATE INDEX retailer_review_history ON retailer_reviews(retailer_id,at DESC,id DESC);
-CREATE INDEX subject_address_list ON addresses(subject_id,id);
 CREATE INDEX import_jobs_recent ON import_jobs(retailer_id,created_at DESC,id DESC);
 COMMIT;

@@ -109,7 +109,14 @@ CREATE TABLE parcel_lines (
   qty integer NOT NULL CHECK (qty>0),
   FOREIGN KEY(order_id,parcel_id) REFERENCES parcels(order_id,id),
   FOREIGN KEY(order_id,line_id) REFERENCES order_lines(order_id,id),
-  PRIMARY KEY(parcel_id,line_id)
+  PRIMARY KEY(parcel_id,line_id), UNIQUE(order_id,parcel_id,line_id)
+);
+CREATE TABLE parcel_allocations (
+  order_id uuid NOT NULL, parcel_id uuid NOT NULL, line_id uuid NOT NULL, reservation_id uuid NOT NULL,
+  quantity integer NOT NULL CHECK (quantity>0), dispatched_at timestamptz,
+  FOREIGN KEY(order_id,parcel_id,line_id) REFERENCES parcel_lines(order_id,parcel_id,line_id),
+  FOREIGN KEY(order_id,line_id,reservation_id) REFERENCES reservations(order_id,line_id,id),
+  PRIMARY KEY(parcel_id,line_id,reservation_id)
 );
 CREATE TABLE courier_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), parcel_id uuid NOT NULL REFERENCES parcels,

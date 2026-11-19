@@ -1,0 +1,29 @@
+# Recovery, migration and deployment runbook
+
+**Status:** Proposed. Synthetic logical restore recorded; offsite staging restore pending. **Owner / approver:** Operations / ShopSure owner. **Updated:** 2026-11-19 Africa/Harare.
+**Sources:** Repo recovery/demo notes, PostgreSQL 18 backup docs, SQL proposals. **Dependencies:** Offsite keys, isolated infrastructure and approved window. **Open questions:** RPO/RTO, retention, on-call owners.
+
+## Restore gate
+
+1. Document maximum acceptable loss/downtime and prove a first target of 15 minutes RPO and 4 hours RTO, subject to owner approval. Record source commit, schema checksums, server major, backup ID, encryption key custody, WAL position and object version inventory.
+2. Keep encrypted offsite base backup plus continuous archived WAL for PITR. Logical dumps complement row-level inspection. Back up global roles and safe configs separately, plus asset metadata/object versions. Use separate restricted recovery credentials and store the encryption key independently. Never promote a restored clone with production callbacks, mail, OAuth secrets or telemetry enabled.
+3. Verify backup manifests and restore into an isolated equivalent PostgreSQL 18 environment with space for replay. Restore DB, policy-controlled roles, runtime app and object inventory. Choose a pre-incident recovery point adjacent to known test transactions. Confirm replay, reconcile migration ledger, typed totals, stock, active holds, provider references, pending finance and custody. Verify sample media and run old/new app smoke.
+4. Record end-to-end measured RPO/RTO, bytes, failures and remediation. Test a missing WAL segment/invalid manifest in disposable staging and confirm it refuses to promote. Probe encrypted backups from a clean host. Alert on stale backup, archive lag, restore failure and expiring credential. Run recurring restore drills after major changes.
+5. At recovery, prevent duplicate Paynow initiation/payout by fencing all writers and reconciling provider/bank observations from the recovery gap. Renew callback routing only after controlled verification. Keep unresolved bookings in suspense. Restoring DB is necessary to recover records and cannot reverse external money movement.
+
+## Expand, backfill, validate, switch, contract
+
+| Stage | Procedure | Locks/resources and recovery |
+|---|---|---|
+| Baseline 000 | Use metadata role and compare actual dependencies, effective privileges, ledger checksums and image digest. Generate redacted report, freeze schema inputs. | READ ONLY and short limits. Data aggregates use approved cohort/time. |
+| Expand 010–050 | Create new schema under controlled owner. Restrict PUBLIC and rehearse service grants. Shadow structures empty. Existing API stays on legacy schema. | New table/index locks, plus referenced auth FK lock. Use short lock/statement limits and abort on contention. No old table rewrite. |
+| Backfill 060 and reviewed adapters | Map subject identities first. Then retailers/sites/SKUs via `legacy_links`; preserve UUIDs where feasible. Audit blank size normalization, null scopes, stock already decremented by unresolved orders and historical currency provenance. Snapshot quantity/units and classify unknowns. Resume using committed cursors/replay and source digest. | Small batches, pauses on lag/bloat/WAL, detect conflicting source changes. Never treat legacy free stock as physical count until pending orders reconcile. SQL 060 covers only subject backfill; policy-specific mapping scripts require live evidence. |
+| Validate 070 | Reconcile old order arithmetic, new receipts and roll-up movement. Compare row counts, per-currency cohorts and API DTO returns on restored fixtures. Optional index 080 needs measured plan and separate command outside transaction. | Use staged scans and locks. For FKs or CHECK on populated tables consider NOT VALID then VALIDATE once clean. Unique constraints require separate planning. Inspect invalid index artifacts. |
+| Switch | Deploy legacy-compatible readers with stable IDs/URLs and versions. Shadow compares avoid duplicate provider calls. Pause activation, drain/resolve legacy intents or route those IDs to old callback reconciler; capture high-water replay. Freeze old writers, verify exact boundaries and switch one cohort to new writer. | Reverse read route while still compatible. Once new irrevocable operations start, feature-disable or forward-fix with preserved new rows. Avoid dual charge initiation and blind restore. |
+| Contract | Retire legacy writers after supported clients and open callback windows drain; review dependencies and custody/financial evidence before separate DDL approval. | Keep historical legacy reads for approved retention. No destructive SQL in proposal. |
+
+Existing `migrate.js` takes a transaction advisory lock and validates immutable SHA-256 entries. Do not place research SQL into its auto-discovered directory. Prepare reviewed phase-specific checksums with a serialised coordinator and immutable applied ledger. Treat concurrent index creation as a separate resumable run with catalog inspection and its own execution status. Never silently amend an applied migration.
+
+**Release gate.** Record restore proof, signed migration hash, scope/grants, clock/lock and disk thresholds, kill-switch and paging instructions. Require app version compatibility, real Paynow sandbox, negative authorisation, payment/stock/custody/returns/settlement flow, owner/finance/SRE sign-off and separate explicit migration approval. Production verification samples committed behaviour and reconciliation totals without exposing users' records. Until these exist the state is PROPOSED.
+
+[PostgreSQL 18 PITR](https://www.postgresql.org/docs/18/continuous-archiving.html) · [PostgreSQL 18 ALTER TABLE](https://www.postgresql.org/docs/18/sql-altertable.html).
