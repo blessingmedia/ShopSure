@@ -21,6 +21,11 @@
 - Admins and superadmins land in Control. Retailers and pickup operators land in Operations. The default production origins are the two existing Pages hostnames. When changing them, set `STAFF_CONTROL_ORIGIN` and `STAFF_OPERATOR_ORIGIN` on the API, and the matching `VITE_STAFF_CONTROL_ORIGIN` and `VITE_STAFF_OPERATOR_ORIGIN` on both web builds.
 - Deploy the API before the dashboard builds. If a user signs in at the other hostname, Better Auth hands off the session with a one-minute, hashed, single-use code bound to the destination and a browser-tab nonce. The browser clears the code from the address bar and the target receives its own secure, partitioned cookie.
 - Check both directions from fresh browser sessions. Confirm that the intended dashboard loads after a single sign-in, that reloading keeps the session, and that signing out clears access. The server already provides orders, fulfillment and audit. The other prototype sections identify their pending API connections in the workspace.
+
+### Staff settings and navigation
+
+- Deploy the API before both Pages builds. Settings uses the signed-in staff account's profile and expiry from `GET /api/staff/account`. The account update only accepts a display name. `POST /api/staff/account/sign-out-others` expires the account's other sessions and keeps the current session active. These routes require the matching staff workspace origin and set private, no-store caching.
+- On each dashboard, open an authenticated Orders or Audit deep link in a second tab. Switch tabs, follow an overview shortcut, and use Back. The login form should only appear after the session check confirms there is no session. Check that the profile edit persists after reload and that appearance is saved in that browser.
 9. Review logs and measure CPU, memory, disk and health when idle and during a checkout and rollout. Enable Easypanel automatic deployment once the initial revision and end-to-end checks are green. Clean aged unused Docker build cache only with a bounded age filter. Never prune volumes.
 
 ## Protected owner setup on the VPS
@@ -39,8 +44,8 @@ To restage the current image if the registry is absent, run these commands on th
 ```bash
 docker run --rm -d --name shopsure-release-registry --memory 256m --cpus 0.5 \
   --publish 127.0.0.1:5001:5000 registry:3
-docker tag shopsure-api:b208f28 127.0.0.1:5001/shopsure-api:b208f28
-docker push 127.0.0.1:5001/shopsure-api:b208f28
+docker tag shopsure-api:94973ec 127.0.0.1:5001/shopsure-api:94973ec
+docker push 127.0.0.1:5001/shopsure-api:94973ec
 ```
 
 After pulling, compare the release digest with the service map. Review the live health endpoints and deployment logs before changing the primary route or shipping a client update.
