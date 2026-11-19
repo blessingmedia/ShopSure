@@ -10,6 +10,8 @@
 /* The campaign layout uses the existing ShopSure tokens and scoped control sizes. */
 .workspace-login {
   --page-gutter: clamp(1rem, 4svh, 3rem);
+  --campaign-image-shadow: 135 19% 8%;
+  --campaign-image-ink: 45 25% 96%;
   --campaign-surface: color-mix(
     in srgb,
     hsl(var(--card)) 50%,
@@ -77,11 +79,13 @@
   isolation: isolate;
   min-width: 0;
   overflow: hidden;
-  background: hsl(var(--invert));
+  background: hsl(var(--campaign-image-shadow));
 }
 
 .workspace-login-visual img {
   position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -107,12 +111,21 @@
 .workspace-login-wordmark {
   position: absolute;
   inset: auto auto 1.85rem 2rem;
-  color: hsl(var(--invert-foreground));
+  color: hsl(var(--campaign-image-ink));
   font-size: 1.8rem;
   font-weight: 750;
   letter-spacing: -0.075em;
   line-height: 1;
-  text-shadow: 0 1px 10px hsl(var(--invert) / 0.55);
+  text-shadow: 0 1px 6px hsl(var(--campaign-image-shadow) / 0.8);
+}
+
+.dark .workspace-login {
+  --campaign-page: hsl(var(--background));
+  color-scheme: dark;
+}
+
+.dark .workspace-login .workspace-login-card {
+  box-shadow: 0 20px 55px -24px hsl(var(--campaign-image-shadow) / 0.8);
 }
 
 .workspace-login-wordmark > span {
@@ -161,13 +174,9 @@
   line-height: 1.57;
 }
 
-.workspace-login-fields,
-.workspace-login-loading {
+.workspace-login-fields {
   display: grid;
   gap: 0.875rem;
-}
-
-.workspace-login-fields {
   position: relative;
 }
 
@@ -252,6 +261,10 @@
   opacity: 1;
 }
 
+.dark .workspace-login .workspace-login-input [data-slot="input"] {
+  background: transparent;
+}
+
 .workspace-login .workspace-login-reveal {
   min-width: 2.75rem;
   min-height: 2.75rem;
@@ -273,6 +286,10 @@
   display: grid;
   justify-items: start;
   gap: 0.5rem;
+}
+
+.dark .workspace-login :is(.workspace-login-field, .workspace-login-error) > p {
+  color: hsl(var(--destructive));
 }
 
 .workspace-login-error > p:focus {

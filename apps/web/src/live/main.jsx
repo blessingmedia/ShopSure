@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,9 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Metrics, RecordList, Empty, Panel } from "../control/ControlUI";
-import { useTheme, ThemeProvider } from "../theme/ThemeProvider";
-import { WorkspaceShell } from "./WorkspaceShell";
+import { ThemeProvider } from "../theme/ThemeProvider";
+import { WorkspaceShell, staffRoleLabels } from "./WorkspaceShell";
+import { WorkspaceSettings } from "./WorkspaceSettings";
 import { WorkspaceLogin, loginVariants } from "./WorkspaceLogin";
 import { StaffVerificationError } from "./staff-verification";
 import {
@@ -36,6 +37,10 @@ const staffSignIn = "/api/auth/staff/sign-in/email";
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
+});
+const auditDate = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
 });
 
 class WorkspaceUnavailable extends Error {
@@ -80,6 +85,8 @@ async function api(path, body, captchaToken) {
       );
     if (error.error === "invalid_pickup_code")
       throw new Error("Check the pickup code and try again.");
+    if (path === "/api/staff/account" && error.error === "invalid_input")
+      throw new Error("Enter a display name between 1 and 80 characters.");
     if (response.status === 409)
       throw new Error("This order has changed. Refresh and try again.");
     if (response.status === 429)
@@ -122,7 +129,7 @@ function Region({ heading, path, children, version, summary }) {
             {heading}
           </CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent className="staff-record-content">
           {request.loading && (
             <div role="status">
               <span className="sr-only">Loading {heading}</span>
@@ -130,7 +137,7 @@ function Region({ heading, path, children, version, summary }) {
             </div>
           )}
           {request.error && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="staff-record-message">
               <p role="status">{request.error}</p>
               <Button
                 type="button"
@@ -143,7 +150,7 @@ function Region({ heading, path, children, version, summary }) {
             </div>
           )}
           {request.data?.length === 0 && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="staff-record-message">
               <Empty
                 title={`No ${heading.toLowerCase()} to display`}
                 action={
@@ -198,18 +205,20 @@ function Order({ order, role, updated }) {
   }
   return (
     <li className="flex flex-col gap-2 border-b pb-3 last:border-b-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{order.id.slice(0, 8)}</span>
-        <Badge
-          variant={
-            ["paid", "released"].includes(order.status)
-              ? "success-light"
-              : "secondary"
-          }
-        >
-          {order.status.replaceAll("_", " ")}
-        </Badge>
-        <span className="tabular-nums">
+      <div className="staff-order-summary">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{order.id.slice(0, 8)}</span>
+          <Badge
+            variant={
+              ["paid", "released"].includes(order.status)
+                ? "success-light"
+                : "secondary"
+            }
+          >
+            {order.status.replaceAll("_", " ")}
+          </Badge>
+        </div>
+        <span className="font-medium tabular-nums">
           {money.format(order.total_minor / 100)}
         </span>
       </div>
@@ -222,7 +231,7 @@ function Order({ order, role, updated }) {
         ))}
       </ul>
       {action && (
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+        <form onSubmit={submit} className="staff-order-actions">
           {action[0] === "release" && (
             <label className="flex flex-col gap-1 text-xs">
               Pickup code
@@ -249,16 +258,59 @@ function Order({ order, role, updated }) {
   );
 }
 
+function WorkspaceStartup({ title, error, onRetry }) {
+  const problem = useRef(null);
+  useEffect(() => {
+    if (error) problem.current?.focus();
+  }, [error]);
+  return (
+    <main className="staff-session-gate" aria-labelledby="staff-session-title">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h1 id="staff-session-title">{title}</h1>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {error ? (
+            <>
+              <p ref={problem} role="alert" tabIndex={-1}>
+                {error.message}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                onClick={onRetry}
+              >
+                Retry
+              </Button>
+            </>
+          ) : (
+            <div className="grid gap-3" role="status">
+              <span>Opening workspace…</span>
+              <Skeleton className="h-8 w-full" />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </main>
+  );
+}
+
 function Workspace() {
   const [account, setAccount] = useState(undefined);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [sessionError, setSessionError] = useState(null);
+  const [redirecting, setRedirecting] = useState(false);
   const loadAccount = useCallback(async () => {
     const result = await api("/api/me");
     const destination = workspaceFor(result?.role);
     if (destination && destination !== workspaceKey) {
+      setRedirecting(true);
       startWorkspaceHandoff(destination);
       return true;
     }
@@ -267,6 +319,7 @@ function Workspace() {
   }, []);
   const refresh = useCallback(async () => {
     setSessionError(null);
+    setRedirecting(false);
     try {
       if (!(await resumeWorkspaceHandoff(api))) await loadAccount();
     } catch (error) {
@@ -298,16 +351,12 @@ function Workspace() {
     }
   }
 
-  if (!account)
+  if (account === undefined || redirecting)
     return (
-      <WorkspaceLogin
-        variant={variant}
-        checking={account === undefined}
-        sessionError={sessionError}
-        onRetry={refresh}
-        onSignIn={signIn}
-      />
+      <WorkspaceStartup title={title} error={sessionError} onRetry={refresh} />
     );
+
+  if (!account) return <WorkspaceLogin variant={variant} onSignIn={signIn} />;
 
   if (!accepted.includes(account.role)) {
     return (
@@ -324,7 +373,7 @@ function Workspace() {
     );
   }
 
-  const orderRegion = (section) => (
+  const orderRegion = (section, navigate) => (
     <Region
       heading={section === "shipments" ? "Fulfillment orders" : "Orders"}
       path="/api/orders"
@@ -335,6 +384,7 @@ function Workspace() {
               <>
                 {orderMetrics(orders)}
                 <OverviewLinks
+                  navigate={navigate}
                   title="Platform services"
                   icon={Activity}
                   links={[
@@ -343,6 +393,7 @@ function Workspace() {
                   ]}
                 />
                 <OverviewLinks
+                  navigate={navigate}
                   title="Security & access"
                   icon={ShieldCheck}
                   links={[
@@ -375,9 +426,23 @@ function Workspace() {
             ))}
           </ul>
         ) : (
-          <Empty title="No orders in fulfillment">
-            Packed orders will appear here.
-          </Empty>
+          <div className="staff-record-message">
+            <Empty
+              title="No orders in fulfillment"
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={refreshOrders}
+                >
+                  Refresh
+                </Button>
+              }
+            >
+              Packed orders will appear here.
+            </Empty>
+          </div>
         );
       }}
     </Region>
@@ -401,7 +466,7 @@ function Workspace() {
       busy={busy}
       problem={problem}
     >
-      {(section, heading) => {
+      {(section, heading, navigate) => {
         if (section === null)
           return (
             <Card>
@@ -415,11 +480,12 @@ function Workspace() {
         if (section === "")
           return (
             <div className="staff-overview-grid">
-              {orderRegion(section)}
+              {orderRegion(section, navigate)}
               {control ? (
                 auditRegion
               ) : (
                 <OverviewLinks
+                  navigate={navigate}
                   title="Fulfillment tools"
                   icon={ClipboardList}
                   links={[
@@ -433,8 +499,17 @@ function Workspace() {
           );
         if (control && section === "audit") return auditRegion;
         if (!control && ["orders", "shipments", "reports"].includes(section))
-          return orderRegion(section);
-        if (section === "settings") return <WorkspaceSettings />;
+          return orderRegion(section, navigate);
+        if (section === "settings")
+          return (
+            <WorkspaceSettings
+              api={api}
+              version={version}
+              roleLabel={staffRoleLabels[account.role]}
+              onSignOut={signOut}
+              signingOut={busy}
+            />
+          );
         return (
           <Card>
             <CardContent>
@@ -461,14 +536,19 @@ const auditColumns = [
     title: "Recorded",
     render: (event) => (
       <time dateTime={event.occurred_at}>
-        {new Date(event.occurred_at).toLocaleString()}
+        {auditDate.format(new Date(event.occurred_at))}
       </time>
     ),
   },
   {
     key: "subject_id",
     title: "Reference",
-    render: (event) => event.subject_id?.slice(0, 8) ?? "?",
+    width: 108,
+    render: (event) => (
+      <span className="whitespace-nowrap tabular-nums">
+        {event.subject_id?.slice(0, 8) ?? "—"}
+      </span>
+    ),
   },
 ];
 
@@ -498,43 +578,22 @@ function orderMetrics(orders) {
   );
 }
 
-function OverviewLinks({ title, icon, links }) {
+function OverviewLinks({ title, icon, links, navigate }) {
   return (
     <Panel title={title} icon={icon}>
       <div className="staff-overview-links">
         {links.map(([label, path]) => (
-          <a key={path} href={path}>
+          <a
+            key={path}
+            href={path}
+            onClick={(event) => navigate(event, path.slice(1))}
+          >
             {label}
             <ArrowUpRight size={16} aria-hidden="true" />
           </a>
         ))}
       </div>
     </Panel>
-  );
-}
-
-function WorkspaceSettings() {
-  const { theme, setTheme } = useTheme();
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Appearance</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-wrap gap-2">
-        {["light", "dark", "system"].map((option) => (
-          <Button
-            key={option}
-            type="button"
-            size="sm"
-            variant={theme === option ? "default" : "outline"}
-            aria-pressed={theme === option}
-            onClick={() => setTheme(option)}
-          >
-            {option[0].toUpperCase() + option.slice(1)}
-          </Button>
-        ))}
-      </CardContent>
-    </Card>
   );
 }
 

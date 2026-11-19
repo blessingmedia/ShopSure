@@ -10,7 +10,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import campaign from "./assets/workspace-campaign.webp";
 import { createStaffVerification } from "./staff-verification";
 import "./workspace-login.css";
@@ -28,13 +27,7 @@ export const loginVariants = {
   },
 };
 
-export function WorkspaceLogin({
-  variant,
-  checking,
-  sessionError,
-  onRetry,
-  onSignIn,
-}) {
+export function WorkspaceLogin({ variant, onSignIn }) {
   const [visible, setVisible] = useState(false);
   const [invalid, setInvalid] = useState({});
   const [failure, setFailure] = useState(null);
@@ -45,11 +38,10 @@ export function WorkspaceLogin({
   const errorSummary = useRef(null);
   const widgetHost = useRef(null);
   const verification = useRef(null);
-  const problem = sessionError || failure;
 
   useEffect(() => {
-    if (problem) errorSummary.current?.focus();
-  }, [problem]);
+    if (failure) errorSummary.current?.focus();
+  }, [failure]);
 
   useEffect(() => () => verification.current?.dispose(), []);
 
@@ -121,115 +113,100 @@ export function WorkspaceLogin({
             onSubmit={submit}
             noValidate
             className="workspace-login-form"
-            aria-busy={busy || checking}
+            aria-busy={busy}
           >
             <div className="workspace-login-fields">
-              {checking && !sessionError && (
-                <div className="workspace-login-loading" role="status">
-                  <span className="sr-only">Checking session</span>
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
+              <div className="workspace-login-field">
+                <label htmlFor="workspace-email">Email</label>
+                <div className="workspace-login-input">
+                  <Mail
+                    className="workspace-login-field-icon"
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  <Input
+                    id="workspace-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="you@example.com"
+                    required
+                    aria-invalid={!!invalid.email}
+                    aria-describedby={
+                      invalid.email ? "workspace-email-error" : undefined
+                    }
+                    readOnly={busy}
+                    onChange={() => clearField("email")}
+                  />
                 </div>
-              )}
-              {!checking && (
-                <>
-                  <div className="workspace-login-field">
-                    <label htmlFor="workspace-email">Email</label>
-                    <div className="workspace-login-input">
-                      <Mail
-                        className="workspace-login-field-icon"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="workspace-email"
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        placeholder="you@example.com"
-                        required
-                        aria-invalid={!!invalid.email}
-                        aria-describedby={
-                          invalid.email ? "workspace-email-error" : undefined
-                        }
-                        readOnly={busy}
-                        onChange={() => clearField("email")}
-                      />
-                    </div>
-                    {invalid.email && (
-                      <p id="workspace-email-error" role="alert">
-                        {invalid.email}
-                      </p>
+                {invalid.email && (
+                  <p id="workspace-email-error" role="alert">
+                    {invalid.email}
+                  </p>
+                )}
+              </div>
+              <div className="workspace-login-field">
+                <label htmlFor="workspace-password">Password</label>
+                <div className="workspace-login-input">
+                  <LockKeyhole
+                    className="workspace-login-field-icon"
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  <Input
+                    id="workspace-password"
+                    name="password"
+                    type={visible ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    required
+                    aria-invalid={!!invalid.password}
+                    aria-describedby={
+                      invalid.password ? "workspace-password-error" : undefined
+                    }
+                    readOnly={busy}
+                    onChange={() => clearField("password")}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="workspace-login-reveal"
+                    aria-label={visible ? "Hide password" : "Show password"}
+                    aria-controls="workspace-password"
+                    onClick={() => setVisible((value) => !value)}
+                  >
+                    {visible ? (
+                      <EyeOff className="size-[18px]" aria-hidden="true" />
+                    ) : (
+                      <Eye className="size-[18px]" aria-hidden="true" />
                     )}
-                  </div>
-                  <div className="workspace-login-field">
-                    <label htmlFor="workspace-password">Password</label>
-                    <div className="workspace-login-input">
-                      <LockKeyhole
-                        className="workspace-login-field-icon"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="workspace-password"
-                        name="password"
-                        type={visible ? "text" : "password"}
-                        autoComplete="current-password"
-                        placeholder="Enter your password"
-                        required
-                        aria-invalid={!!invalid.password}
-                        aria-describedby={
-                          invalid.password
-                            ? "workspace-password-error"
-                            : undefined
-                        }
-                        readOnly={busy}
-                        onChange={() => clearField("password")}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="workspace-login-reveal"
-                        aria-label={visible ? "Hide password" : "Show password"}
-                        aria-controls="workspace-password"
-                        onClick={() => setVisible((value) => !value)}
-                      >
-                        {visible ? (
-                          <EyeOff className="size-[18px]" aria-hidden="true" />
-                        ) : (
-                          <Eye className="size-[18px]" aria-hidden="true" />
-                        )}
-                      </Button>
-                    </div>
-                    {invalid.password && (
-                      <p id="workspace-password-error" role="alert">
-                        {invalid.password}
-                      </p>
-                    )}
-                  </div>
-                </>
-              )}
+                  </Button>
+                </div>
+                {invalid.password && (
+                  <p id="workspace-password-error" role="alert">
+                    {invalid.password}
+                  </p>
+                )}
+              </div>
               <div
                 ref={widgetHost}
                 className="workspace-login-verification"
                 data-interactive={interactive || undefined}
               />
-              {problem && (
+              {failure && (
                 <div className="workspace-login-error">
                   <p ref={errorSummary} tabIndex={-1} role="alert">
-                    {problem.message}
+                    {failure.message}
                   </p>
-                  {(sessionError || failure?.retryable) && (
+                  {failure.retryable && (
                     <Button
                       type="button"
                       variant="outline"
                       disabled={busy}
-                      onClick={() =>
-                        sessionError ? onRetry() : form.current.requestSubmit()
-                      }
+                      onClick={() => form.current.requestSubmit()}
                     >
                       Retry
                     </Button>
@@ -238,23 +215,21 @@ export function WorkspaceLogin({
               )}
             </div>
             <footer className="workspace-login-footer">
-              {!checking && (
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="workspace-login-submit"
-                  disabled={busy}
-                >
-                  {busy && (
-                    <LoaderCircle
-                      className="animate-spin motion-reduce:animate-none"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {busy ? "Signing in…" : "Sign in"}
-                  {!busy && <ArrowRight aria-hidden="true" />}
-                </Button>
-              )}
+              <Button
+                type="submit"
+                size="lg"
+                className="workspace-login-submit"
+                disabled={busy}
+              >
+                {busy && (
+                  <LoaderCircle
+                    className="animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                )}
+                {busy ? "Signing in…" : "Sign in"}
+                {!busy && <ArrowRight aria-hidden="true" />}
+              </Button>
               <p>Secure access for authorised ShopSure staff.</p>
             </footer>
           </form>

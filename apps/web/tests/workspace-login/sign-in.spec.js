@@ -33,6 +33,7 @@ async function mockTurnstile(page, state) {
               window.verification.size = options.size;
               window.verification.appearance = options.appearance;
               window.verification.execution = options.execution;
+              window.verification.theme = options.theme;
               window.verification.options = options;
               return "staff-widget";
             },
@@ -87,6 +88,7 @@ async function mockApi(page, state) {
 
       const reply = (status, json) => route.fulfill({ status, headers, json });
       if (path === "/api/me") {
+        await state.sessionHold;
         if (state.offline) return route.abort("internetdisconnected");
         if (state.forbidden) return reply(403, { error: "access_denied" });
         const account = getAccount(request.headers().origin);
@@ -129,6 +131,18 @@ async function mockApi(page, state) {
         setAccount(request.headers().origin, null);
         return reply(200, {});
       }
+      if (path === "/api/staff/account") {
+        if (state.accountOffline) return reply(503, {});
+        if (request.method() === "POST") {
+          state.profile.name = request.postDataJSON().name;
+          return reply(200, { name: state.profile.name });
+        }
+        return reply(200, state.profile);
+      }
+      if (path === "/api/staff/account/sign-out-others") {
+        state.revocations = (state.revocations ?? 0) + 1;
+        return reply(200, { ok: true });
+      }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
       if (path === "/api/admin/audit") return reply(200, state.events ?? []);
       if (path.endsWith("/fulfillment")) {
@@ -138,6 +152,216 @@ async function mockApi(page, state) {
       return reply(200, []);
     },
   );
+}
+
+test("restores a slow authenticated deep link and navigates without mounting sign-in", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const variant = workspaces[info.project.name];
+  let release;
+  const sessionHold = new Promise((resolve) => {
+    release = resolve;
+  });
+  await mockApi(page, { account: variant.role, sessionHold });
+  await page.addInitScript(() => {
+    window.loginMounted = false;
+    new MutationObserver(() => {
+      if (document.querySelector(".workspace-login"))
+        window.loginMounted = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(control ? "/audit" : "/orders");
+  await expect(page.getByText("Opening workspace…")).toBeVisible();
+  await expect(page.locator(".workspace-login")).toHaveCount(0);
+  release();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  await expect(nav).toBeVisible();
+  await page.evaluate(() => {
+    window.workspaceDocument = "original";
+  });
+  await nav
+    .getByRole("link", {
+      name: control ? "Platform Overview" : "Overview",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("link", {
+      name: control ? "System health" : "Review orders",
+      exact: true,
+    })
+    .last()
+    .click();
+  await expect(page).toHaveURL(control ? /\/health$/ : /\/orders$/);
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: variant.overview, level: 1 }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(
+    await page.evaluate(() => ({
+      login: window.loginMounted,
+      document: window.workspaceDocument,
+    })),
+  ).toEqual({ login: false, document: "original" });
+});
+
+test("settings saves a profile, controls real session actions and keeps appearance after reload", async ({
+  page,
+}, info) => {
+  const state = {
+    account: workspaces[info.project.name].role,
+    accountOffline: true,
+    profile: {
+      name: "Workspace Staff",
+      email: "staff@example.test",
+      session: {
+        startedAt: "2026-11-19T08:00:00Z",
+        expiresAt: "2026-11-26T08:00:00Z",
+      },
+    },
+  };
+  await mockApi(page, state);
+  await page.goto("/settings");
+  await expect(page.getByRole("alert")).toBeVisible();
+  state.accountOffline = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("staff@example.test")).toBeVisible();
+  const name = page.getByLabel("Display name");
+  await name.fill("Revised Staff Name");
+  await page.getByRole("button", { name: "Save display name" }).click();
+  await expect(page.getByText("Display name updated.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out other sessions" }).click();
+  const prompt = page.getByRole("alertdialog");
+  await prompt.getByRole("button", { name: "Cancel" }).click();
+  expect(state.revocations).toBeUndefined();
+  await page.getByRole("button", { name: "Sign out other sessions" }).click();
+  await prompt.getByRole("button", { name: "Sign out other sessions" }).click();
+  await expect(page.getByText("Other sessions signed out.")).toBeVisible();
+  expect(state.revocations).toBe(1);
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await page.reload();
+  await expect(name).toHaveValue("Revised Staff Name");
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(
+    page.getByRole("button", { name: "Dark", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const settingsAudit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(settingsAudit.violations.map(({ id }) => id)).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD)
+    await page.screenshot({
+      path: `.local-demo/${info.project.name}-polish-settings-dark.png`,
+      animations: "disabled",
+    });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD)
+    await page.screenshot({
+      path: `.local-demo/${info.project.name}-polish-settings-mobile.png`,
+      animations: "disabled",
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("button", { name: "Sign out here" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Welcome back", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Email", { exact: true })).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  const loginAudit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(loginAudit.violations.map(({ id }) => id)).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD)
+    await page.screenshot({
+      path: `.local-demo/${info.project.name}-polish-login-dark.png`,
+      animations: "disabled",
+    });
+});
+
+for (const theme of ["light", "dark"]) {
+  test(`keeps the rail legible and empty orders centred in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    const variant = workspaces[info.project.name];
+    await mockApi(page, { account: variant.role });
+    await page.addInitScript(
+      (value) => localStorage.setItem("shopsure-ui-theme", value),
+      theme,
+    );
+    await page.setViewportSize({ width: 1366, height: 632 });
+    await page.goto("/");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+    const sidebar = nav.locator("..");
+    await expect(
+      sidebar.locator(".ct-workspace-label, .staff-rail-label"),
+    ).toHaveCount(0);
+    expect(
+      await nav.evaluate(
+        (element) => element.scrollHeight - element.clientHeight,
+      ),
+    ).toBeLessThanOrEqual(2);
+    const link = nav.getByRole("link", {
+      name: info.project.name === "control" ? "Configuration" : "Orders",
+      exact: true,
+    });
+    await link.hover();
+    const colorPair = await link.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const values = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
+      const luminance = (color) =>
+        values(color)
+          .map((channel) => {
+            const normalized = channel / 255;
+            return normalized <= 0.04045
+              ? normalized / 12.92
+              : ((normalized + 0.055) / 1.055) ** 2.4;
+          })
+          .reduce(
+            (sum, channel, index) =>
+              sum + channel * [0.2126, 0.7152, 0.0722][index],
+            0,
+          );
+      const levels = [
+        luminance(style.color),
+        luminance(style.backgroundColor),
+      ].sort((a, b) => b - a);
+      return (levels[0] + 0.05) / (levels[1] + 0.05);
+    });
+    expect(colorPair).toBeGreaterThan(4.5);
+    const empty = page.getByText("No orders to display", { exact: true });
+    const card = empty.locator("xpath=ancestor::*[@data-slot='card'][1]");
+    const [textBounds, cardBounds] = await Promise.all([
+      empty.boundingBox(),
+      card.boundingBox(),
+    ]);
+    expect(
+      Math.abs(
+        textBounds.x +
+          textBounds.width / 2 -
+          (cardBounds.x + cardBounds.width / 2),
+      ),
+    ).toBeLessThan(2);
+    if (process.env.SHOPSURE_CAPTURE_DASHBOARD)
+      await page.screenshot({
+        path: `.local-demo/${info.project.name}-polish-overview-${theme}.png`,
+        animations: "disabled",
+      });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+  });
 }
 
 test("sign-in on the other hostname opens the role's own workspace and restores its session", async ({

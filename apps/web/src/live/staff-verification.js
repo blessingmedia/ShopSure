@@ -46,6 +46,7 @@ export function createStaffVerification(element, sitekey, onInteraction) {
   let turnstile;
   let widget;
   let size;
+  let theme;
   let attempt;
   let disposed = false;
 
@@ -78,14 +79,18 @@ export function createStaffVerification(element, sitekey, onInteraction) {
       turnstile = await loadTurnstile();
       if (disposed) throw new StaffVerificationError();
       const nextSize = element.clientWidth < 300 ? "compact" : "flexible";
-      if (widget == null || size !== nextSize) {
+      const nextTheme = document.documentElement.classList.contains("dark")
+        ? "dark"
+        : "light";
+      if (widget == null || size !== nextSize || theme !== nextTheme) {
         remove();
         size = nextSize;
+        theme = nextTheme;
         try {
           widget = turnstile.render(element, {
             sitekey,
             size,
-            theme: "light",
+            theme,
             action: "staff-login",
             appearance: "interaction-only",
             execution: "execute",

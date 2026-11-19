@@ -103,14 +103,16 @@ const settings = [
   "Settings",
   Settings,
   "Workspace settings",
-  "Manage your display preferences.",
+  "Manage your profile, session and appearance.",
 ];
-const roleNames = {
+export const staffRoleLabels = {
   admin: "Administrator",
   superadmin: "Superadmin",
   retailer: "Retailer",
   pickup_operator: "Pickup operator",
 };
+
+const readSection = () => window.location.pathname.replace(/^\/|\/$/g, "");
 
 export function WorkspaceShell({
   workspace,
@@ -124,7 +126,6 @@ export function WorkspaceShell({
 }) {
   const control = workspace === "control";
   const prefix = control ? "ct" : "op";
-  const readSection = () => window.location.pathname.replace(/^\/|\/$/g, "");
   const [section, setSection] = useState(readSection);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -140,7 +141,7 @@ export function WorkspaceShell({
     null,
     "Page not found",
   ];
-  const label = roleNames[role] ?? "Staff workspace";
+  const label = staffRoleLabels[role] ?? "Staff workspace";
   const searchResults = [...sections[workspace], settings].filter(([, text]) =>
     text.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -149,16 +150,25 @@ export function WorkspaceShell({
     function changed() {
       setSection(readSection());
       setMobileOpen(false);
+      setSearchOpen(false);
+      document.getElementById("staff-main")?.scrollTo(0, 0);
     }
     window.addEventListener("popstate", changed);
     return () => window.removeEventListener("popstate", changed);
   }, []);
 
   function go(event, path) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
       return;
     event.preventDefault();
-    window.history.pushState(null, "", `/${path}`);
+    if (readSection() !== path) window.history.pushState(null, "", `/${path}`);
     setSection(path);
     setMobileOpen(false);
     setSearchOpen(false);
@@ -221,23 +231,6 @@ export function WorkspaceShell({
               )}
             </Button>
           )}
-        </div>
-        <div
-          className={
-            control
-              ? "ct-workspace-label"
-              : "op-workspace-label staff-rail-label"
-          }
-        >
-          {control ? (
-            <ShieldCheck size={24} aria-hidden="true" />
-          ) : (
-            <Package size={24} aria-hidden="true" />
-          )}
-          <span>
-            <strong>{title}</strong>
-            <small>{label}</small>
-          </span>
         </div>
         <nav
           aria-label={
@@ -335,15 +328,8 @@ export function WorkspaceShell({
             control ? "ct-content staff-content" : "op-main staff-content"
           }
         >
-          <div className="staff-workspace-context">
-            <span>{title}</span>
-            <span>{label}</span>
-          </div>
           {problem && <p role="alert">{problem}</p>}
-          {children(active ? section : null, heading)}
-          <footer className={`${prefix}-footer`}>
-            <span>{title}</span>
-          </footer>
+          {children(active ? section : null, heading, go)}
         </main>
       </div>
       <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
