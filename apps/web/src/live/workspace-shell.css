@@ -12,7 +12,11 @@
 }
 
 .staff-shell .ct-content {
-  padding: clamp(1rem, 2.5vw, 2rem);
+  padding: 0 clamp(1rem, 2.5vw, 2rem) 1.5rem;
+}
+
+.staff-shell .op-page-heading {
+  flex: 1;
 }
 
 .staff-workspace-context {
@@ -65,6 +69,7 @@
 
 .staff-overview-grid > .ct-metrics {
   grid-column: 1 / -1;
+  margin-bottom: 0;
 }
 
 .staff-overview-links > a {
@@ -127,5 +132,11 @@
 @media (max-width: 900px) {
   .staff-overview-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .staff-shell .op-header .op-menu {
+    display: none;
   }
 }
