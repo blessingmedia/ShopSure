@@ -5,6 +5,17 @@
 **Starting checkpoint:** `e50252ddfa5867d0bf6e0f044b71b966661baa28` (`ops/shadow-foundation-v2`)  
 **Live database changes:** None
 
+## 2026-11-20 live follow-up
+
+- Git fetch completed; `HEAD` and `origin/ops/database-completion-20261119` both remain `b251918929e06e64601f93c538bd31b9554c24ee`. Worktree was clean.
+- DbGate still connects to the `shopsure_db` PostgreSQL 18.7 writable primary. The redacted baseline remains 15 tables (9 `shopsure`, 5 `shopsure_auth`, 1 `shopsure_migrations`), 15 foreign keys, zero invalid indexes, 9,066,175 database bytes, no `ss_next`, and five matching legacy checksums.
+- PostgreSQL settings observed: `max_connections=100`, `shared_buffers=128MB`, `wal_level=replica`, `archive_mode=off`, `archive_timeout=0`. This is a point-in-time settings capture, not a capacity or recovery guarantee.
+- Easypanel shows the API and database services running. The API deployment history records image tag `shopsure-api:94973ec` deployed 19 November 2026 08:34:17 UTC; the UI did not expose an immutable image digest. No secret environment values were inspected.
+- Easypanel database Backups page reports no backups and no backup actions. Resource limits are zero (unlimited); the database container console reported about 96 GB filesystem size, 7.8 GB used, 89 GB available, about 2% inode use, and a 65 MB `/var/lib/postgresql/data` directory. The data directory and container root resolve to the same `/dev/sda1` filesystem; this is not independent backup storage. These are container-visible figures, not host-wide mount inventory.
+- The container console provided read-only `df`, `df -i`, and `du` output. No data or settings were changed. No authorised encrypted off-host backup destination is configured or visible in the inspected interfaces.
+
+**Recovery gate remains blocked:** a fresh export cannot yet be placed in an independently authorised encrypted destination. No backup was created, so no restore or migration rehearsal was run.
+
 ## Verified
 
 - The working tree was clean on `feat/staff-workspace-polish`; that branch was preserved. A separate completion branch was created from the stated shadow checkpoint.
