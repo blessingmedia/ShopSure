@@ -19,3 +19,14 @@ Deploy the API and both Pages bundles in a coordinated release. Verify both staf
 The owner approved replacing the scoped pickup operator role with Operations admin on the existing Operations identity. The live transaction updated one membership and recorded one audit event. The Control identity remains superadmin. The follow-up role check found no scoped pickup operator assignments, so the pickup walkthrough still requires a separate provisioned identity.
 
 `apps/api/demo/marketplace-catalogue.sql` adds a transactional, insert-only sample catalogue on the legacy schema. A fresh isolated PostgreSQL 18.7 test applied migrations 001–005 and ran the seed twice: 3 retailers, 2 pickup centres, 24 unpublished products, 72 variants, 1 seed audit event, and 0 orders. Editing one variant between executions preserved its new stock of 31. The seed never writes authentication or payment records. This is separate from the tested Phase 1 release commit and has not been applied to the live database.
+
+## Pages release staging
+
+Both previews are built from the web source at `4c1dde5d92a728eda50b1a00eb7b7c677eba35f6`, using the existing public Turnstile key, live API base URL and production workspace origins. Both preview pages and their JavaScript asset SHA-256 hashes were independently verified over HTTPS.
+
+| Workspace | Verified preview | Prior production rollback deployment |
+|---|---|---|
+| Operations | https://224ffbc0.shopsure-operator.pages.dev | `f3287bdc-be9f-4254-8c40-02ea32649a58` (`94973ec`) |
+| Control | https://f7f41e97.shopsure-control.pages.dev | `c46daeda-7ef1-4df2-bc71-760de0b27a5e` (`94973ec`) |
+
+The public workspaces still serve the prior bundles. The live API returned 200 for readiness, 401 for unauthenticated orders, and 404 for the candidate retailer route. SSH rejected the local key and Easypanel/DbGate access was requested through the browser. Promoting either Pages preview before releasing its matching API would break parts of the staff workflow; the previews are staging evidence only. No authenticated production test or sample data write took place in this release attempt.
