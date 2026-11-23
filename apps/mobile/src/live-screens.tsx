@@ -50,6 +50,34 @@ function ProductPhoto({ product }: { product: LiveProduct }) {
   );
 }
 
+const CatalogueTile = React.memo(function CatalogueTile({
+  product,
+}: {
+  product: LiveProduct;
+}) {
+  const price = money(product.price_minor);
+  const availability = product.variants.some((variant) => variant.inStock)
+    ? "In stock"
+    : "Currently unavailable";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[product.name, price, availability].join(", ")}
+      onPress={() => router.push("/product/" + product.id)}
+      style={({ pressed }) => ({ gap: 8, opacity: pressed ? 0.7 : 1 })}
+    >
+      <ProductPhoto product={product} />
+      <Label>{product.name}</Label>
+      <Label strong>{price}</Label>
+      <Label meta>{availability}</Label>
+    </Pressable>
+  );
+});
+
+function renderCatalogueTile({ item }: { item: LiveProduct }) {
+  return <CatalogueTile product={item} />;
+}
+
 export function LiveBrowse({ mode }: { mode: string }) {
   const shop = useLiveShop()!;
   const [query, setQuery] = useState("");
@@ -106,6 +134,39 @@ export function LiveBrowse({ mode }: { mode: string }) {
       title={mode === "search" ? "Search" : "Shop"}
       back={mode === "search"}
       header={mode !== "search" ? <BrandBrowseHeader /> : undefined}
+      list={{
+        data: matches.slice(0, shown),
+        renderItem: renderCatalogueTile,
+        empty: (term ? search?.products : shop.catalogue.value) && (
+          <Empty
+            title={term ? "No matching products" : "No products available"}
+            action={term ? "Clear search" : "Refresh catalogue"}
+            onPress={() =>
+              term ? setQuery("") : void shop.catalogue.refresh()
+            }
+          />
+        ),
+        footer:
+          !term && shop.moreError ? (
+            <Notice
+              message={shop.moreError}
+              retry={() => void shop.loadMoreCatalogue()}
+            />
+          ) : matches.length > shown || (!term && shop.hasMoreCatalogue) ? (
+            <Button
+              title={
+                shop.moreLoading ? "Loading products..." : "Show more products"
+              }
+              variant="secondary"
+              disabled={shop.moreLoading}
+              onPress={() => {
+                if (matches.length <= shown && !term)
+                  void shop.loadMoreCatalogue();
+                setShown((count) => count + cataloguePageSize);
+              }}
+            />
+          ) : null,
+      }}
     >
       {mode === "search" && (
         <Field
@@ -114,7 +175,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
           maxLength={80}
           onChangeText={(value) => {
             setQuery(value);
-            setShown(12);
+            setShown(cataloguePageSize);
           }}
         />
       )}
@@ -132,66 +193,6 @@ export function LiveBrowse({ mode }: { mode: string }) {
       )}
       {((!term && !shop.catalogue.value && !shop.catalogue.error) ||
         (term && !search)) && <Skeleton />}
-      {(term ? search?.products : shop.catalogue.value) &&
-        matches.length === 0 && (
-          <Empty
-            title={query ? "No matching products" : "No products available"}
-            action={query ? "Clear search" : "Refresh catalogue"}
-            onPress={() =>
-              query ? setQuery("") : void shop.catalogue.refresh()
-            }
-          />
-        )}
-      {matches.length > 0 && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-          {matches.slice(0, shown).map((product) => (
-            <View key={product.id} style={{ width: "48%", gap: 8 }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  product.name + ", " + money(product.price_minor)
-                }
-                onPress={() => router.push("/product/" + product.id)}
-                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-              >
-                <ProductPhoto product={product} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={"View " + product.name}
-                onPress={() => router.push("/product/" + product.id)}
-              >
-                <Label>{product.name}</Label>
-              </Pressable>
-              <Label strong>{money(product.price_minor)}</Label>
-              <Label meta>
-                {product.variants.some((variant) => variant.inStock)
-                  ? "In stock"
-                  : "Currently unavailable"}
-              </Label>
-            </View>
-          ))}
-        </View>
-      )}
-      {!term && shop.moreError && (
-        <Notice
-          message={shop.moreError}
-          retry={() => void shop.loadMoreCatalogue()}
-        />
-      )}
-      {(matches.length > shown || (!term && shop.hasMoreCatalogue)) && (
-        <Button
-          title={
-            shop.moreLoading ? "Loading products..." : "Show more products"
-          }
-          variant="secondary"
-          disabled={shop.moreLoading}
-          onPress={() => {
-            if (matches.length <= shown && !term) void shop.loadMoreCatalogue();
-            setShown((count) => count + cataloguePageSize);
-          }}
-        />
-      )}
     </Screen>
   );
 }
