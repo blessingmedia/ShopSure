@@ -183,7 +183,15 @@ async function mockApi(page, state) {
         base_minor:state.baseMinor ?? 1000,markup_minor:200,variants:[{size:"M",stock:2}],
       }]);
       if (path === "/api/admin/sample-catalogue/fixture-product/name") {
+        state.nameRequests = (state.nameRequests ?? 0) + 1;
+        await state.nameHold;
+        if (state.nameInvalid) return reply(400, { error: "invalid_input", fieldErrors: { name: "Use a different name." } });
+        if (state.nameConflict) {
+          state.catalogueName = "Sample | Changed elsewhere";
+          return reply(409, { code: "sample_product_name_changed" });
+        }
         state.catalogueName = `Sample | ${request.postDataJSON().name}`;
+        if (state.nameOffline) return route.abort("internetdisconnected");
         return reply(200,{id:"fixture-product",name:state.catalogueName});
       }
       if (path === "/api/admin/sample-catalogue/fixture-product/base-price") {
@@ -889,3 +897,42 @@ for (const [width, height, size] of [
     expect(await page.evaluate(() => window.verification.resets)).toBe(1);
   });
 }
+
+
+test("product rename keeps the draft through validation, conflicts and an ambiguous response", async ({ page }, info) => {
+  const state = { account: info.project.name === "control" ? "superadmin" : "admin", nameInvalid: true };
+  await mockApi(page, state);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Sample catalogue", exact: true }).click();
+  await page.getByRole("button", { name: "Sample tee", exact: true }).click();
+  const input = page.getByLabel("Product name", { exact: true });
+  await input.fill("My retained draft");
+  await page.getByRole("button", { name: "Save name", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Use a different name.");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("My retained draft");
+  state.nameInvalid = false;
+  state.nameConflict = true;
+  await input.fill("My reviewed draft");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("record changed");
+  await expect(input).toHaveValue("My reviewed draft");
+  await expect(page.getByRole("button", { name: "Save name", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Check current name" }).click();
+  await expect(page.getByText("Sample | Changed elsewhere", { exact: true }).last()).toBeVisible();
+  state.nameConflict = false;
+  state.nameOffline = true;
+  let release;
+  state.nameHold = new Promise((resolve) => { release = resolve; });
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await input.press("Enter");
+  release();
+  await expect(page.getByRole("alert")).toContainText("could not confirm");
+  await expect(page.getByText("Sample product name saved.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Check current name" }).click();
+  await expect(page.getByText("The current product name matches your draft.")).toBeVisible();
+  await expect(input).toHaveValue("My reviewed draft");
+  expect(state.nameRequests).toBe(3);
+});

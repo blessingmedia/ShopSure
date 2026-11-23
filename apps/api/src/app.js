@@ -78,14 +78,24 @@ function validated(schema, value) {
   return result.data;
 }
 
-async function json(c, schema) {
+async function json(c, schema, fieldErrors) {
   if (
     c.req.header("x-shopsure-request") !== "1" ||
     !/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")
   ) {
     throw new HttpError(415, "json_required");
   }
-  return validated(schema, await c.req.json().catch(() => null));
+  const value = await c.req.json().catch(() => null);
+  if (!fieldErrors) return validated(schema, value);
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  const error = new HttpError(400, "invalid_input");
+  error.fieldErrors = Object.fromEntries(
+    result.error.issues
+      .map(({ path: [field] }) => [field, fieldErrors[field]])
+      .filter(([, message]) => typeof message === "string"),
+  );
+  throw error;
 }
 
 export function createApp({
@@ -171,6 +181,7 @@ export function createApp({
         "X-ShopSure-Request",
         "X-Captcha-Response",
       ],
+      exposeHeaders: ["X-Request-ID", "Retry-After"],
       allowMethods: ["GET", "POST", "PUT", "OPTIONS"],
     }),
   );
@@ -256,7 +267,11 @@ export function createApp({
         },
       ),
     );
-    if (result.status === 429) throw new HttpError(429, "handoff_limited");
+    if (result.status === 429) {
+      const retryAfter = result.headers.get("Retry-After");
+      if (retryAfter) c.header("Retry-After", retryAfter);
+      throw new HttpError(429, "handoff_limited");
+    }
     if (!result.ok) throw new HttpError(400, "invalid_handoff");
     const { user } = await result.json();
     const { role } = await membership(pool, user.id);
@@ -455,8 +470,11 @@ export function createApp({
     const id = validated(z.uuid(), c.req.param("id"));
     const input = await json(c, z.strictObject({
       name: z.string().trim().min(1).max(80).regex(/^[^\p{Cc}]+$/u),
-      expectedName: z.string().max(89),
-    }));
+      expectedName: z.string().min(1).max(89),
+    }), {
+      name: "Enter 1 to 80 characters without control characters.",
+      expectedName: "Reload the product before saving.",
+    });
     return c.json(await renameSampleProduct(pool, actor.userId, id, input));
   });
   app.post("/api/admin/sample-catalogue/:id/base-price", async (c) => {
@@ -591,17 +609,35 @@ export function createApp({
     c.header("Cross-Origin-Resource-Policy", "cross-origin");
     return c.body(image);
   });
-  app.notFound((c) => c.json({ error: "not_found" }, 404));
+  function errorPayload(c, code, message) {
+    return { error: code, code, message, requestId: c.get("requestId") };
+  }
+
+  app.notFound((c) => c.json(errorPayload(c, "not_found", "This resource is unavailable."), 404));
   app.onError((error, c) => {
-    if (error instanceof HttpError)
-      return c.json({ error: error.code }, error.status);
+    if (error instanceof HttpError) {
+      const messages = {
+        400: "Check the submitted information.",
+        401: "Sign in to continue.",
+        403: "You do not have permission for this operation.",
+        404: "This resource is unavailable.",
+        409: "The operation conflicts with the current state. Review the latest data.",
+        422: "Check the submitted information.",
+        429: "Too many requests. Wait before trying again.",
+        503: "ShopSure is temporarily unavailable.",
+      };
+      return c.json({
+        ...errorPayload(c, error.code, messages[error.status] ?? "ShopSure could not complete this request."),
+        ...(error.fieldErrors && { fieldErrors: error.fieldErrors }),
+      }, error.status);
+    }
     log(
       JSON.stringify({
         event: "request_failed",
         requestId: c.get("requestId"),
       }),
     );
-    return c.json({ error: "internal_error" }, 500);
+    return c.json(errorPayload(c, "internal_error", "ShopSure could not confirm this request."), 500);
   });
   return app;
 }

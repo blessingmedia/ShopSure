@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { requestJson } from "@shopsure/core/services/api-request.js";
+import { Toaster } from "sonner";
+import { SampleNameForm } from "./SampleNameForm";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Metrics, RecordList, Empty, Panel } from "../control/ControlUI";
-import { ThemeProvider } from "../theme/ThemeProvider";
+import { ThemeProvider, useTheme } from "../theme/ThemeProvider";
 import {
   WorkspaceShell,
   canReadPartnerDirectories,
@@ -55,26 +58,23 @@ async function api(path, body, captchaToken) {
     throw new WorkspaceUnavailable(
       "The ShopSure API address has not been configured.",
     );
-  const response = await fetch(new URL(path, apiOrigin), {
-    credentials: "include",
-    ...(body !== undefined && {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-ShopSure-Request": "1",
-        ...(captchaToken && { "X-Captcha-Response": captchaToken }),
-      },
-      body: JSON.stringify(body),
-    }),
-  }).catch(() => {
-    throw new WorkspaceUnavailable(
-      "ShopSure is temporarily unavailable. Please retry.",
-    );
-  });
-  if (response.status === 401 && path === "/api/me") return null;
-  if (response.status === 403 && path === "/api/me") return { role: null };
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
+  try {
+    return await requestJson(new URL(path, apiOrigin).href, {
+      credentials: "include",
+      ...(body !== undefined && {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-ShopSure-Request": "1",
+          ...(captchaToken && { "X-Captcha-Response": captchaToken }),
+        },
+        body: JSON.stringify(body),
+      }),
+    });
+  } catch (failure) {
+    if (failure.status === 401 && path === "/api/me") return null;
+    if (failure.status === 403 && path === "/api/me") return { role: null };
+    const error = { error: failure.code, code: failure.code };
     if (
       path === staffSignIn &&
       ["MISSING_RESPONSE", "VERIFICATION_FAILED", "UNKNOWN_ERROR"].includes(
@@ -82,7 +82,7 @@ async function api(path, body, captchaToken) {
       )
     )
       throw new StaffVerificationError();
-    if (response.status >= 500 && (path === "/api/me" || path === staffSignIn))
+    if ((failure.status === 0 || failure.status >= 500) && (path === "/api/me" || path === staffSignIn))
       throw new WorkspaceUnavailable(
         "ShopSure is temporarily unavailable. Please retry.",
       );
@@ -102,24 +102,15 @@ async function api(path, body, captchaToken) {
       throw new Error("This demo order has already been collected.");
     if (error.error === "demo_operator_exists")
       throw new Error("The demo pickup operator account already exists. Its password was not changed.");
-    if (error.error === "sample_product_name_changed")
-      throw new Error("The product name changed. Reload the product before editing again.");
-    if (path.endsWith("/name") && path.startsWith("/api/admin/sample-catalogue/") && error.error === "invalid_input")
-      throw new Error("Enter a product name between 1 and 80 characters.");
     if (error.error === "sample_product_price_changed")
       throw new Error("The base price changed. Refresh before editing again.");
     if (error.error === "demo_pickup_site_unavailable")
       throw new Error("The Avondale sample pickup centre is unavailable.");
-    if (response.status === 409)
-      throw new Error("This order has changed. Refresh and try again.");
-    if (response.status === 429)
-      throw new Error("Too many attempts. Wait before trying again.");
-    if (path === staffSignIn) {
+    if (path === staffSignIn && failure.status >= 400 && failure.status < 500 && failure.status !== 429) {
       throw new Error("The email or password was not accepted.");
     }
-    throw new Error("ShopSure could not complete this request. Please retry.");
+    throw failure;
   }
-  return response.json();
 }
 
 function Region({ heading, path, children, version, summary }) {
@@ -191,7 +182,9 @@ function Region({ heading, path, children, version, summary }) {
               </Empty>
             </div>
           )}
-          {request.data?.length > 0 && children(request.data, refresh)}
+          {request.data?.length > 0 && children(request.data, refresh, (update) => setRequest((current) => ({
+            ...current, data: update(current.data),
+          })))}
         </CardContent>
       </Card>
     </>
@@ -590,14 +583,26 @@ function SampleCatalogue({ version }) {
       <p className="text-sm text-muted-foreground">Unpublished sample products and their inventory.</p>
       {notice && <p role="status" className="text-sm">{notice}</p>}
       <Region heading="Sample catalogue" path="/api/admin/sample-catalogue" version={version}>
-        {(rows, refresh) => {
+        {(rows, refresh, updateRows) => {
           const product = rows.find((row) => row.id === selected);
           return (
             <div className="grid gap-4">
               <RecordList rows={rows} columns={sampleCatalogueColumns} label="Sample catalogue"
                 selected={selected} onSelect={(id) => { setSelected(id); setNotice(""); }} />
-              {product && <SampleNameForm key={product.id + product.name} product={product}
-                refresh={refresh} saved={() => { setNotice("Sample product name saved."); refresh(); }} />}
+              {product && (
+                <SampleNameForm
+                  key={product.id}
+                  product={product}
+                  save={(body) => api("/api/admin/sample-catalogue/" + product.id + "/name", body)}
+                  read={async () => {
+                    const current = await api("/api/admin/sample-catalogue");
+                    return current.find(({ id }) => id === product.id);
+                  }}
+                  reconcile={(current) => updateRows((previous) => previous.map((row) =>
+                    row.id === current.id ? { ...row, ...current } : row,
+                  ))}
+                />
+              )}
               {product && <SamplePriceForm key={product.id + product.base_minor} product={product}
                 refresh={refresh} saved={() => { setNotice("Sample product base price saved."); refresh(); }} />}
             </div>
@@ -605,39 +610,6 @@ function SampleCatalogue({ version }) {
         }}
       </Region>
     </div>
-  );
-}
-
-function SampleNameForm({ product, refresh, saved }) {
-  const original = product.name.replace(/^Sample \| /, "");
-  const [name, setName] = useState(original);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(event) {
-    event.preventDefault();
-    setPending(true);
-    setError("");
-    try {
-      await api(`/api/admin/sample-catalogue/${product.id}/name`, { name, expectedName: product.name });
-      saved();
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <form className="grid gap-3" onSubmit={submit}>
-      <label className="grid gap-2 text-sm">
-        Product name
-        <Input value={name} onChange={(event) => setName(event.target.value)} disabled={pending} maxLength={80} required />
-      </label>
-      {error && <p role="alert" className="text-sm">{error}</p>}
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending || !name.trim() || name.trim() === original}>Save name</Button>
-        {error && <Button type="button" size="sm" variant="outline" onClick={refresh}>Reload product</Button>}
-      </div>
-    </form>
   );
 }
 
@@ -1013,8 +985,20 @@ function OverviewLinks({ title, icon, links, navigate }) {
   );
 }
 
+function WorkspaceToaster() {
+  const { resolvedTheme } = useTheme();
+  return <Toaster theme={resolvedTheme} closeButton visibleToasts={1}
+    toastOptions={{ closeButtonAriaLabel: "Dismiss notification" }}
+    style={{
+      "--normal-bg": "hsl(var(--popover))",
+      "--normal-text": "hsl(var(--popover-foreground))",
+      "--normal-border": "hsl(var(--border))",
+    }} />;
+}
+
 createRoot(document.getElementById("root")).render(
   <ThemeProvider>
     <Workspace />
+    <WorkspaceToaster />
   </ThemeProvider>,
 );

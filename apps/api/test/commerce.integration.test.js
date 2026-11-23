@@ -546,7 +546,14 @@ test(
     ]);
     assert.deepEqual(names.map((response) => response.status).sort(), [200,409]);
     assert.equal((await changeSampleName(demoPickup, "Forbidden")).status,403);
-    assert.equal((await changeSampleName(admin, "")).status,400);
+    const invalidName = await changeSampleName(admin, "");
+    assert.equal(invalidName.status, 400);
+    const invalidNameBody = await invalidName.json();
+    assert.equal(invalidNameBody.error, "invalid_input");
+    assert.equal(invalidNameBody.code, "invalid_input");
+    assert.equal(invalidNameBody.requestId, invalidName.headers.get("X-Request-ID"));
+    assert.match(invalidNameBody.fieldErrors.name, /1 to 80 characters/);
+    assert.equal((await names.find((response) => response.status === 409).json()).code, "sample_product_name_changed");
     assert.equal((await changeSampleName(admin, "Bad target", beforeRename.name, randomUUID())).status,404);
     const savedName = (await names.find((response) => response.ok).json()).name;
     assert.equal((await changeSampleName(superadmin, savedName.slice(9), beforeRename.name)).status,200);
