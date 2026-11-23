@@ -12,7 +12,7 @@ export function SampleNameForm({ product, save, read, reconcile }) {
   const [review, setReview] = useState(false);
   const [coolingDown, setCoolingDown] = useState(false);
   const lock = useRef(false);
-  const field = useRef(null);
+  const form = useRef(null);
   const notice = useRef(null);
   const errorId = useId();
   const draft = samplePrefix + name.trim();
@@ -21,7 +21,8 @@ export function SampleNameForm({ product, save, read, reconcile }) {
 
   useEffect(() => {
     if (!failure) return;
-    if (failure.fieldErrors?.name) field.current?.focus();
+    if (failure.fieldErrors?.name)
+      form.current?.elements.namedItem("product-name")?.focus();
     else notice.current?.focus();
   }, [failure]);
 
@@ -63,6 +64,7 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       }
       reconcile(result);
       setReview(false);
+      form.current?.elements.namedItem("product-name")?.focus();
       toast.success("Sample product name saved.", {
         id: "sample-name-" + product.id,
       });
@@ -91,6 +93,7 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       reconcile(current);
       setFailure(null);
       setReview(true);
+      form.current?.elements.namedItem("product-name")?.focus();
     } catch (error) {
       setFailure({
         status: error.status,
@@ -108,11 +111,11 @@ export function SampleNameForm({ product, save, read, reconcile }) {
 
   const fieldError = failure?.fieldErrors?.name;
   return (
-    <form className="grid gap-3" onSubmit={submit} aria-busy={Boolean(busy)}>
+    <form ref={form} className="grid gap-3" onSubmit={submit}>
       <label className="grid gap-2 text-sm">
         Product name
         <Input
-          ref={field}
+          name="product-name"
           value={name}
           onChange={(event) => {
             setName(event.target.value);
