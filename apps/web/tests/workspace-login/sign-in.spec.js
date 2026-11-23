@@ -179,9 +179,13 @@ async function mockApi(page, state) {
       if (path === "/api/admin/demo-orders/fixture-order/collection-code")
         return reply(200, { code: `2000000000.${"A".repeat(32)}` });
       if (path === "/api/admin/sample-catalogue") return reply(200, [{
-        id:"fixture-product",name:"Sample tee",retailer:"Sample retailer",
+        id:"fixture-product",name:state.catalogueName ?? "Sample tee",retailer:"Sample retailer",
         base_minor:state.baseMinor ?? 1000,markup_minor:200,variants:[{size:"M",stock:2}],
       }]);
+      if (path === "/api/admin/sample-catalogue/fixture-product/name") {
+        state.catalogueName = `Sample | ${request.postDataJSON().name}`;
+        return reply(200,{id:"fixture-product",name:state.catalogueName});
+      }
       if (path === "/api/admin/sample-catalogue/fixture-product/base-price") {
         state.priceEdit = request.postDataJSON();
         state.baseMinor = state.priceEdit.baseMinor;
@@ -538,6 +542,10 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   await page.getByRole("button",{name:"Save base price",exact:true}).click();
   await expect(page.getByText("Sample product base price saved.",{exact:true})).toBeVisible();
   expect(state.priceEdit).toEqual({baseMinor:1250,expectedBaseMinor:1000});
+  await page.getByLabel("Product name", { exact: true }).fill("Renamed fixture tee");
+  await page.getByRole("button", { name: "Save name", exact: true }).click();
+  await expect(page.getByText("Sample product name saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sample | Renamed fixture tee", exact: true })).toBeVisible();
   if (!control) {
     await nav.getByRole("link", { name: "Pickup Centres", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Fixture centre", exact: true })).toBeVisible();

@@ -26,7 +26,7 @@ import {
 } from "./identity.js";
 import { createPayments } from "./payments.js";
 import { insertProvisionedAccount } from "./provision-account.js";
-import { listSampleCatalogue, repriceSampleProduct } from "./sample-catalogue.js";
+import { listSampleCatalogue, renameSampleProduct, repriceSampleProduct } from "./sample-catalogue.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
 const roles = [
@@ -449,6 +449,15 @@ export function createApp({
   app.get("/api/admin/sample-catalogue", async (c) => {
     await identity(c, admins);
     return c.json(await listSampleCatalogue(pool));
+  });
+  app.post("/api/admin/sample-catalogue/:id/name", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const input = await json(c, z.strictObject({
+      name: z.string().trim().min(1).max(80).regex(/^[^\p{Cc}]+$/u),
+      expectedName: z.string().max(89),
+    }));
+    return c.json(await renameSampleProduct(pool, actor.userId, id, input));
   });
   app.post("/api/admin/sample-catalogue/:id/base-price", async (c) => {
     const actor = await identity(c, admins);

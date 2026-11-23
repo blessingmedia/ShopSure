@@ -102,6 +102,10 @@ async function api(path, body, captchaToken) {
       throw new Error("This demo order has already been collected.");
     if (error.error === "demo_operator_exists")
       throw new Error("The demo pickup operator account already exists. Its password was not changed.");
+    if (error.error === "sample_product_name_changed")
+      throw new Error("The product name changed. Reload the product before editing again.");
+    if (path.endsWith("/name") && path.startsWith("/api/admin/sample-catalogue/") && error.error === "invalid_input")
+      throw new Error("Enter a product name between 1 and 80 characters.");
     if (error.error === "sample_product_price_changed")
       throw new Error("The base price changed. Refresh before editing again.");
     if (error.error === "demo_pickup_site_unavailable")
@@ -592,6 +596,8 @@ function SampleCatalogue({ version }) {
             <div className="grid gap-4">
               <RecordList rows={rows} columns={sampleCatalogueColumns} label="Sample catalogue"
                 selected={selected} onSelect={(id) => { setSelected(id); setNotice(""); }} />
+              {product && <SampleNameForm key={product.id + product.name} product={product}
+                refresh={refresh} saved={() => { setNotice("Sample product name saved."); refresh(); }} />}
               {product && <SamplePriceForm key={product.id + product.base_minor} product={product}
                 refresh={refresh} saved={() => { setNotice("Sample product base price saved."); refresh(); }} />}
             </div>
@@ -599,6 +605,39 @@ function SampleCatalogue({ version }) {
         }}
       </Region>
     </div>
+  );
+}
+
+function SampleNameForm({ product, refresh, saved }) {
+  const original = product.name.replace(/^Sample \| /, "");
+  const [name, setName] = useState(original);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      await api(`/api/admin/sample-catalogue/${product.id}/name`, { name, expectedName: product.name });
+      saved();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <form className="grid gap-3" onSubmit={submit}>
+      <label className="grid gap-2 text-sm">
+        Product name
+        <Input value={name} onChange={(event) => setName(event.target.value)} disabled={pending} maxLength={80} required />
+      </label>
+      {error && <p role="alert" className="text-sm">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={pending || !name.trim() || name.trim() === original}>Save name</Button>
+        {error && <Button type="button" size="sm" variant="outline" onClick={refresh}>Reload product</Button>}
+      </div>
+    </form>
   );
 }
 

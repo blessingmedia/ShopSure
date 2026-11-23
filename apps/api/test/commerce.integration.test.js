@@ -537,6 +537,25 @@ test(
         .status,
       403,
     );
+    const changeSampleName = (cookie, name, expectedName = "Sample | Test product", id = sampleProduct) =>
+      request(`${cataloguePath}/${id}/name`, { method: "POST", cookie, body: { name, expectedName } });
+    const [beforeRename] = await (await request(cataloguePath, {cookie: admin})).json();
+    const names = await Promise.all([
+      changeSampleName(admin, "Edited sample alpha", beforeRename.name),
+      changeSampleName(superadmin, "Edited sample beta", beforeRename.name),
+    ]);
+    assert.deepEqual(names.map((response) => response.status).sort(), [200,409]);
+    assert.equal((await changeSampleName(demoPickup, "Forbidden")).status,403);
+    assert.equal((await changeSampleName(admin, "")).status,400);
+    assert.equal((await changeSampleName(admin, "Bad target", beforeRename.name, randomUUID())).status,404);
+    const savedName = (await names.find((response) => response.ok).json()).name;
+    assert.equal((await changeSampleName(superadmin, savedName.slice(9), beforeRename.name)).status,200);
+    const countsAfterRename = await pool.query(
+      `select p.name, (select count(*)::int from shopsure.audit where subject_id=p.id::text and action='sample_product_renamed') as audit_count,
+        (select product_name from shopsure.demo_orders where id=$2) as order_name
+        from shopsure.products p where p.id=$1`, [sampleProduct,demoOrder.id],
+    );
+    assert.deepEqual(countsAfterRename.rows[0], {name:savedName,audit_count:1,order_name:beforeRename.name});
     const products = await request("/api/catalogue", {
       origin: "https://operator.example",
     });

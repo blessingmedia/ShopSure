@@ -31,3 +31,19 @@ export function repriceSampleProduct(pool, actor, id, { baseMinor, expectedBaseM
     return { id, base_minor: baseMinor };
   });
 }
+
+export function renameSampleProduct(pool, actor, id, { name, expectedName }) {
+  const displayName = "Sample | " + name;
+  return transaction(pool, async (db) => {
+    const { rows: [current] } = await db.query(
+      `select p.name from shopsure.products p where p.id=$1 and ${samplePredicate} for update`, [id],
+    );
+    if (!current) throw new HttpError(404, "sample_product_not_found");
+    if (current.name === displayName) return { id, name: displayName };
+    if (current.name !== expectedName)
+      throw new HttpError(409, "sample_product_name_changed");
+    await db.query("update shopsure.products set name=$2 where id=$1", [id,displayName]);
+    await audit(db, actor, "sample_product_renamed", id);
+    return { id, name: displayName };
+  });
+}
