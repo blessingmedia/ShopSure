@@ -1,15 +1,22 @@
 import React, { useEffect } from "react";
 import { Text } from "react-native";
-import { fireEvent, render, screen, act } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  act,
+  within,
+} from "@testing-library/react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { liveAuth, liveRequest } from "../src/live-api";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
-import { LiveBag, LiveOrders } from "../src/live-screens";
+import { LiveBag, LiveOrders, LiveProductDetail } from "../src/live-screens";
 import { Button } from "../src/ui";
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
+  useLocalSearchParams: () => ({ id: "product" }),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -44,6 +51,37 @@ function Probe() {
     </>
   );
 }
+
+it("shows confirmed product bag feedback outside the scrollable detail", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path, method) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/catalogue/product") {
+      return {
+        id: "product",
+        name: "Published tee",
+        price_minor: 125,
+        image_key: null,
+        variants: [{ id: "variant", size: "M", inStock: true }],
+      } as never;
+    }
+    if (path === "/api/cart" && method === "PUT")
+      return [{ variant_id: "variant", quantity: 1 }] as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveProductDetail />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+  expect(screen.queryByText("Bag updated.")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
+  expect(await screen.findByText("Bag updated.")).toBeTruthy();
+  const footer = screen.getByRole("button", { name: "Add to bag" }).parent;
+  expect(footer).not.toBeNull();
+  expect(within(footer!).getByText("Bag updated.")).toBeTruthy();
+  expect(within(footer!).getByRole("button", { name: "View bag" })).toBeTruthy();
+});
 
 it("opens the selected order detail from the live order history", async () => {
   const id = "d0000000-0000-4000-8000-000000000002";

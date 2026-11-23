@@ -1,5 +1,26 @@
 # Native live-marketplace acceptance
 
+## Signed-in standalone Samsung evidence
+
+Release source `a73b42d289a0f17f9c2e6f1426d0d2214b9d3d7c` installed as a fresh test-signed `com.shopsure.demo` APK on Samsung SM-S928N, Android 17. This release predates the new live order card action.
+
+| Measurement | Observation |
+| --- | --- |
+| Cold activity launch after sign-in | 258, 246 and 216 ms reported by Android |
+| Return to foreground task | 11, 15 and 16 ms Android command wait time. Android labelled the launch state UNKNOWN. |
+| Useful Shop content | Product observed within 10,824, 4,462 and 4,439 ms after launch began, including the UIAutomator observation delay |
+| Product navigation | In-stock size controls observed within 2,831 ms of tap, including observation delay |
+| Confirmed cart changes | Confirmation observed within 3,576 ms for Add and 2,868 ms for a quantity increase, including observation delay |
+| Product Add pending state | One recording sampled at 20 fps showed about 450 ms from the first Updating bag frame to the button re-enabling. The release's confirmation was below the viewport. |
+| Startup UI rendering | 113 frames, 4 marked janky, 7 ms 95th percentile from Android gfxinfo |
+| Mixed navigation and cart UI rendering | 140 frames, 15 marked janky, 14 ms 95th percentile from Android gfxinfo |
+| Process memory snapshots | Startup PSS 160,385 KiB and RSS 286,480 KiB. Later cart PSS 129,978 KiB and RSS 269,032 KiB. |
+| App network data | One read-only Orders navigation increased app-UID counters by 238 bytes received and 151 sent. These are network bytes for the observed interval. |
+
+Release walkthrough verified Shop, search for cotton, product details, selection of size M, confirmed quantity two, Android Back, cleared Bag after offline recovery, background return, full-process session/Bag restore, empty order history, unknown product fallback and disabled Checkout. A customer Studio deep link returned to Shop. The offline removal test disabled Wi-Fi before confirmation, restored Wi-Fi and confirmed quantity two through Refresh. The cleanup removal confirmed quantity zero. There is still no independent production cart SQL for these changes.
+
+The prior Expo Go numbers time individual HTTP requests. The Samsung release numbers above time Android activity and hierarchy observations, so they cannot establish a speedup over the Expo Go request baseline. Frame-accurate tap and JS timings, per-request release profiling, a representative catalogue scroll and activation under slow mobile data remain open.
+
 Device checks use the USB-connected Samsung SM-S928N on Android 17. Expo Go checks establish device behavior. Release-build performance is tracked separately.
 
 | Route | Role | Data source | Action | Working? | Severity | Evidence | Linear issue |
