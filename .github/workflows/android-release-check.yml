@@ -2,6 +2,11 @@ name: Android release verification
 
 on:
   workflow_dispatch:
+    inputs:
+      architecture:
+        type: choice
+        options: [arm64-v8a, x86_64]
+        default: arm64-v8a
   push:
     branches: [ops/dr-203-android-release-check]
     paths: [.github/workflows/android-release-check.yml]
@@ -12,9 +17,10 @@ permissions:
 jobs:
   release-apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       EXPO_PUBLIC_API_URL: https://shopsure-api.54llhf.easypanel.host
+      ANDROID_ARCHITECTURE: ${{ inputs.architecture || 'x86_64' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -46,12 +52,16 @@ jobs:
           yes | "$manager" --sdk_root="$sdk_root" --licenses >/dev/null
           set -o pipefail
           "$manager" --sdk_root="$sdk_root" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
+          if [ "$ANDROID_ARCHITECTURE" = x86_64 ]; then
+            "$manager" --sdk_root="$sdk_root" emulator platform-tools "system-images;android-35;google_apis;x86_64"
+            echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
+          fi
       - name: Generate native project
         working-directory: apps/mobile
         run: npx --no-install expo prebuild --platform android --no-install
       - name: Assemble release APK with the test key
         working-directory: apps/mobile/android
-        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures="$ANDROID_ARCHITECTURE" --no-daemon
       - name: Report APK size and checksum
         working-directory: apps/mobile/android/app/build/outputs/apk/release
         run: |
@@ -62,4 +72,14 @@ jobs:
           name: shopsure-android-release-test
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 3
+      - name: Measure release app on Android emulator
+        if: env.ANDROID_ARCHITECTURE == 'x86_64'
+        run: bash .github/scripts/android-release-smoke.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        if: always() && env.ANDROID_ARCHITECTURE == 'x86_64'
+        with:
+          name: shopsure-android-emulator-evidence
+          path: ${{ runner.temp }}/shopsure-android-evidence/
+          if-no-files-found: ignore
           retention-days: 3
