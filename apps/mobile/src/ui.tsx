@@ -474,6 +474,7 @@ export function Screen({
     data: any[];
     renderItem: ListRenderItem<any>;
     empty: React.ReactNode;
+    footer?: React.ReactNode;
   };
 }) {
   const t = useTokens();
@@ -538,6 +539,7 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
             ListEmptyComponent={<>{list.empty}</>}
+            ListFooterComponent={list.footer ? <>{list.footer}</> : undefined}
             onRefresh={reload ? async () => {
               setRefreshing(true);
               await reload();
