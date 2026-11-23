@@ -126,7 +126,9 @@ export function WorkspaceShell({
   const [query, setQuery] = useState("");
   const { resolvedTheme } = useTheme();
   const available = sections[workspace].filter(
-    ([path]) => !["retailers", "centres", "demo-orders"].includes(path) || canReadPartnerDirectories(role),
+    ([path]) => path === "demo-orders"
+      ? role === "pickup_operator" || canReadPartnerDirectories(role)
+      : !["retailers", "centres"].includes(path) || canReadPartnerDirectories(role),
   );
   const active = [...available, settings].find(
     ([path]) => path === section,

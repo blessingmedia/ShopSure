@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { demoCollectionCode } from "../src/demo-orders.js";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -398,9 +399,9 @@ test(
     assert.equal((await rename(admin, "x".repeat(73), "Sample | Short again")).status, 400);
     const sampleProduct = "d3300000-0000-4000-8000-000000000001";
     const sampleVariant = "d3400000-0000-4000-8000-000000000011";
-    await pool.query("update shopsure.retailers set pickup_site_id=$2 where id=$1", [
-      sampleRetailer, "d0000000-0000-4000-8000-000000000005",
-    ]);
+    const demoSite = "d3100000-0000-4000-8000-000000000001";
+    await pool.query("insert into shopsure.pickup_sites (id,name) values ($1,'Sample Avondale')", [demoSite]);
+    await pool.query("update shopsure.retailers set pickup_site_id=$2 where id=$1", [sampleRetailer,demoSite]);
     await pool.query(
       "insert into shopsure.products (id,retailer_id,name,requires_size,base_minor,markup_minor) values ($1,$2,'Sample | Test tee',true,1000,200)",
       [sampleProduct,sampleRetailer],
@@ -432,6 +433,10 @@ test(
       method: "POST",cookie: admin,body:{ action },
     });
     assert.equal((await advance("ready")).status,409);
+    const issueCode = () => request(`${demoPath}/${demoOrder.id}/collection-code`, {
+      method: "POST",cookie: superadmin,body:{},
+    });
+    assert.equal((await issueCode()).status,409);
     assert.equal((await advance("release")).status,400);
     const demoPacks = await Promise.all([advance("pack"),advance("pack")]);
     assert.deepEqual(demoPacks.map((result) => result.status),[200,200]);
@@ -443,6 +448,63 @@ test(
     assert.equal((await pool.query("select count(*)::int as count from shopsure.orders where id=$1",[demoOrder.id])).rows[0].count,0);
     const demoAudit = await pool.query("select action from shopsure.audit where subject_id=$1 order by id",[demoOrder.id]);
     assert.deepEqual(demoAudit.rows.map(({action})=>action),["demo_order_created","demo_order_packed","demo_order_ready_for_pickup"]);
+
+    const newPickupPassword = randomBytes(24).toString("hex");
+    const provisionPickup = (cookie, origin, body = { password: newPickupPassword }) =>
+      request("/api/admin/demo-pickup-operator", { method:"POST",cookie,origin,body });
+    const controlOrigin = "https://control.example";
+    const operatorWorkspace = "https://operator.example";
+    assert.equal((await provisionPickup(admin,controlOrigin)).status,403);
+    assert.equal((await provisionPickup(superadmin,operatorWorkspace)).status,403);
+    assert.equal((await provisionPickup(superadmin,controlOrigin,{password:newPickupPassword,role:"superadmin"})).status,400);
+    const provisioned = await provisionPickup(superadmin,controlOrigin);
+    assert.equal(provisioned.status,201);
+    const { email,role: pickupRole } = await provisioned.json();
+    assert.equal(pickupRole,"pickup_operator");
+    assert.equal((await provisionPickup(superadmin,controlOrigin)).status,409);
+    const enrolled = (await pool.query(
+      `select m.role,m.pickup_site_id,
+          (select count(*)::int from shopsure.audit a where a.subject_id=u.id and a.action='account_provisioned_pickup_operator' and a.actor_id is not null) as audited
+        from shopsure.memberships m join shopsure_auth."user" u on u.id=m.user_id where u.email=$1`,[email],
+    )).rows[0];
+    assert.deepEqual(enrolled,{role:"pickup_operator",pickup_site_id:demoSite,audited:1});
+    peer++;
+    unusedTokens.add("demo-collection");
+    const pickupLogin = await login(staffPath,{PROVISION_EMAIL:email,PROVISION_PASSWORD:newPickupPassword},{
+      origin:operatorWorkspace,captchaToken:"demo-collection",
+    });
+    assert.equal(pickupLogin.status,200);
+    const demoPickup = pickupLogin.headers.getSetCookie().map((value)=>value.split(";")[0]).join("; ");
+    assert.equal((await request("/api/admin/retailers",{cookie:demoPickup})).status,403);
+    assert.equal((await request(demoPath,{cookie:demoPickup})).status,403);
+    const pickupPath = "/api/pickup/demo-orders";
+    assert.equal((await request(pickupPath,{cookie:admin})).status,403);
+    assert.deepEqual(await (await request(pickupPath,{cookie:operator})).json(),[]);
+    const scoped = await (await request(pickupPath,{cookie:demoPickup})).json();
+    assert.equal(scoped[0].id,demoOrder.id);
+    const issued = await issueCode();
+    assert.equal(issued.status,200);
+    const { code: demoCode,expiresAt } = await issued.json();
+    const collect = (cookie, collectionCode = demoCode) => request(`${pickupPath}/${demoOrder.id}/collect`,{
+      method:"POST",cookie,body:{code:collectionCode},
+    });
+    assert.equal((await collect(admin)).status,403);
+    assert.equal((await collect(operator)).status,404);
+    assert.equal((await collect(demoPickup,`${expiresAt}.${"0".repeat(32)}`)).status,403);
+    assert.equal((await collect(demoPickup,demoCollectionCode(config.BETTER_AUTH_SECRET,demoOrder.id,expiresAt-301))).status,403);
+    const releases = await Promise.all([collect(demoPickup),collect(demoPickup)]);
+    assert.deepEqual(releases.map((response)=>response.status).sort(),[200,409]);
+    assert.equal((await collect(demoPickup)).status,409);
+    assert.equal((await issueCode()).status,409);
+    const collected = await (await request(demoPath,{cookie:superadmin})).json();
+    assert.equal(collected[0].stage,"collected");
+    const proof = await pool.query(
+      `select c.collected_at,count(a.id)::int as audited from shopsure.demo_order_collections c
+       join shopsure.audit a on a.subject_id=c.order_id::text and a.actor_id=c.collected_by
+       where c.order_id=$1 and a.action='demo_order_collected' group by c.collected_at`,[demoOrder.id],
+    );
+    assert.equal(proof.rows[0].audited,1);
+    assert.ok(proof.rows[0].collected_at);
     assert.equal(
       (await request("/api/admin/audit", { cookie: customer })).status,
       403,

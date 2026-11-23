@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { readConfig } from "./config.js";
 import { openDatabase, transaction } from "./db.js";
-import { audit } from "./commerce.js";
 import { createAuth } from "./identity.js";
+import { insertProvisionedAccount } from "./provision-account.js";
 
 const inputs = z.object({
   PROVISION_NAME: z.string().trim().min(1).max(80),
@@ -75,17 +75,7 @@ try {
       );
       if (!result.rowCount) throw new Error("Pickup site does not exist");
     }
-    const created = await auth.api.signUpEmail({
-      body: { name, email, password },
-    });
-    await db.query('delete from shopsure_auth.session where "userId"=$1', [
-      created.user.id,
-    ]);
-    await db.query(
-      "insert into shopsure.memberships(user_id,role,retailer_id,pickup_site_id) values($1,$2,$3,$4)",
-      [created.user.id, role, retailerId ?? null, pickupSiteId ?? null],
-    );
-    await audit(db, null, `account_provisioned_${role}`, created.user.id);
+    await insertProvisionedAccount(auth, db, { name,email,password,role,retailerId,pickupSiteId });
     return "account_provisioned";
   });
   console.log(JSON.stringify({ event: result }));

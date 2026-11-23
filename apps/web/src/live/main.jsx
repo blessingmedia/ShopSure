@@ -96,6 +96,14 @@ async function api(path, body, captchaToken) {
       throw new Error("Only sample retailers can be renamed here.");
     if (error.error === "demo_order_stage_conflict")
       throw new Error("This demo order has changed. Refresh and try again.");
+    if (error.error === "invalid_demo_collection_code")
+      throw new Error("The collection code is incorrect or expired.");
+    if (error.error === "demo_order_already_collected")
+      throw new Error("This demo order has already been collected.");
+    if (error.error === "demo_operator_exists")
+      throw new Error("The demo pickup operator account already exists. Its password was not changed.");
+    if (error.error === "demo_pickup_site_unavailable")
+      throw new Error("The Avondale sample pickup centre is unavailable.");
     if (response.status === 409)
       throw new Error("This order has changed. Refresh and try again.");
     if (response.status === 429)
@@ -505,7 +513,16 @@ function Workspace() {
         if (section === "retailers")
           return <RetailerDirectory version={version} />;
         if (section === "demo-orders")
-          return <DemoOrderDirectory version={version} />;
+          return <DemoOrderDirectory version={version} pickup={account.role === "pickup_operator"} />;
+        if (control && section === "roles")
+          return (
+            <div className="grid gap-4">
+              <Region heading="Role assignments" path={controlDirectories.roles.path} version={version}>
+                {(rows) => <RecordList rows={rows} columns={controlDirectories.roles.columns} label="Role assignments" />}
+              </Region>
+              <DemoOperatorForm />
+            </div>
+          );
         const directory = (control ? controlDirectories : operatorDirectories)[
           section
         ];
@@ -554,13 +571,77 @@ const demoStageLabel = {
   queued: "Queued",
   packed: "Packed",
   ready_for_pickup: "Ready for pickup",
+  collected: "Collected",
 };
 
-function DemoOrderDirectory({ version }) {
+function DemoOperatorForm() {
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState(null);
+  const [pending, setPending] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    setPending(true);
+    setMessage(null);
+    try {
+      await api("/api/admin/demo-pickup-operator", { password });
+      setMessage({ text: "The Avondale demo pickup operator is ready to sign in." });
+    } catch (error) {
+      setMessage({ text: error.message, error: true });
+    } finally {
+      setPassword("");
+      setPending(false);
+    }
+  }
+  return (
+    <Card>
+      <CardHeader><CardTitle>Demo pickup operator</CardTitle></CardHeader>
+      <CardContent>
+        <form className="grid gap-3" onSubmit={submit}>
+          <p className="text-sm text-muted-foreground">
+            Create shopsure-demo-collection@example.invalid for the Avondale sample pickup centre.
+          </p>
+          <label className="grid gap-2 text-sm">
+            New operator password
+            <Input type="password" autoComplete="new-password" value={password} required
+              minLength={12} maxLength={128} disabled={pending}
+              onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          {message && <p role={message.error ? "alert" : "status"} className="text-sm">{message.text}</p>}
+          <div><Button type="submit" size="sm" disabled={pending || password.length < 12}>Create pickup operator</Button></div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DemoOrderDirectory({ version, pickup }) {
   const [selected, setSelected] = useState(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [code, setCode] = useState("");
+  const [issuedCode, setIssuedCode] = useState("");
+  async function collection(order, refresh) {
+    setNotice("");
+    setError("");
+    setIssuedCode("");
+    setPending(true);
+    try {
+      if (pickup) {
+        await api(`/api/pickup/demo-orders/${order.id}/collect`, { code: code.trim().toUpperCase() });
+        setCode("");
+        setNotice("Demo order updated: Collected.");
+        refresh();
+      } else {
+        const result = await api(`/api/admin/demo-orders/${order.id}/collection-code`, {});
+        setIssuedCode(result.code);
+      }
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending(false);
+    }
+  }
   async function advance(order, refresh) {
     setError("");
     setNotice("");
@@ -582,23 +663,53 @@ function DemoOrderDirectory({ version }) {
       <p className="text-sm text-muted-foreground">Sample fulfilment activity. No payment was collected.</p>
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {error && <p role="alert" className="text-sm">{error}</p>}
-      <Region heading="Demo orders" path="/api/admin/demo-orders" version={version}>
+      <Region heading="Demo orders" path={pickup ? "/api/pickup/demo-orders" : "/api/admin/demo-orders"} version={version}>
         {(rows, refresh) => {
           const order = rows.find((row) => row.id === selected);
           return (
             <div className="grid gap-4">
               <RecordList rows={rows} columns={demoOrderColumns} label="Demo orders"
-                selected={selected} onSelect={(id) => { setSelected(id); setError(""); setNotice(""); }} />
+                selected={selected} onSelect={pending ? undefined : (id) => {
+                  setSelected(id); setError(""); setNotice(""); setCode(""); setIssuedCode("");
+                }} />
               {order && (
                 <div className="grid gap-2">
                   <p className="text-sm">{order.size ?? "One size"} · Quantity {order.quantity} · {order.pickup_site}</p>
-                  {order.stage !== "ready_for_pickup" && (
+                  {!pickup && ["queued", "packed"].includes(order.stage) && (
                     <div>
                       <Button type="button" size="sm" disabled={pending}
                         onClick={() => void advance(order,refresh)}>
                         {order.stage === "queued" ? "Mark packed" : "Mark ready for pickup"}
                       </Button>
                     </div>
+                  )}
+                  {order.stage === "ready_for_pickup" && (
+                    pickup ? (
+                      <form className="grid gap-2" onSubmit={(event) => {
+                        event.preventDefault();
+                        void collection(order,refresh);
+                      }}>
+                        <label className="grid gap-2 text-sm">
+                          Demo collection code
+                          <Input value={code} onChange={(event) => setCode(event.target.value)}
+                            maxLength={43} autoComplete="off" required disabled={pending} />
+                        </label>
+                        <div><Button type="submit" size="sm" disabled={pending || !code.trim()}>
+                          Collect demo order
+                        </Button></div>
+                      </form>
+                    ) : (
+                      <div className="grid gap-2">
+                        <div><Button type="button" size="sm" disabled={pending}
+                          onClick={() => void collection(order,refresh)}>Generate demo collection code</Button></div>
+                        {issuedCode && (
+                          <label className="grid gap-2 text-sm">
+                            Demo collection code (valid for five minutes)
+                            <Input value={issuedCode} readOnly />
+                          </label>
+                        )}
+                      </div>
+                    )
                   )}
                   {error && <div><Button type="button" size="sm" variant="outline" onClick={refresh}>Reload orders</Button></div>}
                 </div>
@@ -616,7 +727,7 @@ const demoOrderColumns = [
   { key: "product_name", title: "Product" },
   { key: "retailer", title: "Retailer" },
   { key: "stage", title: "Stage", render: (row) => (
-    <Badge variant={row.stage === "ready_for_pickup" ? "success-light" : "secondary"}>
+    <Badge variant={["ready_for_pickup", "collected"].includes(row.stage) ? "success-light" : "secondary"}>
       {demoStageLabel[row.stage]}
     </Badge>
   ) },

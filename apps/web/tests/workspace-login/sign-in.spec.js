@@ -160,9 +160,24 @@ async function mockApi(page, state) {
       }]);
       if (path === "/api/admin/demo-orders/fixture-order/stage") {
         state.demoAction = request.postDataJSON().action;
-        state.demoStage = "packed";
+        state.demoStage = state.demoAction === "pack" ? "packed" : "ready_for_pickup";
         return reply(200, { id: "fixture-order", stage: state.demoStage });
       }
+      if (path === "/api/admin/demo-pickup-operator") {
+        state.provisioned = Object.keys(request.postDataJSON()).join(",");
+        return reply(201, { role: "pickup_operator" });
+      }
+      if (path === "/api/pickup/demo-orders") return reply(200, [{
+        id: "fixture-order", stage: state.pickupStage ?? "ready_for_pickup", product_name: "Sample tee",
+        retailer: "Sample retailer", pickup_site: "Sample centre", quantity: 1, size: "M",
+      }]);
+      if (path === "/api/pickup/demo-orders/fixture-order/collect") {
+        state.collection = request.postDataJSON().code;
+        state.pickupStage = "collected";
+        return reply(200, { id: "fixture-order", stage: "collected" });
+      }
+      if (path === "/api/admin/demo-orders/fixture-order/collection-code")
+        return reply(200, { code: `2000000000.${"A".repeat(32)}` });
       if (path === "/api/admin/access-summary")
         return reply(200, [{ id: "superadmin", assignments: 3 }]);
       if (path.endsWith("/fulfillment")) {
@@ -467,8 +482,15 @@ test("restored dashboard navigation uses the role's live data panels", async ({
     await page.getByRole("button", { name: "Ready for pickup" }).click();
     expect(state.fulfillment).toEqual({ action: "ready" });
     await expect(nav.getByRole("link", { name: "Retailers", exact: true })).toHaveCount(0);
+    await nav.getByRole("link", { name: "Demo orders", exact: true }).click();
+    await page.getByRole("button", { name: /Demo RE-ORDER/i }).click();
+    const fixtureCode = `2000000000.${"A".repeat(32)}`;
+    await page.getByLabel("Demo collection code", { exact: true }).fill(fixtureCode);
+    await page.getByRole("button", { name: "Collect demo order", exact: true }).click();
+    await expect(page.getByText("Demo order updated: Collected.", { exact: true })).toBeVisible();
+    expect(state.collection).toBe(fixtureCode);
     state.account = "admin";
-    await page.reload();
+    await page.goto("/");
   }
   await nav
     .getByRole("link", {
@@ -479,7 +501,13 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   await expect(
     page.getByRole("cell", { name: control ? "3" : "Sample | Fixture retailer", exact: true }),
   ).toBeVisible();
-  if (control) await nav.getByRole("link", { name: "Retailers", exact: true }).click();
+  if (control) {
+    await page.getByLabel("New operator password", { exact: true }).fill(`test-only-${Date.now()}`);
+    await page.getByRole("button", { name: "Create pickup operator", exact: true }).click();
+    await expect(page.getByText("The Avondale demo pickup operator is ready to sign in.", { exact: true })).toBeVisible();
+    expect(state.provisioned).toBe("password");
+    await nav.getByRole("link", { name: "Retailers", exact: true }).click();
+  }
   await page.getByRole("button", { name: "Sample | Fixture retailer", exact: true }).click();
   await page.getByLabel("Sample retailer name").fill("Updated fixture retailer");
   await page.getByRole("button", { name: "Save name", exact: true }).click();
@@ -490,6 +518,11 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   await page.getByRole("button", { name: "Mark packed", exact: true }).click();
   await expect(page.getByText("Demo order updated: Packed.", { exact: true })).toBeVisible();
   expect(state.demoAction).toBe("pack");
+  if (control) {
+    await page.getByRole("button", { name: "Mark ready for pickup", exact: true }).click();
+    await page.getByRole("button", { name: "Generate demo collection code", exact: true }).click();
+    await expect(page.getByLabel("Demo collection code (valid for five minutes)")).toHaveValue(`2000000000.${"A".repeat(32)}`);
+  }
   if (!control) {
     await nav.getByRole("link", { name: "Pickup Centres", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Fixture centre", exact: true })).toBeVisible();

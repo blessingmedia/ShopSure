@@ -15,7 +15,7 @@ import {
   updateCart,
 } from "./commerce.js";
 import { transaction } from "./db.js";
-import { advanceDemoOrder, createDemoOrder, listDemoOrders } from "./demo-orders.js";
+import { advanceDemoOrder, collectDemoOrder, createDemoOrder, issueDemoCollectionCode, listDemoOrders } from "./demo-orders.js";
 import {
   createAuth,
   HttpError,
@@ -25,6 +25,7 @@ import {
   staffWorkspace,
 } from "./identity.js";
 import { createPayments } from "./payments.js";
+import { insertProvisionedAccount } from "./provision-account.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
 const roles = [
@@ -49,6 +50,8 @@ const fulfillment = z.discriminatedUnion("action", [
 ]);
 const markup = z.strictObject({ minor: z.number().int().min(0).max(1000000) });
 const emptyObject = z.strictObject({});
+const demoOperatorEmail = "shopsure-demo-collection@example.invalid";
+const demoOperatorSite = "d3100000-0000-4000-8000-000000000001";
 const staffProfile = z.strictObject({
   name: z
     .string()
@@ -449,9 +452,52 @@ export function createApp({
     );
     return c.json(rows);
   });
+  app.post("/api/admin/demo-pickup-operator", async (c) => {
+    const actor = await identity(c, ["superadmin"]);
+    if (c.req.header("origin") !== config.STAFF_CONTROL_ORIGIN)
+      throw new HttpError(403, "access_denied");
+    if (config.AUTH_ALLOW_SIGNUP !== "false")
+      throw new HttpError(503, "staff_provisioning_unavailable");
+    const { password } = await json(c, z.strictObject({ password: z.string().min(12).max(128) }));
+    return transaction(pool, async (db) => {
+      const { rows: [lock] } = await db.query("select pg_try_advisory_xact_lock(291437813) as acquired");
+      if (!lock.acquired) throw new HttpError(409, "staff_provisioning_in_progress");
+      const current = await db.query(
+        "select 1 from shopsure.memberships where user_id=$1 and role='superadmin' for share",
+        [actor.userId],
+      );
+      if (!current.rowCount) throw new HttpError(403, "access_denied");
+      const scope = await db.query("select 1 from shopsure.pickup_sites where id=$1 for share", [demoOperatorSite]);
+      if (!scope.rowCount) throw new HttpError(409, "demo_pickup_site_unavailable");
+      const existing = await db.query('select 1 from shopsure_auth."user" where email=$1', [demoOperatorEmail]);
+      if (existing.rowCount) throw new HttpError(409, "demo_operator_exists");
+      await insertProvisionedAccount(createAuth(pool, config, { provisioning: true }), db, {
+        name: "ShopSure Demo Pickup Operator", email: demoOperatorEmail, password,
+        role: "pickup_operator", pickupSiteId: demoOperatorSite,
+      }, actor.userId);
+      return c.json({ email: demoOperatorEmail, role: "pickup_operator" }, 201);
+    });
+  });
   app.get("/api/admin/demo-orders", async (c) => {
     await identity(c, admins);
     return c.json(await listDemoOrders(pool));
+  });
+  app.post("/api/admin/demo-orders/:id/collection-code", async (c) => {
+    await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id")).toLowerCase();
+    await json(c, emptyObject);
+    return c.json(await issueDemoCollectionCode(pool, id, config.BETTER_AUTH_SECRET));
+  });
+  app.get("/api/pickup/demo-orders", async (c) => {
+    const actor = await identity(c, ["pickup_operator"]);
+    if (!actor.pickupSiteId) throw new HttpError(403, "access_denied");
+    return c.json(await listDemoOrders(pool, actor.pickupSiteId));
+  });
+  app.post("/api/pickup/demo-orders/:id/collect", async (c) => {
+    const actor = await identity(c, ["pickup_operator"]);
+    const id = validated(z.uuid(), c.req.param("id")).toLowerCase();
+    const { code } = await json(c, z.strictObject({ code: z.string().regex(/^\d{10}\.[A-F0-9]{32}$/) }));
+    return c.json(await collectDemoOrder(pool, actor.userId, id, code, config.BETTER_AUTH_SECRET));
   });
   app.post("/api/admin/demo-orders", async (c) => {
     const actor = await identity(c, admins);

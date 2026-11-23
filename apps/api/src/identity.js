@@ -20,7 +20,7 @@ export async function membership(database, userId) {
   return rows[0] ?? { role: "customer" };
 }
 
-export function createAuth(database, config, { staff = false } = {}) {
+export function createAuth(database, config, { staff = false, provisioning = false } = {}) {
   const production = config.NODE_ENV === "production";
   const allowedHostnames = config.origins
     .map((origin) => new URL(origin).hostname)
@@ -39,6 +39,7 @@ export function createAuth(database, config, { staff = false } = {}) {
       enabled: true,
       minPasswordLength: 12,
       maxPasswordLength: 128,
+      ...(provisioning && { autoSignIn: false }),
     },
     ...(staff
       ? {
