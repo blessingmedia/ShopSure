@@ -1,4 +1,10 @@
-export async function readSystemHealth({ pool, storage, revision, requests }) {
+export async function readSystemHealth({
+  pool,
+  storage,
+  revision,
+  requests,
+  search,
+}) {
   const started = performance.now();
   const database = await pool
     .query(
@@ -36,5 +42,7 @@ export async function readSystemHealth({ pool, storage, revision, requests }) {
       waiting: pool.waitingCount,
     },
     requests: { ...requests },
+    processMemoryRss: process.memoryUsage.rss(),
+    search,
   };
 }

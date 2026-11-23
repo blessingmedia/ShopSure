@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { BrandBrowseHeader, IconAction } from "./catalog";
 import { EmptyBag } from "./empty-bag";
 import { apiOrigin, liveRequest } from "./live-api";
@@ -83,48 +83,79 @@ export function LiveBrowse({ mode }: { mode: string }) {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(cataloguePageSize);
   const [searchAttempt, setSearchAttempt] = useState(0);
+  const recent = useRef(
+    new Map<string, { products: LiveProduct[]; until: number }>(),
+  );
+  const retryAt = useRef(0);
   const [result, setResult] = useState<{
     query: string;
     products?: LiveProduct[];
     error?: string;
   }>();
-  const term = query.trim();
-  useEffect(() => {
-    if (!term) {
+  const normalized = query.trim().replace(/\s+/g, " ").toLowerCase();
+  const term =
+    (normalized.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 2 ? normalized : "";
+  useFocusEffect(
+    useCallback(() => {
+      if (mode !== "search" || !term) {
+        setResult(undefined);
+        return;
+      }
+      const cached = recent.current.get(term);
+      if (cached && cached.until > new Date().getTime()) {
+        setResult({ query: term, products: cached.products });
+        return;
+      }
+      recent.current.delete(term);
+      if (retryAt.current > new Date().getTime()) {
+        setResult({
+          query: term,
+          error: "Search is busy. Wait a moment, then retry.",
+        });
+        return;
+      }
       setResult(undefined);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void liveRequest<LiveProduct[]>(
-        "/api/catalogue?limit=" +
-          cataloguePageSize +
-          "&query=" +
-          encodeURIComponent(term),
-        "GET",
-        undefined,
-        { signal: controller.signal },
-      ).then(
-        (data) => {
-          if (!controller.signal.aborted)
-            setResult({
-              query: term,
-              products: data.filter((item) =>
-                item.name.toLowerCase().includes(term.toLowerCase()),
-              ),
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+        void liveRequest<LiveProduct[]>(
+          "/api/catalogue?limit=" +
+            cataloguePageSize +
+            "&query=" +
+            encodeURIComponent(term),
+          "GET",
+          undefined,
+          { signal: controller.signal },
+        ).then(
+          (data) => {
+            if (controller.signal.aborted) return;
+            // Older API releases may return the whole catalogue for a search.
+            const products = data.filter((item) =>
+              item.name.toLowerCase().includes(term),
+            );
+            if (recent.current.size >= 12) {
+              const oldest = recent.current.keys().next().value;
+              if (oldest !== undefined) recent.current.delete(oldest);
+            }
+            recent.current.set(term, {
+              products,
+              until: new Date().getTime() + 10_000,
             });
-        },
-        (failure) => {
-          if (!controller.signal.aborted)
+            setResult({ query: term, products });
+          },
+          (failure) => {
+            if (controller.signal.aborted) return;
+            if (failure instanceof ApiFailure && failure.retryAt)
+              retryAt.current = failure.retryAt;
             setResult({ query: term, error: failure.message });
-        },
-      );
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [term, searchAttempt]);
+          },
+        );
+      }, 250);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }, [mode, term, searchAttempt]),
+  );
   const search = result?.query === term ? result : undefined;
   const matches = term
     ? (search?.products ?? [])
@@ -179,6 +210,9 @@ export function LiveBrowse({ mode }: { mode: string }) {
           }}
         />
       )}
+      {mode === "search" && normalized && !term && (
+        <Label meta>Enter at least two letters or numbers to search.</Label>
+      )}
       {!term && shop.catalogue.error && (
         <Notice
           message={shop.catalogue.error}
@@ -188,7 +222,10 @@ export function LiveBrowse({ mode }: { mode: string }) {
       {term && search?.error && (
         <Notice
           message={search.error}
-          retry={() => setSearchAttempt((count) => count + 1)}
+          retry={() => {
+            if (retryAt.current <= new Date().getTime())
+              setSearchAttempt((count) => count + 1);
+          }}
         />
       )}
       {((!term && !shop.catalogue.value && !shop.catalogue.error) ||

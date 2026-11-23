@@ -986,6 +986,33 @@ test(
     assert.ok(nextPage.every((row) => row.id > firstPage[0].id));
     const matches = await (await request("/api/catalogue?query=COTTON")).json();
     assert.ok(matches.some((row) => row.id === product.id));
+    assert.equal((await request("/api/catalogue?query=c")).status, 400);
+    assert.equal(
+      (await request("/api/catalogue?query=tee&limit=25")).status,
+      400,
+    );
+    assert.deepEqual(
+      await (await request("/api/catalogue?query=cotton%25")).json(),
+      [],
+    );
+    const blocker = await pool.connect();
+    try {
+      await blocker.query("begin");
+      await blocker.query(
+        "lock table shopsure.products in access exclusive mode",
+      );
+      const timedOut = await request("/api/catalogue?query=blocked%20search");
+      assert.equal(timedOut.status, 503);
+      assert.equal(timedOut.headers.get("Retry-After"), "1");
+      assert.equal((await timedOut.json()).code, "search_timeout");
+    } finally {
+      await blocker.query("rollback");
+      blocker.release();
+    }
+    assert.equal(
+      (await request("/api/catalogue?query=blocked%20search")).status,
+      200,
+    );
     assert.equal((await request("/api/catalogue?limit=101")).status, 400);
     assert.equal(
       (await request("/api/catalogue/" + sampleProduct)).status,

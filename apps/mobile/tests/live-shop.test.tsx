@@ -11,12 +11,19 @@ import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { liveAuth, liveRequest } from "../src/live-api";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
-import { LiveBag, LiveOrders, LiveProductDetail } from "../src/live-screens";
+import {
+  LiveBag,
+  LiveBrowse,
+  LiveOrders,
+  LiveProductDetail,
+} from "../src/live-screens";
 import { Button } from "../src/ui";
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   useLocalSearchParams: () => ({ id: "product" }),
+  useFocusEffect: (callback: () => void) =>
+    require("react").useEffect(callback, [callback]),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -80,7 +87,9 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   const footer = screen.getByRole("button", { name: "Add to bag" }).parent;
   expect(footer).not.toBeNull();
   expect(within(footer!).getByText("Bag updated.")).toBeTruthy();
-  expect(within(footer!).getByRole("button", { name: "View bag" })).toBeTruthy();
+  expect(
+    within(footer!).getByRole("button", { name: "View bag" }),
+  ).toBeTruthy();
 });
 
 it("opens the selected order detail from the live order history", async () => {
@@ -103,6 +112,70 @@ it("opens the selected order detail from the live order history", async () => {
     pathname: "/order/[id]",
     params: { id },
   });
+});
+
+it("debounces, cancels, and reuses normalized public searches", async () => {
+  jest.useFakeTimers();
+  try {
+    const requests: {
+      query: string;
+      signal?: AbortSignal;
+      finish: (data: unknown) => void;
+    }[] = [];
+    jest
+      .mocked(liveRequest)
+      .mockImplementation(async (path, _method, _body, options) => {
+        if (path === "/api/me") return { role: "customer" } as never;
+        const query = new URL(path, "https://shop.example").searchParams.get(
+          "query",
+        );
+        if (!query) return [] as never;
+        return new Promise((finish) =>
+          requests.push({ query, signal: options?.signal, finish }),
+        );
+      });
+    const product = (name: string) => [
+      { id: name, name, price_minor: 125, image_key: null, variants: [] },
+    ];
+    const mounted = await render(
+      <LiveCustomerGate>
+        <LiveBrowse mode="search" />
+      </LiveCustomerGate>,
+    );
+    const input = () => screen.getByLabelText("Search products");
+    const wait = async () =>
+      act(async () => {
+        jest.advanceTimersByTime(260);
+      });
+    await fireEvent.changeText(input(), "c");
+    await wait();
+    expect(requests).toHaveLength(0);
+    await fireEvent.changeText(input(), "cot");
+    await fireEvent.changeText(input(), "cotton");
+    await wait();
+    expect(requests.map(({ query }) => query)).toEqual(["cotton"]);
+    await fireEvent.changeText(input(), "linen");
+    await wait();
+    expect(requests[0].signal?.aborted).toBe(true);
+    await act(async () => {
+      requests[1].finish(product("Linen trousers"));
+      requests[0].finish(product("Cotton tee"));
+    });
+    expect(screen.getByText("Linen trousers")).toBeTruthy();
+    expect(screen.queryByText("Cotton tee")).toBeNull();
+    await fireEvent.changeText(input(), "");
+    await wait();
+    await fireEvent.changeText(input(), " LINEN ");
+    await wait();
+    expect(requests).toHaveLength(2);
+    expect(screen.getByText("Linen trousers")).toBeTruthy();
+    await fireEvent.changeText(input(), "shoes");
+    await wait();
+    await mounted.unmount();
+    expect(requests[2].signal?.aborted).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it("renders confirmed catalogue and bag despite an unrelated orders failure and blocks a duplicate ambiguous write", async () => {
