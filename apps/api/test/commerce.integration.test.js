@@ -624,6 +624,61 @@ test(
         cookie: customer,
         body: { key },
       });
+    const productionOrigin = "https://shopsure.example";
+    const production = createApp({
+      config: {
+        ...config,
+        NODE_ENV: "production",
+        BETTER_AUTH_URL: productionOrigin,
+        UPLOAD_ROOT: uploadRoot,
+      },
+      pool,
+      log: () => {},
+      fetcher: () => assert.fail("The payment provider must not be called"),
+    });
+    const productionLogin = await production.request(productionOrigin + authPath, {
+      method: "POST",
+      headers: { "content-type": "application/json", "expo-origin": "shopsure://" },
+      body: JSON.stringify({
+        email: accounts.customer.PROVISION_EMAIL,
+        password: accounts.customer.PROVISION_PASSWORD,
+      }),
+    });
+    assert.equal(productionLogin.status, 200);
+    const productionCookie = productionLogin.headers.getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    assert.match(productionCookie, /__Secure-shopsure\.session_token=/);
+    const productionPayment = (path, body, type = "application/json") =>
+      production.request(path, {
+        method: "POST",
+        headers: {
+          cookie: productionCookie,
+          "content-type": type,
+          "x-shopsure-request": "1",
+        },
+        body: type === "application/json" ? JSON.stringify(body) : body,
+      });
+    const rejectedCheckout = await productionPayment("/api/checkout", { key });
+    assert.equal(rejectedCheckout.status, 503);
+    assert.deepEqual(await rejectedCheckout.json(), {
+      error: "sandbox_unavailable",
+    });
+    assert.equal(
+      (
+        await pool.query(
+          "select id from shopsure.orders where checkout_key=$1",
+          [key],
+        )
+      ).rowCount,
+      0,
+    );
+    assert.equal((await production.request("/api/catalogue")).status, 200);
+    const productionCart = await production.request("/api/cart", {
+      headers: { cookie: productionCookie },
+    });
+    assert.equal(productionCart.status, 200);
+    assert.equal((await productionCart.json())[0].quantity, 1);
     const created = await checkout();
     assert.equal(created.status, 201);
     const order = await created.json();
@@ -647,6 +702,37 @@ test(
       });
     assert.equal((await callback("reference=" + order.id)).status, 400);
     providerStatus = "Paid";
+    assert.equal(
+      (await productionPayment(`/api/orders/${order.id}/payment`, {})).status,
+      503,
+    );
+    assert.equal(
+      (
+        await productionPayment(
+          "/api/payments/paynow/callback",
+          update(),
+          "application/x-www-form-urlencoded",
+        )
+      ).status,
+      503,
+    );
+    assert.deepEqual(
+      (
+        await pool.query("select status from shopsure.orders where id=$1", [
+          order.id,
+        ])
+      ).rows,
+      [{ status: "awaiting_payment" }],
+    );
+    const guardedOrders = await production.request("/api/orders", {
+      headers: { cookie: productionCookie },
+    });
+    assert.equal(guardedOrders.status, 200);
+    assert.equal(
+      (await guardedOrders.json()).find(({ id }) => id === order.id)
+        .payment_url,
+      null,
+    );
     assert.equal((await callback(update())).status, 204);
     assert.equal((await callback(update())).status, 204);
     const orders = await (
