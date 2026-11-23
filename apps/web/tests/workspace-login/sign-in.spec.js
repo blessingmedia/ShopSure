@@ -178,10 +178,45 @@ async function mockApi(page, state) {
       }
       if (path === "/api/admin/demo-orders/fixture-order/collection-code")
         return reply(200, { code: `2000000000.${"A".repeat(32)}` });
-      if (path === "/api/admin/sample-catalogue") return reply(200, [{
-        id:"fixture-product",name:"Sample tee",retailer:"Sample retailer",
-        base_minor:state.baseMinor ?? 1000,markup_minor:200,variants:[{size:"M",stock:2}],
-      }]);
+      if (path === "/api/admin/sample-catalogue/retailers")
+        return reply(200, [{ id: "fixture-retailer", display_name: "Sample | Fixture retailer" }]);
+      if (path === "/api/admin/sample-catalogue") {
+        if (request.method() === "POST") {
+          state.productInput = request.postDataJSON();
+          state.product = {
+            id: state.productInput.id, name: `Sample | ${state.productInput.name}`, retailer: "Fixture retailer",
+            requires_size: state.productInput.requiresSize, sample_created: true,
+            base_minor: state.productInput.baseMinor, markup_minor: 0, variants: [],
+          };
+          return reply(201, { id: state.product.id });
+        }
+        return reply(200, [
+          ...(state.product ? [state.product] : []),
+          {
+            id: "fixture-product", name: "Sample tee", retailer: "Sample retailer",
+            base_minor: state.baseMinor ?? 1000, markup_minor: 200, variants: [{ id: "fixture-variant", size: "M", stock: 2 }],
+          },
+        ]);
+      }
+      if (state.product && path === `/api/admin/sample-catalogue/${state.product.id}/name`) {
+        state.product.name = `Sample | ${request.postDataJSON().name}`;
+        return reply(200, { id: state.product.id, name: state.product.name });
+      }
+      if (state.product && path.startsWith(`/api/admin/sample-catalogue/${state.product.id}/variants/`)) {
+        const id = path.split("/").at(-1);
+        const body = request.postDataJSON();
+        state.variantInput = body;
+        state.product.variants = [{
+          id, sku: body.sku, colour: body.colour, option_size: body.size, size: `${body.size} / ${body.colour}`,
+          revision: (body.expectedRevision ?? 0) + 1, stock: 0, base_minor: body.baseMinor,
+        }];
+        return reply(200, { id });
+      }
+      if (state.product && path === `/api/admin/sample-catalogue/${state.product.id}/archive`) {
+        const { id } = state.product;
+        state.product = null;
+        return reply(200, { id });
+      }
       if (path === "/api/admin/sample-catalogue/fixture-product/base-price") {
         state.priceEdit = request.postDataJSON();
         state.baseMinor = state.priceEdit.baseMinor;
@@ -430,6 +465,44 @@ test("sign-in on the other hostname opens the role's own workspace and restores 
   await expect(
     page.getByRole("heading", { name: target.overview, level: 1 }),
   ).toBeVisible();
+});
+
+test("sample catalogue forms create, edit a variant, and archive a product", async ({ page }, info) => {
+  const state = { account: info.project.name === "control" ? "superadmin" : "admin" };
+  await mockApi(page, state);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Sample catalogue", exact: true }).click();
+  await page.getByRole("button", { name: "New sample product" }).click();
+  await page.getByRole("combobox", { name: "Sample retailer" }).click();
+  await page.getByRole("option", { name: "Sample | Fixture retailer" }).click();
+  await page.getByLabel("Product name", { exact: true }).fill("Travel jacket");
+  await page.getByLabel("Base price (USD)", { exact: true }).fill("22.50");
+  await page.getByRole("checkbox", { name: "Product variants require a size" }).check();
+  await page.getByRole("button", { name: "Create sample product" }).click();
+  await expect(page.getByText("Sample product created.")).toBeVisible();
+  expect(state.productInput).toMatchObject({ retailerId: "fixture-retailer", requiresSize: true, baseMinor: 2250 });
+
+  await page.getByLabel("Product name", { exact: true }).fill("Travel shell");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByRole("button", { name: "Sample | Travel shell" })).toBeVisible();
+  await page.getByLabel("SKU", { exact: true }).fill("SHELL-M-OLIVE");
+  await page.getByLabel("Size", { exact: true }).fill("M");
+  await page.getByLabel("Colour", { exact: true }).fill("Olive");
+  await page.getByRole("button", { name: "Add variant" }).click();
+  await expect(page.getByText("Sample variant saved.")).toBeVisible();
+  expect(state.variantInput).toMatchObject({ sku: "SHELL-M-OLIVE", size: "M", colour: "Olive", expectedRevision: null });
+  await page.reload();
+  await page.getByRole("button", { name: "Sample | Travel shell" }).click();
+  await page.getByRole("combobox", { name: "Variant", exact: true }).click();
+  await page.getByRole("option", { name: /SHELL-M-OLIVE/ }).click();
+  await page.getByLabel("Variant base price (USD, optional)").fill("25.00");
+  await page.getByRole("button", { name: "Save variant" }).click();
+  await expect(page.getByText("Sample variant saved.")).toBeVisible();
+  expect(state.variantInput).toMatchObject({ baseMinor: 2500, expectedRevision: 1 });
+  await page.getByRole("button", { name: "Archive sample product" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Archive product", exact: true }).click();
+  await expect(page.getByText("Sample product archived.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sample | Travel shell" })).toHaveCount(0);
 });
 
 test("restored dashboard navigation uses the role's live data panels", async ({

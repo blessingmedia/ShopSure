@@ -537,6 +537,78 @@ test(
         .status,
       403,
     );
+    { // Staff catalogue lifecycle
+      const newSample = {
+        id: randomUUID(), retailerId: sampleRetailer, name: "Tailored Chinos",
+        requiresSize: true, baseMinor: 2800,
+      };
+      const createProduct = (cookie, body = newSample) =>
+        request(cataloguePath, { method: "POST", cookie, body });
+      assert.equal((await createProduct(customer)).status, 403);
+      assert.equal((await createProduct(admin, { ...newSample, active: true })).status, 400);
+      assert.equal((await createProduct(admin, { ...newSample, retailerId: randomUUID() })).status, 409);
+      const sampleCreateAttempts = await Promise.all([createProduct(admin), createProduct(superadmin)]);
+      assert.deepEqual(sampleCreateAttempts.map((response) => response.status).sort(), [200, 201]);
+
+      const renamePath = `${cataloguePath}/${newSample.id}/name`;
+      const rename = (name, expectedName) => request(renamePath, {
+        method: "POST", cookie: superadmin, body: { name, expectedName },
+      });
+      assert.equal((await rename("Straight-leg Chinos", "Sample | Tailored Chinos")).status, 200);
+      assert.equal((await rename("Stale rename", "Sample | Tailored Chinos")).status, 409);
+      const variantId = randomUUID();
+      const details = { sku: "CHINO-M-OLIVE", size: "M", colour: "Olive", baseMinor: 3000, expectedRevision: null };
+      const saveVariant = (cookie, body = details, product = newSample.id, id = variantId) => request(
+        `${cataloguePath}/${product}/variants/${id}`, { method: "POST", cookie, body },
+      );
+      assert.equal((await saveVariant(demoPickup)).status, 403);
+      assert.equal((await saveVariant(admin, { ...details, stock: 100 })).status, 400);
+      assert.equal((await saveVariant(admin, { ...details, size: null })).status, 400);
+      const variants = await Promise.all([saveVariant(admin), saveVariant(superadmin)]);
+      assert.deepEqual(variants.map((response) => response.status).sort(), [200, 201]);
+      assert.equal((await saveVariant(superadmin, details, sampleProduct, variantId)).status, 404);
+      assert.equal((await saveVariant(admin, details, newSample.id, randomUUID())).status, 409);
+      assert.equal((await saveVariant(admin, { ...details, sku: "OTHER-SKU", colour: "olive" }, newSample.id, randomUUID())).status, 409);
+      const changes = await Promise.all([
+        saveVariant(admin, { ...details, expectedRevision: 1, baseMinor: 3100 }),
+        saveVariant(superadmin, { ...details, expectedRevision: 1, baseMinor: 3200 }),
+      ]);
+      assert.deepEqual(changes.map((response) => response.status).sort(), [200, 409]);
+      const row = (await (await request(cataloguePath, { cookie: admin })).json()).find((item) => item.id === newSample.id);
+      assert.equal(row.name, "Sample | Straight-leg Chinos");
+      assert.equal(row.markup_minor, 0);
+      const [variant] = row.variants;
+      assert.equal(variant.size, "M / Olive");
+      assert.equal(variant.revision, 2);
+      assert.equal(variant.stock, 0);
+      await pool.query("update shopsure.variants set stock=1 where id=$1", [variantId]);
+      const newOrder = await request(demoPath, {
+        method: "POST", cookie: admin, body: { key: randomUUID(), variantId, quantity: 1 },
+      });
+      assert.equal(newOrder.status, 201);
+      const orderId = (await newOrder.json()).id;
+      const archive = (id) => request(`${cataloguePath}/${id}/archive`, {
+        method: "POST", cookie: superadmin, body: {},
+      });
+      assert.equal((await archive(newSample.id)).status, 409);
+      assert.equal((await archive(sampleProduct)).status, 409);
+      const archiveId = randomUUID();
+      assert.equal((await createProduct(admin, { ...newSample, id: archiveId })).status, 201);
+      assert.equal((await archive(archiveId)).status, 200);
+      assert.equal((await archive(archiveId)).status, 200);
+      assert.equal((await saveVariant(admin, details, archiveId, randomUUID())).status, 404);
+      const independent = await pool.query(
+        `select p.active,p.sample_archived_at,(select unit_minor from shopsure.demo_orders where id=$2) as snapshot
+         from shopsure.products p where p.id=$1`, [archiveId, orderId],
+      );
+      assert.equal(independent.rows[0].active, false);
+      assert.ok(independent.rows[0].sample_archived_at);
+      assert.equal(independent.rows[0].snapshot, variant.base_minor);
+      const mutations = await pool.query(
+        "select action from shopsure.audit where subject_id=$1 and actor_id is not null order by id", [variantId],
+      );
+      assert.deepEqual(mutations.rows.map((record) => record.action), ["sample_variant_created", "sample_variant_updated"]);
+    }
     const products = await request("/api/catalogue", {
       origin: "https://operator.example",
     });

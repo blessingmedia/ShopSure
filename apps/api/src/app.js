@@ -26,7 +26,10 @@ import {
 } from "./identity.js";
 import { createPayments } from "./payments.js";
 import { insertProvisionedAccount } from "./provision-account.js";
-import { listSampleCatalogue, repriceSampleProduct } from "./sample-catalogue.js";
+import {
+  archiveSampleProduct, createSampleProduct, listSampleCatalogue, listSampleRetailers,
+  renameSampleProduct, repriceSampleProduct, saveSampleVariant,
+} from "./sample-catalogue.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
 const roles = [
@@ -50,6 +53,9 @@ const fulfillment = z.discriminatedUnion("action", [
   }),
 ]);
 const markup = z.strictObject({ minor: z.number().int().min(0).max(1000000) });
+const sampleText = z.string().trim().min(1).max(80).regex(/^[^\p{Cc}]+$/u);
+const variantOption = z.string().trim().min(1).max(40).regex(/^[^/\p{Cc}]+$/u);
+const cataloguePrice = z.number().int().min(1).max(1_000_000);
 const emptyObject = z.strictObject({});
 const demoOperatorEmail = "shopsure-demo-collection@example.invalid";
 const demoOperatorSite = "d3100000-0000-4000-8000-000000000001";
@@ -450,11 +456,48 @@ export function createApp({
     await identity(c, admins);
     return c.json(await listSampleCatalogue(pool));
   });
+  app.get("/api/admin/sample-catalogue/retailers", async (c) => {
+    await identity(c, admins);
+    return c.json(await listSampleRetailers(pool));
+  });
+  app.post("/api/admin/sample-catalogue", async (c) => {
+    const actor = await identity(c, admins);
+    const input = await json(c, z.strictObject({
+      id: z.uuid().toLowerCase(), retailerId: z.uuid(), name: sampleText,
+      requiresSize: z.boolean(), baseMinor: cataloguePrice,
+    }));
+    const result = await createSampleProduct(pool, actor.userId, input);
+    return c.json(result, result.created ? 201 : 200);
+  });
+  app.post("/api/admin/sample-catalogue/:id/name", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const input = await json(c, z.strictObject({ name: sampleText, expectedName: z.string().max(89) }));
+    return c.json(await renameSampleProduct(pool, actor.userId, id, input));
+  });
+  app.post("/api/admin/sample-catalogue/:id/archive", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    await json(c, emptyObject);
+    return c.json(await archiveSampleProduct(pool, actor.userId, id));
+  });
+  app.post("/api/admin/sample-catalogue/:id/variants/:variantId", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid().toLowerCase(), c.req.param("id"));
+    const variantId = validated(z.uuid().toLowerCase(), c.req.param("variantId"));
+    const input = await json(c, z.strictObject({
+      sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,39}$/),
+      size: variantOption.nullable(), colour: variantOption,
+      baseMinor: cataloguePrice.nullable(), expectedRevision: z.number().int().min(0).nullable(),
+    }));
+    const result = await saveSampleVariant(pool, actor.userId, id, variantId, input);
+    return c.json(result, result.created ? 201 : 200);
+  });
   app.post("/api/admin/sample-catalogue/:id/base-price", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));
-    const minor = z.number().int().min(1).max(1_000_000);
-    const input = await json(c, z.strictObject({ baseMinor:minor, expectedBaseMinor:minor }));
+
+    const input = await json(c, z.strictObject({ baseMinor: cataloguePrice, expectedBaseMinor: cataloguePrice }));
     return c.json(await repriceSampleProduct(pool, actor.userId, id, input));
   });
   app.get("/api/admin/access-summary", async (c) => {

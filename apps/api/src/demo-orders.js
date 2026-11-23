@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
+import { sampleProduct } from "./sample-catalogue.js";
 
 export async function listDemoOrders(pool, pickupSiteId = null) {
   const { rows } = await pool.query(
@@ -33,14 +34,13 @@ export function createDemoOrder(pool, actor, { key, variantId, quantity }) {
       return { id: prior.id, stage: prior.stage, created: false };
     }
     const { rows: [item] } = await db.query(
-      `select v.stock,v.size,p.name,p.base_minor+p.markup_minor as unit_minor,
+      `select v.stock,v.size,p.name,coalesce(v.sample_base_minor,p.base_minor)+p.markup_minor as unit_minor,
           p.retailer_id,r.pickup_site_id
         from shopsure.variants v join shopsure.products p on p.id=v.product_id
         join shopsure.retailers r on r.id=p.retailer_id
         where v.id=$1
-          and v.id::text ~ '^d3400000-0000-4000-8000-000000000[0-9]{3}$'
-          and p.id::text ~ '^d3300000-0000-4000-8000-0000000000[0-9]{2}$'
-          and p.name like 'Sample | %' and not p.active and r.pickup_site_id is not null
+          and (v.sample_sku is not null or v.id::text ~ '^d3400000-0000-4000-8000-000000000[0-9]{3}$')
+          and ${sampleProduct} and r.pickup_site_id is not null
         for update of v for share of p,r`,
       [variantId],
     );

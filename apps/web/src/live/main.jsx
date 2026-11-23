@@ -20,6 +20,7 @@ import {
   canReadPartnerDirectories,
   staffRoleLabels,
 } from "./WorkspaceShell";
+import { readMinor, SampleProductArchive, SampleProductCreate, SampleProductName, SampleVariantEditor } from "./SampleCatalogueEditor";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { WorkspaceLogin, loginVariants } from "./WorkspaceLogin";
 import { StaffVerificationError } from "./staff-verification";
@@ -106,6 +107,18 @@ async function api(path, body, captchaToken) {
       throw new Error("The base price changed. Refresh before editing again.");
     if (error.error === "demo_pickup_site_unavailable")
       throw new Error("The Avondale sample pickup centre is unavailable.");
+    if (path.startsWith("/api/admin/sample-catalogue")) {
+      if (error.error === "sample_variant_duplicate")
+        throw new Error("This SKU or size and colour combination is already in use.");
+      if (error.error === "sample_product_archive_ineligible")
+        throw new Error("Only newly created sample products with no order history can be archived.");
+      if (error.error === "sample_product_create_conflict")
+        throw new Error("Choose a sample retailer and try again. Refresh if the request already completed.");
+      if (error.error === "sample_variant_size_invalid" || response.status === 400)
+        throw new Error("Check the size, colour, SKU and price fields.");
+      if (response.status === 409)
+        throw new Error("The catalogue record changed. Refresh it before editing again.");
+    }
     if (response.status === 409)
       throw new Error("This order has changed. Refresh and try again.");
     if (response.status === 429)
@@ -578,22 +591,46 @@ const sampleCatalogueColumns = [
   { key: "markup_minor", title: "Published price if activated", render: (row) => money.format((row.base_minor + row.markup_minor) / 100) },
 ];
 
+const sampleCataloguePath = "/api/admin/sample-catalogue";
+
 function SampleCatalogue({ version }) {
   const [selected, setSelected] = useState(null);
+  const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState("");
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">Unpublished sample products and their inventory.</p>
       {notice && <p role="status" className="text-sm">{notice}</p>}
-      <Region heading="Sample catalogue" path="/api/admin/sample-catalogue" version={version}>
+      <Region heading="Sample catalogue" path={sampleCataloguePath} version={version}>
         {(rows, refresh) => {
           const product = rows.find((row) => row.id === selected);
+          const save = (suffix, body) => api(`${sampleCataloguePath}/${product.id}/${suffix}`, body);
+          const saved = (message) => { setNotice(message); refresh(); };
           return (
             <div className="grid gap-4">
+              <div><Button type="button" size="sm" variant="outline" aria-expanded={creating}
+                onClick={() => { setCreating(!creating); setNotice(""); }}>
+                {creating ? "Close product form" : "New sample product"}
+              </Button></div>
+              {creating && <Region heading="New sample product" path={`${sampleCataloguePath}/retailers`} version={version}>
+                {(retailers) => <SampleProductCreate retailers={retailers}
+                  create={(body) => api(sampleCataloguePath, body)}
+                  done={({ id }) => { setSelected(id); setCreating(false); saved("Sample product created."); }} />}
+              </Region>}
               <RecordList rows={rows} columns={sampleCatalogueColumns} label="Sample catalogue"
                 selected={selected} onSelect={(id) => { setSelected(id); setNotice(""); }} />
-              {product && <SamplePriceForm key={product.id + product.base_minor} product={product}
-                refresh={refresh} saved={() => { setNotice("Sample product base price saved."); refresh(); }} />}
+              {product && (
+                <div className="grid gap-4">
+                  <SampleProductName key={product.id + product.name} product={product}
+                    save={(body) => save("name", body)} done={() => saved("Sample product name saved.")} />
+                  <SamplePriceForm key={product.id + product.base_minor} product={product}
+                    refresh={refresh} saved={() => saved("Sample product base price saved.")} />
+                  <SampleVariantEditor key={product.id} product={product}
+                    save={(id, body) => save(`variants/${id}`, body)} done={() => saved("Sample variant saved.")} />
+                  {product.sample_created && <div><SampleProductArchive save={() => save("archive", {})}
+                    done={() => { setSelected(null); saved("Sample product archived."); }} /></div>}
+                </div>
+              )}
             </div>
           );
         }}
@@ -606,8 +643,7 @@ function SamplePriceForm({ product, refresh, saved }) {
   const [input, setInput] = useState((product.base_minor / 100).toFixed(2));
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const parts = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(input.trim());
-  const minor = parts ? Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2,"0")) : 0;
+  const minor = readMinor(input);
   const valid = minor >= 1 && minor <= 1_000_000;
   async function submit(event) {
     event.preventDefault();
