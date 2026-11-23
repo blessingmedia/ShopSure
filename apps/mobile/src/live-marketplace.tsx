@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, View } from "react-native";
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Linking,
+  Platform,
+  View,
+} from "react-native";
+import {
+  ApiFailure,
+  requestJson,
+} from "@shopsure/core/services/api-request.js";
 import { expoClient } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/client";
 import { randomUUID } from "expo-crypto";
@@ -37,6 +47,8 @@ type Order = {
 };
 type Data = { products: Product[]; cart: CartLine[]; orders: Order[] };
 const baseURL = process.env.EXPO_PUBLIC_API_URL;
+const unconfirmedBagChange =
+  "ShopSure could not confirm the bag change. Refresh to check your bag before trying again.";
 const auth = baseURL
   ? createAuthClient({
       baseURL,
@@ -55,12 +67,6 @@ const money = new Intl.NumberFormat("en-US", {
   currency: "USD",
 });
 
-class RequestError extends Error {
-  constructor(readonly status: number) {
-    super("ShopSure could not complete this request.");
-  }
-}
-
 async function request<T>(
   path: string,
   method = "GET",
@@ -69,7 +75,7 @@ async function request<T>(
   if (!auth || !baseURL)
     throw new Error("ShopSure is temporarily unavailable.");
   const cookie = await auth.getCookie();
-  const response = await fetch(new URL(path, baseURL).href, {
+  return requestJson<T>(new URL(path, baseURL).href, {
     method,
     credentials: "omit",
     headers: {
@@ -81,8 +87,6 @@ async function request<T>(
     },
     body: data && JSON.stringify(data),
   });
-  if (!response.ok) throw new RequestError(response.status);
-  return response.json() as Promise<T>;
 }
 
 export function LiveMarketplace() {
@@ -91,6 +95,15 @@ export function LiveMarketplace() {
   >("loading");
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [needsCartRefresh, setNeedsCartRefresh] = useState(false);
+  const [bagStatus, setBagStatus] = useState("");
+  const announcement = error || bagStatus;
+  useEffect(() => {
+    if (Platform.OS === "ios" && announcement)
+      AccessibilityInfo.announceForAccessibility(announcement);
+  }, [announcement]);
+  const selected = data?.products.find((product) => product.id === selectedId);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,19 +129,38 @@ export function LiveMarketplace() {
         request<Order[]>("/api/orders"),
       ]);
       setData({ products, cart, orders });
+      setNeedsCartRefresh(false);
     } catch (failure) {
-      if (failure instanceof RequestError && failure.status === 401) {
+      if (failure instanceof ApiFailure && failure.status === 401) {
         setData(null);
         setMode("sign-in");
+      } else if (failure instanceof ApiFailure && failure.status === 403) {
+        setData(null);
+        setMode("denied");
       } else {
         setMode("offline");
-        setError("ShopSure is temporarily unavailable. Please retry.");
+        setError(
+          failure instanceof ApiFailure
+            ? failure.message
+            : "ShopSure is temporarily unavailable. Please retry.",
+        );
       }
     }
   }, []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useEffect(() => {
+    if (!selectedId) return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        setSelectedId(null);
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [selectedId]);
 
   async function act(action: () => Promise<void>, message: string) {
     if (pending.current) return;
@@ -137,8 +169,12 @@ export function LiveMarketplace() {
     setError("");
     try {
       await action();
-    } catch {
-      setError(message);
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) {
+        setData(null);
+        setMode("sign-in");
+      }
+      setError(failure instanceof ApiFailure ? failure.message : message);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -162,6 +198,9 @@ export function LiveMarketplace() {
       const result = await auth!.signOut();
       if (result.error) throw new Error();
       setData(null);
+      setBagStatus("");
+      setSelectedId(null);
+      setNeedsCartRefresh(false);
       setPickup(null);
       checkoutKey.current = null;
       setMode("sign-in");
@@ -169,10 +208,39 @@ export function LiveMarketplace() {
   }
 
   function update(variantId: string, quantity: number) {
+    if (needsCartRefresh) return;
     return act(async () => {
-      await request("/api/cart", "PUT", { variantId, quantity });
-      await refresh();
-    }, "Could not update your bag. Refresh to check current stock.");
+      setBagStatus("Updating your bag…");
+      try {
+        const cart = await request<CartLine[]>("/api/cart", "PUT", {
+          variantId,
+          quantity,
+        });
+        if (!Array.isArray(cart)) {
+          setNeedsCartRefresh(true);
+          setBagStatus("");
+          setError(unconfirmedBagChange);
+          return;
+        }
+        setData((current) => current && { ...current, cart });
+        setBagStatus("Bag updated.");
+      } catch (failure) {
+        setBagStatus("");
+        if (
+          failure instanceof ApiFailure &&
+          (failure.outcomeUnknown || failure.status === 409)
+        ) {
+          setNeedsCartRefresh(true);
+          setError(
+            failure.outcomeUnknown
+              ? unconfirmedBagChange
+              : "Stock or your bag has changed. Refresh to check what is available.",
+          );
+          return;
+        }
+        throw failure;
+      }
+    }, "Could not update your bag.");
   }
 
   async function openPayment(url: string | null) {
@@ -204,7 +272,11 @@ export function LiveMarketplace() {
       {error ? (
         <Notice
           message={error}
-          retry={mode === "offline" ? () => void refresh() : undefined}
+          retry={
+            (mode === "offline" || needsCartRefresh) && !busy
+              ? () => void act(refresh, "Could not refresh ShopSure.")
+              : undefined
+          }
         />
       ) : null}
       {(mode === "loading" || (mode === "shop" && !data)) && <Skeleton />}
@@ -248,7 +320,7 @@ export function LiveMarketplace() {
               title="Refresh"
               variant="secondary"
               disabled={busy}
-              onPress={() => void refresh()}
+              onPress={() => void act(refresh, "Could not refresh ShopSure.")}
             />
             <Button
               title="Sign out"
@@ -262,38 +334,73 @@ export function LiveMarketplace() {
             {!data.products.length && (
               <Label>No products are available. Refresh to check again.</Label>
             )}
-            {data.products.map((product) => (
-              <View key={product.id} style={{ gap: 8 }}>
-                <Label>
-                  {product.name} · {money.format(product.price_minor / 100)}
-                </Label>
-                <View
-                  style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
-                >
-                  {product.variants.map((variant) => {
-                    const quantity =
-                      data.cart.find((line) => line.variant_id === variant.id)
-                        ?.quantity ?? 0;
-                    return (
+            {selectedId && (
+              <Button
+                title="Back to catalogue"
+                variant="secondary"
+                onPress={() => setSelectedId(null)}
+              />
+            )}
+            {selectedId && !selected && (
+              <Label>This product is no longer available.</Label>
+            )}
+            {selected ? (
+              <View style={{ gap: 8 }}>
+                <Heading>{selected.name}</Heading>
+                <Label>{money.format(selected.price_minor / 100)}</Label>
+                {selected.variants.map((variant) => {
+                  const quantity =
+                    data.cart.find((line) => line.variant_id === variant.id)
+                      ?.quantity ?? 0;
+                  const option = variant.size
+                    ? "Size " + variant.size
+                    : "One size";
+                  return (
+                    <View key={variant.id} style={{ gap: 8 }}>
+                      <Label>
+                        {option} ·{" "}
+                        {variant.inStock ? "In stock" : "Out of stock"}
+                      </Label>
                       <Button
-                        key={variant.id}
                         title={
                           variant.size
-                            ? `Add size ${variant.size}`
+                            ? "Add size " + variant.size + " to bag"
                             : "Add to bag"
                         }
                         variant="secondary"
-                        disabled={busy || !variant.inStock || quantity >= 10}
+                        disabled={
+                          busy ||
+                          needsCartRefresh ||
+                          !variant.inStock ||
+                          quantity >= 10
+                        }
                         onPress={() => void update(variant.id, quantity + 1)}
                       />
-                    );
-                  })}
-                </View>
+                    </View>
+                  );
+                })}
               </View>
-            ))}
+            ) : (
+              !selectedId &&
+              data.products.map((product) => (
+                <Button
+                  key={product.id}
+                  title={
+                    product.name +
+                    " · " +
+                    money.format(product.price_minor / 100)
+                  }
+                  variant="secondary"
+                  onPress={() => setSelectedId(product.id)}
+                />
+              ))
+            )}
           </Card>
           <Card>
             <Heading>Bag</Heading>
+            <View accessibilityLiveRegion="polite">
+              {bagStatus ? <Label>{bagStatus}</Label> : null}
+            </View>
             {!data.cart.length && (
               <Label>Your bag is empty. Select a product above.</Label>
             )}
@@ -305,9 +412,13 @@ export function LiveMarketplace() {
                   {money.format((line.quantity * line.unit_minor) / 100)}
                 </Label>
                 <Button
-                  title="Remove"
+                  title={
+                    "Remove " +
+                    line.name +
+                    (line.size ? " (" + line.size + ")" : "")
+                  }
                   variant="secondary"
-                  disabled={busy}
+                  disabled={busy || needsCartRefresh}
                   onPress={() => void update(line.variant_id, 0)}
                 />
               </View>
@@ -315,7 +426,7 @@ export function LiveMarketplace() {
             {data.cart.length > 0 && (
               <Button
                 title="Check out with Paynow sandbox"
-                disabled={busy}
+                disabled={busy || needsCartRefresh}
                 onPress={() => void checkout()}
               />
             )}
