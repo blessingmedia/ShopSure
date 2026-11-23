@@ -396,6 +396,53 @@ test(
     assert.equal((await rename(admin, longest, winningName)).status, 200);
     assert.equal((await rename(admin, "Short again", `Sample | ${longest}`)).status, 200);
     assert.equal((await rename(admin, "x".repeat(73), "Sample | Short again")).status, 400);
+    const sampleProduct = "d3300000-0000-4000-8000-000000000001";
+    const sampleVariant = "d3400000-0000-4000-8000-000000000011";
+    await pool.query("update shopsure.retailers set pickup_site_id=$2 where id=$1", [
+      sampleRetailer, "d0000000-0000-4000-8000-000000000005",
+    ]);
+    await pool.query(
+      "insert into shopsure.products (id,retailer_id,name,requires_size,base_minor,markup_minor) values ($1,$2,'Sample | Test tee',true,1000,200)",
+      [sampleProduct,sampleRetailer],
+    );
+    await pool.query("insert into shopsure.variants (id,product_id,size,stock) values ($1,$2,'S',1)", [
+      sampleVariant,sampleProduct,
+    ]);
+    const demoPath = "/api/admin/demo-orders";
+    const demoRequest = (cookie, body) => request(demoPath, { method: "POST",cookie,body });
+    const demoInput = { key: randomUUID(),variantId: sampleVariant,quantity: 1 };
+    assert.equal((await request(demoPath)).status, 401);
+    assert.equal((await demoRequest(operator,demoInput)).status, 403);
+    assert.equal((await demoRequest(admin,{ ...demoInput, total_minor: 1 })).status, 400);
+    assert.equal((await demoRequest(admin,{ ...demoInput, variantId: "d0000000-0000-4000-8000-000000000003" })).status, 409);
+    const rivalInput = { ...demoInput,key: randomUUID() };
+    const outcomes = await Promise.all([demoRequest(admin,demoInput),demoRequest(superadmin,rivalInput)]);
+    assert.deepEqual(outcomes.map((result) => result.status).sort(), [201,409]);
+    const winner = outcomes.findIndex((result) => result.status === 201);
+    const winningInput = [demoInput,rivalInput][winner];
+    const demoOrder = await outcomes[winner].json();
+    assert.deepEqual(await (await demoRequest(superadmin,winningInput)).json(), demoOrder);
+    const upperRetry = await demoRequest(admin, {
+      ...winningInput, key: winningInput.key.toUpperCase(), variantId: sampleVariant.toUpperCase(),
+    });
+    assert.equal(upperRetry.status, 200);
+    assert.deepEqual(await upperRetry.json(), demoOrder);
+    assert.equal((await demoRequest(admin,{ ...winningInput, quantity: 2 })).status, 409);
+    const advance = (action) => request(`${demoPath}/${demoOrder.id}/stage`, {
+      method: "POST",cookie: admin,body:{ action },
+    });
+    assert.equal((await advance("ready")).status,409);
+    assert.equal((await advance("release")).status,400);
+    const demoPacks = await Promise.all([advance("pack"),advance("pack")]);
+    assert.deepEqual(demoPacks.map((result) => result.status),[200,200]);
+    assert.equal((await advance("ready")).status,200);
+    const demoRows = await (await request(demoPath,{ cookie:superadmin })).json();
+    assert.equal(demoRows.find((row) => row.id === demoOrder.id).stage,"ready_for_pickup");
+    assert.equal(demoRows.find((row) => row.id === demoOrder.id).unit_minor,1200);
+    assert.equal((await pool.query("select stock from shopsure.variants where id=$1",[sampleVariant])).rows[0].stock,0);
+    assert.equal((await pool.query("select count(*)::int as count from shopsure.orders where id=$1",[demoOrder.id])).rows[0].count,0);
+    const demoAudit = await pool.query("select action from shopsure.audit where subject_id=$1 order by id",[demoOrder.id]);
+    assert.deepEqual(demoAudit.rows.map(({action})=>action),["demo_order_created","demo_order_packed","demo_order_ready_for_pickup"]);
     assert.equal(
       (await request("/api/admin/audit", { cookie: customer })).status,
       403,

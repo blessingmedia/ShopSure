@@ -94,6 +94,8 @@ async function api(path, body, captchaToken) {
       throw new Error("Another user renamed this retailer. Refresh before editing again.");
     if (error.error === "sample_retailer_not_found")
       throw new Error("Only sample retailers can be renamed here.");
+    if (error.error === "demo_order_stage_conflict")
+      throw new Error("This demo order has changed. Refresh and try again.");
     if (response.status === 409)
       throw new Error("This order has changed. Refresh and try again.");
     if (response.status === 429)
@@ -502,6 +504,8 @@ function Workspace() {
         if (control && section === "audit") return auditRegion;
         if (section === "retailers")
           return <RetailerDirectory version={version} />;
+        if (section === "demo-orders")
+          return <DemoOrderDirectory version={version} />;
         const directory = (control ? controlDirectories : operatorDirectories)[
           section
         ];
@@ -544,6 +548,78 @@ const retailerColumns = [
     title: "Pickup centre",
     render: (row) => row.pickup_site ?? "Unassigned",
   },
+];
+
+const demoStageLabel = {
+  queued: "Queued",
+  packed: "Packed",
+  ready_for_pickup: "Ready for pickup",
+};
+
+function DemoOrderDirectory({ version }) {
+  const [selected, setSelected] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function advance(order, refresh) {
+    setError("");
+    setNotice("");
+    setPending(true);
+    try {
+      const result = await api(`/api/admin/demo-orders/${order.id}/stage`, {
+        action: order.stage === "queued" ? "pack" : "ready",
+      });
+      setNotice(`Demo order updated: ${demoStageLabel[result.stage]}.`);
+      refresh();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">Sample fulfilment activity. No payment was collected.</p>
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {error && <p role="alert" className="text-sm">{error}</p>}
+      <Region heading="Demo orders" path="/api/admin/demo-orders" version={version}>
+        {(rows, refresh) => {
+          const order = rows.find((row) => row.id === selected);
+          return (
+            <div className="grid gap-4">
+              <RecordList rows={rows} columns={demoOrderColumns} label="Demo orders"
+                selected={selected} onSelect={(id) => { setSelected(id); setError(""); setNotice(""); }} />
+              {order && (
+                <div className="grid gap-2">
+                  <p className="text-sm">{order.size ?? "One size"} · Quantity {order.quantity} · {order.pickup_site}</p>
+                  {order.stage !== "ready_for_pickup" && (
+                    <div>
+                      <Button type="button" size="sm" disabled={pending}
+                        onClick={() => void advance(order,refresh)}>
+                        {order.stage === "queued" ? "Mark packed" : "Mark ready for pickup"}
+                      </Button>
+                    </div>
+                  )}
+                  {error && <div><Button type="button" size="sm" variant="outline" onClick={refresh}>Reload orders</Button></div>}
+                </div>
+              )}
+            </div>
+          );
+        }}
+      </Region>
+    </div>
+  );
+}
+
+const demoOrderColumns = [
+  { key: "id", title: "Demo reference", render: (row) => `Demo ${row.id.slice(-8).toUpperCase()}` },
+  { key: "product_name", title: "Product" },
+  { key: "retailer", title: "Retailer" },
+  { key: "stage", title: "Stage", render: (row) => (
+    <Badge variant={row.stage === "ready_for_pickup" ? "success-light" : "secondary"}>
+      {demoStageLabel[row.stage]}
+    </Badge>
+  ) },
 ];
 
 function RetailerDirectory({ version }) {

@@ -154,6 +154,15 @@ async function mockApi(page, state) {
       }
       if (path === "/api/admin/pickup-sites")
         return reply(200, [{ id: "fixture-centre", name: "Fixture centre" }]);
+      if (path === "/api/admin/demo-orders") return reply(200, [{
+        id: "fixture-order", stage: state.demoStage ?? "queued", product_name: "Sample tee",
+        retailer: "Sample retailer", pickup_site: "Sample centre", quantity: 1, size: "M",
+      }]);
+      if (path === "/api/admin/demo-orders/fixture-order/stage") {
+        state.demoAction = request.postDataJSON().action;
+        state.demoStage = "packed";
+        return reply(200, { id: "fixture-order", stage: state.demoStage });
+      }
       if (path === "/api/admin/access-summary")
         return reply(200, [{ id: "superadmin", assignments: 3 }]);
       if (path.endsWith("/fulfillment")) {
@@ -476,6 +485,11 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   await page.getByRole("button", { name: "Save name", exact: true }).click();
   await expect(page.getByText("Retailer name saved: Sample | Updated fixture retailer", { exact: true })).toBeVisible();
   expect(state.rename).toEqual({ expectedName: "Sample | Fixture retailer", name: "Updated fixture retailer" });
+  await nav.getByRole("link", { name: "Demo orders", exact: true }).click();
+  await page.getByRole("button", { name: /Demo RE-ORDER/i }).click();
+  await page.getByRole("button", { name: "Mark packed", exact: true }).click();
+  await expect(page.getByText("Demo order updated: Packed.", { exact: true })).toBeVisible();
+  expect(state.demoAction).toBe("pack");
   if (!control) {
     await nav.getByRole("link", { name: "Pickup Centres", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Fixture centre", exact: true })).toBeVisible();

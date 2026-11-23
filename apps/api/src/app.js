@@ -15,6 +15,7 @@ import {
   updateCart,
 } from "./commerce.js";
 import { transaction } from "./db.js";
+import { advanceDemoOrder, createDemoOrder, listDemoOrders } from "./demo-orders.js";
 import {
   createAuth,
   HttpError,
@@ -447,6 +448,26 @@ export function createApp({
       "select role as id, count(*)::int as assignments from shopsure.memberships group by role order by role",
     );
     return c.json(rows);
+  });
+  app.get("/api/admin/demo-orders", async (c) => {
+    await identity(c, admins);
+    return c.json(await listDemoOrders(pool));
+  });
+  app.post("/api/admin/demo-orders", async (c) => {
+    const actor = await identity(c, admins);
+    const input = await json(c, z.strictObject({
+      key: z.uuid(),
+      variantId: z.uuid(),
+      quantity: z.number().int().min(1).max(10),
+    }));
+    const result = await createDemoOrder(pool, actor.userId, input);
+    return c.json({ id: result.id, stage: result.stage }, result.created ? 201 : 200);
+  });
+  app.post("/api/admin/demo-orders/:id/stage", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const { action } = await json(c, z.strictObject({ action: z.enum(["pack","ready"]) }));
+    return c.json(await advanceDemoOrder(pool, actor.userId, id, action));
   });
   app.put("/api/admin/products/:id/markup", async (c) => {
     const actor = await identity(c, admins);

@@ -52,6 +52,7 @@ const sections = {
       "Review orders and move them through fulfillment.",
     ],
     ["retailers", "Retailers", Store, "Retailers"],
+    ["demo-orders", "Demo orders", Package, "Demo orders"],
     [
       "shipments",
       "Shipments",
@@ -78,6 +79,7 @@ const sections = {
     ],
     ["retailers", "Retailers", Store, "Retailers"],
     ["roles", "Role assignments", Layers, "Role assignments"],
+    ["demo-orders", "Demo orders", Package, "Demo orders"],
     [
       "audit",
       "Audit Logs",
@@ -124,7 +126,7 @@ export function WorkspaceShell({
   const [query, setQuery] = useState("");
   const { resolvedTheme } = useTheme();
   const available = sections[workspace].filter(
-    ([path]) => !["retailers", "centres"].includes(path) || canReadPartnerDirectories(role),
+    ([path]) => !["retailers", "centres", "demo-orders"].includes(path) || canReadPartnerDirectories(role),
   );
   const active = [...available, settings].find(
     ([path]) => path === section,

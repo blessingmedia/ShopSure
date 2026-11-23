@@ -2,7 +2,7 @@ begin;
 
 do $$
 begin
-  if current_database() not in ('shopsure_db', 'shopsure_catalogue_seed_test')
+  if current_database() not in ('shopsure_db', 'shopsure_catalogue_seed_test', 'shopsure_demo_orders_test')
      or pg_is_in_recovery() then
     raise exception 'Unexpected database for the ShopSure catalogue seed';
   end if;

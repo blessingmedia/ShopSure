@@ -48,3 +48,13 @@ The owner signed in on both production origins. Operations opened the Operations
 ## Sample retailer edit contract
 
 `POST /api/admin/retailers/:id/name` accepts only `name` and `expectedName`. It is available in both staff workspaces to admin and superadmin, and only for the three catalogue seed retailer identifiers while they carry the Sample label. The server preserves the sample prefix. PostgreSQL serialises competing edits to the same row; a stale edit receives 409 and an identical retry adds no audit event. A committed change records `sample_retailer_renamed` with the authenticated actor and target. This code uses the existing schema.
+
+The PostgreSQL 18.7 API suite and four Chromium cases passed for `5dd2e13188c2638bb73afa50313340f0ca381d49`. Through the signed-in Control UI, the sample Jacaranda Streetwear retailer was renamed to **Sample | Jacaranda Streetwear, Harare**. Operations displayed it after reload. An identical live retry returned 200, and a stale edit returned 409. Direct DbGate verification found the saved name, one matching rename event and one recorded actor.
+
+The API is running the `5dd2e13` source. After a later Pages upload omitted the retailer screen, both production bundles were rebuilt directly from `444a03b1e39641083549332688c976c542e1e5e8`. This commit includes the retailer workflow and the updated login artwork. Live authenticated browser checks verified the intended bundle, the correct role and the persisted retailer on Operations deployment `259bede0` and Control deployment `e7bc8914`. No new migration or payment integration was involved.
+
+## Demo orders
+
+The additive candidate `006_demo_orders.sql` (SHA-256 `bf31081ab2af51119d8ee90c365ebd388044773ecdc83c7a4476a97a410db644`, LF normalised) creates one separate table and its indexes. It has no changes to migrations 001–005 or the Better Auth schema. Demo orders are separate from real orders and payments. Staff can create them through a strict API, and both dashboards can pack them and mark them ready without claiming money was collected. Creating a demo order uses the server price and locks only the matching unpublished sample variant. Collection release is not exposed by this simulation.
+
+The API integration passed on isolated PostgreSQL 18.7, including one winner for the last unit, an identical or case-normalised idempotent retry, denied pickup-operator access, invalid stage handling, one audit event per transition, and no corresponding real order. Four Chromium tests passed with intercepted API responses. A fresh isolated seed run created 12 demo orders (4 per stage), a rerun created zero, and the real orders table remained empty. This is not evidence of production seeding or release.
