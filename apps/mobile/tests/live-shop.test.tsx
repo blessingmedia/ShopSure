@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { Text } from "react-native";
 import { fireEvent, render, screen, act } from "@testing-library/react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { liveRequest } from "../src/live-api";
+import { liveAuth, liveRequest } from "../src/live-api";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import { LiveBag } from "../src/live-screens";
 import { Button } from "../src/ui";
@@ -13,7 +13,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("../src/live-api", () => ({
   liveRequest: jest.fn(),
-  liveAuth: { signOut: async () => ({ data: {} }) },
+  liveAuth: { signOut: jest.fn(), signIn: { email: jest.fn() } },
 }));
 
 function Probe() {
@@ -120,4 +120,54 @@ it("offers one bag refresh after an unconfirmed write and keeps the confirmed li
   expect(screen.getByText("Published tee")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
   expect(screen.queryByText(/could not confirm the change/)).toBeNull();
+});
+
+it("clears the previous customer's bag across sign-out and sign-in", async () => {
+  const auth = liveAuth!;
+  let customer = "first";
+  jest.mocked(auth.signOut).mockImplementation(async () => {
+    customer = "";
+    return { data: {} } as never;
+  });
+  jest.mocked(auth.signIn.email).mockImplementation(async () => {
+    customer = "second";
+    return { data: {} } as never;
+  });
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") {
+      if (!customer) throw new ApiFailure({ status: 401 } as never);
+      return { role: "customer" } as never;
+    }
+    if (path === "/api/cart")
+      return [{ name: customer + " customer's item" }] as never;
+    return [] as never;
+  });
+  function AccountProbe() {
+    const shop = useLiveShop()!;
+    return (
+      <>
+        <Text>{shop.bag.value?.[0]?.name}</Text>
+        <Button title="Sign out" onPress={() => void shop.signOut()} />
+      </>
+    );
+  }
+  await render(
+    <LiveCustomerGate>
+      <AccountProbe />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByText("first customer's item")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+  expect(screen.queryByText("first customer's item")).toBeNull();
+  await fireEvent.changeText(
+    screen.getByLabelText("Email"),
+    "test@example.com",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Password"),
+    "test password",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByText("second customer's item")).toBeTruthy();
+  expect(screen.queryByText("first customer's item")).toBeNull();
 });
