@@ -55,6 +55,11 @@ const cartItem = z.strictObject({
   variantId: z.uuid(),
   quantity: z.number().int().min(0).max(10),
 });
+const cartQuantityHeader = z
+  .string()
+  .regex(/^(?:[0-9]|10)$/)
+  .transform(Number)
+  .optional();
 const checkoutInput = z.strictObject({ key: z.uuid() });
 const fulfillment = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pack") }),
@@ -212,6 +217,7 @@ export function createApp({
       allowHeaders: [
         "Content-Type",
         "X-ShopSure-Request",
+        "X-ShopSure-Cart-Quantity",
         "X-Captcha-Response",
       ],
       exposeHeaders: ["X-Request-ID", "Retry-After"],
@@ -397,7 +403,12 @@ export function createApp({
   });
   app.put("/api/cart", async (c) => {
     const actor = await identity(c, ["customer"]);
-    await updateCart(pool, actor.userId, await json(c, cartItem));
+    const change = await json(c, cartItem);
+    const expectedQuantity = validated(
+      cartQuantityHeader,
+      c.req.header("X-ShopSure-Cart-Quantity"),
+    );
+    await updateCart(pool, actor.userId, { ...change, expectedQuantity });
     return c.json(await cart(pool, actor.userId));
   });
   app.post("/api/checkout", async (c) => {

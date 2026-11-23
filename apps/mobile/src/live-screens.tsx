@@ -75,7 +75,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
           encodeURIComponent(term),
         "GET",
         undefined,
-        controller.signal,
+        { signal: controller.signal },
       ).then(
         (data) => {
           if (!controller.signal.aborted)
@@ -217,7 +217,7 @@ export function LiveProductDetail() {
             "/api/catalogue/" + encodeURIComponent(id),
             "GET",
             undefined,
-            abort.signal,
+            { signal: abort.signal },
           );
         } catch (failure) {
           // Older deployed APIs expose published product details through the catalogue list.
@@ -232,7 +232,7 @@ export function LiveProductDetail() {
               "/api/catalogue",
               "GET",
               undefined,
-              abort.signal,
+              { signal: abort.signal },
             )
           ).find((item) => item.id === id);
         }

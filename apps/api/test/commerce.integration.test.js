@@ -126,6 +126,7 @@ test(
         origin,
         expoOrigin,
         captchaToken,
+        expectedCartQuantity,
       } = {},
     ) =>
       app.request(path, {
@@ -135,6 +136,9 @@ test(
           ...(origin && { origin }),
           ...(expoOrigin && { "expo-origin": expoOrigin }),
           ...(captchaToken && { "x-captcha-response": captchaToken }),
+          ...(expectedCartQuantity !== undefined && {
+            "x-shopsure-cart-quantity": expectedCartQuantity,
+          }),
           ...(body !== undefined && {
             "content-type": type,
             "x-shopsure-request": "1",
@@ -1037,6 +1041,46 @@ test(
           method: "PUT",
           cookie: customer,
           body: { variantId, quantity: 1 },
+        })
+      ).status,
+      200,
+    );
+    const removePreviouslySeenLine = () =>
+      request("/api/cart", {
+        method: "PUT",
+        cookie: customer,
+        body: { variantId, quantity: 0 },
+        expectedCartQuantity: "1",
+      });
+    const concurrentCartWrites = await Promise.all([
+      removePreviouslySeenLine(),
+      removePreviouslySeenLine(),
+    ]);
+    assert.deepEqual(
+      concurrentCartWrites.map(({ status }) => status).sort(),
+      [200, 409],
+    );
+    assert.equal(
+      (await concurrentCartWrites.find(({ status }) => status === 409).json())
+        .code,
+      "cart_quantity_changed",
+    );
+    const afterConcurrentWrites = await request("/api/cart", {
+      cookie: customer,
+    });
+    assert.deepEqual(await afterConcurrentWrites.json(), []);
+    const removed = await pool.query(
+      "select quantity from shopsure.cart_items where variant_id=$1",
+      [variantId],
+    );
+    assert.deepEqual(removed.rows, []);
+    assert.equal(
+      (
+        await request("/api/cart", {
+          method: "PUT",
+          cookie: customer,
+          body: { variantId, quantity: 1 },
+          expectedCartQuantity: "0",
         })
       ).status,
       200,

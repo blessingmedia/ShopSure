@@ -175,10 +175,14 @@ function useLiveStore(onExpired: () => void) {
     setBagError("");
     setBagStatus("Updating bag...");
     try {
-      const cart = await liveRequest<LiveLine[]>("/api/cart", "PUT", {
-        variantId,
-        quantity,
-      });
+      const expectedQuantity =
+        bag.value.find((line) => line.variant_id === variantId)?.quantity ?? 0;
+      const cart = await liveRequest<LiveLine[]>(
+        "/api/cart",
+        "PUT",
+        { variantId, quantity },
+        { headers: { "X-ShopSure-Cart-Quantity": String(expectedQuantity) } },
+      );
       if (!Array.isArray(cart)) {
         requiresRead.current = true;
         setBagStatus("");
@@ -195,9 +199,11 @@ function useLiveStore(onExpired: () => void) {
         retryAt.current = failure.retryAt ?? 0;
         requiresRead.current = failure.outcomeUnknown || failure.status === 409;
         setBagError(
-          failure.status === 409
-            ? "Stock or bag availability changed. Refresh your bag before trying again."
-            : failure.message,
+          failure.code === "cart_quantity_changed"
+            ? "This item's quantity changed. Refresh your bag to review it."
+            : failure.status === 409
+              ? "Stock or bag availability changed. Refresh your bag before trying again."
+              : failure.message,
         );
       } else {
         requiresRead.current = true;

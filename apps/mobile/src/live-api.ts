@@ -25,7 +25,10 @@ export async function liveRequest<T>(
   path: string,
   method = "GET",
   body?: object,
-  signal?: AbortSignal,
+  {
+    signal,
+    headers,
+  }: { signal?: AbortSignal; headers?: Record<string, string> } = {},
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
@@ -50,6 +53,7 @@ export async function liveRequest<T>(
     }),
     credentials: "omit",
     headers: {
+      ...headers,
       ...(cookie && { Cookie: cookie }),
       ...(body && {
         "Content-Type": "application/json",

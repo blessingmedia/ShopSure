@@ -108,6 +108,12 @@ it("offers one bag refresh after an unconfirmed write and keeps the confirmed li
     screen.getByRole("button", { name: "Increase quantity" }),
   );
   await screen.findByText(/could not confirm the change/);
+  expect(request).toHaveBeenCalledWith(
+    "/api/cart",
+    "PUT",
+    { variantId: "variant", quantity: 2 },
+    { headers: { "X-ShopSure-Cart-Quantity": "1" } },
+  );
   expect(screen.getAllByRole("button", { name: "Refresh bag" })).toHaveLength(
     1,
   );
