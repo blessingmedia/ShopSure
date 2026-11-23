@@ -62,6 +62,11 @@ const handoffRedeem = z.strictObject({
   code: z.string().max(100),
 });
 
+function canRenameSampleRetailer(retailer) {
+  return /^d3200000-0000-4000-8000-00000000000[1-3]$/.test(retailer.id) &&
+    retailer.display_name.startsWith("Sample | ");
+}
+
 function validated(schema, value) {
   const result = schema.safeParse(value);
   if (!result.success) throw new HttpError(400, "invalid_input");
@@ -401,7 +406,33 @@ export function createApp({
        left join shopsure.pickup_sites site on site.id=retailer.pickup_site_id
        order by retailer.display_name, retailer.id limit 100`,
     );
-    return c.json(rows);
+    return c.json(rows.map((retailer) => ({
+      ...retailer, name_editable: canRenameSampleRetailer(retailer),
+    })));
+  });
+  app.post("/api/admin/retailers/:id/name", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const { name, expectedName } = await json(c, z.strictObject({
+      name: z.string().trim().min(1).max(72).refine((value) => !/[\r\n\t|]/.test(value)),
+      expectedName: z.string().min(1).max(81),
+    }));
+    const displayName = `Sample | ${name}`;
+    return transaction(pool, async (db) => {
+      const { rows: [retailer] } = await db.query(
+        "select id,display_name from shopsure.retailers where id=$1 for update",
+        [id],
+      );
+      if (!retailer || !canRenameSampleRetailer(retailer))
+        throw new HttpError(404, "sample_retailer_not_found");
+      if (retailer.display_name === displayName)
+        return c.json({ id, display_name: displayName });
+      if (retailer.display_name !== expectedName)
+        throw new HttpError(409, "retailer_name_changed");
+      await db.query("update shopsure.retailers set display_name=$2 where id=$1", [id, displayName]);
+      await audit(db, actor.userId, "sample_retailer_renamed", id);
+      return c.json({ id, display_name: displayName });
+    });
   });
   app.get("/api/admin/pickup-sites", async (c) => {
     await identity(c, admins);

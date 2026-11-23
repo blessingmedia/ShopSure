@@ -365,6 +365,37 @@ test(
     const assignments = await request("/api/admin/access-summary", { cookie: superadmin });
     assert.equal(assignments.status, 200);
     assert.ok((await assignments.json()).some((row) => row.id === "admin" && row.assignments > 0));
+    const sampleRetailer = "d3200000-0000-4000-8000-000000000001";
+    await pool.query("insert into shopsure.retailers (id,display_name) values ($1,$2)", [
+      sampleRetailer, "Sample | Original",
+    ]);
+    const rename = (cookie, name, expectedName = "Sample | Original", id = sampleRetailer) =>
+      request(`/api/admin/retailers/${id}/name`, { method: "POST", cookie, body: { name, expectedName } });
+    assert.equal((await rename(undefined, "Unauthenticated")).status, 401);
+    assert.equal((await rename(operator, "Forbidden")).status, 403);
+    assert.equal((await rename(admin, "  ")).status, 400);
+    assert.equal((await rename(admin, "Blocked", "ShopSure demo retailer",
+      "d0000000-0000-4000-8000-000000000001")).status, 404);
+    const attempts = await Promise.all([rename(admin, "Alpha"), rename(superadmin, "Beta")]);
+    assert.deepEqual(attempts.map((response) => response.status).sort(), [200, 409]);
+    const winningName = (await attempts.find((response) => response.ok).json()).display_name;
+    assert.equal((await rename(superadmin, winningName.slice("Sample | ".length))).status, 200);
+    for (const cookie of [admin, superadmin]) {
+      const directory = await (await request("/api/admin/retailers", { cookie })).json();
+      const saved = directory.find((row) => row.id === sampleRetailer);
+      assert.equal(saved.display_name, winningName);
+      assert.equal(saved.name_editable, true);
+    }
+    const { rows: events } = await pool.query(
+      "select actor_id from shopsure.audit where action='sample_retailer_renamed' and subject_id=$1",
+      [sampleRetailer],
+    );
+    assert.equal(events.length, 1);
+    assert.ok(events[0].actor_id);
+    const longest = "x".repeat(72);
+    assert.equal((await rename(admin, longest, winningName)).status, 200);
+    assert.equal((await rename(admin, "Short again", `Sample | ${longest}`)).status, 200);
+    assert.equal((await rename(admin, "x".repeat(73), "Sample | Short again")).status, 400);
     assert.equal(
       (await request("/api/admin/audit", { cookie: customer })).status,
       403,

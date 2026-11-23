@@ -146,7 +146,12 @@ async function mockApi(page, state) {
       if (path === "/api/orders") return reply(200, state.orders ?? []);
       if (path === "/api/admin/audit") return reply(200, state.events ?? []);
       if (path === "/api/admin/retailers")
-        return reply(200, [{ id: "fixture-retailer", display_name: "Fixture retailer", pickup_site: "Fixture centre" }]);
+        return reply(200, [{ id: "fixture-retailer", display_name: state.retailerName ?? "Sample | Fixture retailer", pickup_site: "Fixture centre", name_editable: true }]);
+      if (path === "/api/admin/retailers/fixture-retailer/name") {
+        state.rename = request.postDataJSON();
+        state.retailerName = `Sample | ${state.rename.name}`;
+        return reply(200, { id: "fixture-retailer", display_name: state.retailerName });
+      }
       if (path === "/api/admin/pickup-sites")
         return reply(200, [{ id: "fixture-centre", name: "Fixture centre" }]);
       if (path === "/api/admin/access-summary")
@@ -463,8 +468,14 @@ test("restored dashboard navigation uses the role's live data panels", async ({
     })
     .click();
   await expect(
-    page.getByRole("cell", { name: control ? "3" : "Fixture retailer", exact: true }),
+    page.getByRole("cell", { name: control ? "3" : "Sample | Fixture retailer", exact: true }),
   ).toBeVisible();
+  if (control) await nav.getByRole("link", { name: "Retailers", exact: true }).click();
+  await page.getByRole("button", { name: "Sample | Fixture retailer", exact: true }).click();
+  await page.getByLabel("Sample retailer name").fill("Updated fixture retailer");
+  await page.getByRole("button", { name: "Save name", exact: true }).click();
+  await expect(page.getByText("Retailer name saved: Sample | Updated fixture retailer", { exact: true })).toBeVisible();
+  expect(state.rename).toEqual({ expectedName: "Sample | Fixture retailer", name: "Updated fixture retailer" });
   if (!control) {
     await nav.getByRole("link", { name: "Pickup Centres", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Fixture centre", exact: true })).toBeVisible();

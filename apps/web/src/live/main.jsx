@@ -90,6 +90,10 @@ async function api(path, body, captchaToken) {
       throw new Error("Check the pickup code and try again.");
     if (path === "/api/staff/account" && error.error === "invalid_input")
       throw new Error("Enter a display name between 1 and 80 characters.");
+    if (error.error === "retailer_name_changed")
+      throw new Error("Another user renamed this retailer. Refresh before editing again.");
+    if (error.error === "sample_retailer_not_found")
+      throw new Error("Only sample retailers can be renamed here.");
     if (response.status === 409)
       throw new Error("This order has changed. Refresh and try again.");
     if (response.status === 429)
@@ -496,6 +500,8 @@ function Workspace() {
             </div>
           );
         if (control && section === "audit") return auditRegion;
+        if (section === "retailers")
+          return <RetailerDirectory version={version} />;
         const directory = (control ? controlDirectories : operatorDirectories)[
           section
         ];
@@ -531,18 +537,90 @@ function Workspace() {
 }
 
 const fulfillmentStatuses = new Set(["packed", "ready_for_pickup"]);
-const operatorDirectories = {
-  retailers: {
-    path: "/api/admin/retailers",
-    columns: [
-      { key: "display_name", title: "Retailer" },
-      {
-        key: "pickup_site",
-        title: "Pickup centre",
-        render: (row) => row.pickup_site ?? "Unassigned",
-      },
-    ],
+const retailerColumns = [
+  { key: "display_name", title: "Retailer" },
+  {
+    key: "pickup_site",
+    title: "Pickup centre",
+    render: (row) => row.pickup_site ?? "Unassigned",
   },
+];
+
+function RetailerDirectory({ version }) {
+  const [selected, setSelected] = useState(null);
+  const [saved, setSaved] = useState("");
+  return (
+    <>
+      {saved && <p role="status" className="text-sm">{saved}</p>}
+      <Region heading="Retailers" path="/api/admin/retailers" version={version}>
+        {(rows, refresh) => {
+          const retailer = rows.find((row) => row.id === selected);
+          return (
+            <div className="grid gap-4">
+              <RecordList rows={rows} columns={retailerColumns} label="Retailers"
+                selected={selected} onSelect={(id) => { setSaved(""); setSelected(id); }} />
+              {retailer?.name_editable && (
+                <RetailerNameForm key={retailer.id + retailer.display_name} retailer={retailer}
+                  onCancel={() => setSelected(null)}
+                  onSaved={(name) => {
+                    setSelected(null);
+                    setSaved(`Retailer name saved: ${name}`);
+                    refresh();
+                  }}
+                />
+              )}
+              {retailer && !retailer.name_editable && (
+                <p className="text-sm text-muted-foreground">Only sample retailer names can be edited here.</p>
+              )}
+            </div>
+          );
+        }}
+      </Region>
+    </>
+  );
+}
+
+function RetailerNameForm({ retailer, onSaved, onCancel }) {
+  const [name, setName] = useState(retailer.display_name.slice("Sample | ".length));
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    setPending(true);
+    try {
+      const result = await api(`/api/admin/retailers/${retailer.id}/name`, {
+        name: name.trim(),
+        expectedName: retailer.display_name,
+      });
+      onSaved(result.display_name);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <form className="grid gap-3" onSubmit={save}>
+      <label className="grid gap-2 text-sm">
+        Sample retailer name
+        <Input name="retailer-name" value={name} maxLength={72} required
+          disabled={pending} onChange={(event) => setName(event.target.value)} />
+      </label>
+      {error && <p role="alert" className="text-sm">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={pending || !name.trim() || name.includes("|")}>
+          {pending ? "Saving…" : "Save name"}
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const operatorDirectories = {
   centres: {
     path: "/api/admin/pickup-sites",
     columns: [{ key: "name", title: "Pickup centre" }],

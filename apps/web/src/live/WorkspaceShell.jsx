@@ -76,6 +76,7 @@ const sections = {
       "Platform overview",
       "ShopSure platform governance",
     ],
+    ["retailers", "Retailers", Store, "Retailers"],
     ["roles", "Role assignments", Layers, "Role assignments"],
     [
       "audit",

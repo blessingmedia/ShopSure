@@ -40,3 +40,11 @@ After readiness returned 200 and the new protected API routes returned 401 with 
 DbGate confirmed the live database was the PostgreSQL 18.7 writable `shopsure_db` before running the exact transactional catalogue seed. Subsequent read-only checks confirmed 3 sample retailers, 2 sample pickup centres, 24 sample products, 72 sample variants, zero published sample products and one seed audit event. Database totals were 4 retailers, 3 pickup centres, 0 orders, 1 admin, 1 superadmin and 0 scoped pickup operators. No schema change or Paynow call was made. Authenticated dashboard sign-in and browser-to-database comparison remain to be verified.
 
 A read-only check from the running API container used the application's actual configuration and pool. It returned `shopsure_db`, server version number `180007`, 4 retailers, 3 pickup centres and 0 orders, matching DbGate. Both dashboards' production bundles target this API.
+
+## Authenticated production acceptance
+
+The owner signed in on both production origins. Operations opened the Operations overview as `admin`; Control opened the Platform overview as `superadmin`. Both sessions survived a browser reload. Both authenticated API sessions read 4 retailers and 0 orders. Operations read 3 pickup centres and received 403 for the Control role summary. The superadmin received 200 on that summary, which reported one admin assignment and one superadmin assignment, and on audit, which returned 5 events at the time of the check. The existing sessions were left intact for live workflow verification.
+
+## Sample retailer edit contract
+
+`POST /api/admin/retailers/:id/name` accepts only `name` and `expectedName`. It is available in both staff workspaces to admin and superadmin, and only for the three catalogue seed retailer identifiers while they carry the Sample label. The server preserves the sample prefix. PostgreSQL serialises competing edits to the same row; a stale edit receives 409 and an identical retry adds no audit event. A committed change records `sample_retailer_renamed` with the authenticated actor and target. This code uses the existing schema.
