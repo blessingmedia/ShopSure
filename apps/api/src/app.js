@@ -10,6 +10,7 @@ import {
   cart,
   checkout,
   fulfill,
+  getCustomerOrder,
   listOrders,
   pickupCode,
   updateCart,
@@ -450,6 +451,12 @@ export function createApp({
       ...admins,
     ]);
     return c.json(await listOrders(pool, actor, paymentSandbox));
+  });
+  app.get("/api/orders/:id", async (c) => {
+    const actor = await identity(c, ["customer"]);
+    const id = validated(z.uuid(), c.req.param("id"));
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await getCustomerOrder(pool, actor.userId, id));
   });
   app.post("/api/orders/:id/payment", async (c) => {
     sandbox();

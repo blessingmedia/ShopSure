@@ -1267,6 +1267,41 @@ test(
     });
     assert.equal(otherOrders.status, 200);
     assert.deepEqual(await otherOrders.json(), []);
+    const detailPath = `/api/orders/${order.id}`;
+    const ownDetail = await request(detailPath, { cookie: customer });
+    assert.equal(ownDetail.status, 200);
+    assert.equal(ownDetail.headers.get("cache-control"), "private, no-store");
+    const details = await ownDetail.json();
+    assert.equal(details.id, order.id);
+    assert.equal(details.status, "ready_for_pickup");
+    assert.equal(details.total_minor, order.total_minor);
+    assert.deepEqual(
+      details.items,
+      orders.find((item) => item.id === order.id).items,
+    );
+    assert.deepEqual(Object.keys(details).sort(), [
+      "created_at",
+      "id",
+      "items",
+      "status",
+      "total_minor",
+    ]);
+    const unrelatedDetail = await request(detailPath, {
+      cookie: otherCustomer.cookie,
+    });
+    const missingDetail = await request(`/api/orders/${randomUUID()}`, {
+      cookie: otherCustomer.cookie,
+    });
+    for (const response of [unrelatedDetail, missingDetail]) {
+      assert.equal(response.status, 404);
+      assert.equal((await response.json()).code, "order_not_found");
+    }
+    assert.equal((await request(detailPath, { cookie: retailer })).status, 403);
+    assert.equal((await request(detailPath)).status, 401);
+    assert.equal(
+      (await request("/api/orders/invalid", { cookie: customer })).status,
+      400,
+    );
     const customerPickupPath = `/api/orders/${order.id}/pickup`;
     assert.equal(
       (await request(customerPickupPath, { cookie: otherCustomer.cookie }))

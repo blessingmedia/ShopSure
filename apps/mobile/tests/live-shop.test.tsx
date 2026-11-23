@@ -14,6 +14,7 @@ import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import {
   LiveBag,
   LiveBrowse,
+  LiveOrderDetail,
   LiveOrders,
   LiveProductDetail,
 } from "../src/live-screens";
@@ -112,6 +113,75 @@ it("opens the selected order detail from the live order history", async () => {
     pathname: "/order/[id]",
     params: { id },
   });
+});
+
+it.each([
+  ["direct detail", undefined, false],
+  ["older API", "not_found", true],
+  ["unavailable order", "order_not_found", false],
+])(
+  "loads %s with the expected order-history fallback",
+  async (_, code, fallback) => {
+    const order = {
+      id: "product",
+      status: "paid",
+      total_minor: 125,
+      items: [{ name: "Snapshot tee", quantity: 1, unit_minor: 125 }],
+    };
+    const paths: string[] = [];
+    jest.mocked(liveRequest).mockImplementation(async (path) => {
+      paths.push(path);
+      if (path === "/api/me") return { role: "customer" } as never;
+      if (path === "/api/orders/product") {
+        if (code) throw new ApiFailure({ status: 404, code });
+        return order as never;
+      }
+      if (path === "/api/orders") return [order] as never;
+      return [] as never;
+    });
+    await render(
+      <LiveCustomerGate>
+        <LiveOrderDetail />
+      </LiveCustomerGate>,
+    );
+    if (code === "order_not_found") {
+      expect(await screen.findByText("Order unavailable")).toBeTruthy();
+    } else {
+      expect(await screen.findByText(/Snapshot tee/)).toBeTruthy();
+    }
+    expect(paths.includes("/api/orders")).toBe(fallback);
+  },
+);
+
+it("keeps the confirmed order visible through a connection failure and refreshes its status on retry", async () => {
+  let reads = 0;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/orders/product") {
+      if (++reads === 2) throw new ApiFailure({ code: "connection_failed" });
+      return {
+        id: "product",
+        status: reads === 1 ? "ready_for_pickup" : "released",
+        total_minor: 125,
+      } as never;
+    }
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveOrderDetail />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByText("ready for pickup")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh order" }));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.getByText("ready for pickup")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Show pickup code" }),
+  ).toBeDisabled();
+  await fireEvent.press(retry);
+  expect(await screen.findByText("released")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show pickup code" })).toBeNull();
 });
 
 it("debounces, cancels, and reuses normalized public searches", async () => {

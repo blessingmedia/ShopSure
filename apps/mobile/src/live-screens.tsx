@@ -5,7 +5,12 @@ import { BrandBrowseHeader, IconAction } from "./catalog";
 import { EmptyBag } from "./empty-bag";
 import { apiOrigin, liveRequest } from "./live-api";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { cataloguePageSize, useLiveShop, type LiveProduct } from "./live-shop";
+import {
+  cataloguePageSize,
+  useLiveShop,
+  type LiveOrder,
+  type LiveProduct,
+} from "./live-shop";
 import {
   Button,
   Card,
@@ -545,19 +550,52 @@ export function LiveOrders() {
 
 export function LiveOrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <OrderDetail key={id} id={id} />;
+}
+
+function OrderDetail({ id }: { id: string }) {
   const shop = useLiveShop()!;
-  const order = shop.orders.value?.find((item) => item.id === id);
+  const [order, setOrder] = useState<LiveOrder | null>();
+  const [orderError, setOrderError] = useState("");
+  const [loadingOrder, setLoadingOrder] = useState(true);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [pickup, setPickup] = useState<{ id: string; code: string }>();
   const [pickupError, setPickupError] = useState("");
   const [loadingCode, setLoadingCode] = useState(false);
   const readingCode = useRef(false);
 
   useEffect(() => {
-    if (!shop.orders.value) void shop.orders.refresh();
-  }, []);
+    const controller = new AbortController();
+    void shop.readOrder(id, controller.signal).then(
+      (data) => {
+        if (controller.signal.aborted) return;
+        setOrder(data);
+        setLoadingOrder(false);
+      },
+      (failure) => {
+        if (controller.signal.aborted) return;
+        setOrderError((failure as Error).message);
+        setLoadingOrder(false);
+      },
+    );
+    return () => controller.abort();
+  }, [id, refreshVersion]);
+
+  function refreshOrder() {
+    setPickup(undefined);
+    setPickupError("");
+    setOrderError("");
+    setLoadingOrder(true);
+    setRefreshVersion((version) => version + 1);
+  }
 
   async function showPickupCode() {
-    if (readingCode.current || !order || order.status !== "ready_for_pickup")
+    if (
+      readingCode.current ||
+      loadingOrder ||
+      orderError ||
+      order?.status !== "ready_for_pickup"
+    )
       return;
     readingCode.current = true;
     setLoadingCode(true);
@@ -575,14 +613,9 @@ export function LiveOrderDetail() {
 
   return (
     <Screen title={order ? "Order " + order.id.slice(0, 8) : "Order details"}>
-      {shop.orders.error && (
-        <Notice
-          message={shop.orders.error}
-          retry={() => void shop.orders.refresh()}
-        />
-      )}
-      {!shop.orders.value && !shop.orders.error && <Skeleton />}
-      {shop.orders.value && !order && (
+      {orderError && <Notice message={orderError} retry={refreshOrder} />}
+      {loadingOrder && !order && <Skeleton />}
+      {!loadingOrder && !orderError && !order && (
         <Empty
           title="Order unavailable"
           action="View orders"
@@ -601,14 +634,10 @@ export function LiveOrderDetail() {
               </Label>
             ))}
             <Button
-              title="Refresh order"
+              title={loadingOrder ? "Refreshing order..." : "Refresh order"}
               variant="secondary"
-              disabled={shop.orders.loading || loadingCode}
-              onPress={() => {
-                setPickup(undefined);
-                setPickupError("");
-                void shop.orders.refresh();
-              }}
+              disabled={loadingOrder || loadingCode}
+              onPress={refreshOrder}
             />
           </Card>
           {order.status === "ready_for_pickup" && (
@@ -621,7 +650,7 @@ export function LiveOrderDetail() {
                   title={
                     loadingCode ? "Checking collection..." : "Show pickup code"
                   }
-                  disabled={loadingCode || shop.orders.loading}
+                  disabled={loadingCode || loadingOrder || Boolean(orderError)}
                   onPress={() => void showPickupCode()}
                 />
               )}

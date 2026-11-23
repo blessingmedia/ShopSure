@@ -30,7 +30,7 @@ export type LiveLine = {
   quantity: number;
   unit_minor: number;
 };
-type LiveOrder = {
+export type LiveOrder = {
   id: string;
   status: string;
   total_minor: number;
@@ -137,6 +137,35 @@ function useLiveStore(onExpired: () => void) {
   const [bagError, setBagError] = useState("");
   const [bagStatus, setBagStatus] = useState("");
 
+  async function readOrder(id: string, signal: AbortSignal) {
+    try {
+      try {
+        return await liveRequest<LiveOrder>(
+          "/api/orders/" + encodeURIComponent(id),
+          "GET",
+          undefined,
+          { signal },
+        );
+      } catch (failure) {
+        if (!(failure instanceof ApiFailure) || failure.status !== 404)
+          throw failure;
+        if (failure.code === "order_not_found") return null;
+        if (failure.code !== "not_found") throw failure;
+      }
+      // Older API revisions only expose the authenticated order list.
+      const history = await liveRequest<LiveOrder[]>(
+        "/api/orders",
+        "GET",
+        undefined,
+        { signal },
+      );
+      return history.find((item) => item.id === id) ?? null;
+    } catch (failure) {
+      revoke(failure);
+      throw failure;
+    }
+  }
+
   async function readPickupCode(id: string) {
     try {
       return await liveRequest<{ code: string }>(
@@ -234,6 +263,7 @@ function useLiveStore(onExpired: () => void) {
     bagStatus,
     refreshBag,
     changeBag,
+    readOrder,
     readPickupCode,
   };
 }

@@ -192,13 +192,15 @@ const filters = {
   superadmin: ["true"],
 };
 
+const orderItems = `
+  (select json_agg(json_build_object('name',i.name,'size',i.size,'quantity',i.quantity,'unit_minor',i.unit_minor)
+    order by i.variant_id) from shopsure.order_items i where i.order_id=o.id) as items`;
+
 export async function listOrders(pool, identity, exposePaymentUrl = false) {
   const [where, value] = filters[identity.role];
   const { rows } = await pool.query(
     `
-    select ${publicOrder},
-      (select json_agg(json_build_object('name',i.name,'size',i.size,'quantity',i.quantity,'unit_minor',i.unit_minor)
-        order by i.variant_id) from shopsure.order_items i where i.order_id=o.id) as items,
+    select ${publicOrder}, ${orderItems},
       case when $${value ? 2 : 1}::boolean and status='awaiting_payment' then payment_url end as payment_url
     from shopsure.orders o where ${where} order by created_at desc,id desc limit 100`,
     value
@@ -206,6 +208,18 @@ export async function listOrders(pool, identity, exposePaymentUrl = false) {
       : [false],
   );
   return rows;
+}
+
+export async function getCustomerOrder(pool, customerId, orderId) {
+  const {
+    rows: [order],
+  } = await pool.query(
+    `select ${publicOrder}, ${orderItems}
+    from shopsure.orders o where o.id=$1 and o.customer_id=$2`,
+    [orderId, customerId],
+  );
+  if (!order) throw new HttpError(404, "order_not_found");
+  return order;
 }
 
 export function pickupCode(secret, orderId) {
