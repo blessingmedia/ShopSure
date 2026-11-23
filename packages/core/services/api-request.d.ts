@@ -9,5 +9,12 @@ export class ApiFailure extends Error {
 }
 export function requestJson<T>(
   url: string | URL,
-  options?: RequestInit & { timeoutMs?: number },
+  options?: RequestInit & {
+    timeoutMs?: number;
+    onResponse?: (details: {
+      status: number;
+      durationMs: number;
+      contentLength: string | null;
+    }) => void;
+  },
 ): Promise<T>;

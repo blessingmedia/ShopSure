@@ -42,7 +42,8 @@ it("renders confirmed catalogue and bag despite an unrelated orders failure and 
   let cart: object[] = [];
   request.mockImplementation(async (path, method) => {
     if (path === "/api/me") return { role: "customer" } as never;
-    if (path === "/api/catalogue") return [{ name: "Published tee" }] as never;
+    if (path.startsWith("/api/catalogue"))
+      return [{ name: "Published tee" }] as never;
     if (path === "/api/orders")
       return new Promise((_, reject) => {
         failOrders = reject;

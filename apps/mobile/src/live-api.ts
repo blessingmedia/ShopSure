@@ -3,6 +3,9 @@ import { expoClient } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/client";
 import * as SecureStore from "expo-secure-store";
 
+const traceNetwork =
+  __DEV__ && process.env.EXPO_PUBLIC_SHOPSURE_HTTP_TRACE === "1";
+
 export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;
 export const liveAuth = apiOrigin
   ? createAuthClient({
@@ -22,12 +25,29 @@ export async function liveRequest<T>(
   path: string,
   method = "GET",
   body?: object,
+  signal?: AbortSignal,
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
   const cookie = await liveAuth.getCookie();
   return requestJson<T>(new URL(path, apiOrigin).href, {
     method,
+    signal,
+    ...(traceNetwork && {
+      onResponse: ({ status, durationMs, contentLength }) => {
+        const route = path
+          .split("?")[0]
+          .replace(/\/[0-9a-f-]{36}(?=\/|$)/gi, "/:id");
+        console.info(
+          "ShopSure HTTP",
+          method,
+          route,
+          status,
+          durationMs,
+          contentLength,
+        );
+      },
+    }),
     credentials: "omit",
     headers: {
       ...(cookie && { Cookie: cookie }),

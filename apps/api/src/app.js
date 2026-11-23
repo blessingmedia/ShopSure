@@ -333,7 +333,23 @@ export function createApp({
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
   });
 
-  app.get("/api/catalogue", async (c) => c.json(await catalogue(pool)));
+  app.get("/api/catalogue", async (c) => {
+    const options = validated(
+      z.object({
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        after: z.uuid().optional(),
+        query: z.string().trim().max(80).optional(),
+      }),
+      c.req.query(),
+    );
+    return c.json(await catalogue(pool, options));
+  });
+  app.get("/api/catalogue/:id", async (c) => {
+    const id = validated(z.uuid(), c.req.param("id"));
+    const [product] = await catalogue(pool, { id, limit: 1 });
+    if (!product) throw new HttpError(404, "product_not_found");
+    return c.json(product);
+  });
   app.get("/api/me", async (c) => {
     const actor = await identity(c, roles);
     return c.json({ role: actor.role });

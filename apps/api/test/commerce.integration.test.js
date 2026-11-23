@@ -974,6 +974,23 @@ test(
     );
     assert.equal(product.price_minor, 125);
     assert.ok(product.variants.every((variant) => variant.size));
+    const firstPage = await (await request("/api/catalogue?limit=1")).json();
+    assert.equal(firstPage.length, 1);
+    const nextPage = await (
+      await request("/api/catalogue?limit=1&after=" + firstPage[0].id)
+    ).json();
+    assert.ok(nextPage.every((row) => row.id > firstPage[0].id));
+    const matches = await (await request("/api/catalogue?query=COTTON")).json();
+    assert.ok(matches.some((row) => row.id === product.id));
+    assert.equal((await request("/api/catalogue?limit=101")).status, 400);
+    assert.equal(
+      (await request("/api/catalogue/" + sampleProduct)).status,
+      404,
+    );
+    assert.equal(
+      (await (await request("/api/catalogue/" + product.id)).json()).id,
+      product.id,
+    );
     const imagePath = `/api/admin/products/${product.id}/image`;
     const upload = (cookie, body) =>
       app.request(imagePath, {

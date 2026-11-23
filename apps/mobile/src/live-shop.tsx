@@ -9,6 +9,8 @@ import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { liveAuth, liveRequest } from "./live-api";
 import { Button, Card, Field, Heading, Notice, Screen, Skeleton } from "./ui";
 
+export const cataloguePageSize = 12;
+
 export type LiveProduct = {
   id: string;
   name: string;
@@ -67,7 +69,53 @@ function useLiveStore(onExpired: () => void) {
       onExpired();
   }
 
-  const catalogue = useRead<LiveProduct[]>("/api/catalogue", revoke);
+  const catalogue = useRead<LiveProduct[]>(
+    "/api/catalogue?limit=" + cataloguePageSize,
+    revoke,
+  );
+  const [moreLoading, setMoreLoading] = useState(false);
+  const [moreError, setMoreError] = useState("");
+  const moreLock = useRef(false);
+  const [endOfCatalogue, setEndOfCatalogue] = useState(false);
+
+  async function refreshCatalogue() {
+    if (moreLock.current) return;
+    setEndOfCatalogue(false);
+    setMoreError("");
+    await catalogue.refresh();
+  }
+
+  async function loadMoreCatalogue() {
+    const current = catalogue.value;
+    if (
+      !current?.length ||
+      catalogue.reading.current ||
+      moreLock.current ||
+      endOfCatalogue
+    )
+      return;
+    moreLock.current = true;
+    setMoreLoading(true);
+    setMoreError("");
+    try {
+      const next = await liveRequest<LiveProduct[]>(
+        "/api/catalogue?limit=" +
+          cataloguePageSize +
+          "&after=" +
+          current[current.length - 1].id,
+      );
+      const loaded = new Set(current.map(({ id }) => id));
+      const additions = next.filter(({ id }) => !loaded.has(id));
+      catalogue.setValue([...current, ...additions]);
+      if (additions.length < cataloguePageSize) setEndOfCatalogue(true);
+    } catch (failure) {
+      revoke(failure);
+      setMoreError((failure as Error).message);
+    } finally {
+      moreLock.current = false;
+      setMoreLoading(false);
+    }
+  }
   const bag = useRead<LiveLine[]>("/api/cart", revoke);
   const orders = useRead<LiveOrder[]>("/api/orders", revoke);
   const writeLock = useRef(false);
@@ -140,11 +188,16 @@ function useLiveStore(onExpired: () => void) {
   }
 
   useEffect(() => {
-    void catalogue.refresh();
+    void refreshCatalogue();
     void refreshBag();
   }, []);
   return {
-    catalogue,
+    catalogue: { ...catalogue, refresh: refreshCatalogue },
+    loadMoreCatalogue,
+    moreLoading,
+    moreError,
+    hasMoreCatalogue:
+      !endOfCatalogue && (catalogue.value?.length ?? 0) >= cataloguePageSize,
     bag,
     orders,
     busy,

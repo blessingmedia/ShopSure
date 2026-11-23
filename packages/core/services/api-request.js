@@ -48,11 +48,18 @@ export class ApiFailure extends Error {
   }
 }
 
-export async function requestJson(url, { timeoutMs = 12000, ...options } = {}) {
+export async function requestJson(
+  url,
+  { timeoutMs = 12000, onResponse, signal, ...options } = {},
+) {
   const mutation = Boolean(
     options.method && !["GET", "HEAD"].includes(options.method),
   );
   const controller = new AbortController();
+  const started = performance.now();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
@@ -60,6 +67,17 @@ export async function requestJson(url, { timeoutMs = 12000, ...options } = {}) {
       signal: controller.signal,
     });
     const payload = await response.json().catch(() => null);
+    if (onResponse) {
+      try {
+        onResponse({
+          status: response.status,
+          durationMs: Math.round(performance.now() - started),
+          contentLength: response.headers.get("Content-Length"),
+        });
+      } catch {
+        // Observability callbacks must not affect the outcome of a request.
+      }
+    }
     const requestId =
       response.headers.get("X-Request-ID") ?? payload?.requestId;
     if (!response.ok) {
@@ -93,6 +111,7 @@ export async function requestJson(url, { timeoutMs = 12000, ...options } = {}) {
       mutation,
     });
   } finally {
+    signal?.removeEventListener("abort", abort);
     clearTimeout(timer);
   }
 }

@@ -3,8 +3,9 @@ import { Alert, Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { BrandBrowseHeader, IconAction } from "./catalog";
 import { EmptyBag } from "./empty-bag";
-import { apiOrigin } from "./live-api";
-import { useLiveShop, type LiveProduct } from "./live-shop";
+import { apiOrigin, liveRequest } from "./live-api";
+import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { cataloguePageSize, useLiveShop, type LiveProduct } from "./live-shop";
 import {
   Button,
   Card,
@@ -52,10 +53,54 @@ function ProductPhoto({ product }: { product: LiveProduct }) {
 export function LiveBrowse({ mode }: { mode: string }) {
   const shop = useLiveShop()!;
   const [query, setQuery] = useState("");
-  const [shown, setShown] = useState(12);
-  const matches = (shop.catalogue.value ?? []).filter((p) =>
-    p.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const [shown, setShown] = useState(cataloguePageSize);
+  const [searchAttempt, setSearchAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    query: string;
+    products?: LiveProduct[];
+    error?: string;
+  }>();
+  const term = query.trim();
+  useEffect(() => {
+    if (!term) {
+      setResult(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void liveRequest<LiveProduct[]>(
+        "/api/catalogue?limit=" +
+          cataloguePageSize +
+          "&query=" +
+          encodeURIComponent(term),
+        "GET",
+        undefined,
+        controller.signal,
+      ).then(
+        (data) => {
+          if (!controller.signal.aborted)
+            setResult({
+              query: term,
+              products: data.filter((item) =>
+                item.name.toLowerCase().includes(term.toLowerCase()),
+              ),
+            });
+        },
+        (failure) => {
+          if (!controller.signal.aborted)
+            setResult({ query: term, error: failure.message });
+        },
+      );
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [term, searchAttempt]);
+  const search = result?.query === term ? result : undefined;
+  const matches = term
+    ? (search?.products ?? [])
+    : (shop.catalogue.value ?? []);
   return (
     <Screen
       title={mode === "search" ? "Search" : "Shop"}
@@ -66,26 +111,37 @@ export function LiveBrowse({ mode }: { mode: string }) {
         <Field
           label="Search products"
           value={query}
+          maxLength={80}
           onChangeText={(value) => {
             setQuery(value);
             setShown(12);
           }}
         />
       )}
-      {shop.catalogue.error && (
+      {!term && shop.catalogue.error && (
         <Notice
           message={shop.catalogue.error}
           retry={() => void shop.catalogue.refresh()}
         />
       )}
-      {!shop.catalogue.value && !shop.catalogue.error && <Skeleton />}
-      {shop.catalogue.value && matches.length === 0 && (
-        <Empty
-          title={query ? "No matching products" : "No products available"}
-          action={query ? "Clear search" : "Refresh catalogue"}
-          onPress={() => (query ? setQuery("") : void shop.catalogue.refresh())}
+      {term && search?.error && (
+        <Notice
+          message={search.error}
+          retry={() => setSearchAttempt((count) => count + 1)}
         />
       )}
+      {((!term && !shop.catalogue.value && !shop.catalogue.error) ||
+        (term && !search)) && <Skeleton />}
+      {(term ? search?.products : shop.catalogue.value) &&
+        matches.length === 0 && (
+          <Empty
+            title={query ? "No matching products" : "No products available"}
+            action={query ? "Clear search" : "Refresh catalogue"}
+            onPress={() =>
+              query ? setQuery("") : void shop.catalogue.refresh()
+            }
+          />
+        )}
       {matches.length > 0 && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
           {matches.slice(0, shown).map((product) => (
@@ -117,11 +173,23 @@ export function LiveBrowse({ mode }: { mode: string }) {
           ))}
         </View>
       )}
-      {matches.length > shown && (
+      {!term && shop.moreError && (
+        <Notice
+          message={shop.moreError}
+          retry={() => void shop.loadMoreCatalogue()}
+        />
+      )}
+      {(matches.length > shown || (!term && shop.hasMoreCatalogue)) && (
         <Button
-          title="Show more products"
+          title={
+            shop.moreLoading ? "Loading products..." : "Show more products"
+          }
           variant="secondary"
-          onPress={() => setShown((count) => count + 12)}
+          disabled={shop.moreLoading}
+          onPress={() => {
+            if (matches.length <= shown && !term) void shop.loadMoreCatalogue();
+            setShown((count) => count + cataloguePageSize);
+          }}
         />
       )}
     </Screen>
@@ -131,11 +199,54 @@ export function LiveBrowse({ mode }: { mode: string }) {
 export function LiveProductDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const shop = useLiveShop()!;
-  const product = shop.catalogue.value?.find((item) => item.id === id);
+  const cached = shop.catalogue.value?.find((item) => item.id === id);
+  const [result, setResult] = useState<{
+    id: string;
+    product?: LiveProduct;
+    error?: string;
+  }>();
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState("");
   useEffect(() => {
-    void shop.catalogue.refresh();
-  }, [id]);
+    const abort = new AbortController();
+    async function load() {
+      try {
+        let product: LiveProduct | undefined;
+        try {
+          product = await liveRequest<LiveProduct>(
+            "/api/catalogue/" + encodeURIComponent(id),
+            "GET",
+            undefined,
+            abort.signal,
+          );
+        } catch (failure) {
+          // Older deployed APIs expose published product details through the catalogue list.
+          if (
+            !(failure instanceof ApiFailure) ||
+            failure.status !== 404 ||
+            abort.signal.aborted
+          )
+            throw failure;
+          product = (
+            await liveRequest<LiveProduct[]>(
+              "/api/catalogue",
+              "GET",
+              undefined,
+              abort.signal,
+            )
+          ).find((item) => item.id === id);
+        }
+        if (!abort.signal.aborted) setResult({ id, product });
+      } catch (failure) {
+        if (!abort.signal.aborted)
+          setResult({ id, error: (failure as Error).message });
+      }
+    }
+    void load();
+    return () => abort.abort();
+  }, [id, attempt]);
+  const read = result?.id === id ? result : undefined;
+  const product = read && !read.error ? read.product : cached;
   const variant = product?.variants.find((option) => option.id === selected);
   const quantity =
     shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
@@ -147,26 +258,27 @@ export function LiveProductDetail() {
           <Button
             title={shop.busy ? "Updating bag..." : "Add to bag"}
             disabled={
+              !read?.product ||
               !variant?.inStock ||
               !shop.bag.value ||
               shop.bag.loading ||
               shop.busy ||
               quantity >= 10 ||
-              Boolean(shop.bagError || shop.bag.error || shop.catalogue.error)
+              Boolean(shop.bagError || shop.bag.error)
             }
             onPress={() => void shop.changeBag(selected, quantity + 1)}
           />
         )
       }
     >
-      {shop.catalogue.error && (
+      {read?.error && (
         <Notice
-          message={shop.catalogue.error}
-          retry={() => void shop.catalogue.refresh()}
+          message={read.error}
+          retry={() => setAttempt((count) => count + 1)}
         />
       )}
-      {!shop.catalogue.value && !shop.catalogue.error && <Skeleton />}
-      {!product && shop.catalogue.value && (
+      {!product && !read && <Skeleton />}
+      {!product && read && !read.error && (
         <Empty
           title="Product unavailable"
           action="Browse Shop"
