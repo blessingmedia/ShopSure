@@ -1045,16 +1045,49 @@ test(
       ).status,
       200,
     );
-    const removePreviouslySeenLine = () =>
+    const signInCustomer = async (account) => {
+      peer++;
+      const response = await login(authPath, account, {
+        expoOrigin: "shopsure://",
+      });
+      assert.equal(response.status, 200);
+      const { user } = await response.json();
+      const cookie = response.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+      return { id: user.id, cookie };
+    };
+    const secondSession = await signInCustomer(accounts.customer);
+    assert.notEqual(secondSession.cookie, customer);
+    const otherAccount = {
+      ...credentials("customer"),
+      PROVISION_EMAIL: `other-customer-${suffix}@example.com`,
+    };
+    run("provision", otherAccount);
+    const otherCustomer = await signInCustomer(otherAccount);
+    assert.notEqual(otherCustomer.id, secondSession.id);
+    for (const [cookie, quantity] of [
+      [secondSession.cookie, [1]],
+      [otherCustomer.cookie, []],
+    ]) {
+      const response = await request("/api/cart", { cookie });
+      assert.equal(response.status, 200);
+      assert.deepEqual(
+        (await response.json()).map((line) => line.quantity),
+        quantity,
+      );
+    }
+    const removePreviouslySeenLine = (cookie) =>
       request("/api/cart", {
         method: "PUT",
-        cookie: customer,
+        cookie,
         body: { variantId, quantity: 0 },
         expectedCartQuantity: "1",
       });
     const concurrentCartWrites = await Promise.all([
-      removePreviouslySeenLine(),
-      removePreviouslySeenLine(),
+      removePreviouslySeenLine(customer),
+      removePreviouslySeenLine(secondSession.cookie),
     ]);
     assert.deepEqual(
       concurrentCartWrites.map(({ status }) => status).sort(),
@@ -1099,6 +1132,9 @@ test(
         throw new Error("Provider processing must stay disabled");
       },
     });
+    const orderCountBefore = await pool.query(
+      "select count(*) from shopsure.orders",
+    );
     for (const [path, body] of [
       ["/api/checkout", { key }],
       ["/api/orders/" + randomUUID() + "/payment", {}],
@@ -1117,6 +1153,19 @@ test(
       assert.equal((await response.json()).code, "sandbox_unavailable");
     }
     assert.equal(counter, 0);
+    assert.deepEqual(
+      (await pool.query("select count(*) from shopsure.orders")).rows,
+      orderCountBefore.rows,
+    );
+    assert.deepEqual(
+      (
+        await pool.query(
+          "select customer_id, quantity from shopsure.cart_items where variant_id=$1",
+          [variantId],
+        )
+      ).rows,
+      [{ customer_id: secondSession.id, quantity: 1 }],
+    );
     const created = await checkout();
     assert.equal(created.status, 201);
     const order = await created.json();
@@ -1140,6 +1189,23 @@ test(
       });
     assert.equal((await callback("reference=" + order.id)).status, 400);
     providerStatus = "Paid";
+    const rejectedCallback = await paymentGate.request(
+      "/api/payments/paynow/callback",
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: update(),
+      },
+    );
+    assert.equal(rejectedCallback.status, 503);
+    assert.deepEqual(
+      (
+        await pool.query("select status from shopsure.orders where id=$1", [
+          order.id,
+        ])
+      ).rows,
+      [{ status: "awaiting_payment" }],
+    );
     assert.equal((await callback(update())).status, 204);
     assert.equal((await callback(update())).status, 204);
     const orders = await (
@@ -1164,9 +1230,20 @@ test(
         .status,
       403,
     );
-    const { code } = await (
-      await request(`/api/orders/${order.id}/pickup`, { cookie: customer })
-    ).json();
+    const otherOrders = await request("/api/orders", {
+      cookie: otherCustomer.cookie,
+    });
+    assert.equal(otherOrders.status, 200);
+    assert.deepEqual(await otherOrders.json(), []);
+    const customerPickupPath = `/api/orders/${order.id}/pickup`;
+    assert.equal(
+      (await request(customerPickupPath, { cookie: otherCustomer.cookie }))
+        .status,
+      404,
+    );
+    const ownPickup = await request(customerPickupPath, { cookie: customer });
+    assert.equal(ownPickup.status, 200);
+    const { code } = await ownPickup.json();
     const release = await Promise.all([
       fulfill(operator, { action: "release", code }),
       fulfill(operator, { action: "release", code }),
@@ -1174,6 +1251,10 @@ test(
     assert.deepEqual(
       release.map((result) => result.status),
       [200, 200],
+    );
+    assert.equal(
+      (await request(customerPickupPath, { cookie: customer })).status,
+      404,
     );
     const audit = (
       await (await request("/api/admin/audit", { cookie: admin })).json()

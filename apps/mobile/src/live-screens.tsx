@@ -208,6 +208,7 @@ export function LiveProductDetail() {
   }>();
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState("");
+  const [submittedProduct, setSubmittedProduct] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
     async function load() {
@@ -251,24 +252,39 @@ export function LiveProductDetail() {
   const variant = product?.variants.find((option) => option.id === selected);
   const quantity =
     shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
+  const showBagConfirmation =
+    submittedProduct === id && shop.bagStatus === "Bag updated.";
   return (
     <Screen
       title={product?.name ?? "Product details"}
       footer={
         product && (
-          <Button
-            title={shop.busy ? "Updating bag..." : "Add to bag"}
-            disabled={
-              !read?.product ||
-              !variant?.inStock ||
-              !shop.bag.value ||
-              shop.bag.loading ||
-              shop.busy ||
-              quantity >= 10 ||
-              Boolean(shop.bagError || shop.bag.error)
-            }
-            onPress={() => void shop.changeBag(selected, quantity + 1)}
-          />
+          <>
+            <BagNotice showStatus={showBagConfirmation} />
+            <Button
+              title={shop.busy ? "Updating bag..." : "Add to bag"}
+              disabled={
+                !read?.product ||
+                !variant?.inStock ||
+                !shop.bag.value ||
+                shop.bag.loading ||
+                shop.busy ||
+                quantity >= 10 ||
+                Boolean(shop.bagError || shop.bag.error)
+              }
+              onPress={() => {
+                setSubmittedProduct(product.id);
+                void shop.changeBag(selected, quantity + 1);
+              }}
+            />
+            {showBagConfirmation && (
+              <Button
+                title="View bag"
+                variant="secondary"
+                onPress={() => router.navigate("/(tabs)/bag")}
+              />
+            )}
+          </>
         )
       }
     >
@@ -310,21 +326,13 @@ export function LiveProductDetail() {
               />
             ))}
           </View>
-          <BagNotice />
-          {shop.bagStatus === "Bag updated." && (
-            <Button
-              title="View bag"
-              variant="secondary"
-              onPress={() => router.navigate("/(tabs)/bag")}
-            />
-          )}
         </>
       )}
     </Screen>
   );
 }
 
-function BagNotice() {
+function BagNotice({ showStatus = true }: { showStatus?: boolean }) {
   const shop = useLiveShop()!;
   return (
     <>
@@ -335,9 +343,11 @@ function BagNotice() {
           retryLabel="Refresh bag"
         />
       )}
-      <View accessibilityLiveRegion="polite">
-        {shop.bagStatus ? <Label>{shop.bagStatus}</Label> : null}
-      </View>
+      {showStatus && shop.bagStatus && (
+        <View accessibilityLiveRegion="polite">
+          <Label>{shop.bagStatus}</Label>
+        </View>
+      )}
     </>
   );
 }
@@ -482,6 +492,14 @@ export function LiveOrders() {
           <Label strong>{order.id.slice(0, 8)}</Label>
           <Label>{order.status.replaceAll("_", " ")}</Label>
           <Label>{money(order.total_minor)}</Label>
+          <Button
+            title="View details"
+            accessibilityLabel={"View order " + order.id.slice(0, 8)}
+            variant="secondary"
+            onPress={() =>
+              router.push({ pathname: "/order/[id]", params: { id: order.id } })
+            }
+          />
         </Card>
       ))}
     </Screen>
