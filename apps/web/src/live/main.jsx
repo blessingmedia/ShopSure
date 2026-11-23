@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { requestJson } from "@shopsure/core/services/api-request.js";
 import { Toaster } from "sonner";
+import { StaffAssignments } from "./StaffAssignments";
 import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
@@ -84,7 +85,10 @@ async function api(path, body, captchaToken) {
       )
     )
       throw new StaffVerificationError();
-    if ((failure.status === 0 || failure.status >= 500) && (path === "/api/me" || path === staffSignIn))
+    if (
+      (failure.status === 0 || failure.status >= 500) &&
+      (path === "/api/me" || path === staffSignIn)
+    )
       throw new WorkspaceUnavailable(
         "ShopSure is temporarily unavailable. Please retry.",
       );
@@ -92,10 +96,6 @@ async function api(path, body, captchaToken) {
       throw new Error("Check the pickup code and try again.");
     if (path === "/api/staff/account" && error.error === "invalid_input")
       throw new Error("Enter a display name between 1 and 80 characters.");
-    if (error.error === "retailer_name_changed")
-      throw new Error("Another user renamed this retailer. Refresh before editing again.");
-    if (error.error === "sample_retailer_not_found")
-      throw new Error("Only sample retailers can be renamed here.");
     if (error.error === "demo_order_stage_conflict")
       throw new Error("This demo order has changed. Refresh and try again.");
     if (error.error === "invalid_demo_collection_code")
@@ -103,12 +103,19 @@ async function api(path, body, captchaToken) {
     if (error.error === "demo_order_already_collected")
       throw new Error("This demo order has already been collected.");
     if (error.error === "demo_operator_exists")
-      throw new Error("The demo pickup operator account already exists. Its password was not changed.");
+      throw new Error(
+        "The demo pickup operator account already exists. Its password was not changed.",
+      );
     if (error.error === "sample_product_price_changed")
       throw new Error("The base price changed. Refresh before editing again.");
     if (error.error === "demo_pickup_site_unavailable")
       throw new Error("The Avondale sample pickup centre is unavailable.");
-    if (path === staffSignIn && failure.status >= 400 && failure.status < 500 && failure.status !== 429) {
+    if (
+      path === staffSignIn &&
+      failure.status >= 400 &&
+      failure.status < 500 &&
+      failure.status !== 429
+    ) {
       throw new Error("The email or password was not accepted.");
     }
     throw failure;
@@ -184,9 +191,14 @@ function Region({ heading, path, children, version, summary }) {
               </Empty>
             </div>
           )}
-          {request.data && (!Array.isArray(request.data) || request.data.length > 0) && children(request.data, refresh, (update) => setRequest((current) => ({
-            ...current, data: update(current.data),
-          })))}
+          {request.data &&
+            (!Array.isArray(request.data) || request.data.length > 0) &&
+            children(request.data, refresh, (update) =>
+              setRequest((current) => ({
+                ...current,
+                data: update(current.data),
+              })),
+            )}
         </CardContent>
       </Card>
     </>
@@ -489,7 +501,9 @@ function Workspace() {
         if (section === "")
           return (
             <div className="staff-overview-grid">
-              {canReadPartnerDirectories(account.role) && <OverviewCounts version={version} />}
+              {canReadPartnerDirectories(account.role) && (
+                <OverviewCounts version={version} />
+              )}
               {orderRegion(section, navigate)}
               {control ? (
                 auditRegion
@@ -514,7 +528,11 @@ function Workspace() {
           );
         if (control && section === "health") {
           return (
-            <Region heading="Current measurements" path="/api/admin/system-health" version={version}>
+            <Region
+              heading="Current measurements"
+              path="/api/admin/system-health"
+              version={version}
+            >
               {(data) => <SystemHealth data={data} />}
             </Region>
           );
@@ -525,12 +543,58 @@ function Workspace() {
         if (section === "catalogue")
           return <SampleCatalogue version={version} />;
         if (section === "demo-orders")
-          return <DemoOrderDirectory version={version} pickup={account.role === "pickup_operator"} />;
+          return (
+            <DemoOrderDirectory
+              version={version}
+              pickup={account.role === "pickup_operator"}
+            />
+          );
         if (control && section === "roles")
           return (
             <div className="grid gap-4">
-              <Region heading="Role assignments" path={controlDirectories.roles.path} version={version}>
-                {(rows) => <RecordList rows={rows} columns={controlDirectories.roles.columns} label="Role assignments" />}
+              <Region
+                heading="Role assignments"
+                path={controlDirectories.roles.path}
+                version={version}
+              >
+                {(rows) => (
+                  <RecordList
+                    rows={rows}
+                    columns={controlDirectories.roles.columns}
+                    label="Role assignments"
+                  />
+                )}
+              </Region>
+              <Region
+                heading="Scoped staff assignments"
+                path="/api/admin/staff-access"
+                version={version}
+              >
+                {(data, refresh, updateData) => (
+                  <StaffAssignments
+                    data={data}
+                    refresh={refresh}
+                    save={(id, body) =>
+                      api(
+                        "/api/admin/staff-access/" + encodeURIComponent(id),
+                        body,
+                      )
+                    }
+                    read={() => api("/api/admin/staff-access")}
+                    update={(assignment) =>
+                      updateData((current) => ({
+                        ...current,
+                        assignments: assignment.revoked
+                          ? current.assignments.filter(
+                              ({ id }) => id !== assignment.id,
+                            )
+                          : current.assignments.map((row) =>
+                              row.id === assignment.id ? assignment : row,
+                            ),
+                      }))
+                    }
+                  />
+                )}
               </Region>
               <DemoOperatorForm />
             </div>
@@ -547,7 +611,11 @@ function Workspace() {
               version={version}
             >
               {(rows) => (
-                <RecordList rows={rows} columns={directory.columns} label={heading} />
+                <RecordList
+                  rows={rows}
+                  columns={directory.columns}
+                  label={heading}
+                />
               )}
             </Region>
           );
@@ -582,8 +650,16 @@ const retailerColumns = [
 const sampleCatalogueColumns = [
   { key: "name", title: "Product" },
   { key: "retailer", title: "Retailer" },
-  { key: "base_minor", title: "Base price", render: (row) => money.format(row.base_minor / 100) },
-  { key: "markup_minor", title: "Published price if activated", render: (row) => money.format((row.base_minor + row.markup_minor) / 100) },
+  {
+    key: "base_minor",
+    title: "Base price",
+    render: (row) => money.format(row.base_minor / 100),
+  },
+  {
+    key: "markup_minor",
+    title: "Published price if activated",
+    render: (row) => money.format((row.base_minor + row.markup_minor) / 100),
+  },
 ];
 
 function SampleCatalogue({ version }) {
@@ -591,46 +667,103 @@ function SampleCatalogue({ version }) {
   const [notice, setNotice] = useState("");
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted-foreground">Unpublished sample products and their inventory.</p>
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-      <Region heading="Sample catalogue" path="/api/admin/sample-catalogue" version={version}>
+      <p className="text-sm text-muted-foreground">
+        Unpublished sample products and their inventory.
+      </p>
+      {notice && (
+        <p role="status" className="text-sm">
+          {notice}
+        </p>
+      )}
+      <Region
+        heading="Sample catalogue"
+        path="/api/admin/sample-catalogue"
+        version={version}
+      >
         {(rows, refresh, updateRows) => {
           const product = rows.find((row) => row.id === selected);
           return (
             <div className="grid gap-4">
-              <RecordList rows={rows} columns={sampleCatalogueColumns} label="Sample catalogue"
-                selected={selected} onSelect={(id) => { setSelected(id); setNotice(""); }} />
+              <RecordList
+                rows={rows}
+                columns={sampleCatalogueColumns}
+                label="Sample catalogue"
+                selected={selected}
+                onSelect={(id) => {
+                  setSelected(id);
+                  setNotice("");
+                }}
+              />
               {product && (
                 <SampleNameForm
                   key={product.id}
-                  product={product}
-                  save={(body) => api("/api/admin/sample-catalogue/" + product.id + "/name", body)}
+                  record={product}
+                  save={(body) =>
+                    api(
+                      "/api/admin/sample-catalogue/" + product.id + "/name",
+                      body,
+                    )
+                  }
                   read={async () => {
                     const current = await api("/api/admin/sample-catalogue");
                     return current.find(({ id }) => id === product.id);
                   }}
-                  reconcile={(current) => updateRows((previous) => previous.map((row) =>
-                    row.id === current.id ? { ...row, ...current } : row,
-                  ))}
+                  reconcile={(current) =>
+                    updateRows((previous) =>
+                      previous.map((row) =>
+                        row.id === current.id ? { ...row, ...current } : row,
+                      ),
+                    )
+                  }
                 />
               )}
-              {product && <SamplePriceForm key={product.id + product.base_minor} product={product}
-                refresh={refresh} saved={() => { setNotice("Sample product base price saved."); refresh(); }} />}
+              {product && (
+                <SamplePriceForm
+                  key={product.id + product.base_minor}
+                  product={product}
+                  refresh={refresh}
+                  saved={() => {
+                    setNotice("Sample product base price saved.");
+                    refresh();
+                  }}
+                />
+              )}
               {product?.variants?.some((variant) => variant.stockVersion) && (
                 <SampleStockEditor
                   key={product.id}
                   variants={product.variants}
-                  save={(id, body) => api("/api/admin/sample-catalogue/" + product.id + "/variants/" + id + "/stock", body)}
+                  save={(id, body) =>
+                    api(
+                      "/api/admin/sample-catalogue/" +
+                        product.id +
+                        "/variants/" +
+                        id +
+                        "/stock",
+                      body,
+                    )
+                  }
                   read={async (id) => {
                     const current = await api("/api/admin/sample-catalogue");
-                    return current.find((row) => row.id === product.id)?.variants?.find((variant) => variant.id === id);
+                    return current
+                      .find((row) => row.id === product.id)
+                      ?.variants?.find((variant) => variant.id === id);
                   }}
-                  reconcile={(current) => updateRows((previous) => previous.map((row) =>
-                    row.id === product.id ? {
-                      ...row,
-                      variants: row.variants.map((variant) => variant.id === current.id ? { ...variant, ...current } : variant),
-                    } : row,
-                  ))}
+                  reconcile={(current) =>
+                    updateRows((previous) =>
+                      previous.map((row) =>
+                        row.id === product.id
+                          ? {
+                              ...row,
+                              variants: row.variants.map((variant) =>
+                                variant.id === current.id
+                                  ? { ...variant, ...current }
+                                  : variant,
+                              ),
+                            }
+                          : row,
+                      ),
+                    )
+                  }
                 />
               )}
             </div>
@@ -646,7 +779,9 @@ function SamplePriceForm({ product, refresh, saved }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const parts = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(input.trim());
-  const minor = parts ? Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2,"0")) : 0;
+  const minor = parts
+    ? Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2, "0"))
+    : 0;
   const valid = minor >= 1 && minor <= 1_000_000;
   async function submit(event) {
     event.preventDefault();
@@ -655,7 +790,8 @@ function SamplePriceForm({ product, refresh, saved }) {
     setPending(true);
     try {
       await api(`/api/admin/sample-catalogue/${product.id}/base-price`, {
-        baseMinor:minor, expectedBaseMinor:product.base_minor,
+        baseMinor: minor,
+        expectedBaseMinor: product.base_minor,
       });
       saved();
     } catch (error) {
@@ -666,17 +802,45 @@ function SamplePriceForm({ product, refresh, saved }) {
   }
   return (
     <form className="grid gap-3" onSubmit={submit}>
-      <p className="text-sm">Variant stock: {(product.variants ?? []).map((v) => `${v.size ?? "One size"}: ${v.stock}`).join(" · ") || "No variants"}</p>
+      <p className="text-sm">
+        Variant stock:{" "}
+        {(product.variants ?? [])
+          .map((v) => `${v.size ?? "One size"}: ${v.stock}`)
+          .join(" · ") || "No variants"}
+      </p>
       <label className="grid gap-2 text-sm">
         Base price (USD)
-        <Input inputMode="decimal" value={input} onChange={(event) => setInput(event.target.value)}
-          disabled={pending} required />
+        <Input
+          inputMode="decimal"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          disabled={pending}
+          required
+        />
       </label>
-      {!valid && <p className="text-sm text-muted-foreground">Enter a price from $0.01 to $10,000.00.</p>}
-      {error && <p role="alert" className="text-sm">{error}</p>}
+      {!valid && (
+        <p className="text-sm text-muted-foreground">
+          Enter a price from $0.01 to $10,000.00.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm">
+          {error}
+        </p>
+      )}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending || !valid || product.base_minor === minor}>Save base price</Button>
-        {error && <Button type="button" size="sm" variant="outline" onClick={refresh}>Reload product</Button>}
+        <Button
+          type="submit"
+          size="sm"
+          disabled={pending || !valid || product.base_minor === minor}
+        >
+          Save base price
+        </Button>
+        {error && (
+          <Button type="button" size="sm" variant="outline" onClick={refresh}>
+            Reload product
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -699,7 +863,9 @@ function DemoOperatorForm() {
     setMessage(null);
     try {
       await api("/api/admin/demo-pickup-operator", { password });
-      setMessage({ text: "The Avondale demo pickup operator is ready to sign in." });
+      setMessage({
+        text: "The Avondale demo pickup operator is ready to sign in.",
+      });
     } catch (error) {
       setMessage({ text: error.message, error: true });
     } finally {
@@ -709,20 +875,42 @@ function DemoOperatorForm() {
   }
   return (
     <Card>
-      <CardHeader><CardTitle>Demo pickup operator</CardTitle></CardHeader>
+      <CardHeader>
+        <CardTitle>Demo pickup operator</CardTitle>
+      </CardHeader>
       <CardContent>
         <form className="grid gap-3" onSubmit={submit}>
           <p className="text-sm text-muted-foreground">
-            Create shopsure-demo-collection@example.invalid for the Avondale sample pickup centre.
+            Create shopsure-demo-collection@example.invalid for the Avondale
+            sample pickup centre.
           </p>
           <label className="grid gap-2 text-sm">
             New operator password
-            <Input type="password" autoComplete="new-password" value={password} required
-              minLength={12} maxLength={128} disabled={pending}
-              onChange={(event) => setPassword(event.target.value)} />
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              required
+              minLength={12}
+              maxLength={128}
+              disabled={pending}
+              onChange={(event) => setPassword(event.target.value)}
+            />
           </label>
-          {message && <p role={message.error ? "alert" : "status"} className="text-sm">{message.text}</p>}
-          <div><Button type="submit" size="sm" disabled={pending || password.length < 12}>Create pickup operator</Button></div>
+          {message && (
+            <p role={message.error ? "alert" : "status"} className="text-sm">
+              {message.text}
+            </p>
+          )}
+          <div>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={pending || password.length < 12}
+            >
+              Create pickup operator
+            </Button>
+          </div>
         </form>
       </CardContent>
     </Card>
@@ -743,12 +931,17 @@ function DemoOrderDirectory({ version, pickup }) {
     setPending(true);
     try {
       if (pickup) {
-        await api(`/api/pickup/demo-orders/${order.id}/collect`, { code: code.trim().toUpperCase() });
+        await api(`/api/pickup/demo-orders/${order.id}/collect`, {
+          code: code.trim().toUpperCase(),
+        });
         setCode("");
         setNotice("Demo order updated: Collected.");
         refresh();
       } else {
-        const result = await api(`/api/admin/demo-orders/${order.id}/collection-code`, {});
+        const result = await api(
+          `/api/admin/demo-orders/${order.id}/collection-code`,
+          {},
+        );
         setIssuedCode(result.code);
       }
     } catch (error) {
@@ -775,48 +968,107 @@ function DemoOrderDirectory({ version, pickup }) {
   }
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted-foreground">Sample fulfilment activity. No payment was collected.</p>
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-      {error && <p role="alert" className="text-sm">{error}</p>}
-      <Region heading="Demo orders" path={pickup ? "/api/pickup/demo-orders" : "/api/admin/demo-orders"} version={version}>
+      <p className="text-sm text-muted-foreground">
+        Sample fulfilment activity. No payment was collected.
+      </p>
+      {notice && (
+        <p role="status" className="text-sm">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm">
+          {error}
+        </p>
+      )}
+      <Region
+        heading="Demo orders"
+        path={pickup ? "/api/pickup/demo-orders" : "/api/admin/demo-orders"}
+        version={version}
+      >
         {(rows, refresh) => {
           const order = rows.find((row) => row.id === selected);
           return (
             <div className="grid gap-4">
-              <RecordList rows={rows} columns={demoOrderColumns} label="Demo orders"
-                selected={selected} onSelect={pending ? undefined : (id) => {
-                  setSelected(id); setError(""); setNotice(""); setCode(""); setIssuedCode("");
-                }} />
+              <RecordList
+                rows={rows}
+                columns={demoOrderColumns}
+                label="Demo orders"
+                selected={selected}
+                onSelect={
+                  pending
+                    ? undefined
+                    : (id) => {
+                        setSelected(id);
+                        setError("");
+                        setNotice("");
+                        setCode("");
+                        setIssuedCode("");
+                      }
+                }
+              />
               {order && (
                 <div className="grid gap-2">
-                  <p className="text-sm">{order.size ?? "One size"} · Quantity {order.quantity} · {order.pickup_site}</p>
+                  <p className="text-sm">
+                    {order.size ?? "One size"} · Quantity {order.quantity} ·{" "}
+                    {order.pickup_site}
+                  </p>
                   {!pickup && ["queued", "packed"].includes(order.stage) && (
                     <div>
-                      <Button type="button" size="sm" disabled={pending}
-                        onClick={() => void advance(order,refresh)}>
-                        {order.stage === "queued" ? "Mark packed" : "Mark ready for pickup"}
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => void advance(order, refresh)}
+                      >
+                        {order.stage === "queued"
+                          ? "Mark packed"
+                          : "Mark ready for pickup"}
                       </Button>
                     </div>
                   )}
-                  {order.stage === "ready_for_pickup" && (
-                    pickup ? (
-                      <form className="grid gap-2" onSubmit={(event) => {
-                        event.preventDefault();
-                        void collection(order,refresh);
-                      }}>
+                  {order.stage === "ready_for_pickup" &&
+                    (pickup ? (
+                      <form
+                        className="grid gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void collection(order, refresh);
+                        }}
+                      >
                         <label className="grid gap-2 text-sm">
                           Demo collection code
-                          <Input value={code} onChange={(event) => setCode(event.target.value)}
-                            maxLength={43} autoComplete="off" required disabled={pending} />
+                          <Input
+                            value={code}
+                            onChange={(event) => setCode(event.target.value)}
+                            maxLength={43}
+                            autoComplete="off"
+                            required
+                            disabled={pending}
+                          />
                         </label>
-                        <div><Button type="submit" size="sm" disabled={pending || !code.trim()}>
-                          Collect demo order
-                        </Button></div>
+                        <div>
+                          <Button
+                            type="submit"
+                            size="sm"
+                            disabled={pending || !code.trim()}
+                          >
+                            Collect demo order
+                          </Button>
+                        </div>
                       </form>
                     ) : (
                       <div className="grid gap-2">
-                        <div><Button type="button" size="sm" disabled={pending}
-                          onClick={() => void collection(order,refresh)}>Generate demo collection code</Button></div>
+                        <div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => void collection(order, refresh)}
+                          >
+                            Generate demo collection code
+                          </Button>
+                        </div>
                         {issuedCode && (
                           <label className="grid gap-2 text-sm">
                             Demo collection code (valid for five minutes)
@@ -824,9 +1076,19 @@ function DemoOrderDirectory({ version, pickup }) {
                           </label>
                         )}
                       </div>
-                    )
+                    ))}
+                  {error && (
+                    <div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={refresh}
+                      >
+                        Reload orders
+                      </Button>
+                    </div>
                   )}
-                  {error && <div><Button type="button" size="sm" variant="outline" onClick={refresh}>Reload orders</Button></div>}
                 </div>
               )}
             </div>
@@ -838,87 +1100,87 @@ function DemoOrderDirectory({ version, pickup }) {
 }
 
 const demoOrderColumns = [
-  { key: "id", title: "Demo reference", render: (row) => `Demo ${row.id.slice(-8).toUpperCase()}` },
+  {
+    key: "id",
+    title: "Demo reference",
+    render: (row) => `Demo ${row.id.slice(-8).toUpperCase()}`,
+  },
   { key: "product_name", title: "Product" },
   { key: "retailer", title: "Retailer" },
-  { key: "stage", title: "Stage", render: (row) => (
-    <Badge variant={["ready_for_pickup", "collected"].includes(row.stage) ? "success-light" : "secondary"}>
-      {demoStageLabel[row.stage]}
-    </Badge>
-  ) },
+  {
+    key: "stage",
+    title: "Stage",
+    render: (row) => (
+      <Badge
+        variant={
+          ["ready_for_pickup", "collected"].includes(row.stage)
+            ? "success-light"
+            : "secondary"
+        }
+      >
+        {demoStageLabel[row.stage]}
+      </Badge>
+    ),
+  },
 ];
 
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
-  const [saved, setSaved] = useState("");
+  const retailerPath = "/api/admin/retailers";
   return (
-    <>
-      {saved && <p role="status" className="text-sm">{saved}</p>}
-      <Region heading="Retailers" path="/api/admin/retailers" version={version}>
-        {(rows, refresh) => {
-          const retailer = rows.find((row) => row.id === selected);
-          return (
-            <div className="grid gap-4">
-              <RecordList rows={rows} columns={retailerColumns} label="Retailers"
-                selected={selected} onSelect={(id) => { setSaved(""); setSelected(id); }} />
-              {retailer?.name_editable && (
-                <RetailerNameForm key={retailer.id + retailer.display_name} retailer={retailer}
-                  onCancel={() => setSelected(null)}
-                  onSaved={(name) => {
-                    setSelected(null);
-                    setSaved(`Retailer name saved: ${name}`);
-                    refresh();
-                  }}
-                />
-              )}
-              {retailer && !retailer.name_editable && (
-                <p className="text-sm text-muted-foreground">Only sample retailer names can be edited here.</p>
-              )}
-            </div>
-          );
-        }}
-      </Region>
-    </>
-  );
-}
-
-function RetailerNameForm({ retailer, onSaved, onCancel }) {
-  const [name, setName] = useState(retailer.display_name.slice("Sample | ".length));
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-  async function save(event) {
-    event.preventDefault();
-    setError("");
-    setPending(true);
-    try {
-      const result = await api(`/api/admin/retailers/${retailer.id}/name`, {
-        name: name.trim(),
-        expectedName: retailer.display_name,
-      });
-      onSaved(result.display_name);
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <form className="grid gap-3" onSubmit={save}>
-      <label className="grid gap-2 text-sm">
-        Sample retailer name
-        <Input name="retailer-name" value={name} maxLength={72} required
-          disabled={pending} onChange={(event) => setName(event.target.value)} />
-      </label>
-      {error && <p role="alert" className="text-sm">{error}</p>}
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending || !name.trim() || name.includes("|")}>
-          {pending ? "Saving…" : "Save name"}
-        </Button>
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    <Region heading="Retailers" path={retailerPath} version={version}>
+      {(rows, _refresh, updateRows) => {
+        const retailer = rows.find((row) => row.id === selected);
+        return (
+          <div className="grid gap-4">
+            <RecordList
+              rows={rows}
+              columns={retailerColumns}
+              label="Retailers"
+              selected={selected}
+              onSelect={setSelected}
+            />
+            {retailer?.name_editable && (
+              <SampleNameForm
+                key={retailer.id}
+                subject="retailer"
+                record={{ id: retailer.id, name: retailer.display_name }}
+                save={async (body) => {
+                  const saved = await api(
+                    retailerPath + "/" + retailer.id + "/name",
+                    body,
+                  );
+                  return { id: saved.id, name: saved.display_name };
+                }}
+                read={async () => {
+                  const current = (await api(retailerPath)).find(
+                    ({ id }) => id === retailer.id,
+                  );
+                  return current?.name_editable
+                    ? { id: current.id, name: current.display_name }
+                    : null;
+                }}
+                reconcile={(current) =>
+                  updateRows((previous) =>
+                    previous.map((row) =>
+                      row.id === current.id
+                        ? { ...row, display_name: current.name }
+                        : row,
+                    ),
+                  )
+                }
+                onCancel={() => setSelected(null)}
+              />
+            )}
+            {retailer && !retailer.name_editable && (
+              <p className="text-sm text-muted-foreground">
+                Only sample retailer names can be edited here.
+              </p>
+            )}
+          </div>
+        );
+      }}
+    </Region>
   );
 }
 
@@ -970,7 +1232,11 @@ const auditColumns = [
 
 function OverviewCounts({ version }) {
   return (
-    <Region heading="Marketplace activity" path="/api/admin/overview" version={version}>
+    <Region
+      heading="Marketplace activity"
+      path="/api/admin/overview"
+      version={version}
+    >
       {(counts) => (
         <div className="grid gap-4">
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -1002,13 +1268,18 @@ function OverviewCounts({ version }) {
               ].map(([label, count]) => (
                 <div className="grid gap-1" key={label}>
                   <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="text-sm font-semibold tabular-nums">{count}</dd>
+                  <dd className="text-sm font-semibold tabular-nums">
+                    {count}
+                  </dd>
                 </div>
               ))}
             </dl>
           </div>
           <p className="text-xs text-muted-foreground">
-            Refreshed <time dateTime={counts.refreshedAt}>{auditDate.format(new Date(counts.refreshedAt))}</time>
+            Refreshed{" "}
+            <time dateTime={counts.refreshedAt}>
+              {auditDate.format(new Date(counts.refreshedAt))}
+            </time>
           </p>
         </div>
       )}
@@ -1063,13 +1334,19 @@ function OverviewLinks({ title, icon, links, navigate }) {
 
 function WorkspaceToaster() {
   const { resolvedTheme } = useTheme();
-  return <Toaster theme={resolvedTheme} closeButton visibleToasts={1}
-    toastOptions={{ closeButtonAriaLabel: "Dismiss notification" }}
-    style={{
-      "--normal-bg": "hsl(var(--popover))",
-      "--normal-text": "hsl(var(--popover-foreground))",
-      "--normal-border": "hsl(var(--border))",
-    }} />;
+  return (
+    <Toaster
+      theme={resolvedTheme}
+      closeButton
+      visibleToasts={1}
+      toastOptions={{ closeButtonAriaLabel: "Dismiss notification" }}
+      style={{
+        "--normal-bg": "hsl(var(--popover))",
+        "--normal-text": "hsl(var(--popover-foreground))",
+        "--normal-border": "hsl(var(--border))",
+      }}
+    />
+  );
 }
 
 createRoot(document.getElementById("root")).render(

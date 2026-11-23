@@ -6,8 +6,17 @@ import { useRetryAfter } from "./useRetryAfter";
 
 const samplePrefix = "Sample | ";
 
-export function SampleNameForm({ product, save, read, reconcile }) {
-  const [name, setName] = useState(product.name.replace(/^Sample \| /, ""));
+export function SampleNameForm({
+  record,
+  subject = "product",
+  save,
+  read,
+  reconcile,
+  onCancel,
+}) {
+  const retailer = subject === "retailer";
+  const maxLength = retailer ? 72 : 80;
+  const [name, setName] = useState(record.name.replace(/^Sample \| /, ""));
   const [failure, setFailure] = useState(null);
   const [busy, setBusy] = useState("");
   const [review, setReview] = useState(false);
@@ -17,13 +26,14 @@ export function SampleNameForm({ product, save, read, reconcile }) {
   const notice = useRef(null);
   const errorId = useId();
   const draft = samplePrefix + name.trim();
+  const valid = Boolean(name.trim()) && (!retailer || !name.includes("|"));
   const requiresRead =
     failure?.outcomeUnknown || [401, 409].includes(failure?.status);
 
   useEffect(() => {
     if (!failure) return;
     if (failure.fieldErrors?.name)
-      form.current?.elements.namedItem("product-name")?.focus();
+      form.current?.elements.namedItem("sample-record-name")?.focus();
     else notice.current?.focus();
   }, [failure]);
 
@@ -34,16 +44,16 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       requiresRead ||
       coolingDown ||
       [403, 404].includes(failure?.status) ||
-      !name.trim() ||
-      draft === product.name
+      !valid ||
+      draft === record.name
     )
       return;
     lock.current = true;
     setBusy("Saving…");
     setFailure(null);
     try {
-      const result = await save({ name, expectedName: product.name });
-      if (result.id !== product.id || result.name !== draft) {
+      const result = await save({ name, expectedName: record.name });
+      if (result.id !== record.id || result.name !== draft) {
         setFailure({
           outcomeUnknown: true,
           message:
@@ -53,10 +63,15 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       }
       reconcile(result);
       setReview(false);
-      form.current?.elements.namedItem("product-name")?.focus();
-      toast.success("Sample product name saved.", {
-        id: "sample-name-" + product.id,
-      });
+      form.current?.elements.namedItem("sample-record-name")?.focus();
+      toast.success(
+        retailer
+          ? "Retailer name saved: " + result.name
+          : "Sample product name saved.",
+        {
+          id: "sample-" + subject + "-name-" + record.id,
+        },
+      );
     } catch (error) {
       setFailure(error);
     } finally {
@@ -73,7 +88,7 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       const current = await read();
       if (!current) {
         setFailure({
-          message: "This product is no longer available for editing.",
+          message: "This " + subject + " is no longer available for editing.",
           status: 404,
         });
         return;
@@ -81,11 +96,12 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       reconcile(current);
       setFailure(null);
       setReview(true);
-      form.current?.elements.namedItem("product-name")?.focus();
+      form.current?.elements.namedItem("sample-record-name")?.focus();
     } catch (error) {
       setFailure({
         status: error.status,
         outcomeUnknown: true,
+        retryAt: error.retryAt,
         message:
           error.status === 401
             ? error.message
@@ -97,20 +113,24 @@ export function SampleNameForm({ product, save, read, reconcile }) {
     }
   }
 
-  const fieldError = failure?.fieldErrors?.name;
+  const fieldError =
+    failure?.fieldErrors?.name ??
+    (retailer && name.includes("|")
+      ? "Remove vertical bars from the retailer name."
+      : undefined);
   return (
     <form ref={form} className="grid gap-3" onSubmit={submit}>
       <label className="grid gap-2 text-sm">
-        Product name
+        {retailer ? "Sample retailer name" : "Product name"}
         <Input
-          name="product-name"
+          name="sample-record-name"
           value={name}
           onChange={(event) => {
             setName(event.target.value);
             if (fieldError) setFailure(null);
           }}
           readOnly={Boolean(busy)}
-          maxLength={80}
+          maxLength={maxLength}
           required
           aria-invalid={fieldError ? true : undefined}
           aria-describedby={fieldError ? errorId : undefined}
@@ -145,11 +165,11 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       )}
       {review && (
         <p className="text-sm" role="status">
-          {draft === product.name ? (
-            "The current product name matches your draft."
+          {draft === record.name ? (
+            "The current " + subject + " name matches your draft."
           ) : (
             <>
-              Current saved name is <strong>{product.name}</strong>. Review it
+              Current saved name is <strong>{record.name}</strong>. Review it
               before saving your draft.
             </>
           )}
@@ -168,8 +188,8 @@ export function SampleNameForm({ product, save, read, reconcile }) {
             coolingDown ||
             failure?.status === 403 ||
             failure?.status === 404 ||
-            !name.trim() ||
-            draft === product.name
+            !valid ||
+            draft === record.name
           }
         >
           {busy === "Saving…"
@@ -178,12 +198,23 @@ export function SampleNameForm({ product, save, read, reconcile }) {
               ? "Save reviewed name"
               : "Save name"}
         </Button>
-        {requiresRead && (
+        {onCancel && (
           <Button
             type="button"
             size="sm"
             variant="outline"
             disabled={Boolean(busy)}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        )}
+        {requiresRead && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={Boolean(busy) || coolingDown}
             onClick={checkCurrent}
           >
             {busy === "Checking current name…" ? busy : "Check current name"}

@@ -129,14 +129,13 @@ export function WorkspaceShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { resolvedTheme } = useTheme();
-  const available = sections[workspace].filter(
-    ([path]) => path === "demo-orders"
+  const available = sections[workspace].filter(([path]) =>
+    path === "demo-orders"
       ? role === "pickup_operator" || canReadPartnerDirectories(role)
-      : !["retailers", "centres", "catalogue"].includes(path) || canReadPartnerDirectories(role),
+      : !["retailers", "centres", "catalogue"].includes(path) ||
+        canReadPartnerDirectories(role),
   );
-  const active = [...available, settings].find(
-    ([path]) => path === section,
-  );
+  const active = [...available, settings].find(([path]) => path === section);
   const [, , , heading, description] = active ?? [
     "",
     "",

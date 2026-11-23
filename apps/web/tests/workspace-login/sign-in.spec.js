@@ -146,31 +146,58 @@ async function mockApi(page, state) {
       if (path === "/api/orders") return reply(200, state.orders ?? []);
       if (path === "/api/admin/audit") return reply(200, state.events ?? []);
       if (path === "/api/admin/retailers")
-        return reply(200, [{ id: "fixture-retailer", display_name: state.retailerName ?? "Sample | Fixture retailer", pickup_site: "Fixture centre", name_editable: true }]);
+        return reply(200, [
+          {
+            id: "fixture-retailer",
+            display_name: state.retailerName ?? "Sample | Fixture retailer",
+            pickup_site: "Fixture centre",
+            name_editable: true,
+          },
+        ]);
       if (path === "/api/admin/retailers/fixture-retailer/name") {
         state.rename = request.postDataJSON();
         state.retailerName = `Sample | ${state.rename.name}`;
-        return reply(200, { id: "fixture-retailer", display_name: state.retailerName });
+        return reply(200, {
+          id: "fixture-retailer",
+          display_name: state.retailerName,
+        });
       }
       if (path === "/api/admin/pickup-sites")
         return reply(200, [{ id: "fixture-centre", name: "Fixture centre" }]);
-      if (path === "/api/admin/demo-orders") return reply(200, [{
-        id: "fixture-order", stage: state.demoStage ?? "queued", product_name: "Sample tee",
-        retailer: "Sample retailer", pickup_site: "Sample centre", quantity: 1, size: "M",
-      }]);
+      if (path === "/api/admin/demo-orders")
+        return reply(200, [
+          {
+            id: "fixture-order",
+            stage: state.demoStage ?? "queued",
+            product_name: "Sample tee",
+            retailer: "Sample retailer",
+            pickup_site: "Sample centre",
+            quantity: 1,
+            size: "M",
+          },
+        ]);
       if (path === "/api/admin/demo-orders/fixture-order/stage") {
         state.demoAction = request.postDataJSON().action;
-        state.demoStage = state.demoAction === "pack" ? "packed" : "ready_for_pickup";
+        state.demoStage =
+          state.demoAction === "pack" ? "packed" : "ready_for_pickup";
         return reply(200, { id: "fixture-order", stage: state.demoStage });
       }
       if (path === "/api/admin/demo-pickup-operator") {
         state.provisioned = Object.keys(request.postDataJSON()).join(",");
         return reply(201, { role: "pickup_operator" });
       }
-      if (path === "/api/pickup/demo-orders") return reply(200, [{
-        id: "fixture-order", stage: state.pickupStage ?? "ready_for_pickup", product_name: "Sample tee",
-        retailer: "Sample retailer", pickup_site: "Sample centre", quantity: 1, size: "M",
-      }]);
+      if (path === "/api/pickup/demo-orders")
+        return reply(200, [
+          {
+            id: "fixture-order",
+            stage: state.pickupStage ?? "ready_for_pickup",
+            product_name: "Sample tee",
+            retailer: "Sample retailer",
+            pickup_site: "Sample centre",
+            quantity: 1,
+            size: "M",
+          },
+        ]);
       if (path === "/api/pickup/demo-orders/fixture-order/collect") {
         state.collection = request.postDataJSON().code;
         state.pickupStage = "collected";
@@ -178,44 +205,146 @@ async function mockApi(page, state) {
       }
       if (path === "/api/admin/demo-orders/fixture-order/collection-code")
         return reply(200, { code: `2000000000.${"A".repeat(32)}` });
-      if (path === "/api/admin/overview") return reply(200, {
-        refreshedAt: "2026-11-23T08:00:00Z", retailers: 4, pickupCentres: 3,
-        products: 24, publishedProducts: 0, variants: 72, outOfStockVariants: 2, realOrders: 0,
-        auditEvents: 3, demoOrders: { total: 12, queued: 4, packed: 4, readyForPickup: 3, collected: 1 },
-      });
-      if (path === "/api/admin/system-health") return reply(200, {
-        checkedAt: "2026-11-23T08:00:00Z",
-        ready: true, revision: null, uploadsAvailable: true, pool: { total: 3, idle: 2, waiting: 0 },
-        database: { version: "18.7", latencyMs: 7, bytes: "8388608", migration: "007_demo_collections.sql",
-          outOfStockVariants: 2, olderOpenDemoOrders: 1 },
-        requests: { since: "2026-11-23T07:00:00Z", total: 80, clientErrors: 2, serverErrors: 0, slow: 0 },
-      });
-      if (path === "/api/admin/sample-catalogue") return reply(200, [{
-        id:"fixture-product",name:state.catalogueName ?? "Sample tee",retailer:"Sample retailer",
-        base_minor:state.baseMinor ?? 1000,markup_minor:200,variants:[{id:"fixture-variant",size:"M",stock:state.stock ?? 2,stockVersion:state.stockVersion ?? "1"}],
-      }]);
+      if (path === "/api/admin/overview")
+        return reply(200, {
+          refreshedAt: "2026-11-23T08:00:00Z",
+          retailers: 4,
+          pickupCentres: 3,
+          products: 24,
+          publishedProducts: 0,
+          variants: 72,
+          outOfStockVariants: 2,
+          realOrders: 0,
+          auditEvents: 3,
+          demoOrders: {
+            total: 12,
+            queued: 4,
+            packed: 4,
+            readyForPickup: 3,
+            collected: 1,
+          },
+        });
+      if (path === "/api/admin/system-health")
+        return reply(200, {
+          checkedAt: "2026-11-23T08:00:00Z",
+          ready: true,
+          revision: null,
+          uploadsAvailable: true,
+          pool: { total: 3, idle: 2, waiting: 0 },
+          database: {
+            version: "18.7",
+            latencyMs: 7,
+            bytes: "8388608",
+            migration: "007_demo_collections.sql",
+            outOfStockVariants: 2,
+            olderOpenDemoOrders: 1,
+          },
+          requests: {
+            since: "2026-11-23T07:00:00Z",
+            total: 80,
+            clientErrors: 2,
+            serverErrors: 0,
+            slow: 0,
+          },
+        });
+      if (path === "/api/admin/sample-catalogue")
+        return reply(200, [
+          {
+            id: "fixture-product",
+            name: state.catalogueName ?? "Sample tee",
+            retailer: "Sample retailer",
+            base_minor: state.baseMinor ?? 1000,
+            markup_minor: 200,
+            variants: [
+              {
+                id: "fixture-variant",
+                size: "M",
+                stock: state.stock ?? 2,
+                stockVersion: state.stockVersion ?? "1",
+              },
+            ],
+          },
+        ]);
       if (path === "/api/admin/sample-catalogue/fixture-product/name") {
         state.nameRequests = (state.nameRequests ?? 0) + 1;
         await state.nameHold;
-        if (state.nameInvalid) return reply(400, { error: "invalid_input", fieldErrors: { name: "Use a different name." } });
+        if (state.nameRateLimited)
+          return route.fulfill({
+            status: 429,
+            headers: {
+              ...headers,
+              "retry-after": "2",
+              "access-control-expose-headers": "Retry-After",
+            },
+            json: { error: "rate_limited" },
+          });
+        if (state.nameInvalid)
+          return reply(400, {
+            error: "invalid_input",
+            fieldErrors: { name: "Use a different name." },
+          });
         if (state.nameConflict) {
           state.catalogueName = "Sample | Changed elsewhere";
           return reply(409, { code: "sample_product_name_changed" });
         }
         state.catalogueName = `Sample | ${request.postDataJSON().name}`;
         if (state.nameOffline) return route.abort("internetdisconnected");
-        return reply(200,{id:"fixture-product",name:state.catalogueName});
+        return reply(200, { id: "fixture-product", name: state.catalogueName });
       }
-      if (path === "/api/admin/sample-catalogue/fixture-product/variants/fixture-variant/stock") {
+      if (
+        path ===
+        "/api/admin/sample-catalogue/fixture-product/variants/fixture-variant/stock"
+      ) {
         state.stockEdit = request.postDataJSON();
         state.stock = state.stockEdit.stock;
         state.stockVersion = "2";
-        return reply(200, { id: "fixture-variant", stock: state.stock, stockVersion: state.stockVersion });
+        return reply(200, {
+          id: "fixture-variant",
+          stock: state.stock,
+          stockVersion: state.stockVersion,
+        });
       }
       if (path === "/api/admin/sample-catalogue/fixture-product/base-price") {
         state.priceEdit = request.postDataJSON();
         state.baseMinor = state.priceEdit.baseMinor;
-        return reply(200,{id:"fixture-product",base_minor:state.baseMinor});
+        return reply(200, {
+          id: "fixture-product",
+          base_minor: state.baseMinor,
+        });
+      }
+      if (path === "/api/admin/staff-access")
+        return reply(200, {
+          assignments: state.staffRevoked
+            ? []
+            : [
+                {
+                  id: "fixture-staff",
+                  name: "Fixture staff",
+                  role: "pickup_operator",
+                  scopeName: "First centre",
+                  scopeId: "first",
+                  version: "1",
+                },
+              ],
+          centres: [
+            { id: "first", name: "First centre" },
+            { id: "second", name: "Second centre" },
+          ],
+          retailers: [],
+        });
+      if (path === "/api/admin/staff-access/fixture-staff") {
+        const input = request.postDataJSON();
+        state.staffChange = input;
+        if (input.role === "revoke") {
+          state.staffRevoked = true;
+          return reply(200, { id: "fixture-staff", revoked: true });
+        }
+        return reply(200, {
+          id: "fixture-staff",
+          role: input.role,
+          scopeId: input.scopeId,
+          version: "2",
+        });
       }
       if (path === "/api/admin/access-summary")
         return reply(200, [{ id: "superadmin", assignments: 3 }]);
@@ -395,28 +524,29 @@ for (const theme of ["light", "dark"]) {
       exact: true,
     });
     await link.hover();
-    const contrast = () => link.evaluate((element) => {
-      const style = getComputedStyle(element);
-      const values = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
-      const luminance = (color) =>
-        values(color)
-          .map((channel) => {
-            const normalized = channel / 255;
-            return normalized <= 0.04045
-              ? normalized / 12.92
-              : ((normalized + 0.055) / 1.055) ** 2.4;
-          })
-          .reduce(
-            (sum, channel, index) =>
-              sum + channel * [0.2126, 0.7152, 0.0722][index],
-            0,
-          );
-      const levels = [
-        luminance(style.color),
-        luminance(style.backgroundColor),
-      ].sort((a, b) => b - a);
-      return (levels[0] + 0.05) / (levels[1] + 0.05);
-    });
+    const contrast = () =>
+      link.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const values = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
+        const luminance = (color) =>
+          values(color)
+            .map((channel) => {
+              const normalized = channel / 255;
+              return normalized <= 0.04045
+                ? normalized / 12.92
+                : ((normalized + 0.055) / 1.055) ** 2.4;
+            })
+            .reduce(
+              (sum, channel, index) =>
+                sum + channel * [0.2126, 0.7152, 0.0722][index],
+              0,
+            );
+        const levels = [
+          luminance(style.color),
+          luminance(style.backgroundColor),
+        ].sort((a, b) => b - a);
+        return (levels[0] + 0.05) / (levels[1] + 0.05);
+      });
     await expect.poll(contrast).toBeGreaterThan(4.5);
     const empty = page.getByText("No orders to display", { exact: true });
     const card = empty.locator("xpath=ancestor::*[@data-slot='card'][1]");
@@ -525,13 +655,21 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   } else {
     await page.getByRole("button", { name: "Ready for pickup" }).click();
     expect(state.fulfillment).toEqual({ action: "ready" });
-    await expect(nav.getByRole("link", { name: "Retailers", exact: true })).toHaveCount(0);
+    await expect(
+      nav.getByRole("link", { name: "Retailers", exact: true }),
+    ).toHaveCount(0);
     await nav.getByRole("link", { name: "Demo orders", exact: true }).click();
     await page.getByRole("button", { name: /Demo RE-ORDER/i }).click();
     const fixtureCode = `2000000000.${"A".repeat(32)}`;
-    await page.getByLabel("Demo collection code", { exact: true }).fill(fixtureCode);
-    await page.getByRole("button", { name: "Collect demo order", exact: true }).click();
-    await expect(page.getByText("Demo order updated: Collected.", { exact: true })).toBeVisible();
+    await page
+      .getByLabel("Demo collection code", { exact: true })
+      .fill(fixtureCode);
+    await page
+      .getByRole("button", { name: "Collect demo order", exact: true })
+      .click();
+    await expect(
+      page.getByText("Demo order updated: Collected.", { exact: true }),
+    ).toBeVisible();
     expect(state.collection).toBe(fixtureCode);
     state.account = "admin";
     await page.goto("/");
@@ -543,52 +681,143 @@ test("restored dashboard navigation uses the role's live data panels", async ({
     })
     .click();
   await expect(
-    page.getByRole("cell", { name: control ? "3" : "Sample | Fixture retailer", exact: true }),
+    page.getByRole("cell", {
+      name: control ? "3" : "Sample | Fixture retailer",
+      exact: true,
+    }),
   ).toBeVisible();
   if (control) {
-    await page.getByLabel("New operator password", { exact: true }).fill(`test-only-${Date.now()}`);
-    await page.getByRole("button", { name: "Create pickup operator", exact: true }).click();
-    await expect(page.getByText("The Avondale demo pickup operator is ready to sign in.", { exact: true })).toBeVisible();
+    await page
+      .getByLabel("New operator password", { exact: true })
+      .fill(`test-only-${Date.now()}`);
+    await page
+      .getByRole("button", { name: "Create pickup operator", exact: true })
+      .click();
+    await expect(
+      page.getByText("The Avondale demo pickup operator is ready to sign in.", {
+        exact: true,
+      }),
+    ).toBeVisible();
     expect(state.provisioned).toBe("password");
     await nav.getByRole("link", { name: "Retailers", exact: true }).click();
   }
-  await page.getByRole("button", { name: "Sample | Fixture retailer", exact: true }).click();
-  await page.getByLabel("Sample retailer name").fill("Updated fixture retailer");
+  await page
+    .getByRole("button", { name: "Sample | Fixture retailer", exact: true })
+    .click();
+  await page
+    .getByLabel("Sample retailer name")
+    .fill("Updated fixture retailer");
   await page.getByRole("button", { name: "Save name", exact: true }).click();
-  await expect(page.getByText("Retailer name saved: Sample | Updated fixture retailer", { exact: true })).toBeVisible();
-  expect(state.rename).toEqual({ expectedName: "Sample | Fixture retailer", name: "Updated fixture retailer" });
+  await expect(
+    page.getByText("Retailer name saved: Sample | Updated fixture retailer", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(state.rename).toEqual({
+    expectedName: "Sample | Fixture retailer",
+    name: "Updated fixture retailer",
+  });
   await nav.getByRole("link", { name: "Demo orders", exact: true }).click();
   await page.getByRole("button", { name: /Demo RE-ORDER/i }).click();
   await page.getByRole("button", { name: "Mark packed", exact: true }).click();
-  await expect(page.getByText("Demo order updated: Packed.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Demo order updated: Packed.", { exact: true }),
+  ).toBeVisible();
   expect(state.demoAction).toBe("pack");
   if (control) {
-    await page.getByRole("button", { name: "Mark ready for pickup", exact: true }).click();
-    await page.getByRole("button", { name: "Generate demo collection code", exact: true }).click();
-    await expect(page.getByLabel("Demo collection code (valid for five minutes)")).toHaveValue(`2000000000.${"A".repeat(32)}`);
+    await page
+      .getByRole("button", { name: "Mark ready for pickup", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Generate demo collection code",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByLabel("Demo collection code (valid for five minutes)"),
+    ).toHaveValue(`2000000000.${"A".repeat(32)}`);
   }
-  await nav.getByRole("link", { name:"Sample catalogue",exact:true }).click();
-  await page.getByRole("button",{name:"Sample tee",exact:true}).click();
-  await page.getByLabel("Base price (USD)",{exact:true}).fill("12.50");
-  await page.getByRole("button",{name:"Save base price",exact:true}).click();
-  await expect(page.getByText("Sample product base price saved.",{exact:true})).toBeVisible();
-  expect(state.priceEdit).toEqual({baseMinor:1250,expectedBaseMinor:1000});
+  await nav
+    .getByRole("link", { name: "Sample catalogue", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Sample tee", exact: true }).click();
+  await page.getByLabel("Base price (USD)", { exact: true }).fill("12.50");
+  await page
+    .getByRole("button", { name: "Save base price", exact: true })
+    .click();
+  await expect(
+    page.getByText("Sample product base price saved.", { exact: true }),
+  ).toBeVisible();
+  expect(state.priceEdit).toEqual({ baseMinor: 1250, expectedBaseMinor: 1000 });
   await page.getByRole("combobox", { name: "Stock variant" }).click();
   await page.getByRole("option", { name: "M", exact: true }).click();
   await page.getByLabel("New stock count").fill("6");
   await page.getByRole("combobox", { name: "Adjustment reason" }).click();
   await page.getByRole("option", { name: "Stock recount" }).click();
   await page.getByRole("button", { name: "Save stock", exact: true }).click();
-  await expect(page.getByText("Variant stock saved.", { exact: true })).toBeVisible();
-  expect(state.stockEdit).toEqual({ stock: 6, expectedVersion: "1", reason: "recount" });
-  await page.getByLabel("Product name", { exact: true }).fill("Renamed fixture tee");
+  await expect(
+    page.getByText("Variant stock saved.", { exact: true }),
+  ).toBeVisible();
+  expect(state.stockEdit).toEqual({
+    stock: 6,
+    expectedVersion: "1",
+    reason: "recount",
+  });
+  await page
+    .getByLabel("Product name", { exact: true })
+    .fill("Renamed fixture tee");
   await page.getByRole("button", { name: "Save name", exact: true }).click();
-  await expect(page.getByText("Sample product name saved.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sample | Renamed fixture tee", exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Sample product name saved.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Sample | Renamed fixture tee",
+      exact: true,
+    }),
+  ).toBeVisible();
+  if (control) {
+    await nav
+      .getByRole("link", { name: "Role assignments", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Fixture staff", exact: true })
+      .click();
+    await page.getByRole("combobox", { name: "Staff scope" }).click();
+    await page.getByRole("option", { name: "Second centre" }).click();
+    await page.getByRole("button", { name: "Save assignment" }).click();
+    await expect(page.getByText("Staff assignment saved.")).toBeVisible();
+    expect(state.staffChange).toEqual({
+      role: "pickup_operator",
+      scopeId: "second",
+      expectedVersion: "1",
+    });
+    await page.getByRole("button", { name: "Revoke staff access" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Cancel" })
+      .click();
+    expect(state.staffRevoked).toBeUndefined();
+    await page.getByRole("button", { name: "Revoke staff access" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Revoke access" })
+      .click();
+    await expect(page.getByText("Staff access revoked.")).toBeVisible();
+    await expect(page.getByText("No scoped staff assignments")).toBeVisible();
+    expect(state.staffChange).toEqual({ role: "revoke", expectedVersion: "2" });
+  }
   if (!control) {
-    await nav.getByRole("link", { name: "Pickup Centres", exact: true }).click();
-    await expect(page.getByRole("cell", { name: "Fixture centre", exact: true })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Invitations", exact: true })).toHaveCount(0);
+    await nav
+      .getByRole("link", { name: "Pickup Centres", exact: true })
+      .click();
+    await expect(
+      page.getByRole("cell", { name: "Fixture centre", exact: true }),
+    ).toBeVisible();
+    await expect(
+      nav.getByRole("link", { name: "Invitations", exact: true }),
+    ).toHaveCount(0);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
@@ -929,18 +1158,38 @@ for (const [width, height, size] of [
   });
 }
 
-
-test("product rename keeps the draft through validation, conflicts and an ambiguous response", async ({ page }, info) => {
-  const state = { account: info.project.name === "control" ? "superadmin" : "admin", nameInvalid: true };
+test("product rename keeps the draft through validation, conflicts and an ambiguous response", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    nameInvalid: true,
+  };
   await mockApi(page, state);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((theme) => localStorage.setItem("shopsure-ui-theme", theme),
-    info.project.name === "control" ? "dark" : "light");
+  await page.addInitScript(
+    (theme) => localStorage.setItem("shopsure-ui-theme", theme),
+    info.project.name === "control" ? "dark" : "light",
+  );
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Marketplace activity" })).toBeVisible();
-  await expect(page.getByText("Real orders", { exact: true }).locator("..").getByText("0", { exact: true })).toBeVisible();
-  await expect(page.getByText("Collected", { exact: true }).locator("..").getByText("1", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Sample catalogue", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Marketplace activity" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText("Real orders", { exact: true })
+      .locator("..")
+      .getByText("0", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText("Collected", { exact: true })
+      .locator("..")
+      .getByText("1", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Sample catalogue", exact: true })
+    .click();
   await page.getByRole("button", { name: "Sample tee", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   const input = page.getByLabel("Product name", { exact: true });
@@ -955,22 +1204,31 @@ test("product rename keeps the draft through validation, conflicts and an ambigu
   await input.press("Enter");
   await expect(page.getByRole("alert")).toContainText("record changed");
   await expect(input).toHaveValue("My reviewed draft");
-  await expect(page.getByRole("button", { name: "Save name", exact: true })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Save name", exact: true }),
+  ).toBeDisabled();
   await expect(page.getByRole("alert")).toBeFocused();
   const audit = await new AxeBuilder({ page })
-    .include('form:has(input[name="product-name"])')
+    .include('form:has(input[name="sample-record-name"])')
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();
   expect(audit.violations).toEqual([]);
   if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
-    await page.screenshot({ path: info.outputPath("rename-conflict.png"), animations: "disabled" });
+    await page.screenshot({
+      path: info.outputPath("rename-conflict.png"),
+      animations: "disabled",
+    });
   }
   await page.getByRole("button", { name: "Check current name" }).click();
-  await expect(page.getByText("Sample | Changed elsewhere", { exact: true }).last()).toBeVisible();
+  await expect(
+    page.getByText("Sample | Changed elsewhere", { exact: true }).last(),
+  ).toBeVisible();
   state.nameConflict = false;
   state.nameOffline = true;
   let release;
-  state.nameHold = new Promise((resolve) => { release = resolve; });
+  state.nameHold = new Promise((resolve) => {
+    release = resolve;
+  });
   await input.press("Enter");
   await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
   await input.press("Enter");
@@ -978,7 +1236,24 @@ test("product rename keeps the draft through validation, conflicts and an ambigu
   await expect(page.getByRole("alert")).toContainText("could not confirm");
   await expect(page.getByText("Sample product name saved.")).toHaveCount(0);
   await page.getByRole("button", { name: "Check current name" }).click();
-  await expect(page.getByText("The current product name matches your draft.")).toBeVisible();
+  await expect(
+    page.getByText("The current product name matches your draft."),
+  ).toBeVisible();
   await expect(input).toHaveValue("My reviewed draft");
   expect(state.nameRequests).toBe(3);
+  state.nameOffline = false;
+  state.nameRateLimited = true;
+  await input.fill("Name after retry delay");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Too many requests");
+  const saveReviewed = page.getByRole("button", { name: "Save reviewed name" });
+  await expect(saveReviewed).toBeDisabled();
+  await expect(input).toHaveValue("Name after retry delay");
+  state.nameRateLimited = false;
+  await expect(saveReviewed).toBeEnabled();
+  await saveReviewed.click();
+  await expect(
+    page.getByText("Sample product name saved.", { exact: true }),
+  ).toBeVisible();
+  expect(state.nameRequests).toBe(5);
 });

@@ -15,7 +15,13 @@ import {
   updateCart,
 } from "./commerce.js";
 import { transaction } from "./db.js";
-import { advanceDemoOrder, collectDemoOrder, createDemoOrder, issueDemoCollectionCode, listDemoOrders } from "./demo-orders.js";
+import {
+  advanceDemoOrder,
+  collectDemoOrder,
+  createDemoOrder,
+  issueDemoCollectionCode,
+  listDemoOrders,
+} from "./demo-orders.js";
 import {
   createAuth,
   HttpError,
@@ -34,6 +40,7 @@ import {
   repriceSampleProduct,
   stockReasons,
 } from "./sample-catalogue.js";
+import { changeStaffAccess, scopedRoles, staffAccess } from "./staff-access.js";
 import { readSystemHealth } from "./system-health.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
@@ -76,8 +83,10 @@ const handoffRedeem = z.strictObject({
 });
 
 function canRenameSampleRetailer(retailer) {
-  return /^d3200000-0000-4000-8000-00000000000[1-3]$/.test(retailer.id) &&
-    retailer.display_name.startsWith("Sample | ");
+  return (
+    /^d3200000-0000-4000-8000-00000000000[1-3]$/.test(retailer.id) &&
+    retailer.display_name.startsWith("Sample | ")
+  );
 }
 
 function validated(schema, value) {
@@ -440,9 +449,14 @@ export function createApp({
   });
   app.get("/api/admin/system-health", async (c) => {
     await identity(c, ["superadmin"]);
-    return c.json(await readSystemHealth({
-      pool, storage, revision: config.APP_REVISION, requests,
-    }));
+    return c.json(
+      await readSystemHealth({
+        pool,
+        storage,
+        revision: config.APP_REVISION,
+        requests,
+      }),
+    );
   });
   app.get("/api/admin/overview", async (c) => {
     await identity(c, admins);
@@ -456,20 +470,37 @@ export function createApp({
        left join shopsure.pickup_sites site on site.id=retailer.pickup_site_id
        order by retailer.display_name, retailer.id limit 100`,
     );
-    return c.json(rows.map((retailer) => ({
-      ...retailer, name_editable: canRenameSampleRetailer(retailer),
-    })));
+    return c.json(
+      rows.map((retailer) => ({
+        ...retailer,
+        name_editable: canRenameSampleRetailer(retailer),
+      })),
+    );
   });
   app.post("/api/admin/retailers/:id/name", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));
-    const { name, expectedName } = await json(c, z.strictObject({
-      name: z.string().trim().min(1).max(72).refine((value) => !/[\r\n\t|]/.test(value)),
-      expectedName: z.string().min(1).max(81),
-    }));
+    const { name, expectedName } = await json(
+      c,
+      z.strictObject({
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(72)
+          .refine((value) => !/[\r\n\t|]/.test(value)),
+        expectedName: z.string().min(1).max(81),
+      }),
+      {
+        name: "Enter 1 to 72 characters without vertical bars, tabs or line breaks.",
+        expectedName: "Check the current retailer name before saving.",
+      },
+    );
     const displayName = `Sample | ${name}`;
     return transaction(pool, async (db) => {
-      const { rows: [retailer] } = await db.query(
+      const {
+        rows: [retailer],
+      } = await db.query(
         "select id,display_name from shopsure.retailers where id=$1 for update",
         [id],
       );
@@ -479,7 +510,10 @@ export function createApp({
         return c.json({ id, display_name: displayName });
       if (retailer.display_name !== expectedName)
         throw new HttpError(409, "retailer_name_changed");
-      await db.query("update shopsure.retailers set display_name=$2 where id=$1", [id, displayName]);
+      await db.query(
+        "update shopsure.retailers set display_name=$2 where id=$1",
+        [id, displayName],
+      );
       await audit(db, actor.userId, "sample_retailer_renamed", id);
       return c.json({ id, display_name: displayName });
     });
@@ -498,36 +532,90 @@ export function createApp({
   app.post("/api/admin/sample-catalogue/:id/name", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));
-    const input = await json(c, z.strictObject({
-      name: z.string().trim().min(1).max(80).regex(/^[^\p{Cc}]+$/u),
-      expectedName: z.string().min(1).max(89),
-    }), {
-      name: "Enter 1 to 80 characters without control characters.",
-      expectedName: "Reload the product before saving.",
-    });
+    const input = await json(
+      c,
+      z.strictObject({
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(80)
+          .regex(/^[^\p{Cc}]+$/u),
+        expectedName: z.string().min(1).max(89),
+      }),
+      {
+        name: "Enter 1 to 80 characters without control characters.",
+        expectedName: "Reload the product before saving.",
+      },
+    );
     return c.json(await renameSampleProduct(pool, actor.userId, id, input));
   });
   app.post("/api/admin/sample-catalogue/:id/base-price", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));
     const minor = z.number().int().min(1).max(1_000_000);
-    const input = await json(c, z.strictObject({ baseMinor:minor, expectedBaseMinor:minor }));
+    const input = await json(
+      c,
+      z.strictObject({ baseMinor: minor, expectedBaseMinor: minor }),
+    );
     return c.json(await repriceSampleProduct(pool, actor.userId, id, input));
   });
-  app.post("/api/admin/sample-catalogue/:id/variants/:variantId/stock", async (c) => {
-    const actor = await identity(c, admins);
-    const productId = validated(z.uuid(), c.req.param("id"));
-    const variantId = validated(z.uuid(), c.req.param("variantId"));
-    const input = await json(c, z.strictObject({
-      stock: z.number().int().min(0).max(2_147_483_647),
-      expectedVersion: z.string().regex(/^\d{1,10}$/),
-      reason: z.enum(stockReasons),
-    }), {
-      stock: "Enter a whole number from 0 to 2,147,483,647.",
-      expectedVersion: "Check current stock before saving.",
-      reason: "Select a reason for the adjustment.",
-    });
-    return c.json(await adjustSampleStock(pool, actor.userId, productId, variantId, input));
+  app.post(
+    "/api/admin/sample-catalogue/:id/variants/:variantId/stock",
+    async (c) => {
+      const actor = await identity(c, admins);
+      const productId = validated(z.uuid(), c.req.param("id"));
+      const variantId = validated(z.uuid(), c.req.param("variantId"));
+      const input = await json(
+        c,
+        z.strictObject({
+          stock: z.number().int().min(0).max(2_147_483_647),
+          expectedVersion: z.string().regex(/^\d{1,10}$/),
+          reason: z.enum(stockReasons),
+        }),
+        {
+          stock: "Enter a whole number from 0 to 2,147,483,647.",
+          expectedVersion: "Check current stock before saving.",
+          reason: "Select a reason for the adjustment.",
+        },
+      );
+      return c.json(
+        await adjustSampleStock(
+          pool,
+          actor.userId,
+          productId,
+          variantId,
+          input,
+        ),
+      );
+    },
+  );
+  async function controlActor(c) {
+    if (staffOrigin(c) !== "control") throw new HttpError(403, "access_denied");
+    return identity(c, ["superadmin"]);
+  }
+
+  app.get("/api/admin/staff-access", async (c) => {
+    await controlActor(c);
+    return c.json(await staffAccess(pool));
+  });
+
+  app.post("/api/admin/staff-access/:id", async (c) => {
+    const actor = await controlActor(c);
+    const id = validated(z.string().min(1).max(128), c.req.param("id"));
+    const expectedVersion = z.string().regex(/^\d{1,10}$/);
+    const input = await json(
+      c,
+      z.union([
+        z.strictObject({ role: z.literal("revoke"), expectedVersion }),
+        z.strictObject({
+          role: z.enum(scopedRoles),
+          scopeId: z.uuid().transform((id) => id.toLowerCase()),
+          expectedVersion,
+        }),
+      ]),
+    );
+    return c.json(await changeStaffAccess(pool, actor.userId, id, input));
   });
   app.get("/api/admin/access-summary", async (c) => {
     await identity(c, ["superadmin"]);
@@ -542,23 +630,46 @@ export function createApp({
       throw new HttpError(403, "access_denied");
     if (config.AUTH_ALLOW_SIGNUP !== "false")
       throw new HttpError(503, "staff_provisioning_unavailable");
-    const { password } = await json(c, z.strictObject({ password: z.string().min(12).max(128) }));
+    const { password } = await json(
+      c,
+      z.strictObject({ password: z.string().min(12).max(128) }),
+    );
     return transaction(pool, async (db) => {
-      const { rows: [lock] } = await db.query("select pg_try_advisory_xact_lock(291437813) as acquired");
-      if (!lock.acquired) throw new HttpError(409, "staff_provisioning_in_progress");
+      const {
+        rows: [lock],
+      } = await db.query(
+        "select pg_try_advisory_xact_lock(291437813) as acquired",
+      );
+      if (!lock.acquired)
+        throw new HttpError(409, "staff_provisioning_in_progress");
       const current = await db.query(
         "select 1 from shopsure.memberships where user_id=$1 and role='superadmin' for share",
         [actor.userId],
       );
       if (!current.rowCount) throw new HttpError(403, "access_denied");
-      const scope = await db.query("select 1 from shopsure.pickup_sites where id=$1 for share", [demoOperatorSite]);
-      if (!scope.rowCount) throw new HttpError(409, "demo_pickup_site_unavailable");
-      const existing = await db.query('select 1 from shopsure_auth."user" where email=$1', [demoOperatorEmail]);
+      const scope = await db.query(
+        "select 1 from shopsure.pickup_sites where id=$1 for share",
+        [demoOperatorSite],
+      );
+      if (!scope.rowCount)
+        throw new HttpError(409, "demo_pickup_site_unavailable");
+      const existing = await db.query(
+        'select 1 from shopsure_auth."user" where email=$1',
+        [demoOperatorEmail],
+      );
       if (existing.rowCount) throw new HttpError(409, "demo_operator_exists");
-      await insertProvisionedAccount(createAuth(pool, config, { provisioning: true }), db, {
-        name: "ShopSure Demo Pickup Operator", email: demoOperatorEmail, password,
-        role: "pickup_operator", pickupSiteId: demoOperatorSite,
-      }, actor.userId);
+      await insertProvisionedAccount(
+        createAuth(pool, config, { provisioning: true }),
+        db,
+        {
+          name: "ShopSure Demo Pickup Operator",
+          email: demoOperatorEmail,
+          password,
+          role: "pickup_operator",
+          pickupSiteId: demoOperatorSite,
+        },
+        actor.userId,
+      );
       return c.json({ email: demoOperatorEmail, role: "pickup_operator" }, 201);
     });
   });
@@ -570,7 +681,9 @@ export function createApp({
     await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id")).toLowerCase();
     await json(c, emptyObject);
-    return c.json(await issueDemoCollectionCode(pool, id, config.BETTER_AUTH_SECRET));
+    return c.json(
+      await issueDemoCollectionCode(pool, id, config.BETTER_AUTH_SECRET),
+    );
   });
   app.get("/api/pickup/demo-orders", async (c) => {
     const actor = await identity(c, ["pickup_operator"]);
@@ -580,23 +693,43 @@ export function createApp({
   app.post("/api/pickup/demo-orders/:id/collect", async (c) => {
     const actor = await identity(c, ["pickup_operator"]);
     const id = validated(z.uuid(), c.req.param("id")).toLowerCase();
-    const { code } = await json(c, z.strictObject({ code: z.string().regex(/^\d{10}\.[A-F0-9]{32}$/) }));
-    return c.json(await collectDemoOrder(pool, actor.userId, id, code, config.BETTER_AUTH_SECRET));
+    const { code } = await json(
+      c,
+      z.strictObject({ code: z.string().regex(/^\d{10}\.[A-F0-9]{32}$/) }),
+    );
+    return c.json(
+      await collectDemoOrder(
+        pool,
+        actor.userId,
+        id,
+        code,
+        config.BETTER_AUTH_SECRET,
+      ),
+    );
   });
   app.post("/api/admin/demo-orders", async (c) => {
     const actor = await identity(c, admins);
-    const input = await json(c, z.strictObject({
-      key: z.uuid(),
-      variantId: z.uuid(),
-      quantity: z.number().int().min(1).max(10),
-    }));
+    const input = await json(
+      c,
+      z.strictObject({
+        key: z.uuid(),
+        variantId: z.uuid(),
+        quantity: z.number().int().min(1).max(10),
+      }),
+    );
     const result = await createDemoOrder(pool, actor.userId, input);
-    return c.json({ id: result.id, stage: result.stage }, result.created ? 201 : 200);
+    return c.json(
+      { id: result.id, stage: result.stage },
+      result.created ? 201 : 200,
+    );
   });
   app.post("/api/admin/demo-orders/:id/stage", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));
-    const { action } = await json(c, z.strictObject({ action: z.enum(["pack","ready"]) }));
+    const { action } = await json(
+      c,
+      z.strictObject({ action: z.enum(["pack", "ready"]) }),
+    );
     return c.json(await advanceDemoOrder(pool, actor.userId, id, action));
   });
   app.put("/api/admin/products/:id/markup", async (c) => {
@@ -658,7 +791,9 @@ export function createApp({
     return { error: code, code, message, requestId: c.get("requestId") };
   }
 
-  app.notFound((c) => c.json(errorPayload(c, "not_found", "This resource is unavailable."), 404));
+  app.notFound((c) =>
+    c.json(errorPayload(c, "not_found", "This resource is unavailable."), 404),
+  );
   app.onError((error, c) => {
     if (error instanceof HttpError) {
       const messages = {
@@ -671,10 +806,18 @@ export function createApp({
         429: "Too many requests. Wait before trying again.",
         503: "ShopSure is temporarily unavailable.",
       };
-      return c.json({
-        ...errorPayload(c, error.code, messages[error.status] ?? "ShopSure could not complete this request."),
-        ...(error.fieldErrors && { fieldErrors: error.fieldErrors }),
-      }, error.status);
+      return c.json(
+        {
+          ...errorPayload(
+            c,
+            error.code,
+            messages[error.status] ??
+              "ShopSure could not complete this request.",
+          ),
+          ...(error.fieldErrors && { fieldErrors: error.fieldErrors }),
+        },
+        error.status,
+      );
     }
     log(
       JSON.stringify({
@@ -682,7 +825,14 @@ export function createApp({
         requestId: c.get("requestId"),
       }),
     );
-    return c.json(errorPayload(c, "internal_error", "ShopSure could not confirm this request."), 500);
+    return c.json(
+      errorPayload(
+        c,
+        "internal_error",
+        "ShopSure could not confirm this request.",
+      ),
+      500,
+    );
   });
   return app;
 }
