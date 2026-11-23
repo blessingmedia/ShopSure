@@ -102,6 +102,8 @@ async function api(path, body, captchaToken) {
       throw new Error("This demo order has already been collected.");
     if (error.error === "demo_operator_exists")
       throw new Error("The demo pickup operator account already exists. Its password was not changed.");
+    if (error.error === "sample_product_price_changed")
+      throw new Error("The base price changed. Refresh before editing again.");
     if (error.error === "demo_pickup_site_unavailable")
       throw new Error("The Avondale sample pickup centre is unavailable.");
     if (response.status === 409)
@@ -512,6 +514,8 @@ function Workspace() {
         if (control && section === "audit") return auditRegion;
         if (section === "retailers")
           return <RetailerDirectory version={version} />;
+        if (section === "catalogue")
+          return <SampleCatalogue version={version} />;
         if (section === "demo-orders")
           return <DemoOrderDirectory version={version} pickup={account.role === "pickup_operator"} />;
         if (control && section === "roles")
@@ -566,6 +570,78 @@ const retailerColumns = [
     render: (row) => row.pickup_site ?? "Unassigned",
   },
 ];
+
+const sampleCatalogueColumns = [
+  { key: "name", title: "Product" },
+  { key: "retailer", title: "Retailer" },
+  { key: "base_minor", title: "Base price", render: (row) => money.format(row.base_minor / 100) },
+  { key: "markup_minor", title: "Published price if activated", render: (row) => money.format((row.base_minor + row.markup_minor) / 100) },
+];
+
+function SampleCatalogue({ version }) {
+  const [selected, setSelected] = useState(null);
+  const [notice, setNotice] = useState("");
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">Unpublished sample products and their inventory.</p>
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      <Region heading="Sample catalogue" path="/api/admin/sample-catalogue" version={version}>
+        {(rows, refresh) => {
+          const product = rows.find((row) => row.id === selected);
+          return (
+            <div className="grid gap-4">
+              <RecordList rows={rows} columns={sampleCatalogueColumns} label="Sample catalogue"
+                selected={selected} onSelect={(id) => { setSelected(id); setNotice(""); }} />
+              {product && <SamplePriceForm key={product.id + product.base_minor} product={product}
+                refresh={refresh} saved={() => { setNotice("Sample product base price saved."); refresh(); }} />}
+            </div>
+          );
+        }}
+      </Region>
+    </div>
+  );
+}
+
+function SamplePriceForm({ product, refresh, saved }) {
+  const [input, setInput] = useState((product.base_minor / 100).toFixed(2));
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const parts = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(input.trim());
+  const minor = parts ? Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2,"0")) : 0;
+  const valid = minor >= 1 && minor <= 1_000_000;
+  async function submit(event) {
+    event.preventDefault();
+    if (!valid) return;
+    setError("");
+    setPending(true);
+    try {
+      await api(`/api/admin/sample-catalogue/${product.id}/base-price`, {
+        baseMinor:minor, expectedBaseMinor:product.base_minor,
+      });
+      saved();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <form className="grid gap-3" onSubmit={submit}>
+      <p className="text-sm">Variant stock: {(product.variants ?? []).map((v) => `${v.size ?? "One size"}: ${v.stock}`).join(" · ") || "No variants"}</p>
+      <label className="grid gap-2 text-sm">
+        Base price (USD)
+        <Input inputMode="decimal" value={input} onChange={(event) => setInput(event.target.value)}
+          disabled={pending} required />
+      </label>
+      {!valid && <p className="text-sm text-muted-foreground">Enter a price from $0.01 to $10,000.00.</p>}
+      {error && <p role="alert" className="text-sm">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={pending || !valid || product.base_minor === minor}>Save base price</Button>
+        {error && <Button type="button" size="sm" variant="outline" onClick={refresh}>Reload product</Button>}
+      </div>
+    </form>
+  );
+}
 
 const demoStageLabel = {
   queued: "Queued",

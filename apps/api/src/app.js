@@ -26,6 +26,7 @@ import {
 } from "./identity.js";
 import { createPayments } from "./payments.js";
 import { insertProvisionedAccount } from "./provision-account.js";
+import { listSampleCatalogue, repriceSampleProduct } from "./sample-catalogue.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
 const roles = [
@@ -444,6 +445,17 @@ export function createApp({
       "select id, name from shopsure.pickup_sites order by name, id limit 100",
     );
     return c.json(rows);
+  });
+  app.get("/api/admin/sample-catalogue", async (c) => {
+    await identity(c, admins);
+    return c.json(await listSampleCatalogue(pool));
+  });
+  app.post("/api/admin/sample-catalogue/:id/base-price", async (c) => {
+    const actor = await identity(c, admins);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const minor = z.number().int().min(1).max(1_000_000);
+    const input = await json(c, z.strictObject({ baseMinor:minor, expectedBaseMinor:minor }));
+    return c.json(await repriceSampleProduct(pool, actor.userId, id, input));
   });
   app.get("/api/admin/access-summary", async (c) => {
     await identity(c, ["superadmin"]);

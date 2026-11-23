@@ -52,6 +52,7 @@ const sections = {
       "Review orders and move them through fulfillment.",
     ],
     ["retailers", "Retailers", Store, "Retailers"],
+    ["catalogue", "Sample catalogue", Package, "Sample catalogue"],
     ["demo-orders", "Demo orders", Package, "Demo orders"],
     [
       "shipments",
@@ -78,6 +79,7 @@ const sections = {
       "ShopSure platform governance",
     ],
     ["retailers", "Retailers", Store, "Retailers"],
+    ["catalogue", "Sample catalogue", Package, "Sample catalogue"],
     ["roles", "Role assignments", Layers, "Role assignments"],
     ["demo-orders", "Demo orders", Package, "Demo orders"],
     [
@@ -128,7 +130,7 @@ export function WorkspaceShell({
   const available = sections[workspace].filter(
     ([path]) => path === "demo-orders"
       ? role === "pickup_operator" || canReadPartnerDirectories(role)
-      : !["retailers", "centres"].includes(path) || canReadPartnerDirectories(role),
+      : !["retailers", "centres", "catalogue"].includes(path) || canReadPartnerDirectories(role),
   );
   const active = [...available, settings].find(
     ([path]) => path === section,

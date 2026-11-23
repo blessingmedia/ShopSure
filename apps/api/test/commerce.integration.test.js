@@ -505,6 +505,29 @@ test(
     );
     assert.equal(proof.rows[0].audited,1);
     assert.ok(proof.rows[0].collected_at);
+    const cataloguePath = "/api/admin/sample-catalogue";
+    const cataloguePrice = (cookie, baseMinor, expectedBaseMinor = 1000, id = sampleProduct) => request(
+      `${cataloguePath}/${id}/base-price`, { method:"POST",cookie,body:{baseMinor,expectedBaseMinor} },
+    );
+    assert.equal((await request(cataloguePath,{cookie:demoPickup})).status,403);
+    assert.equal((await cataloguePrice(demoPickup,1400)).status,403);
+    assert.equal((await cataloguePrice(admin,0)).status,400);
+    assert.equal((await cataloguePrice(admin,1400,1000,"d0000000-0000-4000-8000-000000000002")).status,404);
+    const prices = await Promise.all([cataloguePrice(admin,1400),cataloguePrice(superadmin,1500)]);
+    assert.deepEqual(prices.map((response)=>response.status).sort(),[200,409]);
+    const price = (await prices.find((response)=>response.ok).json()).base_minor;
+    assert.equal((await cataloguePrice(superadmin,price)).status,200);
+    for (const cookie of [admin,superadmin]) {
+      const [sample] = await (await request(cataloguePath,{cookie})).json();
+      assert.equal(sample.id,sampleProduct);
+      assert.equal(sample.base_minor,price);
+      assert.equal(sample.variants[0].stock,0);
+    }
+    assert.equal((await pool.query("select unit_minor from shopsure.demo_orders where id=$1",[demoOrder.id])).rows[0].unit_minor,1200);
+    assert.equal((await pool.query(
+      "select count(*)::int as count from shopsure.audit where subject_id=$1 and action='sample_product_base_price_updated' and actor_id is not null",
+      [sampleProduct],
+    )).rows[0].count,1);
     assert.equal(
       (await request("/api/admin/audit", { cookie: customer })).status,
       403,

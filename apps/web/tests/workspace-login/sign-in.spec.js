@@ -178,6 +178,15 @@ async function mockApi(page, state) {
       }
       if (path === "/api/admin/demo-orders/fixture-order/collection-code")
         return reply(200, { code: `2000000000.${"A".repeat(32)}` });
+      if (path === "/api/admin/sample-catalogue") return reply(200, [{
+        id:"fixture-product",name:"Sample tee",retailer:"Sample retailer",
+        base_minor:state.baseMinor ?? 1000,markup_minor:200,variants:[{size:"M",stock:2}],
+      }]);
+      if (path === "/api/admin/sample-catalogue/fixture-product/base-price") {
+        state.priceEdit = request.postDataJSON();
+        state.baseMinor = state.priceEdit.baseMinor;
+        return reply(200,{id:"fixture-product",base_minor:state.baseMinor});
+      }
       if (path === "/api/admin/access-summary")
         return reply(200, [{ id: "superadmin", assignments: 3 }]);
       if (path.endsWith("/fulfillment")) {
@@ -523,6 +532,12 @@ test("restored dashboard navigation uses the role's live data panels", async ({
     await page.getByRole("button", { name: "Generate demo collection code", exact: true }).click();
     await expect(page.getByLabel("Demo collection code (valid for five minutes)")).toHaveValue(`2000000000.${"A".repeat(32)}`);
   }
+  await nav.getByRole("link", { name:"Sample catalogue",exact:true }).click();
+  await page.getByRole("button",{name:"Sample tee",exact:true}).click();
+  await page.getByLabel("Base price (USD)",{exact:true}).fill("12.50");
+  await page.getByRole("button",{name:"Save base price",exact:true}).click();
+  await expect(page.getByText("Sample product base price saved.",{exact:true})).toBeVisible();
+  expect(state.priceEdit).toEqual({baseMinor:1250,expectedBaseMinor:1000});
   if (!control) {
     await nav.getByRole("link", { name: "Pickup Centres", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Fixture centre", exact: true })).toBeVisible();
