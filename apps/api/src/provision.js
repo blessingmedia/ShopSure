@@ -75,7 +75,14 @@ try {
       );
       if (!result.rowCount) throw new Error("Pickup site does not exist");
     }
-    await insertProvisionedAccount(auth, db, { name,email,password,role,retailerId,pickupSiteId });
+    await insertProvisionedAccount(auth, db, {
+      name,
+      email,
+      password,
+      role,
+      retailerId,
+      pickupSiteId,
+    });
     return "account_provisioned";
   });
   console.log(JSON.stringify({ event: result }));

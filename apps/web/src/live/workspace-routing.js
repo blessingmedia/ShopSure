@@ -18,7 +18,8 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export function workspaceFor(role) {
   if (role === "superadmin") return "control";
-  if (["admin", "retailer", "pickup_operator"].includes(role)) return "operator";
+  if (["admin", "retailer", "pickup_operator"].includes(role))
+    return "operator";
   return null;
 }
 

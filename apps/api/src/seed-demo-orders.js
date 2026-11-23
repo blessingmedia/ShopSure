@@ -9,15 +9,22 @@ if (config.PAYNOW_MODE !== "disabled")
   throw new Error("Demo order seed requires provider processing disabled");
 const pool = openDatabase(config);
 try {
-  const { rows: [target] } = await pool.query("select current_database() as name,pg_is_in_recovery() as replica");
-  if (!["shopsure_db", "shopsure_demo_orders_test"].includes(target.name) || target.replica)
+  const {
+    rows: [target],
+  } = await pool.query(
+    "select current_database() as name,pg_is_in_recovery() as replica",
+  );
+  if (
+    !["shopsure_db", "shopsure_demo_orders_test"].includes(target.name) ||
+    target.replica
+  )
     throw new Error("Unexpected database target");
   let created = 0;
   for (let number = 1; number <= 12; number++) {
     const order = await createDemoOrder(pool, null, {
-      key: `d3500000-0000-4000-8000-${String(number).padStart(12,"0")}`,
-      variantId: `d3400000-0000-4000-8000-${String(number*10 + (number === 10 ? 2 : 1)).padStart(12,"0")}`,
-      quantity: 1 + number % 2,
+      key: `d3500000-0000-4000-8000-${String(number).padStart(12, "0")}`,
+      variantId: `d3400000-0000-4000-8000-${String(number * 10 + (number === 10 ? 2 : 1)).padStart(12, "0")}`,
+      quantity: 1 + (number % 2),
     });
     if (!order.created) continue;
     created++;
