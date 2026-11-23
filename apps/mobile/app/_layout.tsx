@@ -6,7 +6,7 @@ import { View, AccessibilityInfo, Alert } from "react-native";
 import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
 import { DemoProvider, repository } from "../src/state";
-import { Button, Notice, Skeleton, useTokens } from "../src/ui";
+import { Button, Notice, Screen, Skeleton, useTokens } from "../src/ui";
 import { apiOrigin } from "../src/live-api";
 import { LiveCustomerGate } from "../src/live-shop";
 import { useOptionalDemo } from "../src/state";
@@ -19,7 +19,6 @@ const demoRoutes = [
   "listing",
   "look",
   "notifications",
-  "order/[id]",
   "preferences",
   "store",
   "store-settings",
@@ -144,6 +143,15 @@ export default function Layout() {
         <LiveCustomerGate>
           <Routes live />
         </LiveCustomerGate>
+      </SafeAreaProvider>
+    );
+  }
+  if (!__DEV__ && process.env.EXPO_PUBLIC_SHOPSURE_DEMO !== "1") {
+    return (
+      <SafeAreaProvider>
+        <Screen title="ShopSure" back={false}>
+          <Notice message="The ShopSure API is unavailable in this build." />
+        </Screen>
       </SafeAreaProvider>
     );
   }

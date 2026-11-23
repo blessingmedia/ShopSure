@@ -30,7 +30,19 @@ export type LiveLine = {
   quantity: number;
   unit_minor: number;
 };
-type LiveOrder = { id: string; status: string; total_minor: number };
+type LiveOrder = {
+  id: string;
+  status: string;
+  total_minor: number;
+  items?:
+    | {
+        name: string;
+        size?: string | null;
+        quantity: number;
+        unit_minor: number;
+      }[]
+    | null;
+};
 
 function useRead<T>(path: string, onError: (failure: unknown) => void) {
   const [value, setValue] = useState<T>();
@@ -125,6 +137,17 @@ function useLiveStore(onExpired: () => void) {
   const [bagError, setBagError] = useState("");
   const [bagStatus, setBagStatus] = useState("");
 
+  async function readPickupCode(id: string) {
+    try {
+      return await liveRequest<{ code: string }>(
+        "/api/orders/" + encodeURIComponent(id) + "/pickup",
+      );
+    } catch (failure) {
+      revoke(failure);
+      throw failure;
+    }
+  }
+
   async function refreshBag() {
     if (writeLock.current) return false;
     const confirmed = await bag.refresh();
@@ -205,6 +228,7 @@ function useLiveStore(onExpired: () => void) {
     bagStatus,
     refreshBag,
     changeBag,
+    readPickupCode,
   };
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { BrandBrowseHeader, IconAction } from "./catalog";
@@ -482,6 +482,102 @@ export function LiveOrders() {
           <Label>{money(order.total_minor)}</Label>
         </Card>
       ))}
+    </Screen>
+  );
+}
+
+export function LiveOrderDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const shop = useLiveShop()!;
+  const order = shop.orders.value?.find((item) => item.id === id);
+  const [pickup, setPickup] = useState<{ id: string; code: string }>();
+  const [pickupError, setPickupError] = useState("");
+  const [loadingCode, setLoadingCode] = useState(false);
+  const readingCode = useRef(false);
+
+  useEffect(() => {
+    if (!shop.orders.value) void shop.orders.refresh();
+  }, []);
+
+  async function showPickupCode() {
+    if (readingCode.current || !order || order.status !== "ready_for_pickup")
+      return;
+    readingCode.current = true;
+    setLoadingCode(true);
+    setPickupError("");
+    try {
+      const { code } = await shop.readPickupCode(order.id);
+      setPickup({ id: order.id, code });
+    } catch (failure) {
+      setPickupError((failure as Error).message);
+    } finally {
+      readingCode.current = false;
+      setLoadingCode(false);
+    }
+  }
+
+  return (
+    <Screen title={order ? "Order " + order.id.slice(0, 8) : "Order details"}>
+      {shop.orders.error && (
+        <Notice
+          message={shop.orders.error}
+          retry={() => void shop.orders.refresh()}
+        />
+      )}
+      {!shop.orders.value && !shop.orders.error && <Skeleton />}
+      {shop.orders.value && !order && (
+        <Empty
+          title="Order unavailable"
+          action="View orders"
+          onPress={() => router.replace("/orders")}
+        />
+      )}
+      {order && (
+        <>
+          <Card>
+            <Heading>{order.status.replaceAll("_", " ")}</Heading>
+            <Label strong>{money(order.total_minor)}</Label>
+            {order.items?.map((item, index) => (
+              <Label key={index}>
+                {item.quantity} × {item.name}
+                {item.size ? " · " + item.size : ""} · {money(item.unit_minor)}
+              </Label>
+            ))}
+            <Button
+              title="Refresh order"
+              variant="secondary"
+              disabled={shop.orders.loading || loadingCode}
+              onPress={() => {
+                setPickup(undefined);
+                setPickupError("");
+                void shop.orders.refresh();
+              }}
+            />
+          </Card>
+          {order.status === "ready_for_pickup" && (
+            <Card>
+              <Heading>Collection</Heading>
+              {pickup?.id === order.id ? (
+                <Label strong>{pickup.code}</Label>
+              ) : (
+                <Button
+                  title={
+                    loadingCode ? "Checking collection..." : "Show pickup code"
+                  }
+                  disabled={loadingCode || shop.orders.loading}
+                  onPress={() => void showPickupCode()}
+                />
+              )}
+              {pickupError && (
+                <Notice
+                  message={pickupError}
+                  retry={() => void showPickupCode()}
+                />
+              )}
+            </Card>
+          )}
+        </>
+      )}
     </Screen>
   );
 }
