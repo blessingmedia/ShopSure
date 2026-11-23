@@ -173,6 +173,18 @@ async function loadAuthenticatedCart(base, config) {
   );
 }
 
+function summarizeLatency(samples) {
+  const sorted = samples.sort((a, b) => a - b);
+  const percentile = (p) =>
+    sorted.length ? +sorted[Math.ceil(sorted.length * p) - 1].toFixed(1) : null;
+  return {
+    count: sorted.length,
+    p50: percentile(0.5),
+    p95: percentile(0.95),
+    p99: percentile(0.99),
+  };
+}
+
 async function loadCatalogue() {
   const config = readConfig({
     NODE_ENV: "test",
@@ -196,7 +208,8 @@ async function loadCatalogue() {
       const burst = users === "burst";
       if (rampStopped && !burst) continue;
       const total = burst ? lastStable : users;
-      const samples = [];
+      const successful = [];
+      const rejected = [];
       const statuses = {};
       const byKind = {};
       const peak = { connections: 0, waiting: 0, rss: 0 };
@@ -244,6 +257,7 @@ async function loadCatalogue() {
                 await response.arrayBuffer();
                 assert.ok(response.status === 200 || response.status === 429);
               }
+              const samples = response.ok ? successful : rejected;
               samples.push(performance.now() - start);
               statuses[response.status] = (statuses[response.status] ?? 0) + 1;
               const buckets = (byKind[kind] ??= {});
@@ -261,21 +275,19 @@ async function loadCatalogue() {
         clearInterval(sampler);
         pool.off("acquire", acquired);
       }
-      samples.sort((a, b) => a - b);
-      const percentile = (p) =>
-        +samples[Math.ceil(samples.length * p) - 1].toFixed(1);
+      const requests = successful.length + rejected.length;
+      const successLatency = summarizeLatency(successful);
+      const rejectionLatency = summarizeLatency(rejected);
       console.log(
         JSON.stringify({
           load: users,
           simulatedUsers: total,
-          requests: samples.length,
+          requests,
           requestsPerSecond: +(
-            (1000 * samples.length) /
+            (1000 * requests) /
             (performance.now() - started)
           ).toFixed(1),
-          p50: percentile(0.5),
-          p95: percentile(0.95),
-          p99: percentile(0.99),
+          latencyMs: { successful: successLatency, rejected: rejectionLatency },
           statuses,
           byKind,
           peak,
@@ -287,9 +299,9 @@ async function loadCatalogue() {
       assert.equal(byKind.detail?.[429] ?? 0, 0);
       if (!burst) {
         if (
-          ((statuses[429] ?? 0) + (statuses[503] ?? 0)) / samples.length <=
-            0.1 &&
-          percentile(0.99) < 1500
+          rejectionLatency.count / requests <= 0.1 &&
+          successLatency.p99 !== null &&
+          successLatency.p99 < 1500
         ) {
           lastStable = users;
         } else {

@@ -25,7 +25,7 @@ A no-match search still touched 100,435 buffers at 100k. On isolated PostgreSQL 
 
 ## HTTP load on 100,000 products
 
-Each simulated user took six paced public actions across browse, search and one hot product detail. The client and Hono shared the test host and used loopback. Percentiles cover the full response body and include rejected requests. Pool waiting is sampled every 20 ms. The runner stops escalating above 10% controlled rejections or a 1.5-second p99.
+Each simulated user took six paced public actions across browse, search and one hot product detail. The client and Hono shared the test host and used loopback. The historical percentiles below cover the full response body and combine successful and rejected requests. Pool waiting is sampled every 20 ms.
 
 | Simulated users | Requests/s | HTTP 200 / 429 / 503 | p50 / p95 / p99 ms | Peak pool waiting |
 | --- | --- | --- | --- | --- |
@@ -41,5 +41,9 @@ The earlier search-only guard reached a pool queue of 110 at 200 users. With bot
 In a separate mixed check, three customers signed in through Better Auth and made six successful add/remove writes. The three adds competed with 25 distinct searches, of which 21 received 429. SQL confirmed exactly one owned row per customer before removal and zero remaining rows afterward. The longest confirmed cart operation took 1,243 ms on this host. A four-login rehearsal hit the existing single-address authentication rate limit, so the completed workload uses three sessions. These are short local runs. Distinct product mixes, a longer mixed soak, PostgreSQL CPU and disk I/O, and production resource budgets remain open.
 
 Run `node apps/api/tools/catalogue-benchmark.mjs --load --mixed` with `SHOPSURE_BENCH_DATABASE_URL` pointed at a fresh disposable loopback database named `shopsure_benchmark`. It refuses other hostnames, database names, versions and existing ShopSure schemas. It exercises the real migration chain, emits JSON lines and binds the test API to loopback.
+
+New load reports include separate counts and p50, p95 and p99 under `latencyMs.successful` and `latencyMs.rejected`. A group with zero responses has null percentiles. The ramp stops above 10% controlled rejections, when it has no successful responses, or when the successful-response p99 reaches 1,500 ms.
+
+A reporting smoke on disposable PostgreSQL 18.7 with 1,000 products checked both buckets. A 25-request burst produced 13 successes with p50/p95/p99 of 95.6/121.3/121.3 ms and 12 HTTP 429 responses with 74.4/97.4/97.4 ms. Recovery returned HTTP 200, with zero sampled pool waiters. The smoke verified reporting and recovery on this host.
 
 The current cache and concurrent-request sharing substantially reduced DB acquisitions in the measured run. Redis is deferred pending representative Contabo measurements and a need for shared cache or cross-replica admission. No Redis A/B or outage exercise was performed. DR-191 and DR-206 remain In Progress pending the wider directory and mobile acceptance, scoped rate limits, representative soak and verified production rollout.
