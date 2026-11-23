@@ -121,9 +121,13 @@ export function createApp({
   }
   const identity = (c, allowed) =>
     requireIdentity(auth, pool, authHeaders(c), allowed);
+  const paymentSandbox =
+    config.NODE_ENV === "test" &&
+    config.PAYNOW_MODE === "sandbox" &&
+    Boolean(fetcher);
   const sandbox = () => {
-    if (config.PAYNOW_MODE !== "sandbox")
-      throw new HttpError(503, "sandbox_unavailable");
+    // Provider processing is available only to the isolated integration suite.
+    if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
   };
 
   app.use("*", async (c, next) => {
@@ -337,9 +341,9 @@ export function createApp({
     return c.json(await cart(pool, actor.userId));
   });
   app.post("/api/checkout", async (c) => {
+    sandbox();
     const actor = await identity(c, ["customer"]);
     const { key } = await json(c, checkoutInput);
-    sandbox();
     const { order, created } = await checkout(pool, actor.userId, key);
     if (!created && order.status === "awaiting_payment" && !order.payment_url) {
       throw new HttpError(503, "payment_initiation_unconfirmed");
@@ -368,13 +372,13 @@ export function createApp({
       "pickup_operator",
       ...admins,
     ]);
-    return c.json(await listOrders(pool, actor));
+    return c.json(await listOrders(pool, actor, paymentSandbox));
   });
   app.post("/api/orders/:id/payment", async (c) => {
+    sandbox();
     const actor = await identity(c, ["customer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     await json(c, emptyObject);
-    sandbox();
     return c.json(await payments.reconcile(id, actor.userId));
   });
   app.get("/api/orders/:id/pickup", async (c) => {

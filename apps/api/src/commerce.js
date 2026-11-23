@@ -148,7 +148,7 @@ const filters = {
   superadmin: ["true"],
 };
 
-export async function listOrders(pool, identity) {
+export async function listOrders(pool, identity, exposePaymentUrl = false) {
   const [where, value] = filters[identity.role];
   const { rows } = await pool.query(
     `
@@ -157,7 +157,9 @@ export async function listOrders(pool, identity) {
         order by i.variant_id) from shopsure.order_items i where i.order_id=o.id) as items,
       case when $${value ? 2 : 1}::boolean and status='awaiting_payment' then payment_url end as payment_url
     from shopsure.orders o where ${where} order by created_at desc,id desc limit 100`,
-    value ? [value(identity), identity.role === "customer"] : [false],
+    value
+      ? [value(identity), exposePaymentUrl && identity.role === "customer"]
+      : [false],
   );
   return rows;
 }
