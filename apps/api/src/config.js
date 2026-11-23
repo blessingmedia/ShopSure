@@ -6,6 +6,7 @@ const schema = z.object({
     .enum(["production", "development", "test"])
     .default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  APP_REVISION: z.string().regex(/^[a-f0-9]{40}$/).optional(),
   DATABASE_URL: z.string().regex(/^postgres(?:ql)?:\/\//),
   BETTER_AUTH_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),

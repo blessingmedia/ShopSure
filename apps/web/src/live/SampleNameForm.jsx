@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { useRetryAfter } from "./useRetryAfter";
 
 const samplePrefix = "Sample | ";
 
@@ -10,7 +11,7 @@ export function SampleNameForm({ product, save, read, reconcile }) {
   const [failure, setFailure] = useState(null);
   const [busy, setBusy] = useState("");
   const [review, setReview] = useState(false);
-  const [coolingDown, setCoolingDown] = useState(false);
+  const coolingDown = useRetryAfter(failure?.retryAt);
   const lock = useRef(false);
   const form = useRef(null);
   const notice = useRef(null);
@@ -24,18 +25,6 @@ export function SampleNameForm({ product, save, read, reconcile }) {
     if (failure.fieldErrors?.name)
       form.current?.elements.namedItem("product-name")?.focus();
     else notice.current?.focus();
-  }, [failure]);
-
-  useEffect(() => {
-    if (!failure?.retryAt) return;
-    function tick() {
-      const remaining = failure.retryAt - new Date().getTime();
-      setCoolingDown(remaining > 0);
-      if (remaining > 0) timer = setTimeout(tick, Math.min(remaining, 60000));
-    }
-    let timer;
-    tick();
-    return () => clearTimeout(timer);
   }, [failure]);
 
   async function submit(event) {
@@ -70,7 +59,6 @@ export function SampleNameForm({ product, save, read, reconcile }) {
       });
     } catch (error) {
       setFailure(error);
-      setCoolingDown(Boolean(error.retryAt));
     } finally {
       lock.current = false;
       setBusy("");

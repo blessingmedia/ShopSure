@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { requestJson } from "@shopsure/core/services/api-request.js";
 import { Toaster } from "sonner";
+import { SystemHealth } from "./SystemHealth";
+import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
@@ -163,7 +165,7 @@ function Region({ heading, path, children, version, summary }) {
               </Button>
             </div>
           )}
-          {request.data?.length === 0 && (
+          {Array.isArray(request.data) && request.data.length === 0 && (
             <div className="staff-record-message">
               <Empty
                 title={`No ${heading.toLowerCase()} to display`}
@@ -182,7 +184,7 @@ function Region({ heading, path, children, version, summary }) {
               </Empty>
             </div>
           )}
-          {request.data?.length > 0 && children(request.data, refresh, (update) => setRequest((current) => ({
+          {request.data && (!Array.isArray(request.data) || request.data.length > 0) && children(request.data, refresh, (update) => setRequest((current) => ({
             ...current, data: update(current.data),
           })))}
         </CardContent>
@@ -406,6 +408,7 @@ function Workspace() {
                   links={[
                     ["Role assignments", "/roles"],
                     ["Audit logs", "/audit"],
+                    ["System health", "/health"],
                   ]}
                 />
               </>
@@ -486,6 +489,7 @@ function Workspace() {
         if (section === "")
           return (
             <div className="staff-overview-grid">
+              {canReadPartnerDirectories(account.role) && <OverviewCounts version={version} />}
               {orderRegion(section, navigate)}
               {control ? (
                 auditRegion
@@ -508,6 +512,13 @@ function Workspace() {
               )}
             </div>
           );
+        if (control && section === "health") {
+          return (
+            <Region heading="Current measurements" path="/api/admin/system-health" version={version}>
+              {(data) => <SystemHealth data={data} />}
+            </Region>
+          );
+        }
         if (control && section === "audit") return auditRegion;
         if (section === "retailers")
           return <RetailerDirectory version={version} />;
@@ -605,6 +616,23 @@ function SampleCatalogue({ version }) {
               )}
               {product && <SamplePriceForm key={product.id + product.base_minor} product={product}
                 refresh={refresh} saved={() => { setNotice("Sample product base price saved."); refresh(); }} />}
+              {product?.variants?.some((variant) => variant.stockVersion) && (
+                <SampleStockEditor
+                  key={product.id}
+                  variants={product.variants}
+                  save={(id, body) => api("/api/admin/sample-catalogue/" + product.id + "/variants/" + id + "/stock", body)}
+                  read={async (id) => {
+                    const current = await api("/api/admin/sample-catalogue");
+                    return current.find((row) => row.id === product.id)?.variants?.find((variant) => variant.id === id);
+                  }}
+                  reconcile={(current) => updateRows((previous) => previous.map((row) =>
+                    row.id === product.id ? {
+                      ...row,
+                      variants: row.variants.map((variant) => variant.id === current.id ? { ...variant, ...current } : variant),
+                    } : row,
+                  ))}
+                />
+              )}
             </div>
           );
         }}
@@ -939,6 +967,54 @@ const auditColumns = [
     ),
   },
 ];
+
+function OverviewCounts({ version }) {
+  return (
+    <Region heading="Marketplace activity" path="/api/admin/overview" version={version}>
+      {(counts) => (
+        <div className="grid gap-4">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ["Retailers", counts.retailers],
+              ["Pickup centres", counts.pickupCentres],
+              ["Products", counts.products],
+              ["Published products", counts.publishedProducts],
+              ["Variants", counts.variants],
+              ["Out-of-stock variants", counts.outOfStockVariants],
+              ["Real orders", counts.realOrders],
+              ["Audit events", counts.auditEvents],
+            ].map(([label, count]) => (
+              <div className="grid gap-1" key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-sm font-semibold tabular-nums">{count}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="grid gap-2">
+            <h3 className="text-sm font-semibold">Demo orders</h3>
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                ["Total", counts.demoOrders.total],
+                ["Queued", counts.demoOrders.queued],
+                ["Packed", counts.demoOrders.packed],
+                ["Ready for pickup", counts.demoOrders.readyForPickup],
+                ["Collected", counts.demoOrders.collected],
+              ].map(([label, count]) => (
+                <div className="grid gap-1" key={label}>
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="text-sm font-semibold tabular-nums">{count}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Refreshed <time dateTime={counts.refreshedAt}>{auditDate.format(new Date(counts.refreshedAt))}</time>
+          </p>
+        </div>
+      )}
+    </Region>
+  );
+}
 
 function orderMetrics(orders) {
   return (

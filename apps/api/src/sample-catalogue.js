@@ -8,7 +8,7 @@ const samplePredicate = `p.id::text ~ '^d3300000-0000-4000-8000-0000000000[0-9]{
 export async function listSampleCatalogue(pool) {
   const { rows } = await pool.query(
     `select p.id,p.name,p.base_minor,p.markup_minor,r.display_name as retailer,
-       (select json_agg(json_build_object('id',v.id,'size',v.size,'stock',v.stock) order by v.size,v.id)
+       (select json_agg(json_build_object('id',v.id,'size',v.size,'stock',v.stock,'stockVersion',v.xmin::text) order by v.size,v.id)
         from shopsure.variants v where v.product_id=p.id) as variants
      from shopsure.products p join shopsure.retailers r on r.id=p.retailer_id
      where ${samplePredicate}
@@ -45,5 +45,29 @@ export function renameSampleProduct(pool, actor, id, { name, expectedName }) {
     await db.query("update shopsure.products set name=$2 where id=$1", [id,displayName]);
     await audit(db, actor, "sample_product_renamed", id);
     return { id, name: displayName };
+  });
+}
+
+export const stockReasons = ["recount", "delivery", "damage"];
+
+export function adjustSampleStock(pool, actor, productId, variantId, { stock, expectedVersion, reason }) {
+  return transaction(pool, async (db) => {
+    const { rows: [current] } = await db.query(
+      `select v.id, v.stock, v.xmin::text as "stockVersion"
+       from shopsure.variants v join shopsure.products p on p.id=v.product_id
+       where p.id=$1 and v.id=$2 and ${samplePredicate}
+       for update of v for share of p`, [productId, variantId],
+    );
+    if (!current) throw new HttpError(404, "sample_variant_not_found");
+    if (current.stockVersion !== expectedVersion)
+      throw new HttpError(409, "sample_variant_stock_changed");
+    if (current.stock === stock) return current;
+
+    const { rows: [updated] } = await db.query(
+      'update shopsure.variants set stock=$2 where id=$1 returning id, stock, xmin::text as "stockVersion"',
+      [variantId, stock],
+    );
+    await audit(db, actor, "sample_variant_stock_" + reason, variantId);
+    return updated;
   });
 }

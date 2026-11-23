@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  Activity,
   ChartNoAxesColumn,
   FileText,
   Home,
@@ -81,6 +82,7 @@ const sections = {
     ["retailers", "Retailers", Store, "Retailers"],
     ["catalogue", "Sample catalogue", Package, "Sample catalogue"],
     ["roles", "Role assignments", Layers, "Role assignments"],
+    ["health", "System health", Activity, "System health"],
     ["demo-orders", "Demo orders", Package, "Demo orders"],
     [
       "audit",

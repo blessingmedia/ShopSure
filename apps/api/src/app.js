@@ -24,9 +24,17 @@ import {
   staffAuthBasePath,
   staffWorkspace,
 } from "./identity.js";
+import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
 import { insertProvisionedAccount } from "./provision-account.js";
-import { listSampleCatalogue, renameSampleProduct, repriceSampleProduct } from "./sample-catalogue.js";
+import {
+  adjustSampleStock,
+  listSampleCatalogue,
+  renameSampleProduct,
+  repriceSampleProduct,
+  stockReasons,
+} from "./sample-catalogue.js";
+import { readSystemHealth } from "./system-health.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
 const roles = [
@@ -106,6 +114,13 @@ export function createApp({
   log = console.log,
 }) {
   const app = new Hono();
+  const requests = {
+    since: new Date().toISOString(),
+    total: 0,
+    clientErrors: 0,
+    serverErrors: 0,
+    slow: 0,
+  };
   const auth = createAuth(pool, config);
   const staffAuth = createAuth(pool, config, { staff: true });
   const payments = createPayments(pool, config, fetcher);
@@ -142,6 +157,11 @@ export function createApp({
     c.set("requestId", requestId);
     c.header("X-Request-ID", requestId);
     await next();
+    const elapsedMs = Math.round(performance.now() - started);
+    requests.total += 1;
+    if (c.res.status >= 500) requests.serverErrors += 1;
+    else if (c.res.status >= 400) requests.clientErrors += 1;
+    if (elapsedMs >= 1000) requests.slow += 1;
     // Route templates omit URL parameters, tokens and query strings.
     const route = c.req.matchedRoutes.at(-1)?.path ?? "unmatched";
     log(
@@ -151,7 +171,7 @@ export function createApp({
         method: c.req.method,
         route,
         status: c.res.status,
-        elapsedMs: Math.round(performance.now() - started),
+        elapsedMs,
       }),
     );
   });
@@ -418,6 +438,16 @@ export function createApp({
     );
     return c.json(rows);
   });
+  app.get("/api/admin/system-health", async (c) => {
+    await identity(c, ["superadmin"]);
+    return c.json(await readSystemHealth({
+      pool, storage, revision: config.APP_REVISION, requests,
+    }));
+  });
+  app.get("/api/admin/overview", async (c) => {
+    await identity(c, admins);
+    return c.json(await overviewMetrics(pool));
+  });
   app.get("/api/admin/retailers", async (c) => {
     await identity(c, admins);
     const { rows } = await pool.query(
@@ -483,6 +513,21 @@ export function createApp({
     const minor = z.number().int().min(1).max(1_000_000);
     const input = await json(c, z.strictObject({ baseMinor:minor, expectedBaseMinor:minor }));
     return c.json(await repriceSampleProduct(pool, actor.userId, id, input));
+  });
+  app.post("/api/admin/sample-catalogue/:id/variants/:variantId/stock", async (c) => {
+    const actor = await identity(c, admins);
+    const productId = validated(z.uuid(), c.req.param("id"));
+    const variantId = validated(z.uuid(), c.req.param("variantId"));
+    const input = await json(c, z.strictObject({
+      stock: z.number().int().min(0).max(2_147_483_647),
+      expectedVersion: z.string().regex(/^\d{1,10}$/),
+      reason: z.enum(stockReasons),
+    }), {
+      stock: "Enter a whole number from 0 to 2,147,483,647.",
+      expectedVersion: "Check current stock before saving.",
+      reason: "Select a reason for the adjustment.",
+    });
+    return c.json(await adjustSampleStock(pool, actor.userId, productId, variantId, input));
   });
   app.get("/api/admin/access-summary", async (c) => {
     await identity(c, ["superadmin"]);

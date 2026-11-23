@@ -178,9 +178,21 @@ async function mockApi(page, state) {
       }
       if (path === "/api/admin/demo-orders/fixture-order/collection-code")
         return reply(200, { code: `2000000000.${"A".repeat(32)}` });
+      if (path === "/api/admin/overview") return reply(200, {
+        refreshedAt: "2026-11-23T08:00:00Z", retailers: 4, pickupCentres: 3,
+        products: 24, publishedProducts: 0, variants: 72, outOfStockVariants: 2, realOrders: 0,
+        auditEvents: 3, demoOrders: { total: 12, queued: 4, packed: 4, readyForPickup: 3, collected: 1 },
+      });
+      if (path === "/api/admin/system-health") return reply(200, {
+        checkedAt: "2026-11-23T08:00:00Z",
+        ready: true, revision: null, uploadsAvailable: true, pool: { total: 3, idle: 2, waiting: 0 },
+        database: { version: "18.7", latencyMs: 7, bytes: "8388608", migration: "007_demo_collections.sql",
+          outOfStockVariants: 2, olderOpenDemoOrders: 1 },
+        requests: { since: "2026-11-23T07:00:00Z", total: 80, clientErrors: 2, serverErrors: 0, slow: 0 },
+      });
       if (path === "/api/admin/sample-catalogue") return reply(200, [{
         id:"fixture-product",name:state.catalogueName ?? "Sample tee",retailer:"Sample retailer",
-        base_minor:state.baseMinor ?? 1000,markup_minor:200,variants:[{size:"M",stock:2}],
+        base_minor:state.baseMinor ?? 1000,markup_minor:200,variants:[{id:"fixture-variant",size:"M",stock:state.stock ?? 2,stockVersion:state.stockVersion ?? "1"}],
       }]);
       if (path === "/api/admin/sample-catalogue/fixture-product/name") {
         state.nameRequests = (state.nameRequests ?? 0) + 1;
@@ -193,6 +205,12 @@ async function mockApi(page, state) {
         state.catalogueName = `Sample | ${request.postDataJSON().name}`;
         if (state.nameOffline) return route.abort("internetdisconnected");
         return reply(200,{id:"fixture-product",name:state.catalogueName});
+      }
+      if (path === "/api/admin/sample-catalogue/fixture-product/variants/fixture-variant/stock") {
+        state.stockEdit = request.postDataJSON();
+        state.stock = state.stockEdit.stock;
+        state.stockVersion = "2";
+        return reply(200, { id: "fixture-variant", stock: state.stock, stockVersion: state.stockVersion });
       }
       if (path === "/api/admin/sample-catalogue/fixture-product/base-price") {
         state.priceEdit = request.postDataJSON();
@@ -250,6 +268,11 @@ test("restores a slow authenticated deep link and navigates without mounting sig
     .last()
     .click();
   await expect(page).toHaveURL(control ? /\/health$/ : /\/orders$/);
+  if (control) {
+    await expect(page.getByText("007_demo_collections.sql")).toBeVisible();
+    await expect(page.getByText("7 ms", { exact: true })).toBeVisible();
+    await expect(page.getByText("Not instrumented")).toHaveCount(2);
+  }
   await page.goBack();
   await expect(
     page.getByRole("heading", { name: variant.overview, level: 1 }),
@@ -368,11 +391,11 @@ for (const theme of ["light", "dark"]) {
       ),
     ).toBeLessThanOrEqual(2);
     const link = nav.getByRole("link", {
-      name: info.project.name === "control" ? "Configuration" : "Orders",
+      name: info.project.name === "control" ? "Role assignments" : "Orders",
       exact: true,
     });
     await link.hover();
-    const colorPair = await link.evaluate((element) => {
+    const contrast = () => link.evaluate((element) => {
       const style = getComputedStyle(element);
       const values = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
       const luminance = (color) =>
@@ -394,7 +417,7 @@ for (const theme of ["light", "dark"]) {
       ].sort((a, b) => b - a);
       return (levels[0] + 0.05) / (levels[1] + 0.05);
     });
-    expect(colorPair).toBeGreaterThan(4.5);
+    await expect.poll(contrast).toBeGreaterThan(4.5);
     const empty = page.getByText("No orders to display", { exact: true });
     const card = empty.locator("xpath=ancestor::*[@data-slot='card'][1]");
     const [textBounds, cardBounds] = await Promise.all([
@@ -550,6 +573,14 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   await page.getByRole("button",{name:"Save base price",exact:true}).click();
   await expect(page.getByText("Sample product base price saved.",{exact:true})).toBeVisible();
   expect(state.priceEdit).toEqual({baseMinor:1250,expectedBaseMinor:1000});
+  await page.getByRole("combobox", { name: "Stock variant" }).click();
+  await page.getByRole("option", { name: "M", exact: true }).click();
+  await page.getByLabel("New stock count").fill("6");
+  await page.getByRole("combobox", { name: "Adjustment reason" }).click();
+  await page.getByRole("option", { name: "Stock recount" }).click();
+  await page.getByRole("button", { name: "Save stock", exact: true }).click();
+  await expect(page.getByText("Variant stock saved.", { exact: true })).toBeVisible();
+  expect(state.stockEdit).toEqual({ stock: 6, expectedVersion: "1", reason: "recount" });
   await page.getByLabel("Product name", { exact: true }).fill("Renamed fixture tee");
   await page.getByRole("button", { name: "Save name", exact: true }).click();
   await expect(page.getByText("Sample product name saved.", { exact: true })).toBeVisible();
@@ -903,9 +934,15 @@ test("product rename keeps the draft through validation, conflicts and an ambigu
   const state = { account: info.project.name === "control" ? "superadmin" : "admin", nameInvalid: true };
   await mockApi(page, state);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((theme) => localStorage.setItem("shopsure-ui-theme", theme),
+    info.project.name === "control" ? "dark" : "light");
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Marketplace activity" })).toBeVisible();
+  await expect(page.getByText("Real orders", { exact: true }).locator("..").getByText("0", { exact: true })).toBeVisible();
+  await expect(page.getByText("Collected", { exact: true }).locator("..").getByText("1", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Sample catalogue", exact: true }).click();
   await page.getByRole("button", { name: "Sample tee", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
   const input = page.getByLabel("Product name", { exact: true });
   await input.fill("My retained draft");
   await page.getByRole("button", { name: "Save name", exact: true }).click();
@@ -919,6 +956,15 @@ test("product rename keeps the draft through validation, conflicts and an ambigu
   await expect(page.getByRole("alert")).toContainText("record changed");
   await expect(input).toHaveValue("My reviewed draft");
   await expect(page.getByRole("button", { name: "Save name", exact: true })).toBeDisabled();
+  await expect(page.getByRole("alert")).toBeFocused();
+  const audit = await new AxeBuilder({ page })
+    .include('form:has(input[name="product-name"])')
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(audit.violations).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await page.screenshot({ path: info.outputPath("rename-conflict.png"), animations: "disabled" });
+  }
   await page.getByRole("button", { name: "Check current name" }).click();
   await expect(page.getByText("Sample | Changed elsewhere", { exact: true }).last()).toBeVisible();
   state.nameConflict = false;

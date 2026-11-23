@@ -563,6 +563,70 @@ test(
         from shopsure.products p where p.id=$1`, [sampleProduct,demoOrder.id],
     );
     assert.deepEqual(countsAfterRename.rows[0], {name:savedName,audit_count:1,order_name:beforeRename.name});
+    const [stockProduct] = await (await request(cataloguePath, { cookie: admin })).json();
+    const [initialVariant] = stockProduct.variants;
+    const stockPath = cataloguePath + "/" + stockProduct.id + "/variants/" + initialVariant.id + "/stock";
+    const changeStock = (cookie, stock, expectedVersion = initialVariant.stockVersion, reason = "recount") =>
+      request(stockPath, { method: "POST", cookie, body: { stock, expectedVersion, reason } });
+    assert.equal((await changeStock(demoPickup, 5)).status, 403);
+    assert.equal((await changeStock(admin, -1)).status, 400);
+    assert.equal((await changeStock(admin, 5, initialVariant.stockVersion, "unrecognized")).status, 400);
+    const stockChanges = await Promise.all([changeStock(admin, 5), changeStock(superadmin, 7)]);
+    assert.deepEqual(stockChanges.map(({ status }) => status).sort(), [200, 409]);
+    const savedStock = await stockChanges.find((response) => response.ok).json();
+    assert.notEqual(savedStock.stockVersion, initialVariant.stockVersion);
+    assert.equal((await changeStock(admin, savedStock.stock)).status, 409);
+    for (const cookie of [admin, superadmin]) {
+      const [product] = await (await request(cataloguePath, { cookie })).json();
+      assert.equal(product.variants[0].stock, savedStock.stock);
+    }
+    const { rows: [stockProof] } = await pool.query(
+      "select stock, (select count(*)::int from shopsure.audit where subject_id=$1::text and action='sample_variant_stock_recount' and actor_id is not null) as audited from shopsure.variants where id=$1::uuid",
+      [initialVariant.id],
+    );
+    assert.deepEqual(stockProof, { stock: savedStock.stock, audited: 1 });
+    const [stockVsOrder, reserved] = await Promise.all([
+      changeStock(admin, 9, savedStock.stockVersion, "delivery"),
+      request("/api/admin/demo-orders", {
+        method: "POST", cookie: admin,
+        body: { key: randomUUID(), variantId: initialVariant.id, quantity: 1 },
+      }),
+    ]);
+    assert.equal(reserved.status, 201);
+    assert.ok([200, 409].includes(stockVsOrder.status));
+    const { rows: [afterReservation] } = await pool.query(
+      "select stock from shopsure.variants where id=$1",
+      [initialVariant.id],
+    );
+    assert.equal(afterReservation.stock, (stockVsOrder.ok ? 9 : savedStock.stock) - 1);
+
+    const healthPath = "/api/admin/system-health";
+    assert.equal((await request(healthPath)).status, 401);
+    assert.equal((await request(healthPath, { cookie: admin })).status, 403);
+    const health = await (await request(healthPath, { cookie: superadmin })).json();
+    assert.equal(health.ready, true);
+    assert.equal(health.database.migration, "007_demo_collections.sql");
+    assert.ok(health.database.latencyMs >= 0);
+    assert.ok(Number(health.database.bytes) > 0);
+    assert.ok(health.requests.clientErrors > 0);
+    assert.equal(health.revision, null);
+    const overviewPath = "/api/admin/overview";
+    assert.equal((await request(overviewPath)).status, 401);
+    assert.equal((await request(overviewPath, { cookie: demoPickup })).status, 403);
+    const firstOverview = await (await request(overviewPath, { cookie: admin })).json();
+    const otherOverview = await (await request(overviewPath, { cookie: superadmin })).json();
+    const { refreshedAt, ...firstCounts } = firstOverview;
+    assert.ok(Number.isFinite(Date.parse(refreshedAt)));
+    const { refreshedAt: otherTime, ...otherCounts } = otherOverview;
+    assert.ok(Date.parse(otherTime) >= Date.parse(refreshedAt));
+    assert.deepEqual(firstCounts, otherCounts);
+    const { rows: [dbTotals] } = await pool.query(
+      "select (select count(*)::int from shopsure.orders) as real, (select count(*)::int from shopsure.demo_orders) as demo",
+    );
+    assert.equal(firstOverview.realOrders, dbTotals.real);
+    assert.equal(firstOverview.demoOrders.total, dbTotals.demo);
+    assert.equal(firstOverview.demoOrders.collected, 1);
+    assert.equal(firstOverview.demoOrders.readyForPickup, 0);
     const products = await request("/api/catalogue", {
       origin: "https://operator.example",
     });
