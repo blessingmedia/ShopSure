@@ -231,6 +231,21 @@ async function mockApi(page, state) {
           revision: null,
           uploadsAvailable: true,
           pool: { total: 3, idle: 2, waiting: 0 },
+          processMemoryRss: 104857600,
+          search: {
+            queries: 12,
+            hits: 16,
+            joined: 3,
+            rejected: 2,
+            timeouts: 0,
+            active: 0,
+            catalogueActive: 1,
+            catalogueRejected: 1,
+            recentDatabaseReads: 12,
+            p50Ms: 6,
+            p95Ms: 25,
+            p99Ms: 28,
+          },
           database: {
             version: "18.7",
             latencyMs: 7,
@@ -400,7 +415,12 @@ test("restores a slow authenticated deep link and navigates without mounting sig
   if (control) {
     await expect(page.getByText("007_demo_collections.sql")).toBeVisible();
     await expect(page.getByText("7 ms", { exact: true })).toBeVisible();
-    await expect(page.getByText("Not instrumented")).toHaveCount(2);
+    const metric = (label) =>
+      page.locator("dt").filter({ hasText: label }).locator("..").locator("dd");
+    await expect(metric("Host disk pressure")).toHaveText("Not instrumented");
+    await expect(metric("API revision")).toHaveText("Not instrumented");
+    await expect(metric("API process memory")).toHaveText("100 MiB RSS");
+    await expect(metric("Recent DB-read p95")).toHaveText("25 ms");
   }
   await page.goBack();
   await expect(

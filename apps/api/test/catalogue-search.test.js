@@ -74,6 +74,13 @@ test("rejects a rapid stream of distinct cache misses and bounds the response", 
   );
   await assert.rejects(oversized.read({ query: "product" }), { status: 503 });
   assert.equal(oversized.metrics().cacheEntries, 0);
+  const repeated = createCatalogueSearch(
+    database(async () => []),
+    () => 0,
+  );
+  for (let n = 0; n < 120; n++) await repeated.read({ query: "cotton tee" });
+  await assert.rejects(repeated.read({ query: "cotton tee" }), { status: 429 });
+  assert.equal(repeated.metrics().queries, 1);
 });
 
 test("bounds catalogue reads independently and shares a small public page", async () => {

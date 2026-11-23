@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { serve } from "@hono/node-server";
@@ -6,7 +7,9 @@ import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { catalogue } from "../src/commerce.js";
 import { openDatabase } from "../src/db.js";
+import { createAuth } from "../src/identity.js";
 import { migrate } from "../src/migrate.js";
+import { insertProvisionedAccount } from "../src/provision-account.js";
 
 const url = new URL(process.env.SHOPSURE_BENCH_DATABASE_URL);
 assert(
@@ -63,6 +66,111 @@ async function explain(sql, params) {
     read: plan.Plan["Shared Read Blocks"],
     plan: plan.Plan,
   };
+}
+
+async function loadAuthenticatedCart(base, config) {
+  const provisioning = createAuth(pool, config, { provisioning: true });
+  const customers = [];
+  // Three sessions fit the existing Better Auth sign-in budget for one address.
+  for (let n = 0; n < 3; n++) {
+    const email = `load-fixture-${n}@example.com`;
+    const password = randomBytes(24).toString("hex");
+    await insertProvisionedAccount(provisioning, pool, {
+      email,
+      password,
+      name: "Synthetic load customer",
+      role: "customer",
+    });
+    const response = await fetch(base + "/api/auth/sign-in/email", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "expo-origin": "shopsure://",
+      },
+      body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(2500),
+    });
+    assert.equal(response.status, 200);
+    const cookie = response.headers
+      .getSetCookie()
+      .map((item) => item.split(";")[0])
+      .join("; ");
+    const { user } = await response.json();
+    customers.push({ cookie, id: user.id });
+  }
+  const {
+    rows: [{ id: variantId }],
+  } = await pool.query(`
+    select v.id from shopsure.variants v join shopsure.products p on p.id=v.product_id
+    where p.active and v.stock >= 2 order by v.id limit 1
+  `);
+  const durations = [];
+  const mutate = async ({ cookie }, quantity, expected) => {
+    const started = performance.now();
+    const response = await fetch(base + "/api/cart", {
+      method: "PUT",
+      headers: {
+        cookie,
+        "content-type": "application/json",
+        "x-shopsure-request": "1",
+        "x-shopsure-cart-quantity": String(expected),
+      },
+      body: JSON.stringify({ variantId, quantity }),
+      signal: AbortSignal.timeout(2500),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      (await response.json()).map((line) => line.quantity),
+      quantity ? [quantity] : [],
+    );
+    durations.push(performance.now() - started);
+  };
+  let shed = 0;
+  await Promise.all([
+    ...customers.map((customer) => mutate(customer, 1, 0)),
+    ...Array.from({ length: 25 }, async (_, n) => {
+      const response = await fetch(
+        base +
+          "/api/catalogue?query=" +
+          encodeURIComponent("mixed synthetic " + n),
+        {
+          signal: AbortSignal.timeout(2500),
+        },
+      );
+      assert.ok(response.status === 200 || response.status === 429);
+      if (response.status === 429) shed++;
+      await response.arrayBuffer();
+    }),
+  ]);
+  const cart = () =>
+    pool.query(
+      "select customer_id, quantity from shopsure.cart_items where variant_id=$1 order by customer_id",
+      [variantId],
+    );
+  assert.deepEqual(
+    (await cart()).rows,
+    customers
+      .map(({ id }) => id)
+      .sort()
+      .map((id) => ({
+        customer_id: id,
+        quantity: 1,
+      })),
+  );
+  await Promise.all(customers.map((customer) => mutate(customer, 0, 1)));
+  assert.deepEqual((await cart()).rows, []);
+  console.log(
+    JSON.stringify({
+      mixed: {
+        carts: customers.length,
+        writes: durations.length,
+        longestWriteMs: Math.round(Math.max(...durations)),
+        searches: 25,
+        search429: shed,
+        remainingRows: 0,
+      },
+    }),
+  );
 }
 
 async function loadCatalogue() {
@@ -205,6 +313,8 @@ async function loadCatalogue() {
     console.log(
       JSON.stringify({ recovery: response.status, waiting: pool.waitingCount }),
     );
+    if (process.argv.includes("--mixed"))
+      await loadAuthenticatedCart(base, config);
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

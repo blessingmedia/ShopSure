@@ -988,6 +988,11 @@ test(
     assert.ok(matches.some((row) => row.id === product.id));
     assert.equal((await request("/api/catalogue?query=c")).status, 400);
     assert.equal(
+      (await request("/api/catalogue?query=" + "%20".repeat(80) + "tee"))
+        .status,
+      400,
+    );
+    assert.equal(
       (await request("/api/catalogue?query=tee&limit=25")).status,
       400,
     );
