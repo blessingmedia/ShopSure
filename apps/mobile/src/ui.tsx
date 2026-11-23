@@ -356,9 +356,11 @@ export function Field({
 export function Notice({
   message,
   retry,
+  retryLabel = "Retry",
 }: {
   message: string;
   retry?: () => void;
+  retryLabel?: string;
 }) {
   const t = useTokens();
   return (
@@ -366,7 +368,9 @@ export function Notice({
       <Text style={{ fontSize: 14, lineHeight: 21, color: t.danger }}>
         {message}
       </Text>
-      {retry && <Button title="Retry" variant="secondary" onPress={retry} />}
+      {retry && (
+        <Button title={retryLabel} variant="secondary" onPress={retry} />
+      )}
     </View>
   );
 }

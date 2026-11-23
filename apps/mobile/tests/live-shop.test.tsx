@@ -4,7 +4,12 @@ import { fireEvent, render, screen, act } from "@testing-library/react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { liveRequest } from "../src/live-api";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
+import { LiveBag } from "../src/live-screens";
 import { Button } from "../src/ui";
+
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: require("react-native").View,
+}));
 
 jest.mock("../src/live-api", () => ({
   liveRequest: jest.fn(),
@@ -73,4 +78,40 @@ it("renders confirmed catalogue and bag despite an unrelated orders failure and 
   expect(writes).toBe(1);
   await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
   expect(await screen.findByText("Confirmed bag: 1")).toBeTruthy();
+});
+
+it("offers one bag refresh after an unconfirmed write and keeps the confirmed line", async () => {
+  const request = jest.mocked(liveRequest);
+  const line = {
+    variant_id: "variant",
+    name: "Published tee",
+    size: "M",
+    quantity: 1,
+    unit_minor: 125,
+  };
+  request.mockImplementation(async (path, method) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/cart") {
+      if (method === "PUT")
+        throw new ApiFailure({ status: 503, mutation: true } as never);
+      return [line] as never;
+    }
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveBag />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByText("Published tee")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Increase quantity" }),
+  );
+  await screen.findByText(/could not confirm the change/);
+  expect(screen.getAllByRole("button", { name: "Refresh bag" })).toHaveLength(
+    1,
+  );
+  expect(screen.getByText("Published tee")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
+  expect(screen.queryByText(/could not confirm the change/)).toBeNull();
 });

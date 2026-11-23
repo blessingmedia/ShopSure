@@ -331,6 +331,7 @@ function BagNotice() {
         <Notice
           message={shop.bagError || shop.bag.error}
           retry={() => void shop.refreshBag()}
+          retryLabel="Refresh bag"
         />
       )}
       <View accessibilityLiveRegion="polite">
@@ -345,8 +346,8 @@ export function LiveBag() {
   const tokens = useTokens();
   const lines = shop.bag.value;
   const count = lines?.reduce((total, line) => total + line.quantity, 0);
-  const blocked =
-    shop.busy || shop.bag.loading || Boolean(shop.bagError || shop.bag.error);
+  const hasError = Boolean(shop.bagError || shop.bag.error);
+  const blocked = shop.busy || shop.bag.loading || hasError;
   return (
     <Screen
       title={count === undefined ? "My bag" : "My bag (" + count + ")"}
@@ -375,7 +376,7 @@ export function LiveBag() {
       <BagNotice />
       {!lines && !shop.bag.error && <Skeleton />}
       {lines && lines.length === 0 && <EmptyBag live />}
-      {lines && !shop.bag.error && (
+      {lines && !hasError && (
         <Button
           title="Refresh bag"
           variant="secondary"
