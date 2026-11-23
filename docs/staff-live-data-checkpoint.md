@@ -30,3 +30,13 @@ Both previews are built from the web source at `4c1dde5d92a728eda50b1a00eb7b7c67
 | Control | https://f7f41e97.shopsure-control.pages.dev | `c46daeda-7ef1-4df2-bc71-760de0b27a5e` (`94973ec`) |
 
 The public workspaces still serve the prior bundles. The live API returned 200 for readiness, 401 for unauthenticated orders, and 404 for the candidate retailer route. SSH rejected the local key and Easypanel/DbGate access was requested through the browser. Promoting either Pages preview before releasing its matching API would break parts of the staff workflow; the previews are staging evidence only. No authenticated production test or sample data write took place in this release attempt.
+
+## Production release
+
+Easypanel access was restored. The existing `shopsure/api` service built the verified `ops/staff-live-data-20261123` branch at `d4338073944d9031b06a237789b9be288eb6601a`, using the repository root and `apps/api/Dockerfile`. The API runtime and web source are unchanged from `4c1dde5`. The build log recorded manifest `sha256:a74ee7ae318b774273df5300e3b9d84365a1a29f8eabcc14710dc822387b951b`. The prior image source remains the rollback reference: `127.0.0.1:5001/shopsure-api:94973ec`.
+
+After readiness returned 200 and the new protected API routes returned 401 with the expected credentialed CORS origin headers, both previously verified Pages bundles were promoted. The production Operations and Control hostname responses both served the expected JavaScript asset and passed SHA-256 comparison. Deployments: `5e69958e` (Operations), `b0657ea6` (Control). Both are labelled with web source `4c1dde5`.
+
+DbGate confirmed the live database was the PostgreSQL 18.7 writable `shopsure_db` before running the exact transactional catalogue seed. Subsequent read-only checks confirmed 3 sample retailers, 2 sample pickup centres, 24 sample products, 72 sample variants, zero published sample products and one seed audit event. Database totals were 4 retailers, 3 pickup centres, 0 orders, 1 admin, 1 superadmin and 0 scoped pickup operators. No schema change or Paynow call was made. Authenticated dashboard sign-in and browser-to-database comparison remain to be verified.
+
+A read-only check from the running API container used the application's actual configuration and pool. It returned `shopsure_db`, server version number `180007`, 4 retailers, 3 pickup centres and 0 orders, matching DbGate. Both dashboards' production bundles target this API.
