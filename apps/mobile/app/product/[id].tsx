@@ -1,3 +1,5 @@
+import { apiOrigin } from "../../src/live-api";
+import { LiveProductDetail } from "../../src/live-screens";
 import { BrandLogo } from "../../src/ui";
 import React, { useState, useRef } from "react";
 import {
@@ -37,7 +39,10 @@ import { IconAction } from "../../src/catalog";
 import { canShop, customerAction } from "../../src/customer-access";
 import { eligibleForPreview } from "../../src/try-on-service";
 import { useReducedMotion } from "../../src/motion";
-export default function ProductDetail() {
+export default function Page() {
+  return apiOrigin ? <LiveProductDetail /> : <ProductDetail />;
+}
+function ProductDetail() {
   const { money } = useMoney();
   const gallery = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const saving = useRef(false);

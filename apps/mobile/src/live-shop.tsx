@@ -1,0 +1,302 @@
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { liveAuth, liveRequest } from "./live-api";
+import { Button, Card, Field, Heading, Notice, Screen, Skeleton } from "./ui";
+
+export type LiveProduct = {
+  id: string;
+  name: string;
+  price_minor: number;
+  image_key: string | null;
+  variants: {
+    id: string;
+    size: string | null;
+    color?: string | null;
+    inStock: boolean;
+  }[];
+};
+export type LiveLine = {
+  variant_id: string;
+  name: string;
+  size: string | null;
+  quantity: number;
+  unit_minor: number;
+};
+type LiveOrder = { id: string; status: string; total_minor: number };
+
+function useRead<T>(path: string, onError: (failure: unknown) => void) {
+  const [value, setValue] = useState<T>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  function refresh() {
+    if (inFlight.current) return inFlight.current;
+    setLoading(true);
+    setError("");
+    const pending = liveRequest<T>(path)
+      .then(
+        (data) => {
+          setValue(data);
+          return true;
+        },
+        (failure) => {
+          onError(failure);
+          setError((failure as Error).message);
+          return false;
+        },
+      )
+      .finally(() => {
+        setLoading(false);
+        inFlight.current = null;
+      });
+    inFlight.current = pending;
+    return pending;
+  }
+  return { value, setValue, loading, error, refresh, reading: inFlight };
+}
+
+function useLiveStore(onExpired: () => void) {
+  function revoke(failure: unknown) {
+    if (failure instanceof ApiFailure && [401, 403].includes(failure.status))
+      onExpired();
+  }
+
+  const catalogue = useRead<LiveProduct[]>("/api/catalogue", revoke);
+  const bag = useRead<LiveLine[]>("/api/cart", revoke);
+  const orders = useRead<LiveOrder[]>("/api/orders", revoke);
+  const writeLock = useRef(false);
+  const requiresRead = useRef(false);
+  const retryAt = useRef(0);
+  const [busy, setBusy] = useState(false);
+  const [bagError, setBagError] = useState("");
+  const [bagStatus, setBagStatus] = useState("");
+
+  async function refreshBag() {
+    if (writeLock.current) return false;
+    const confirmed = await bag.refresh();
+    if (confirmed) {
+      requiresRead.current = false;
+      setBagError("");
+    }
+    return confirmed;
+  }
+
+  async function changeBag(variantId: string, quantity: number) {
+    if (
+      writeLock.current ||
+      bag.reading.current ||
+      requiresRead.current ||
+      !bag.value
+    )
+      return false;
+    if (retryAt.current > new Date().getTime()) {
+      setBagError("Too many requests. Wait before trying again.");
+      return false;
+    }
+    writeLock.current = true;
+    setBusy(true);
+    setBagError("");
+    setBagStatus("Updating bag...");
+    try {
+      const cart = await liveRequest<LiveLine[]>("/api/cart", "PUT", {
+        variantId,
+        quantity,
+      });
+      if (!Array.isArray(cart)) {
+        requiresRead.current = true;
+        setBagStatus("");
+        setBagError("Check your bag to confirm the change.");
+        return false;
+      }
+      bag.setValue(cart);
+      setBagStatus("Bag updated.");
+      return true;
+    } catch (failure) {
+      revoke(failure);
+      setBagStatus("");
+      if (failure instanceof ApiFailure) {
+        retryAt.current = failure.retryAt ?? 0;
+        requiresRead.current = failure.outcomeUnknown || failure.status === 409;
+        setBagError(
+          failure.status === 409
+            ? "Stock or bag availability changed. Refresh your bag before trying again."
+            : failure.message,
+        );
+      } else {
+        requiresRead.current = true;
+        setBagError("Check your bag to confirm the change.");
+      }
+      return false;
+    } finally {
+      writeLock.current = false;
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void catalogue.refresh();
+    void refreshBag();
+  }, []);
+  return {
+    catalogue,
+    bag,
+    orders,
+    busy,
+    bagError,
+    bagStatus,
+    refreshBag,
+    changeBag,
+  };
+}
+
+const LiveStore = createContext<
+  (ReturnType<typeof useLiveStore> & { signOut: () => Promise<void> }) | null
+>(null);
+export const useLiveShop = () => useContext(LiveStore);
+
+function CustomerStore({
+  children,
+  onExpired,
+  signOut,
+}: {
+  children: React.ReactNode;
+  onExpired: () => void;
+  signOut: () => Promise<void>;
+}) {
+  const state = useLiveStore(onExpired);
+  return (
+    <LiveStore.Provider value={{ ...state, signOut }}>
+      {children}
+    </LiveStore.Provider>
+  );
+}
+
+export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
+  const [phase, setPhase] = useState<
+    "loading" | "signed-out" | "customer" | "offline" | "denied"
+  >("loading");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+
+  async function restore() {
+    setError("");
+    try {
+      const { role } = await liveRequest<{ role: string }>("/api/me");
+      setPhase(role === "customer" ? "customer" : "denied");
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401)
+        setPhase("signed-out");
+      else if (failure instanceof ApiFailure && failure.status === 403)
+        setPhase("denied");
+      else {
+        setPhase("offline");
+        setError((failure as Error).message);
+      }
+    }
+  }
+  useEffect(() => {
+    void restore();
+  }, []);
+
+  async function signIn() {
+    if (lock.current || !liveAuth || !email.trim() || !password) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await liveAuth.signIn.email({
+        email: email.trim(),
+        password,
+      });
+      if (result.error)
+        throw new Error(
+          "Sign-in could not be confirmed. Check your details and connection.",
+        );
+      setPassword("");
+      await restore();
+    } catch {
+      setError(
+        "Sign-in could not be confirmed. Check your details and connection.",
+      );
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    if (!liveAuth || lock.current) return;
+    lock.current = true;
+    setPassword("");
+    setPhase("loading");
+    try {
+      const result = await liveAuth.signOut();
+      if (result.error) throw new Error();
+      setError("");
+      setPhase("signed-out");
+    } catch {
+      setPhase("offline");
+      setError("Sign-out could not be confirmed. Check your session status.");
+    } finally {
+      lock.current = false;
+    }
+  }
+
+  if (phase === "customer") {
+    return (
+      <CustomerStore onExpired={() => setPhase("signed-out")} signOut={signOut}>
+        {children}
+      </CustomerStore>
+    );
+  }
+
+  return (
+    <Screen title="ShopSure" back={false}>
+      {phase === "loading" && <Skeleton />}
+      {error && (
+        <Notice
+          message={error}
+          retry={phase === "offline" ? () => void restore() : undefined}
+        />
+      )}
+      {phase === "signed-out" && (
+        <Card>
+          <Heading>Sign in</Heading>
+          <Field
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+          <Field
+            label="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+          />
+          <Button
+            title={busy ? "Signing in..." : "Sign in"}
+            disabled={busy || !email.trim() || !password}
+            onPress={() => void signIn()}
+          />
+        </Card>
+      )}
+      {phase === "denied" && (
+        <Card>
+          <Heading>Customer account required</Heading>
+          <Button title="Sign out" onPress={() => void signOut()} />
+        </Card>
+      )}
+    </Screen>
+  );
+}

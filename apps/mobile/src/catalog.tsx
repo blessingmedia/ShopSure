@@ -54,7 +54,7 @@ const categoryPhotography: Record<string, string> = {
   Shoes: "clean-other.webp",
   Accessories: "accessory-sunglasses.webp",
 };
-function BrandBrowseHeader() {
+export function BrandBrowseHeader() {
   return (
     <View
       style={{

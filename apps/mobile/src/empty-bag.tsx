@@ -15,7 +15,7 @@ const photos: Record<string, string> = {
   Accessories: "accessory-sunglasses.webp",
 };
 
-export function EmptyBag() {
+export function EmptyBag({ live = false }: { live?: boolean }) {
   const t = useTokens();
   return (
     <View style={{ gap: 24 }}>
@@ -88,66 +88,75 @@ export function EmptyBag() {
         </Text>
         <View style={{ alignSelf: "stretch", gap: 8 }}>
           <Button
-            title="Explore new arrivals"
+            title={live ? "Explore Shop" : "Explore new arrivals"}
             icon="arrow-forward"
             shape="pill"
             onPress={() =>
-              router.push({ pathname: "/search", params: { newOnly: "true" } })
+              live
+                ? router.navigate("/(tabs)")
+                : router.push({
+                    pathname: "/search",
+                    params: { newOnly: "true" },
+                  })
             }
           />
-          <Button
-            title="Browse categories"
-            variant="secondary"
-            shape="pill"
-            onPress={() => router.navigate("/(tabs)/categories")}
-          />
+          {!live && (
+            <Button
+              title="Browse categories"
+              variant="secondary"
+              shape="pill"
+              onPress={() => router.navigate("/(tabs)/categories")}
+            />
+          )}
         </View>
       </View>
-      <View style={{ gap: 12 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <Heading>Discover your style</Heading>
-          <Ionicons name="arrow-forward" size={20} color={t.primary} />
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-          {categories.map((category: { id: string; label: string }) => (
-            <Pressable
-              key={category.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Discover ${category.label}`}
-              onPress={() =>
-                router.push({
-                  pathname: "/search",
-                  params: { category: category.id },
-                })
-              }
-              style={{ width: "30%", gap: 6 }}
-            >
-              <Photo
-                name={photos[category.id]}
-                aspectRatio={0.85}
-                fit="cover"
-                label={`${category.label} styles`}
-              />
-              <Text
-                style={{
-                  fontFamily: "Inter-SemiBold",
-                  fontSize: 12,
-                  color: t.foreground,
-                  textAlign: "center",
-                }}
+      {!live && (
+        <View style={{ gap: 12 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Heading>Discover your style</Heading>
+            <Ionicons name="arrow-forward" size={20} color={t.primary} />
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            {categories.map((category: { id: string; label: string }) => (
+              <Pressable
+                key={category.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Discover ${category.label}`}
+                onPress={() =>
+                  router.push({
+                    pathname: "/search",
+                    params: { category: category.id },
+                  })
+                }
+                style={{ width: "30%", gap: 6 }}
               >
-                {category.label}
-              </Text>
-            </Pressable>
-          ))}
+                <Photo
+                  name={photos[category.id]}
+                  aspectRatio={0.85}
+                  fit="cover"
+                  label={`${category.label} styles`}
+                />
+                <Text
+                  style={{
+                    fontFamily: "Inter-SemiBold",
+                    fontSize: 12,
+                    color: t.foreground,
+                    textAlign: "center",
+                  }}
+                >
+                  {category.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
-      </View>
+      )}
     </View>
   );
 }

@@ -1,0 +1,387 @@
+import React, { useEffect, useState } from "react";
+import { Alert, Pressable, Text, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { BrandBrowseHeader, IconAction } from "./catalog";
+import { EmptyBag } from "./empty-bag";
+import { apiOrigin } from "./live-api";
+import { useLiveShop, type LiveProduct } from "./live-shop";
+import {
+  Button,
+  Card,
+  Empty,
+  Field,
+  Heading,
+  Label,
+  Notice,
+  Photo,
+  Row,
+  Screen,
+  Skeleton,
+  money,
+  useTokens,
+} from "./ui";
+
+function ProductPhoto({ product }: { product: LiveProduct }) {
+  const tokens = useTokens();
+  return product.image_key && apiOrigin ? (
+    <Photo
+      name={
+        new URL(
+          "/media/" + encodeURIComponent(product.image_key) + "/thumb",
+          apiOrigin,
+        ).href
+      }
+      aspectRatio={0.83}
+      label={product.name}
+    />
+  ) : (
+    <View
+      style={{
+        aspectRatio: 0.83,
+        backgroundColor: tokens.accent,
+        borderRadius: 12,
+        justifyContent: "center",
+        alignItems: "center",
+      }}
+    >
+      <Label meta>Photo unavailable</Label>
+    </View>
+  );
+}
+
+export function LiveBrowse({ mode }: { mode: string }) {
+  const shop = useLiveShop()!;
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(12);
+  const matches = (shop.catalogue.value ?? []).filter((p) =>
+    p.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <Screen
+      title={mode === "search" ? "Search" : "Shop"}
+      back={mode === "search"}
+      header={mode !== "search" ? <BrandBrowseHeader /> : undefined}
+    >
+      {mode === "search" && (
+        <Field
+          label="Search products"
+          value={query}
+          onChangeText={(value) => {
+            setQuery(value);
+            setShown(12);
+          }}
+        />
+      )}
+      {shop.catalogue.error && (
+        <Notice
+          message={shop.catalogue.error}
+          retry={() => void shop.catalogue.refresh()}
+        />
+      )}
+      {!shop.catalogue.value && !shop.catalogue.error && <Skeleton />}
+      {shop.catalogue.value && matches.length === 0 && (
+        <Empty
+          title={query ? "No matching products" : "No products available"}
+          action={query ? "Clear search" : "Refresh catalogue"}
+          onPress={() => (query ? setQuery("") : void shop.catalogue.refresh())}
+        />
+      )}
+      {matches.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {matches.slice(0, shown).map((product) => (
+            <View key={product.id} style={{ width: "48%", gap: 8 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  product.name + ", " + money(product.price_minor)
+                }
+                onPress={() => router.push("/product/" + product.id)}
+                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+              >
+                <ProductPhoto product={product} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={"View " + product.name}
+                onPress={() => router.push("/product/" + product.id)}
+              >
+                <Label>{product.name}</Label>
+              </Pressable>
+              <Label strong>{money(product.price_minor)}</Label>
+              <Label meta>
+                {product.variants.some((variant) => variant.inStock)
+                  ? "In stock"
+                  : "Currently unavailable"}
+              </Label>
+            </View>
+          ))}
+        </View>
+      )}
+      {matches.length > shown && (
+        <Button
+          title="Show more products"
+          variant="secondary"
+          onPress={() => setShown((count) => count + 12)}
+        />
+      )}
+    </Screen>
+  );
+}
+
+export function LiveProductDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const shop = useLiveShop()!;
+  const product = shop.catalogue.value?.find((item) => item.id === id);
+  const [selected, setSelected] = useState("");
+  useEffect(() => {
+    void shop.catalogue.refresh();
+  }, [id]);
+  const variant = product?.variants.find((option) => option.id === selected);
+  const quantity =
+    shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
+  return (
+    <Screen
+      title={product?.name ?? "Product details"}
+      footer={
+        product && (
+          <Button
+            title={shop.busy ? "Updating bag..." : "Add to bag"}
+            disabled={
+              !variant?.inStock ||
+              !shop.bag.value ||
+              shop.bag.loading ||
+              shop.busy ||
+              quantity >= 10 ||
+              Boolean(shop.bagError || shop.bag.error || shop.catalogue.error)
+            }
+            onPress={() => void shop.changeBag(selected, quantity + 1)}
+          />
+        )
+      }
+    >
+      {shop.catalogue.error && (
+        <Notice
+          message={shop.catalogue.error}
+          retry={() => void shop.catalogue.refresh()}
+        />
+      )}
+      {!shop.catalogue.value && !shop.catalogue.error && <Skeleton />}
+      {!product && shop.catalogue.value && (
+        <Empty
+          title="Product unavailable"
+          action="Browse Shop"
+          onPress={() => router.replace("/(tabs)")}
+        />
+      )}
+      {product && (
+        <>
+          <ProductPhoto product={product} />
+          <Heading>{product.name}</Heading>
+          <Label strong>{money(product.price_minor)}</Label>
+          <Label strong>Choose a size</Label>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {product.variants.map((option) => (
+              <Button
+                key={option.id}
+                title={[
+                  option.size ?? "One size",
+                  option.color,
+                  !option.inStock && "Out of stock",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                selected={selected === option.id}
+                variant={selected === option.id ? "primary" : "secondary"}
+                disabled={!option.inStock || shop.busy}
+                onPress={() => setSelected(option.id)}
+              />
+            ))}
+          </View>
+          <BagNotice />
+          {shop.bagStatus === "Bag updated." && (
+            <Button
+              title="View bag"
+              variant="secondary"
+              onPress={() => router.navigate("/(tabs)/bag")}
+            />
+          )}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function BagNotice() {
+  const shop = useLiveShop()!;
+  return (
+    <>
+      {(shop.bagError || shop.bag.error) && (
+        <Notice
+          message={shop.bagError || shop.bag.error}
+          retry={() => void shop.refreshBag()}
+        />
+      )}
+      <View accessibilityLiveRegion="polite">
+        {shop.bagStatus ? <Label>{shop.bagStatus}</Label> : null}
+      </View>
+    </>
+  );
+}
+
+export function LiveBag() {
+  const shop = useLiveShop()!;
+  const tokens = useTokens();
+  const lines = shop.bag.value;
+  const count = lines?.reduce((total, line) => total + line.quantity, 0);
+  const blocked =
+    shop.busy || shop.bag.loading || Boolean(shop.bagError || shop.bag.error);
+  return (
+    <Screen
+      title={count === undefined ? "My bag" : "My bag (" + count + ")"}
+      back={false}
+      footer={
+        count ? (
+          <>
+            <View
+              style={{ flexDirection: "row", justifyContent: "space-between" }}
+            >
+              <Label>Subtotal</Label>
+              <Label strong>
+                {money(
+                  lines!.reduce(
+                    (total, line) => total + line.unit_minor * line.quantity,
+                    0,
+                  ),
+                )}
+              </Label>
+            </View>
+            <Label meta>Checkout is currently unavailable.</Label>
+          </>
+        ) : undefined
+      }
+    >
+      <BagNotice />
+      {!lines && !shop.bag.error && <Skeleton />}
+      {lines && lines.length === 0 && <EmptyBag live />}
+      {lines && !shop.bag.error && (
+        <Button
+          title="Refresh bag"
+          variant="secondary"
+          disabled={shop.bag.loading || shop.busy}
+          onPress={() => void shop.refreshBag()}
+        />
+      )}
+      {lines?.map((line) => (
+        <Card key={line.variant_id}>
+          <Label strong>{line.name}</Label>
+          <Label meta>{line.size ?? "One size"}</Label>
+          <Label strong>{money(line.unit_minor * line.quantity)}</Label>
+          <Row>
+            <Button
+              title="−"
+              accessibilityLabel="Decrease quantity"
+              variant="secondary"
+              disabled={blocked || line.quantity <= 1}
+              onPress={() =>
+                void shop.changeBag(line.variant_id, line.quantity - 1)
+              }
+            />
+            <Text
+              accessibilityLabel={"Quantity " + line.quantity}
+              style={{ color: tokens.foreground }}
+            >
+              {line.quantity}
+            </Text>
+            <Button
+              title="+"
+              accessibilityLabel="Increase quantity"
+              variant="secondary"
+              disabled={blocked || line.quantity >= 10}
+              onPress={() =>
+                void shop.changeBag(line.variant_id, line.quantity + 1)
+              }
+            />
+            {!blocked && (
+              <IconAction
+                name="trash-outline"
+                label={"Remove " + line.name}
+                onPress={() =>
+                  Alert.alert(
+                    "Remove item?",
+                    "This removes the selected variant from your bag.",
+                    [
+                      { text: "Keep", style: "cancel" },
+                      {
+                        text: "Remove",
+                        style: "destructive",
+                        onPress: () => void shop.changeBag(line.variant_id, 0),
+                      },
+                    ],
+                  )
+                }
+              />
+            )}
+          </Row>
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+export function LiveProfile() {
+  const shop = useLiveShop()!;
+  return (
+    <Screen title="My account" back={false}>
+      <Button
+        title="Orders"
+        variant="secondary"
+        onPress={() => router.push("/orders")}
+      />
+      <Button title="Sign out" onPress={() => void shop.signOut()} />
+    </Screen>
+  );
+}
+
+export function LiveOrders() {
+  const shop = useLiveShop()!;
+  useEffect(() => {
+    void shop.orders.refresh();
+  }, []);
+  return (
+    <Screen title="Orders">
+      {shop.orders.error && (
+        <Notice
+          message={shop.orders.error}
+          retry={() => void shop.orders.refresh()}
+        />
+      )}
+      {!shop.orders.value && !shop.orders.error && <Skeleton />}
+      {shop.orders.value?.length === 0 && (
+        <Empty
+          title="No orders yet"
+          action="Go to Shop"
+          onPress={() => router.navigate("/(tabs)")}
+        />
+      )}
+      {shop.orders.value?.map((order) => (
+        <Card key={order.id}>
+          <Label strong>{order.id.slice(0, 8)}</Label>
+          <Label>{order.status.replaceAll("_", " ")}</Label>
+          <Label>{money(order.total_minor)}</Label>
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+export function LiveUnavailable({ title = "Unavailable" }: { title?: string }) {
+  return (
+    <Screen title={title}>
+      <Empty
+        title={title + " is currently unavailable"}
+        action="Go to Shop"
+        onPress={() => router.replace("/(tabs)")}
+      />
+    </Screen>
+  );
+}

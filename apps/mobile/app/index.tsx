@@ -1,3 +1,4 @@
+import { apiOrigin } from "../src/live-api";
 import { BrandLogo } from "../src/ui";
 import React, { useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
@@ -6,7 +7,10 @@ import { Image } from "expo-image";
 import { useDemo } from "../src/state";
 import { Screen, Heading, Label, Button, Notice } from "../src/ui";
 import { assets } from "../src/assets";
-export default function Onboarding() {
+export default function Page() {
+  return apiOrigin ? <Redirect href="/(tabs)" /> : <Onboarding />;
+}
+function Onboarding() {
   const { review } = useLocalSearchParams<{ review?: string }>();
   const { state, mutate } = useDemo();
   const { height } = useWindowDimensions();

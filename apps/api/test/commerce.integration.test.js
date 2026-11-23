@@ -1030,6 +1030,32 @@ test(
         cookie: customer,
         body: { key },
       });
+    const paymentGate = createApp({
+      config: { ...config, NODE_ENV: "production", UPLOAD_ROOT: uploadRoot },
+      pool,
+      log: () => {},
+      fetcher: () => {
+        throw new Error("Provider processing must stay disabled");
+      },
+    });
+    for (const [path, body] of [
+      ["/api/checkout", { key }],
+      ["/api/orders/" + randomUUID() + "/payment", {}],
+      ["/api/payments/paynow/callback", {}],
+    ]) {
+      const response = await paymentGate.request(path, {
+        method: "POST",
+        headers: {
+          cookie: customer,
+          "content-type": "application/json",
+          "x-shopsure-request": "1",
+        },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).code, "sandbox_unavailable");
+    }
+    assert.equal(counter, 0);
     const created = await checkout();
     assert.equal(created.status, 201);
     const order = await created.json();

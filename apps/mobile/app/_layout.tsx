@@ -5,10 +5,37 @@ import { StatusBar } from "expo-status-bar";
 import { View, AccessibilityInfo, Alert } from "react-native";
 import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
-import { DemoProvider, useDemo, repository } from "../src/state";
+import { DemoProvider, repository } from "../src/state";
 import { Button, Notice, Skeleton, useTokens } from "../src/ui";
-import { LiveMarketplace } from "../src/live-marketplace";
-function Routes() {
+import { apiOrigin } from "../src/live-api";
+import { LiveCustomerGate } from "../src/live-shop";
+import { useOptionalDemo } from "../src/state";
+const demoRoutes = [
+  "account",
+  "auth",
+  "collect",
+  "courier",
+  "developer",
+  "listing",
+  "look",
+  "notifications",
+  "order/[id]",
+  "preferences",
+  "store",
+  "store-settings",
+  "studio",
+  "studio-collection",
+  "studio-collections",
+  "studio-order",
+  "studio-pickup",
+  "support",
+  "try-on",
+  "visual-search",
+  "wishlist",
+  "workspace",
+];
+
+function Routes({ live = false }: { live?: boolean }) {
   const [fontsReady, setFontsReady] = useState(false),
     [fontError, setFontError] = useState("");
   const loadFonts = () => {
@@ -29,16 +56,17 @@ function Routes() {
     );
     return () => sub.remove();
   }, []);
-  const { state, error, reload } = useDemo(),
-    t = useTokens();
-  if (!state || !fontsReady)
+  const demo = useOptionalDemo();
+  const { state, error, reload } = demo ?? {};
+  const t = useTokens();
+  if ((!live && !state) || !fontsReady)
     return (
       <View style={{ flex: 1, backgroundColor: t.background, paddingTop: 60 }}>
         {error || fontError ? (
           <>
             <Notice
               message={error || fontError}
-              retry={() => (fontError ? loadFonts() : void reload())}
+              retry={() => (fontError ? loadFonts() : void reload?.())}
             />
             {__DEV__ && error && (
               <Button
@@ -83,7 +111,13 @@ function Routes() {
           animation: reduced ? "fade" : "default",
           contentStyle: { backgroundColor: t.background },
         }}
-      />
+      >
+        <Stack.Protected guard={!live}>
+          {demoRoutes.map((route) => (
+            <Stack.Screen key={route} name={route} />
+          ))}
+        </Stack.Protected>
+      </Stack>
     </>
   );
 }
@@ -104,8 +138,14 @@ export function ErrorBoundary({
   );
 }
 export default function Layout() {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return <SafeAreaProvider><LiveMarketplace /></SafeAreaProvider>;
+  if (apiOrigin) {
+    return (
+      <SafeAreaProvider>
+        <LiveCustomerGate>
+          <Routes live />
+        </LiveCustomerGate>
+      </SafeAreaProvider>
+    );
   }
   return (
     <SafeAreaProvider>

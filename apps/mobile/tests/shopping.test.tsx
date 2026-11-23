@@ -1,4 +1,5 @@
 import React from "react";
+jest.mock("../src/live-api", () => ({ apiOrigin: undefined }));
 import { AccessibilityInfo, Alert } from "react-native";
 import { CustomerNavigation } from "../src/customer-navigation";
 import {

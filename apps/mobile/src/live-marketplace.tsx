@@ -1,19 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  BackHandler,
-  Linking,
-  Platform,
-  View,
-} from "react-native";
+import { AccessibilityInfo, BackHandler, Platform, View } from "react-native";
 import {
   ApiFailure,
   requestJson,
 } from "@shopsure/core/services/api-request.js";
-import { expoClient } from "@better-auth/expo/client";
-import { createAuthClient } from "better-auth/client";
-import { randomUUID } from "expo-crypto";
-import * as SecureStore from "expo-secure-store";
+import { liveAuth as auth, liveRequest as request } from "./live-api";
 import {
   BrandLogo,
   Button,
@@ -43,51 +34,14 @@ type Order = {
   id: string;
   status: string;
   total_minor: number;
-  payment_url: string | null;
 };
 type Data = { products: Product[]; cart: CartLine[]; orders: Order[] };
-const baseURL = process.env.EXPO_PUBLIC_API_URL;
 const unconfirmedBagChange =
   "ShopSure could not confirm the bag change. Refresh to check your bag before trying again.";
-const auth = baseURL
-  ? createAuthClient({
-      baseURL,
-      plugins: [
-        expoClient({
-          scheme: "shopsure",
-          cookiePrefix: "shopsure",
-          storagePrefix: "shopsure-live",
-          storage: SecureStore,
-        }),
-      ],
-    })
-  : null;
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
-
-async function request<T>(
-  path: string,
-  method = "GET",
-  data?: object,
-): Promise<T> {
-  if (!auth || !baseURL)
-    throw new Error("ShopSure is temporarily unavailable.");
-  const cookie = await auth.getCookie();
-  return requestJson<T>(new URL(path, baseURL).href, {
-    method,
-    credentials: "omit",
-    headers: {
-      ...(cookie && { Cookie: cookie }),
-      ...(data && {
-        "Content-Type": "application/json",
-        "X-ShopSure-Request": "1",
-      }),
-    },
-    body: data && JSON.stringify(data),
-  });
-}
 
 export function LiveMarketplace() {
   const [mode, setMode] = useState<
@@ -111,7 +65,6 @@ export function LiveMarketplace() {
     orderId: string;
     code: string;
   } | null>(null);
-  const checkoutKey = useRef<string | null>(null);
   const pending = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -202,7 +155,6 @@ export function LiveMarketplace() {
       setSelectedId(null);
       setNeedsCartRefresh(false);
       setPickup(null);
-      checkoutKey.current = null;
       setMode("sign-in");
     }, "Could not sign out. Please retry.");
   }
@@ -241,25 +193,6 @@ export function LiveMarketplace() {
         throw failure;
       }
     }, "Could not update your bag.");
-  }
-
-  async function openPayment(url: string | null) {
-    if (!url) throw new Error();
-    const target = new URL(url);
-    if (target.origin !== "https://www.paynow.co.zw") throw new Error();
-    await Linking.openURL(target.href);
-  }
-
-  function checkout() {
-    return act(async () => {
-      checkoutKey.current ??= randomUUID();
-      const order = await request<Order>("/api/checkout", "POST", {
-        key: checkoutKey.current,
-      });
-      checkoutKey.current = null;
-      await refresh();
-      await openPayment(order.payment_url);
-    }, "Could not start payment. Refresh your orders before trying again.");
   }
 
   return (
@@ -424,11 +357,7 @@ export function LiveMarketplace() {
               </View>
             ))}
             {data.cart.length > 0 && (
-              <Button
-                title="Check out with Paynow sandbox"
-                disabled={busy || needsCartRefresh}
-                onPress={() => void checkout()}
-              />
+              <Label meta>Checkout is currently unavailable.</Label>
             )}
           </Card>
           <Card>
@@ -442,36 +371,6 @@ export function LiveMarketplace() {
                   {order.id.slice(0, 8)} · {order.status.replaceAll("_", " ")} ·{" "}
                   {money.format(order.total_minor / 100)}
                 </Label>
-                {order.status === "awaiting_payment" && order.payment_url && (
-                  <>
-                    <Button
-                      title="Open sandbox payment"
-                      variant="secondary"
-                      disabled={busy}
-                      onPress={() =>
-                        void act(
-                          () => openPayment(order.payment_url),
-                          "Could not open the payment page.",
-                        )
-                      }
-                    />
-                    <Button
-                      title="Check payment"
-                      variant="secondary"
-                      disabled={busy}
-                      onPress={() =>
-                        void act(async () => {
-                          await request(
-                            `/api/orders/${order.id}/payment`,
-                            "POST",
-                            {},
-                          );
-                          await refresh();
-                        }, "Could not confirm payment. Please try again.")
-                      }
-                    />
-                  </>
-                )}
                 {order.status === "ready_for_pickup" && (
                   <Button
                     title="Show pickup code"
