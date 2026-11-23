@@ -1230,9 +1230,20 @@ test(
         .status,
       403,
     );
-    const { code } = await (
-      await request(`/api/orders/${order.id}/pickup`, { cookie: customer })
-    ).json();
+    const otherOrders = await request("/api/orders", {
+      cookie: otherCustomer.cookie,
+    });
+    assert.equal(otherOrders.status, 200);
+    assert.deepEqual(await otherOrders.json(), []);
+    const customerPickupPath = `/api/orders/${order.id}/pickup`;
+    assert.equal(
+      (await request(customerPickupPath, { cookie: otherCustomer.cookie }))
+        .status,
+      404,
+    );
+    const ownPickup = await request(customerPickupPath, { cookie: customer });
+    assert.equal(ownPickup.status, 200);
+    const { code } = await ownPickup.json();
     const release = await Promise.all([
       fulfill(operator, { action: "release", code }),
       fulfill(operator, { action: "release", code }),
@@ -1240,6 +1251,10 @@ test(
     assert.deepEqual(
       release.map((result) => result.status),
       [200, 200],
+    );
+    assert.equal(
+      (await request(customerPickupPath, { cookie: customer })).status,
+      404,
     );
     const audit = (
       await (await request("/api/admin/audit", { cookie: admin })).json()

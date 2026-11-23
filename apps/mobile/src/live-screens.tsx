@@ -482,6 +482,14 @@ export function LiveOrders() {
           <Label strong>{order.id.slice(0, 8)}</Label>
           <Label>{order.status.replaceAll("_", " ")}</Label>
           <Label>{money(order.total_minor)}</Label>
+          <Button
+            title="View details"
+            accessibilityLabel={"View order " + order.id.slice(0, 8)}
+            variant="secondary"
+            onPress={() =>
+              router.push({ pathname: "/order/[id]", params: { id: order.id } })
+            }
+          />
         </Card>
       ))}
     </Screen>

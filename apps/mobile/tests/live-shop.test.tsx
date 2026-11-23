@@ -2,10 +2,15 @@ import React, { useEffect } from "react";
 import { Text } from "react-native";
 import { fireEvent, render, screen, act } from "@testing-library/react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { router } from "expo-router";
 import { liveAuth, liveRequest } from "../src/live-api";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
-import { LiveBag } from "../src/live-screens";
+import { LiveBag, LiveOrders } from "../src/live-screens";
 import { Button } from "../src/ui";
+
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+}));
 
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: require("react-native").View,
@@ -39,6 +44,28 @@ function Probe() {
     </>
   );
 }
+
+it("opens the selected order detail from the live order history", async () => {
+  const id = "d0000000-0000-4000-8000-000000000002";
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/orders")
+      return [{ id, status: "ready_for_pickup", total_minor: 125 }] as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveOrders />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "View order d0000000" }),
+  );
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/order/[id]",
+    params: { id },
+  });
+});
 
 it("renders confirmed catalogue and bag despite an unrelated orders failure and blocks a duplicate ambiguous write", async () => {
   const request = jest.mocked(liveRequest);
