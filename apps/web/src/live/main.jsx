@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Activity,
   ArrowUpRight,
   ClipboardList,
   PackageCheck,
@@ -16,7 +15,11 @@ import {
 } from "lucide-react";
 import { Metrics, RecordList, Empty, Panel } from "../control/ControlUI";
 import { ThemeProvider } from "../theme/ThemeProvider";
-import { WorkspaceShell, staffRoleLabels } from "./WorkspaceShell";
+import {
+  WorkspaceShell,
+  canReadPartnerDirectories,
+  staffRoleLabels,
+} from "./WorkspaceShell";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { WorkspaceLogin, loginVariants } from "./WorkspaceLogin";
 import { StaffVerificationError } from "./staff-verification";
@@ -385,21 +388,11 @@ function Workspace() {
                 {orderMetrics(orders)}
                 <OverviewLinks
                   navigate={navigate}
-                  title="Platform services"
-                  icon={Activity}
-                  links={[
-                    ["System health", "/health"],
-                    ["Platform configuration", "/configuration"],
-                  ]}
-                />
-                <OverviewLinks
-                  navigate={navigate}
                   title="Security & access"
                   icon={ShieldCheck}
                   links={[
-                    ["Administrators", "/administrators"],
-                    ["Roles & permissions", "/roles"],
-                    ["Access reviews", "/reviews"],
+                    ["Role assignments", "/roles"],
+                    ["Audit logs", "/audit"],
                   ]}
                 />
               </>
@@ -491,13 +484,34 @@ function Workspace() {
                   links={[
                     ["Review orders", "/orders"],
                     ["Follow pickup fulfillment", "/shipments"],
-                    ["Partner approvals", "/retailers"],
+                    ...(canReadPartnerDirectories(account.role)
+                      ? [
+                          ["Retailers", "/retailers"],
+                          ["Pickup centres", "/centres"],
+                        ]
+                      : []),
                   ]}
                 />
               )}
             </div>
           );
         if (control && section === "audit") return auditRegion;
+        const directory = (control ? controlDirectories : operatorDirectories)[
+          section
+        ];
+        if (directory)
+          return (
+            <Region
+              key={section}
+              heading={heading}
+              path={directory.path}
+              version={version}
+            >
+              {(rows) => (
+                <RecordList rows={rows} columns={directory.columns} label={heading} />
+              )}
+            </Region>
+          );
         if (!control && ["orders", "shipments", "reports"].includes(section))
           return orderRegion(section, navigate);
         if (section === "settings")
@@ -510,21 +524,43 @@ function Workspace() {
               signingOut={busy}
             />
           );
-        return (
-          <Card>
-            <CardContent>
-              <Empty title={heading}>
-                This section is awaiting its live API connection.
-              </Empty>
-            </CardContent>
-          </Card>
-        );
+        return null;
       }}
     </WorkspaceShell>
   );
 }
 
 const fulfillmentStatuses = new Set(["packed", "ready_for_pickup"]);
+const operatorDirectories = {
+  retailers: {
+    path: "/api/admin/retailers",
+    columns: [
+      { key: "display_name", title: "Retailer" },
+      {
+        key: "pickup_site",
+        title: "Pickup centre",
+        render: (row) => row.pickup_site ?? "Unassigned",
+      },
+    ],
+  },
+  centres: {
+    path: "/api/admin/pickup-sites",
+    columns: [{ key: "name", title: "Pickup centre" }],
+  },
+};
+const controlDirectories = {
+  roles: {
+    path: "/api/admin/access-summary",
+    columns: [
+      {
+        key: "id",
+        title: "Role",
+        render: (row) => staffRoleLabels[row.id] ?? row.id.replaceAll("_", " "),
+      },
+      { key: "assignments", title: "Assignments" },
+    ],
+  },
+};
 const auditColumns = [
   {
     key: "action",

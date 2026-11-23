@@ -393,6 +393,30 @@ export function createApp({
     );
     return c.json(rows);
   });
+  app.get("/api/admin/retailers", async (c) => {
+    await identity(c, admins);
+    const { rows } = await pool.query(
+      `select retailer.id, retailer.display_name, site.name as pickup_site
+       from shopsure.retailers retailer
+       left join shopsure.pickup_sites site on site.id=retailer.pickup_site_id
+       order by retailer.display_name, retailer.id limit 100`,
+    );
+    return c.json(rows);
+  });
+  app.get("/api/admin/pickup-sites", async (c) => {
+    await identity(c, admins);
+    const { rows } = await pool.query(
+      "select id, name from shopsure.pickup_sites order by name, id limit 100",
+    );
+    return c.json(rows);
+  });
+  app.get("/api/admin/access-summary", async (c) => {
+    await identity(c, ["superadmin"]);
+    const { rows } = await pool.query(
+      "select role as id, count(*)::int as assignments from shopsure.memberships group by role order by role",
+    );
+    return c.json(rows);
+  });
   app.put("/api/admin/products/:id/markup", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));

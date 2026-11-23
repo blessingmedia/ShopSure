@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
-  Activity,
   ChartNoAxesColumn,
   FileText,
-  Headphones,
   Home,
   Layers,
   LogOut,
@@ -15,12 +13,8 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Settings2,
-  ShieldCheck,
   Store,
   Truck,
-  UserPlus,
-  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,7 +51,7 @@ const sections = {
       "Orders",
       "Review orders and move them through fulfillment.",
     ],
-    ["retailers", "Retailers", Store, "Partner approvals"],
+    ["retailers", "Retailers", Store, "Retailers"],
     [
       "shipments",
       "Shipments",
@@ -66,8 +60,6 @@ const sections = {
       "Follow packed orders through pickup.",
     ],
     ["centres", "Pickup Centres", MapPin, "Pickup centres"],
-    ["invitations", "Invitations", UserPlus, "Staff invitations"],
-    ["support", "Support", Headphones, "Support & exceptions"],
     [
       "reports",
       "Reports",
@@ -84,9 +76,7 @@ const sections = {
       "Platform overview",
       "ShopSure platform governance",
     ],
-    ["administrators", "Administrators", Users, "Administrators"],
-    ["roles", "Roles & Permissions", Layers, "Roles & permissions"],
-    ["configuration", "Configuration", Settings2, "Platform configuration"],
+    ["roles", "Role assignments", Layers, "Role assignments"],
     [
       "audit",
       "Audit Logs",
@@ -94,8 +84,6 @@ const sections = {
       "Audit logs",
       "Review recorded changes across ShopSure.",
     ],
-    ["health", "System Health", Activity, "System health"],
-    ["reviews", "Access Reviews", ShieldCheck, "Access reviews"],
   ],
 };
 const settings = [
@@ -111,6 +99,8 @@ export const staffRoleLabels = {
   retailer: "Retailer",
   pickup_operator: "Pickup operator",
 };
+export const canReadPartnerDirectories = (role) =>
+  role === "admin" || role === "superadmin";
 
 const readSection = () => window.location.pathname.replace(/^\/|\/$/g, "");
 
@@ -132,7 +122,10 @@ export function WorkspaceShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { resolvedTheme } = useTheme();
-  const active = [...sections[workspace], settings].find(
+  const available = sections[workspace].filter(
+    ([path]) => !["retailers", "centres"].includes(path) || canReadPartnerDirectories(role),
+  );
+  const active = [...available, settings].find(
     ([path]) => path === section,
   );
   const [, , , heading, description] = active ?? [
@@ -142,7 +135,7 @@ export function WorkspaceShell({
     "Page not found",
   ];
   const label = staffRoleLabels[role] ?? "Staff workspace";
-  const searchResults = [...sections[workspace], settings].filter(([, text]) =>
+  const searchResults = [...available, settings].filter(([, text]) =>
     text.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
@@ -237,7 +230,7 @@ export function WorkspaceShell({
             mobile ? "Mobile workspace navigation" : "Workspace navigation"
           }
         >
-          {sections[workspace].map(link)}
+          {available.map(link)}
         </nav>
         <div className={`${prefix}-sidebar-bottom staff-sidebar-bottom`}>
           {link(settings)}

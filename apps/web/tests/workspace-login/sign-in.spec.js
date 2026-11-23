@@ -145,6 +145,12 @@ async function mockApi(page, state) {
       }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
       if (path === "/api/admin/audit") return reply(200, state.events ?? []);
+      if (path === "/api/admin/retailers")
+        return reply(200, [{ id: "fixture-retailer", display_name: "Fixture retailer", pickup_site: "Fixture centre" }]);
+      if (path === "/api/admin/pickup-sites")
+        return reply(200, [{ id: "fixture-centre", name: "Fixture centre" }]);
+      if (path === "/api/admin/access-summary")
+        return reply(200, [{ id: "superadmin", assignments: 3 }]);
       if (path.endsWith("/fulfillment")) {
         state.fulfillment = request.postDataJSON();
         return reply(200, {});
@@ -446,16 +452,24 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   } else {
     await page.getByRole("button", { name: "Ready for pickup" }).click();
     expect(state.fulfillment).toEqual({ action: "ready" });
+    await expect(nav.getByRole("link", { name: "Retailers", exact: true })).toHaveCount(0);
+    state.account = "admin";
+    await page.reload();
   }
   await nav
     .getByRole("link", {
-      name: control ? "Administrators" : "Retailers",
+      name: control ? "Role assignments" : "Retailers",
       exact: true,
     })
     .click();
   await expect(
-    page.getByText("This section is awaiting its live API connection."),
+    page.getByRole("cell", { name: control ? "3" : "Fixture retailer", exact: true }),
   ).toBeVisible();
+  if (!control) {
+    await nav.getByRole("link", { name: "Pickup Centres", exact: true }).click();
+    await expect(page.getByRole("cell", { name: "Fixture centre", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Invitations", exact: true })).toHaveCount(0);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
     await page.goto("/");

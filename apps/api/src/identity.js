@@ -6,7 +6,7 @@ import { captcha, oneTimeToken } from "better-auth/plugins";
 
 export const staffAuthBasePath = "/api/auth/staff";
 export const staffWorkspace = {
-  admin: "control",
+  admin: "operator",
   superadmin: "control",
   retailer: "operator",
   pickup_operator: "operator",

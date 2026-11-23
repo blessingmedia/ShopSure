@@ -17,8 +17,8 @@ const handoffStateKey = "shopsure-workspace-state";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export function workspaceFor(role) {
-  if (role === "admin" || role === "superadmin") return "control";
-  if (role === "retailer" || role === "pickup_operator") return "operator";
+  if (role === "superadmin") return "control";
+  if (["admin", "retailer", "pickup_operator"].includes(role)) return "operator";
   return null;
 }
 

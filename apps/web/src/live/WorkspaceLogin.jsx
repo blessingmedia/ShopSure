@@ -18,12 +18,12 @@ export const loginVariants = {
   operations: {
     title: "ShopSure Operations",
     description: "Sign in to coordinate orders, pickups and fulfilment.",
-    roles: ["retailer", "pickup_operator"],
+    roles: ["admin", "retailer", "pickup_operator"],
   },
   control: {
     title: "ShopSure Control",
     description: "Sign in to manage the marketplace, partners and performance.",
-    roles: ["admin", "superadmin"],
+    roles: ["superadmin"],
   },
 };
 

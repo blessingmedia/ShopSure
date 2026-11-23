@@ -72,7 +72,7 @@ test(
       }),
     });
     const accounts = Object.fromEntries(
-      ["customer", "admin", "retailer", "pickup_operator"].map((role) => [
+      ["customer", "admin", "superadmin", "retailer", "pickup_operator"].map((role) => [
         role,
         credentials(role),
       ]),
@@ -231,11 +231,11 @@ test(
     }
     assert.equal(unusedTokens.size, 0);
     await rejectedLogin(403, "VERIFICATION_FAILED", "admin");
-    const { customer, admin, retailer, pickup_operator: operator } = cookies;
+    const { customer, admin, superadmin, retailer, pickup_operator: operator } = cookies;
     const handoff = "/api/auth/staff/handoff";
     for (const [cookie, source, destination] of [
-      [admin, "https://operator.example", "https://control.example"],
-      [operator, "https://control.example", "https://operator.example"],
+      [superadmin, "https://operator.example", "https://control.example"],
+      [admin, "https://control.example", "https://operator.example"],
     ]) {
       peer++;
       const state = randomUUID();
@@ -275,13 +275,13 @@ test(
       assert.equal(transferredCookie.split(";")[0], cookie.split(";")[0]);
     }
     const accountPath = "/api/staff/account";
-    const controlOrigin = "https://control.example";
-    const readAccount = (cookie, origin = controlOrigin) =>
+    const operatorOrigin = "https://operator.example";
+    const readAccount = (cookie, origin = operatorOrigin) =>
       request(accountPath, { cookie, origin });
     assert.equal((await readAccount(undefined)).status, 401);
     assert.equal((await readAccount(customer)).status, 403);
     assert.equal(
-      (await readAccount(admin, "https://operator.example")).status,
+      (await readAccount(admin, "https://control.example")).status,
       403,
     );
     const profile = await (await readAccount(admin)).json();
@@ -301,7 +301,7 @@ test(
       request(accountPath, {
         method: "POST",
         cookie: admin,
-        origin: controlOrigin,
+        origin: operatorOrigin,
         body,
       });
     assert.equal(
@@ -339,7 +339,7 @@ test(
     const revoke = await request(`${accountPath}/sign-out-others`, {
       method: "POST",
       cookie: admin,
-      origin: controlOrigin,
+      origin: operatorOrigin,
       body: {},
     });
     assert.equal(revoke.status, 200);
@@ -354,6 +354,17 @@ test(
       { role: "customer" },
     );
     assert.equal((await request("/api/admin/audit")).status, 401);
+    for (const path of ["/api/admin/retailers", "/api/admin/pickup-sites"]) {
+      assert.equal((await request(path)).status, 401);
+      assert.equal((await request(path, { cookie: operator })).status, 403);
+      const directory = await request(path, { cookie: admin });
+      assert.equal(directory.status, 200);
+      assert.ok((await directory.json()).length > 0);
+    }
+    assert.equal((await request("/api/admin/access-summary", { cookie: admin })).status, 403);
+    const assignments = await request("/api/admin/access-summary", { cookie: superadmin });
+    assert.equal(assignments.status, 200);
+    assert.ok((await assignments.json()).some((row) => row.id === "admin" && row.assignments > 0));
     assert.equal(
       (await request("/api/admin/audit", { cookie: customer })).status,
       403,
