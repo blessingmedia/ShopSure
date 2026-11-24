@@ -7,6 +7,7 @@ import {
   readCheckoutCart,
 } from "./commerce.js";
 import { HttpError } from "./identity.js";
+import { lockPilotOrder } from "./pilot-fulfilment.js";
 
 const field = (max) =>
   z
@@ -181,6 +182,12 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
         quote,
       ],
     );
+    if (quote.pickup_site) {
+      await db.query(
+        "insert into shopsure.pilot_pickups(id,customer_id,centre_id,items) values($1,$2,$3,$4)",
+        [id, customerId, quote.pickup_site.id, JSON.stringify(quote.items)],
+      );
+    }
     for (const line of quote.items) {
       await db.query(
         "update shopsure.variants set stock=stock-$2 where id=$1",
@@ -198,14 +205,15 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
 export function pilotOrders(pool, customerId, id = null) {
   return customerTransaction(pool, customerId, async (db) => {
     const { rows } = await db.query(
-      `select id, created_at,
-              case when canceled_at is null then 'pilot_confirmed' else 'pilot_canceled' end as status,
+      `select o.id, o.created_at,
+              coalesce(p.status, case when canceled_at is null then 'pilot_confirmed' else 'pilot_canceled' end) as status,
               snapshot->'items' as items,
               snapshot->'subtotal_minor' as subtotal_minor,
               snapshot->'shipping_minor' as shipping_minor,
               snapshot->'total_minor' as total_minor
-       from shopsure.pilot_orders where customer_id=$1 and ($2::uuid is null or id=$2)
-       order by created_at desc, id desc limit 100`,
+       from shopsure.pilot_orders o left join shopsure.pilot_pickups p on p.id=o.id
+       where o.customer_id=$1 and ($2::uuid is null or o.id=$2)
+       order by o.created_at desc, o.id desc limit 100`,
       [customerId, id],
     );
     return rows;
@@ -214,6 +222,7 @@ export function pilotOrders(pool, customerId, id = null) {
 
 export function cancelPilotOrder(pool, customerId, id) {
   return customerTransaction(pool, customerId, async (db) => {
+    await lockPilotOrder(db, id);
     const {
       rows: [order],
     } = await db.query(
@@ -223,6 +232,20 @@ export function cancelPilotOrder(pool, customerId, id) {
     );
     if (!order) throw new HttpError(404, "order_not_found");
     if (!order.canceled_at) {
+      const {
+        rows: [pickup],
+      } = await db.query(
+        "select status from shopsure.pilot_pickups where id=$1",
+        [id],
+      );
+      if (pickup && pickup.status !== "pilot_confirmed")
+        throw new HttpError(409, "pilot_order_transition_conflict");
+      if (pickup) {
+        await db.query(
+          "update shopsure.pilot_pickups set status='pilot_canceled' where id=$1",
+          [id],
+        );
+      }
       // Checkout snapshots store lines in variant ID order, matching the reservation locks.
       for (const item of order.items) {
         await db.query(

@@ -39,6 +39,14 @@ const schema = z.object({
   APPLE_CLIENT_SECRET: z.string().min(1).optional(),
 });
 
+export function pilotCheckoutEnabled(config) {
+  return (
+    config.NODE_ENV === "test" &&
+    config.PAYNOW_MODE === "disabled" &&
+    config.PILOT_CHECKOUT_ENABLED === "true"
+  );
+}
+
 export function readConfig(env = process.env) {
   const result = schema.safeParse(env);
   if (!result.success) {

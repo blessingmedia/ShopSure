@@ -34,6 +34,14 @@ import {
 } from "./identity.js";
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
+import { pilotCheckoutEnabled } from "./config.js";
+import {
+  advancePilotFulfilment,
+  listPilotFulfilment,
+  pilotFulfilmentAction,
+  pilotFulfilmentRoles,
+  readPilotPickupCode,
+} from "./pilot-fulfilment.js";
 import {
   pilotPhotoKeys,
   pilotPublicPhoto,
@@ -184,10 +192,7 @@ export function createApp({
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
-  const pilotCheckout =
-    config.NODE_ENV === "test" &&
-    config.PAYNOW_MODE === "disabled" &&
-    config.PILOT_CHECKOUT_ENABLED === "true";
+  const pilotCheckout = pilotCheckoutEnabled(config);
   const pilotRetailer =
     config.NODE_ENV === "test" && config.PILOT_RETAILER_ENABLED === "true";
   const pilotCatalogue =
@@ -399,10 +404,18 @@ export function createApp({
     return c.json(product);
   });
   app.get("/api/me", async (c) => {
-    const actor = await identity(c, roles);
+    const actor = await identity(
+      c,
+      pilotCheckout ? [...roles, "deliverer"] : roles,
+    );
     c.header("Cache-Control", "private, no-store");
     return c.json({
       role: actor.role,
+      ...(pilotCheckout &&
+        (actor.role === "customer" ||
+          pilotFulfilmentRoles.includes(actor.role)) && {
+          pilot_fulfilment: true,
+        }),
       ...(actor.role === "customer" && { profile_edit: true }),
       ...(pilotCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
@@ -496,6 +509,36 @@ export function createApp({
     return c.json(await checkoutPreview(pool, actor.userId));
   });
   if (pilotCheckout) {
+    app.get("/api/pilot/fulfilment", async (c) => {
+      const actor = await identity(c, pilotFulfilmentRoles);
+      return c.json(await listPilotFulfilment(pool, actor));
+    });
+    app.post("/api/pilot/fulfilment/:id", async (c) => {
+      const actor = await identity(c, pilotFulfilmentRoles);
+      const id = validated(z.uuid(), c.req.param("id"));
+      const input = await json(c, pilotFulfilmentAction);
+      return c.json(
+        await advancePilotFulfilment(
+          pool,
+          config.BETTER_AUTH_SECRET,
+          actor,
+          id,
+          input,
+        ),
+      );
+    });
+    app.get("/api/pilot/fulfilment/:id/code", async (c) => {
+      const actor = await identity(c, ["customer"]);
+      const id = validated(z.uuid(), c.req.param("id"));
+      return c.json(
+        await readPilotPickupCode(
+          pool,
+          config.BETTER_AUTH_SECRET,
+          actor.userId,
+          id,
+        ),
+      );
+    });
     app.post("/api/checkout/pilot/quote", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer"]);

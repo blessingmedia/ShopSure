@@ -3,6 +3,7 @@ import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { captcha, oneTimeToken } from "better-auth/plugins";
+import { pilotCheckoutEnabled } from "./config.js";
 
 export const staffAuthBasePath = "/api/auth/staff";
 export const staffWorkspace = {
@@ -79,7 +80,10 @@ export function createAuth(
               create: {
                 before: async (session) => {
                   const { role } = await membership(database, session.userId);
-                  if (role !== "customer") {
+                  const pilotOperator =
+                    pilotCheckoutEnabled(config) &&
+                    ["deliverer", "pickup_operator"].includes(role);
+                  if (role !== "customer" && !pilotOperator) {
                     throw new APIError("UNAUTHORIZED", {
                       code: "INVALID_EMAIL_OR_PASSWORD",
                       message: "Invalid email or password",

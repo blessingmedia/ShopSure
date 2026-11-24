@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { readConfig } from "./config.js";
+import { pilotCheckoutEnabled, readConfig } from "./config.js";
 import { openDatabase, transaction } from "./db.js";
 import { createAuth } from "./identity.js";
 import { insertProvisionedAccount } from "./provision-account.js";
@@ -9,7 +9,14 @@ const inputs = z.object({
   PROVISION_EMAIL: z.email().transform((value) => value.toLowerCase()),
   PROVISION_PASSWORD: z.string().min(12).max(128),
   PROVISION_ROLE: z
-    .enum(["customer", "retailer", "pickup_operator", "admin", "superadmin"])
+    .enum([
+      "customer",
+      "retailer",
+      "pickup_operator",
+      "deliverer",
+      "admin",
+      "superadmin",
+    ])
     .default("superadmin"),
   PROVISION_RETAILER_ID: z.uuid().optional(),
   PROVISION_PICKUP_SITE_ID: z.uuid().optional(),
@@ -31,6 +38,8 @@ try {
     PROVISION_RETAILER_ID: retailerId,
     PROVISION_PICKUP_SITE_ID: pickupSiteId,
   } = input.data;
+  if (role === "deliverer" && !pilotCheckoutEnabled(config))
+    throw new Error("Courier provisioning requires the isolated pilot");
   if ((role === "retailer") !== Boolean(retailerId))
     throw new Error("Retailer role requires a retailer ID");
   if ((role === "pickup_operator") !== Boolean(pickupSiteId))
