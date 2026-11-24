@@ -79,7 +79,8 @@ try {
     }
     if (pickupSiteId) {
       const result = await db.query(
-        "select 1 from shopsure.pickup_sites where id=$1 for share",
+        `select 1 from shopsure.pickup_sites s where id=$1
+         and coalesce((to_jsonb(s)->>'pilot_open')::boolean,true) for share`,
         [pickupSiteId],
       );
       if (!result.rowCount) throw new Error("Pickup site does not exist");

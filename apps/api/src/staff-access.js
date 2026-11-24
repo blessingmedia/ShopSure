@@ -57,7 +57,8 @@ export function changeStaffAccess(
       const { rowCount } = await db.query(
         retailer
           ? "select id from shopsure.retailers where id=$1"
-          : "select id from shopsure.pickup_sites where id=$1",
+          : `select id from shopsure.pickup_sites s where id=$1
+             and coalesce((to_jsonb(s)->>'pilot_open')::boolean,true) for share`,
         [scopeId],
       );
       if (!rowCount) throw new HttpError(422, "staff_scope_not_found");

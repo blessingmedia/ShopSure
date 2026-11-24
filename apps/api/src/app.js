@@ -37,10 +37,12 @@ import { createPayments } from "./payments.js";
 import { pilotCheckoutEnabled } from "./config.js";
 import {
   advancePilotFulfilment,
+  listPilotCentres,
   listPilotFulfilment,
   pilotFulfilmentAction,
   pilotFulfilmentRoles,
   readPilotPickupCode,
+  savePilotCentre,
 } from "./pilot-fulfilment.js";
 import {
   pilotPhotoKeys,
@@ -515,6 +517,32 @@ export function createApp({
     return c.json(await checkoutPreview(pool, actor.userId));
   });
   if (pilotCheckout) {
+    const centreState = displayNameInput.extend({ active: z.boolean() });
+    app.get("/api/pilot/centres", async (c) => {
+      await identity(c, admins);
+      return c.json({ centres: await listPilotCentres(pool) });
+    });
+    app.post("/api/pilot/centres", async (c) => {
+      const actor = await identity(c, admins);
+      const input = await json(c, displayNameInput.extend({ key: z.uuid() }));
+      const { created, ...centre } = await savePilotCentre(
+        pool,
+        actor,
+        input.name,
+        null,
+        input,
+      );
+      return c.json(centre, created ? 201 : 200);
+    });
+    app.post("/api/pilot/centres/:id", async (c) => {
+      const actor = await identity(c, admins);
+      const id = validated(z.uuid(), c.req.param("id"));
+      const input = await json(
+        c,
+        centreState.extend({ expected: centreState }),
+      );
+      return c.json(await savePilotCentre(pool, actor, input.name, id, input));
+    });
     app.get("/api/pilot/fulfilment", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);
       return c.json(await listPilotFulfilment(pool, actor));
@@ -781,7 +809,8 @@ export function createApp({
   app.get("/api/admin/pickup-sites", async (c) => {
     await identity(c, admins);
     const { rows } = await pool.query(
-      "select id, name from shopsure.pickup_sites order by name, id limit 100",
+      `select id,name from shopsure.pickup_sites s
+       where coalesce((to_jsonb(s)->>'pilot_open')::boolean,true) order by name,id limit 100`,
     );
     return c.json(rows);
   });
@@ -908,7 +937,8 @@ export function createApp({
       );
       if (!current.rowCount) throw new HttpError(403, "access_denied");
       const scope = await db.query(
-        "select 1 from shopsure.pickup_sites where id=$1 for share",
+        `select 1 from shopsure.pickup_sites s where id=$1
+         and coalesce((to_jsonb(s)->>'pilot_open')::boolean,true) for share`,
         [demoOperatorSite],
       );
       if (!scope.rowCount)

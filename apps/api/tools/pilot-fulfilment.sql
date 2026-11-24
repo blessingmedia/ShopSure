@@ -1,6 +1,9 @@
 -- Isolated no-money candidate. Apply after pilot-checkout.sql.
 begin;
 
+alter table shopsure.pickup_sites add column pilot_open boolean not null default true;
+grant insert (id,name), update (pilot_open) on shopsure.pickup_sites to shopsure_runtime;
+
 -- Project only the fields fulfilment needs. Customer contact and quote details stay in pilot_orders.
 create table shopsure.pilot_pickups (
   id uuid primary key references shopsure.pilot_orders(id),

@@ -210,7 +210,8 @@ export function registerPilotRetailer(
         const retailerId = input.status === "approved" ? randomUUID() : null;
         if (input.status === "approved") {
           const { rowCount } = await db.query(
-            "select 1 from shopsure.pickup_sites where id=$1 for share",
+            `select 1 from shopsure.pickup_sites s where id=$1
+             and coalesce((to_jsonb(s)->>'pilot_open')::boolean,true) for share`,
             [input.pickup_site_id],
           );
           if (!rowCount) throw new HttpError(409, "pickup_site_unavailable");

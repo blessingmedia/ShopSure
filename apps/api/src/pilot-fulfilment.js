@@ -132,3 +132,75 @@ export function readPilotPickupCode(pool, secret, customerId, id) {
     return { code: pickupCode(secret, order.id) };
   });
 }
+
+export async function listPilotCentres(pool) {
+  const { rows } = await pool.query(
+    "select id,name,pilot_open as active from shopsure.pickup_sites order by name,id limit 100",
+  );
+  return rows;
+}
+
+export function savePilotCentre(pool, actor, name, id = null, input = null) {
+  return staffTransaction(pool, actor, async (db) => {
+    if (!id) {
+      const id = input.key;
+      const { rowCount } = await db.query(
+        "insert into shopsure.pickup_sites(id,name) values($1,$2) on conflict(id) do nothing",
+        [id, name],
+      );
+      if (rowCount) await audit(db, actor.userId, "pickup_site_created", id);
+      const {
+        rows: [centre],
+      } = await db.query(
+        "select id,name,pilot_open as active from shopsure.pickup_sites where id=$1",
+        [id],
+      );
+      if (centre.name !== name) throw new HttpError(409, "pickup_site_changed");
+      return { ...centre, created: Boolean(rowCount) };
+    }
+    const {
+      rows: [current],
+    } = await db.query(
+      "select id,name,pilot_open as active from shopsure.pickup_sites where id=$1 for update",
+      [id],
+    );
+    if (!current) throw new HttpError(404, "pickup_site_not_found");
+    if (current.name === name && current.active === input.active)
+      return current;
+    if (
+      current.name !== input.expected.name ||
+      current.active !== input.expected.active
+    )
+      throw new HttpError(409, "pickup_site_changed");
+    if (!input.active && current.active) {
+      const {
+        rows: [{ in_use }],
+      } = await db.query(
+        `select (
+          exists(select 1 from shopsure.retailers where pickup_site_id=$1)
+          or exists(select 1 from shopsure.memberships where pickup_site_id=$1)
+          or exists(select 1 from shopsure.orders where pickup_site_id=$1
+            and status not in ('released','payment_cancelled'))
+          or exists(select 1 from shopsure.demo_orders d where d.pickup_site_id=$1
+            and not exists(select 1 from shopsure.demo_order_collections c where c.order_id=d.id))
+          or exists(select 1 from shopsure.pilot_pickups where centre_id=$1
+            and status not in ('pilot_released','pilot_canceled'))
+        ) as in_use`,
+        [id],
+      );
+      if (in_use) throw new HttpError(409, "pickup_site_in_use");
+    }
+    await db.query(
+      "update shopsure.pickup_sites set name=$2,pilot_open=$3 where id=$1",
+      [id, name, input.active],
+    );
+    const event =
+      current.active === input.active
+        ? "pickup_site_renamed"
+        : input.active
+          ? "pickup_site_reactivated"
+          : "pickup_site_deactivated";
+    await audit(db, actor.userId, event, id);
+    return { id, name, active: input.active };
+  });
+}

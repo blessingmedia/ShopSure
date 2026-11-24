@@ -1825,6 +1825,94 @@ test(
       );
       const centre = await signInPilotStaff(nativeOperator(pickup.id));
       const wrongCentre = await signInPilotStaff(nativeOperator(wrongCentreId));
+      await t.test(
+        "staff can manage an unused pickup centre without closing an assigned centre",
+        async () => {
+          const path = "/api/pilot/centres";
+          const call = (url, cookie, body) =>
+            request(url, {
+              cookie,
+              targetApp: pilotApp,
+              ...(body && { method: "POST", body }),
+            });
+          assert.equal((await call(path, courier.cookie)).status, 403);
+          const key = randomUUID();
+          const input = { key, name: "Fixture pilot centre" };
+          const create = await call(path, admin, input);
+          assert.equal(create.status, 201);
+          assert.deepEqual(await create.json(), {
+            id: key,
+            name: input.name,
+            active: true,
+          });
+          assert.equal((await call(path, admin, input)).status, 200);
+          const rename = {
+            name: "Renamed fixture centre",
+            active: true,
+            expected: { name: input.name, active: true },
+          };
+          assert.equal(
+            (await call(path + "/" + key, superadmin, rename)).status,
+            200,
+          );
+          assert.equal(
+            (
+              await call(path + "/" + key, admin, {
+                ...rename,
+                name: "Stale attempt",
+              })
+            ).status,
+            409,
+          );
+          const close = {
+            name: rename.name,
+            active: false,
+            expected: { name: rename.name, active: true },
+          };
+          assert.equal(
+            (await call(path + "/" + key, admin, close)).status,
+            200,
+          );
+          const activeDirectory = await call("/api/admin/pickup-sites", admin);
+          assert.ok(
+            !(await activeDirectory.json()).some(({ id }) => id === key),
+          );
+          const assigned = await call(path + "/" + pickup.id, admin, {
+            name: pickup.name,
+            active: false,
+            expected: { name: pickup.name, active: true },
+          });
+          assert.equal(assigned.status, 409);
+          assert.equal((await assigned.json()).code, "pickup_site_in_use");
+          const reopen = {
+            name: rename.name,
+            active: true,
+            expected: { name: rename.name, active: false },
+          };
+          assert.equal(
+            (await call(path + "/" + key, admin, reopen)).status,
+            200,
+          );
+          const { rows } = await pool.query(
+            "select name,pilot_open from shopsure.pickup_sites where id=$1",
+            [key],
+          );
+          assert.deepEqual(rows, [{ name: rename.name, pilot_open: true }]);
+          const { rows: events } = await pool.query(
+            "select action from shopsure.audit where subject_id=$1 order by id",
+            [key],
+          );
+          assert.deepEqual(
+            events.map(({ action }) => action),
+            [
+              "pickup_site_created",
+              "pickup_site_renamed",
+              "pickup_site_deactivated",
+              "pickup_site_reactivated",
+            ],
+          );
+        },
+      );
 
       const fulfilment = "/api/pilot/fulfilment";
       const pilotCall = (url, options) =>

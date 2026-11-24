@@ -148,6 +148,24 @@ async function mockApi(page, state) {
         return reply(200, { ok: true });
       }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
+      if (path === "/api/pilot/centres" && state.centres) {
+        if (request.method() === "GET")
+          return reply(200, { centres: state.centres });
+        const { key, name } = request.postDataJSON();
+        const centre = { id: key, name, active: true };
+        state.centres.push(centre);
+        return reply(201, centre);
+      }
+      if (path.startsWith("/api/pilot/centres/") && state.centres) {
+        const centre = state.centres.find(
+          ({ id }) => id === path.split("/").at(-1),
+        );
+        const { name, active } = request.postDataJSON();
+        if (centre.id === "assigned-centre" && !active)
+          return reply(409, { code: "pickup_site_in_use" });
+        Object.assign(centre, { name, active });
+        return reply(200, centre);
+      }
       if (path === "/api/pilot/fulfilment" && state.pilotFulfilment)
         return reply(200, {
           orders: [state.pilotOrder],
@@ -1418,6 +1436,44 @@ test("staff can suspend retailer access and reinstate a suspended retailer", asy
     },
     { action: "reinstate", revision: "suspended-revision" },
   ]);
+});
+
+test("staff can create and edit a centre and sees why an assigned centre stays open", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === "control",
+    "Operations owns the pickup-centre directory",
+  );
+  const state = {
+    account: "admin",
+    pilotFulfilment: true,
+    centres: [
+      { id: "assigned-centre", name: "Assigned fixture centre", active: true },
+    ],
+  };
+  await mockApi(page, state);
+  await page.goto("/centres");
+  await page
+    .getByLabel("Centre name", { exact: true })
+    .fill("New fixture centre");
+  await page.getByRole("button", { name: "Create centre" }).click();
+  await page
+    .getByRole("button", { name: "New fixture centre", exact: true })
+    .click();
+  await page.getByRole("checkbox", { name: "Open for pickup" }).uncheck();
+  await page.getByRole("button", { name: "Save centre" }).click();
+  await expect(
+    page.getByRole("cell", { name: "Closed", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Assigned fixture centre", exact: true })
+    .click();
+  await page.getByRole("checkbox", { name: "Open for pickup" }).uncheck();
+  await page.getByRole("button", { name: "Save centre" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "active assignment or order",
+  );
 });
 
 test.describe("pilot fulfilment workspace", () => {

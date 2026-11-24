@@ -7,6 +7,7 @@ import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
 import { RetailerApplicationReview } from "./RetailerApplicationReview";
 import { PilotFulfilment } from "./PilotFulfilment";
+import { PilotPickupCentres } from "./PilotPickupCentres";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
@@ -663,6 +664,23 @@ function Workspace() {
               <DemoOperatorForm />
             </div>
           );
+        if (section === "centres" && account.pilot_fulfilment) {
+          return (
+            <Region
+              heading={heading}
+              path="/api/pilot/centres"
+              version={version}
+            >
+              {({ centres }, refresh) => (
+                <PilotPickupCentres
+                  centres={centres}
+                  request={api}
+                  refresh={refresh}
+                />
+              )}
+            </Region>
+          );
+        }
         const directory = (control ? controlDirectories : operatorDirectories)[
           section
         ];
