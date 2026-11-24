@@ -686,6 +686,72 @@ test(
     assert.deepEqual(await readFixtureRows(), [
       { customer_id: secondSession.id, quantity: 1 },
     ]);
+    const previewPath = "/api/checkout/preview";
+    assert.equal((await request(previewPath)).status, 401);
+    assert.equal(
+      (await request(previewPath, { cookie: retailer })).status,
+      403,
+    );
+    const emptyPreview = await request(previewPath, {
+      cookie: otherCustomer.cookie,
+    });
+    assert.equal(emptyPreview.status, 409);
+    assert.equal((await emptyPreview.json()).error, "cart_empty");
+    assert.equal(
+      (await request(previewPath + "?subtotal_minor=1", { cookie: customer }))
+        .status,
+      400,
+    );
+    const previewState = async () =>
+      (
+        await pool.query(
+          `select v.stock,
+             (select count(*)::int from shopsure.orders) as orders,
+             (select sum(quantity)::int from shopsure.cart_items where variant_id=v.id) as quantity
+           from shopsure.variants v where v.id=$1`,
+          [variantId],
+        )
+      ).rows[0];
+    const beforePreview = await previewState();
+    const preview = await request(previewPath, { cookie: customer });
+    assert.equal(preview.status, 200);
+    assert.equal(preview.headers.get("cache-control"), "private, no-store");
+    const {
+      rows: [pickup],
+    } = await pool.query(
+      `select s.id,s.name from shopsure.variants v join shopsure.products p on p.id=v.product_id
+       join shopsure.retailers r on r.id=p.retailer_id join shopsure.pickup_sites s on s.id=r.pickup_site_id
+       where v.id=$1`,
+      [variantId],
+    );
+    assert.deepEqual(await preview.json(), {
+      currency: "USD",
+      subtotal_minor: 125,
+      pickup_site: pickup,
+      items: [
+        {
+          variant_id: variantId,
+          name: product.name,
+          size: product.variants[0].size,
+          quantity: 1,
+          unit_minor: 125,
+        },
+      ],
+    });
+    assert.deepEqual(await previewState(), beforePreview);
+    await pool.query("update shopsure.variants set stock=0 where id=$1", [
+      variantId,
+    ]);
+    try {
+      const unavailable = await request(previewPath, { cookie: customer });
+      assert.equal(unavailable.status, 409);
+      assert.equal((await unavailable.json()).error, "variant_unavailable");
+    } finally {
+      await pool.query("update shopsure.variants set stock=$2 where id=$1", [
+        variantId,
+        beforePreview.stock,
+      ]);
+    }
     const checkout = () =>
       request("/api/checkout", {
         method: "POST",

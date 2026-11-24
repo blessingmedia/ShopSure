@@ -9,6 +9,7 @@ import {
   cart,
   catalogue,
   checkout,
+  checkoutPreview,
   fulfill,
   listOrders,
   pickupCode,
@@ -350,6 +351,12 @@ export function createApp({
     );
     await updateCart(pool, actor.userId, { ...change, expectedQuantity });
     return c.json(await cart(pool, actor.userId));
+  });
+  app.get("/api/checkout/preview", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const actor = await identity(c, ["customer"]);
+    validated(emptyObject, c.req.query());
+    return c.json(await checkoutPreview(pool, actor.userId));
   });
   app.post("/api/checkout", async (c) => {
     sandbox();
