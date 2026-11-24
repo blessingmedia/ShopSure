@@ -494,6 +494,54 @@ export function LiveBag() {
   );
 }
 
+export function LiveCheckout() {
+  const { checkout } = useLiveShop()!;
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    void checkout.refresh();
+    setOpened(true);
+  }, []);
+  const pending = !opened || checkout.loading;
+  const preview = !pending && !checkout.error ? checkout.value : undefined;
+  if (preview === null) return <LiveUnavailable title="Checkout" />;
+
+  return (
+    <Screen title="Checkout">
+      {pending && <Skeleton />}
+      {!pending && checkout.error && (
+        <Notice
+          message={checkout.error}
+          retry={() => void checkout.refresh()}
+        />
+      )}
+      {preview && (
+        <>
+          <Card>
+            <Heading>Items</Heading>
+            {preview.items.map((item) => (
+              <Label key={item.variant_id}>
+                {item.quantity} × {item.name}
+                {item.size ? " · Size " + item.size : ""}
+              </Label>
+            ))}
+            <Label strong>Subtotal {money(preview.subtotal_minor)}</Label>
+          </Card>
+          <Card>
+            <Heading>Collection centre</Heading>
+            <Label>{preview.pickup_site.name}</Label>
+          </Card>
+          <Label>No order is placed and no payment is taken.</Label>
+        </>
+      )}
+      <Button
+        title="Back to bag"
+        variant="secondary"
+        onPress={() => router.replace("/(tabs)/bag")}
+      />
+    </Screen>
+  );
+}
+
 export function LiveProfile() {
   const shop = useLiveShop()!;
   const { profile } = shop;

@@ -14,6 +14,7 @@ import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import {
   LiveBag,
   LiveBrowse,
+  LiveCheckout,
   LiveOrderDetail,
   LiveOrders,
   LiveProfile,
@@ -165,6 +166,69 @@ it("returns to sign-in when Better Auth no longer has a customer session", async
   expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
   expect(screen.queryByText("My account")).toBeNull();
 });
+
+it("shows the checkout preview returned by the server without placing an order", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/checkout/preview")
+      return {
+        currency: "USD",
+        subtotal_minor: 242,
+        pickup_site: { id: "centre", name: "Town Collection" },
+        items: [
+          {
+            variant_id: "tee",
+            name: "Demo tee",
+            size: "M",
+            quantity: 2,
+            unit_minor: 125,
+          },
+        ],
+      } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveCheckout />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByText("2 × Demo tee · Size M")).toBeTruthy();
+  expect(screen.getByText("Subtotal US$2.42")).toBeTruthy();
+  expect(screen.getByText("Town Collection")).toBeTruthy();
+  expect(
+    screen.getByText("No order is placed and no payment is taken."),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: /place order|pay now/i }),
+  ).toBeNull();
+  expect(liveRequest).toHaveBeenCalledWith("/api/checkout/preview");
+});
+
+it.each([
+  [404, "not_found", "Checkout is currently unavailable"],
+  [
+    409,
+    "select_one_retailer",
+    "Review your bag and keep items from one retailer.",
+  ],
+])(
+  "handles a %d checkout response without rendering a preview",
+  async (status, code, text) => {
+    jest.mocked(liveRequest).mockImplementation(async (path) => {
+      if (path === "/api/me") return { role: "customer" } as never;
+      if (path === "/api/checkout/preview")
+        throw new ApiFailure({ status, code });
+      return [] as never;
+    });
+    await render(
+      <LiveCustomerGate>
+        <LiveCheckout />
+      </LiveCustomerGate>,
+    );
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByText(/Subtotal/)).toBeNull();
+  },
+);
 
 it.each([
   ["direct detail", undefined, false],
