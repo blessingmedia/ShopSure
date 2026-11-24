@@ -224,10 +224,13 @@ async function mockApi(page, state) {
             collected: 1,
           },
         });
-      if (path === "/api/admin/system-health")
+      if (path === "/api/admin/system-health") {
+        state.healthReads = (state.healthReads ?? 0) + 1;
+        if (state.healthFailure === "api") return reply(503, {});
+        const databaseDown = state.healthFailure === "database";
         return reply(200, {
           checkedAt: "2026-11-23T08:00:00Z",
-          ready: true,
+          ready: !databaseDown,
           revision: null,
           uploadsAvailable: true,
           pool: { total: 3, idle: 2, waiting: 0 },
@@ -246,14 +249,16 @@ async function mockApi(page, state) {
             p95Ms: 25,
             p99Ms: 28,
           },
-          database: {
-            version: "18.7",
-            latencyMs: 7,
-            bytes: "8388608",
-            migration: "007_demo_collections.sql",
-            outOfStockVariants: 2,
-            olderOpenDemoOrders: 1,
-          },
+          database: databaseDown
+            ? null
+            : {
+                version: "18.7",
+                latencyMs: 7,
+                bytes: "8388608",
+                migration: "007_demo_collections.sql",
+                outOfStockVariants: 2,
+                olderOpenDemoOrders: 1,
+              },
           requests: {
             since: "2026-11-23T07:00:00Z",
             total: 80,
@@ -262,6 +267,7 @@ async function mockApi(page, state) {
             slow: 0,
           },
         });
+      }
       if (path === "/api/admin/sample-catalogue")
         return reply(200, [
           {
@@ -1369,4 +1375,49 @@ test("base price preserves a draft and checks persisted state before another wri
   ).toBeVisible();
   expect(state.priceEdit).toEqual({ baseMinor: 1275, expectedBaseMinor: 1250 });
   expect(state.priceRequests).toBe(3);
+});
+
+test("System Health recovers from a dependency failure and stays out of Operations", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const state = { account: control ? "superadmin" : "admin" };
+  await mockApi(page, state);
+  await page.goto("/health");
+  if (!control) {
+    await expect(
+      page.getByRole("heading", { name: "Page not found", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "System health" })).toHaveCount(
+      0,
+    );
+    expect(state.healthReads ?? 0).toBe(0);
+    return;
+  }
+
+  const metric = (label) =>
+    page.getByText(label, { exact: true }).locator("..").locator("dd");
+  const refresh = page.getByRole("button", { name: "Refresh workspace" });
+  await expect(metric("Readiness")).toHaveText("Ready");
+  await expect(metric("Database response")).toHaveText("7 ms");
+
+  state.healthFailure = "database";
+  await refresh.click();
+  await expect(metric("API")).toHaveText("Responding");
+  await expect(metric("Readiness")).toHaveText("Degraded");
+  await expect(metric("PostgreSQL")).toHaveText("Unavailable");
+  await expect(metric("Database response")).toHaveText("Unavailable");
+  await expect(metric("Host disk pressure")).toHaveText("Not instrumented");
+
+  state.healthFailure = "api";
+  await refresh.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "temporarily unavailable" }),
+  ).toBeVisible();
+  await expect(metric("Readiness")).toHaveCount(0);
+  state.healthFailure = null;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(metric("Readiness")).toHaveText("Ready");
+  await expect(metric("Database response")).toHaveText("7 ms");
+  expect(state.healthReads).toBe(4);
 });
