@@ -44,7 +44,7 @@ export type LiveOrder = {
     | null;
 };
 
-function useRead<T>(path: string, onError: (failure: unknown) => void) {
+function useRead<T>(read: () => Promise<T>, onError: (failure: unknown) => void) {
   const [value, setValue] = useState<T>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +53,7 @@ function useRead<T>(path: string, onError: (failure: unknown) => void) {
     if (inFlight.current) return inFlight.current;
     setLoading(true);
     setError("");
-    const pending = liveRequest<T>(path)
+    const pending = read()
       .then(
         (data) => {
           setValue(data);
@@ -81,8 +81,8 @@ function useLiveStore(onExpired: () => void) {
       onExpired();
   }
 
-  const catalogue = useRead<LiveProduct[]>(
-    "/api/catalogue?limit=" + cataloguePageSize,
+  const catalogue = useRead(
+    () => liveRequest<LiveProduct[]>("/api/catalogue?limit=" + cataloguePageSize),
     revoke,
   );
   const [moreLoading, setMoreLoading] = useState(false);
@@ -128,8 +128,25 @@ function useLiveStore(onExpired: () => void) {
       setMoreLoading(false);
     }
   }
-  const bag = useRead<LiveLine[]>("/api/cart", revoke);
-  const orders = useRead<LiveOrder[]>("/api/orders", revoke);
+  const bag = useRead(() => liveRequest<LiveLine[]>("/api/cart"), revoke);
+  const orders = useRead(() => liveRequest<LiveOrder[]>("/api/orders"), revoke);
+  const profile = useRead(async () => {
+    if (!liveAuth) throw new Error("The ShopSure API is unavailable.");
+    const { data, error } = await liveAuth.getSession({
+      query: { disableRefresh: true },
+      fetchOptions: { timeout: 12000 },
+    });
+    if (error) {
+      if ([401, 403].includes(error.status)) onExpired();
+      throw new Error("Your account details could not be loaded. Please retry.");
+    }
+    if (!data) {
+      onExpired();
+      return null;
+    }
+    const { name, email } = data.user;
+    return { name, email };
+  }, revoke);
   const writeLock = useRef(false);
   const requiresRead = useRef(false);
   const retryAt = useRef(0);
@@ -258,6 +275,7 @@ function useLiveStore(onExpired: () => void) {
       !endOfCatalogue && (catalogue.value?.length ?? 0) >= cataloguePageSize,
     bag,
     orders,
+    profile,
     busy,
     bagError,
     bagStatus,
