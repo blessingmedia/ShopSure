@@ -18,6 +18,7 @@ assert(
   "Use a disposable loopback database named shopsure_benchmark.",
 );
 const pool = openDatabase({ DATABASE_URL: url.href });
+const soak = process.argv.includes("--soak");
 const retailer = "00000000-0000-4000-8000-000000000001";
 const baseline = `
   select p.id, p.name, p.requires_size, p.image_key, p.base_minor + p.markup_minor as price_minor,
@@ -197,14 +198,14 @@ async function loadCatalogue() {
   try {
     if (!server.listening) await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
-    const detail = (
+    const details = (
       await pool.query(
-        "select id from shopsure.products where active order by id limit 1",
+        "select id from shopsure.products where active order by id limit 12",
       )
-    ).rows[0].id;
+    ).rows;
     let lastStable = 1;
     let rampStopped = false;
-    for (const users of [1, 10, 25, 50, 100, 200, "burst"]) {
+    for (const users of soak ? [12] : [1, 10, 25, 50, 100, 200, "burst"]) {
       const burst = users === "burst";
       if (rampStopped && !burst) continue;
       const total = burst ? lastStable : users;
@@ -215,6 +216,10 @@ async function loadCatalogue() {
       const peak = { connections: 0, waiting: 0, rss: 0 };
       const cpu = process.cpuUsage();
       const stop = new AbortController();
+      const stageSignal = AbortSignal.any([
+        stop.signal,
+        AbortSignal.timeout(60_000),
+      ]);
       let poolAcquires = 0;
       const acquired = () => poolAcquires++;
       pool.on("acquire", acquired);
@@ -225,49 +230,58 @@ async function loadCatalogue() {
         peak.rss = Math.max(peak.rss, process.memoryUsage.rss());
       }, 20);
       try {
-        await Promise.all(
-          Array.from({ length: total }, async (_, user) => {
-            if (!burst) await delay((user * 7) % 250);
-            for (let action = 0; action < (burst ? 1 : 6); action++) {
-              if (stop.signal.aborted) return;
-              const common = ["cotton tee", "black handbag", "men's shoes"];
-              const kind = burst
-                ? "search"
-                : ["browse", "search", "detail", "search"][action % 4];
-              const term =
-                burst || (action === 3 && user % 3 === 0)
-                  ? "unmatched synthetic " + user
-                  : common[user % common.length];
-              const path =
-                kind === "search"
-                  ? "/api/catalogue?limit=12&query=" + encodeURIComponent(term)
-                  : kind === "detail"
-                    ? "/api/catalogue/" + detail
-                    : "/api/catalogue?limit=12";
-              const start = performance.now();
-              const response = await fetch(base + path, {
-                signal: AbortSignal.any([
-                  stop.signal,
-                  AbortSignal.timeout(2500),
-                ]),
-              });
-              if (response.status === 503) {
-                assert.equal((await response.json()).code, "catalogue_busy");
-              } else {
-                await response.arrayBuffer();
-                assert.ok(response.status === 200 || response.status === 429);
-              }
-              const samples = response.ok ? successful : rejected;
-              samples.push(performance.now() - start);
-              statuses[response.status] = (statuses[response.status] ?? 0) + 1;
-              const buckets = (byKind[kind] ??= {});
-              buckets[response.status] = (buckets[response.status] ?? 0) + 1;
-              if (response.status === 429 || response.status === 503)
-                assert.equal(response.headers.get("retry-after"), "1");
-              if (!burst) await delay(140 + ((user + action) % 190));
+        const traffic = Array.from({ length: total }, async (_, user) => {
+          if (!burst) await delay((user * 7) % 250);
+          const actions = soak ? 54 : burst ? 1 : 6;
+          for (let action = 0; action < actions; action++) {
+            stageSignal.throwIfAborted();
+            const common = ["cotton tee", "black handbag", "men's shoes"];
+            const kind = burst
+              ? "search"
+              : ["browse", "search", "detail", "search"][action % 4];
+            const term =
+              burst || (action % 4 === 3 && user % 3 === 0)
+                ? "unmatched synthetic " + user + (soak ? " " + action : "")
+                : common[user % common.length];
+            const path =
+              kind === "search"
+                ? "/api/catalogue?limit=12&query=" + encodeURIComponent(term)
+                : kind === "detail"
+                  ? "/api/catalogue/" + details[soak ? user : 0].id
+                  : "/api/catalogue?limit=12";
+            const start = performance.now();
+            const response = await fetch(base + path, {
+              signal: AbortSignal.any([stageSignal, AbortSignal.timeout(2500)]),
+            });
+            if (response.status === 503) {
+              assert.ok(
+                [
+                  "catalogue_busy",
+                  "catalogue_timeout",
+                  "search_timeout",
+                ].includes((await response.json()).code),
+              );
+            } else {
+              await response.arrayBuffer();
+              assert.ok(response.status === 200 || response.status === 429);
             }
-          }),
-        );
+            const samples = response.ok ? successful : rejected;
+            samples.push(performance.now() - start);
+            statuses[response.status] = (statuses[response.status] ?? 0) + 1;
+            const buckets = (byKind[kind] ??= {});
+            buckets[response.status] = (buckets[response.status] ?? 0) + 1;
+            if (response.status === 429 || response.status === 503)
+              assert.equal(response.headers.get("retry-after"), "1");
+            if (!burst) {
+              const pause = soak
+                ? 450 + ((17 * user + 31 * action) % 400)
+                : 140 + ((user + action) % 190);
+              await delay(pause, undefined, { signal: stageSignal });
+            }
+          }
+        });
+        if (soak) traffic.push(loadAuthenticatedCart(base, config));
+        await Promise.all(traffic);
       } catch (error) {
         stop.abort();
         throw error;
@@ -281,6 +295,10 @@ async function loadCatalogue() {
       console.log(
         JSON.stringify({
           load: users,
+          ...(soak && {
+            mode: "soak",
+            durationMs: Math.round(performance.now() - started),
+          }),
           simulatedUsers: total,
           requests,
           requestsPerSecond: +(
@@ -325,7 +343,7 @@ async function loadCatalogue() {
     console.log(
       JSON.stringify({ recovery: response.status, waiting: pool.waitingCount }),
     );
-    if (process.argv.includes("--mixed"))
+    if (!soak && process.argv.includes("--mixed"))
       await loadAuthenticatedCart(base, config);
   } finally {
     server.closeAllConnections();
@@ -347,12 +365,13 @@ try {
   ]);
 
   let from = 1;
-  for (const size of [1000, 10000, 50000, 100000]) {
+  for (const size of soak ? [10000] : [1000, 10000, 50000, 100000]) {
     for (let start = from; start <= size; start += 5000) {
       await seed(start, Math.min(start + 4999, size));
     }
     await pool.query("analyze shopsure.products; analyze shopsure.variants");
     from = size + 1;
+    if (soak) continue;
     for (const query of ["cotton tee", "black handbag", "no such product"]) {
       const params = [null, query, null, 12];
       const original = await explain(baseline, params);
@@ -369,30 +388,32 @@ try {
       console.log(JSON.stringify({ size, query, original, current }));
     }
   }
-  if (process.argv.includes("--load")) await loadCatalogue();
-  const predicates = {
-    prefix: "lower(name) like 'cotton tee%'",
-    fullText:
-      "to_tsvector('simple', name) @@ plainto_tsquery('simple', 'cotton tee')",
-    substring: "lower(name) like '%cotton tee%'",
-  };
-  await pool.query(`
+  if (soak || process.argv.includes("--load")) await loadCatalogue();
+  if (!soak) {
+    const predicates = {
+      prefix: "lower(name) like 'cotton tee%'",
+      fullText:
+        "to_tsvector('simple', name) @@ plainto_tsquery('simple', 'cotton tee')",
+      substring: "lower(name) like '%cotton tee%'",
+    };
+    await pool.query(`
     create extension if not exists pg_trgm;
     create index on shopsure.products (lower(name) text_pattern_ops) where active;
     create index on shopsure.products using gin (to_tsvector('simple', name)) where active;
     create index on shopsure.products using gin (lower(name) gin_trgm_ops) where active;
     analyze shopsure.products;
   `);
-  for (const [strategy, condition] of Object.entries(predicates)) {
-    console.log(
-      JSON.stringify({
-        size: 100000,
-        strategy,
-        indexed: await explain(
-          `select id from shopsure.products where active and ${condition} order by id limit 12`,
-        ),
-      }),
-    );
+    for (const [strategy, condition] of Object.entries(predicates)) {
+      console.log(
+        JSON.stringify({
+          size: 100000,
+          strategy,
+          indexed: await explain(
+            `select id from shopsure.products where active and ${condition} order by id limit 12`,
+          ),
+        }),
+      );
+    }
   }
 } finally {
   await pool.end();
