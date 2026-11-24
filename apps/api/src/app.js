@@ -3,11 +3,11 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
+import { createCatalogueSearch } from "./catalogue-search.js";
 import { z } from "zod";
 import {
   audit,
   cart,
-  catalogue,
   checkout,
   fulfill,
   listOrders,
@@ -96,6 +96,7 @@ export function createApp({
   log = console.log,
 }) {
   const app = new Hono();
+  const search = createCatalogueSearch(pool);
   const auth = createAuth(pool, config);
   const staffAuth = createAuth(pool, config, { staff: true });
   const payments = createPayments(pool, config, fetcher);
@@ -176,6 +177,7 @@ export function createApp({
         "X-Captcha-Response",
       ],
       allowMethods: ["GET", "POST", "PUT", "OPTIONS"],
+      exposeHeaders: ["Retry-After"],
     }),
   );
   app.use("/api/*", (c, next) => {
@@ -289,7 +291,28 @@ export function createApp({
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
   });
 
-  app.get("/api/catalogue", async (c) => c.json(await catalogue(pool)));
+  app.get("/api/catalogue", async (c) => {
+    const options = validated(
+      z.object({
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        after: z.uuid().optional(),
+        query: z.string().max(80).trim().optional(),
+      }),
+      c.req.query(),
+    );
+    if (options.query) {
+      return c.body(await search.read(options), 200, {
+        "Content-Type": "application/json; charset=UTF-8",
+      });
+    }
+    return c.json(await search.readCatalogue(options));
+  });
+  app.get("/api/catalogue/:id", async (c) => {
+    const id = validated(z.uuid(), c.req.param("id"));
+    const [product] = await search.readCatalogue({ id, limit: 1 });
+    if (!product) throw new HttpError(404, "product_not_found");
+    return c.json(product);
+  });
   app.get("/api/me", async (c) => {
     const actor = await identity(c, roles);
     return c.json({ role: actor.role });
@@ -597,8 +620,10 @@ export function createApp({
   });
   app.notFound((c) => c.json({ error: "not_found" }, 404));
   app.onError((error, c) => {
-    if (error instanceof HttpError)
+    if (error instanceof HttpError) {
+      if (error.retryAfter) c.header("Retry-After", String(error.retryAfter));
       return c.json({ error: error.code }, error.status);
+    }
     log(
       JSON.stringify({
         event: "request_failed",

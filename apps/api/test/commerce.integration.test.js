@@ -568,6 +568,33 @@ test(
     );
     assert.equal(product.price_minor, 125);
     assert.ok(product.variants.every((variant) => variant.size));
+    const matches = await (await request("/api/catalogue?query=COTTON")).json();
+    assert.deepEqual(matches.map((row) => row.id), [product.id]);
+    assert.equal((await request("/api/catalogue?query=c")).status, 400);
+    assert.equal((await request("/api/catalogue?query=tee&limit=25")).status, 400);
+    assert.deepEqual(await (await request("/api/catalogue?query=cotton%25")).json(), []);
+    assert.deepEqual(
+      await (await request("/api/catalogue?limit=12&after=" + product.id)).json(),
+      [],
+    );
+    const detail = await request("/api/catalogue/" + product.id);
+    assert.equal(detail.status, 200);
+    assert.deepEqual(await detail.json(), product);
+    assert.equal((await request("/api/catalogue/" + sampleProduct)).status, 404);
+    const blocker = await pool.connect();
+    try {
+      await blocker.query("begin");
+      await blocker.query("lock table shopsure.products in access exclusive mode");
+      const timeout = await request("/api/catalogue?query=blocked%20search");
+      assert.equal(timeout.status, 503);
+      assert.equal(timeout.headers.get("Retry-After"), "1");
+      assert.equal((await timeout.json()).error, "search_timeout");
+    } finally {
+      await blocker.query("rollback");
+      blocker.release();
+    }
+    const recovered = await request("/api/catalogue?query=blocked%20search");
+    assert.equal(recovered.status, 200);
     const imagePath = `/api/admin/products/${product.id}/image`;
     const upload = (cookie, body) =>
       app.request(imagePath, {

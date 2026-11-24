@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createCatalogueSearch } from "../src/catalogue-search.js";
+
+function database(run) {
+  return {
+    waitingCount: 0,
+    async connect() {
+      return {
+        async query(sql, params) {
+          return params ? { rows: await run(params) } : {};
+        },
+        release() {},
+      };
+    },
+  };
+}
+
+test("normalizes and coalesces equivalent searches, then expires cached previews", async () => {
+  let now = 0;
+  let queries = 0;
+  const search = createCatalogueSearch(
+    database(async (params) => {
+      queries++;
+      assert.deepEqual(params, [null, "cotton tee", null, 12, 32]);
+      return [{ id: "public" }];
+    }),
+    () => now,
+  );
+  const first = search.read({ query: " Cotton  Tee " });
+  const second = search.read({ query: "cotton tee" });
+  assert.equal(await first, await second);
+  assert.equal(await search.read({ query: "COTTON TEE" }), await first);
+  assert.equal(queries, 1);
+  assert.equal(search.metrics().joined, 1);
+  assert.equal(search.metrics().hits, 1);
+  now = 10_001;
+  await search.read({ query: "cotton tee" });
+  assert.equal(queries, 2);
+});
+
+test("excess work is rejected with backoff and the search lanes recover", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  const pool = database(async () => promise);
+  const search = createCatalogueSearch(pool);
+  const running = ["cotton", "linen", "wool", "silk"].map((query) =>
+    search.read({ query }),
+  );
+  assert.equal(search.metrics().active, 4);
+  await assert.rejects(search.read({ query: "shoes" }), {
+    status: 429,
+    retryAfter: 1,
+  });
+  resolve([]);
+  await Promise.all(running);
+  assert.equal(search.metrics().active, 0);
+  assert.equal(await search.read({ query: "shoes" }), "[]");
+});
+
+test("rejects a rapid stream of distinct cache misses and bounds the response", async () => {
+  let now = 0;
+  const search = createCatalogueSearch(
+    database(async () => []),
+    () => now,
+  );
+  for (let n = 0; n < 24; n++) await search.read({ query: "fixture " + n });
+  await assert.rejects(search.read({ query: "another fixture" }), {
+    status: 429,
+  });
+  now = 1000;
+  assert.equal(await search.read({ query: "another fixture" }), "[]");
+  const oversized = createCatalogueSearch(
+    database(async () => [{ name: "x".repeat(132_000) }]),
+  );
+  await assert.rejects(oversized.read({ query: "product" }), { status: 503 });
+  assert.equal(oversized.metrics().cacheEntries, 0);
+  const repeated = createCatalogueSearch(
+    database(async () => []),
+    () => 0,
+  );
+  for (let n = 0; n < 120; n++) await repeated.read({ query: "cotton tee" });
+  await assert.rejects(repeated.read({ query: "cotton tee" }), { status: 429 });
+  assert.equal(repeated.metrics().queries, 1);
+});
+
+test("bounds catalogue reads independently and shares a small public page", async () => {
+  let reads = 0;
+  const { promise, resolve } = Promise.withResolvers();
+  const search = createCatalogueSearch(
+    database(() => {
+      reads++;
+      return promise;
+    }),
+  );
+  const page = search.readCatalogue({ limit: 12 });
+  const duplicate = search.readCatalogue({ limit: 12 });
+  const details = ["one", "two", "three"].map((id) =>
+    search.readCatalogue({ id, limit: 1 }),
+  );
+  const sameDetail = search.readCatalogue({ id: "one", limit: 1 });
+  await assert.rejects(search.readCatalogue({ id: "four", limit: 1 }), {
+    status: 503,
+    code: "catalogue_busy",
+  });
+  resolve([{ id: "fixture" }]);
+  await Promise.all([page, duplicate, sameDetail, ...details]);
+  await search.readCatalogue({ limit: 12 });
+  assert.equal(reads, 4);
+  assert.equal(search.metrics().catalogueActive, 0);
+  await search.readCatalogue({ id: "one", limit: 1 });
+  assert.equal(reads, 5);
+});
