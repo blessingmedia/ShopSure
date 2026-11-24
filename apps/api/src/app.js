@@ -91,7 +91,7 @@ const markup = z.strictObject({ minor: z.number().int().min(0).max(1000000) });
 const emptyObject = z.strictObject({});
 const demoOperatorEmail = "shopsure-demo-collection@example.invalid";
 const demoOperatorSite = "d3100000-0000-4000-8000-000000000001";
-const staffProfile = z.strictObject({
+const displayNameInput = z.strictObject({
   name: z
     .string()
     .trim()
@@ -402,6 +402,7 @@ export function createApp({
     c.header("Cache-Control", "private, no-store");
     return c.json({
       role: actor.role,
+      ...(actor.role === "customer" && { profile_edit: true }),
       ...(pilotCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
       ...(pilotRetailer &&
@@ -409,6 +410,13 @@ export function createApp({
           pilot_retailer: true,
         }),
     });
+  });
+  app.post("/api/account/profile", async (c) => {
+    const headers = authHeaders(c);
+    await requireIdentity(auth, pool, headers, ["customer"]);
+    const { name } = await json(c, displayNameInput);
+    await auth.api.updateUser({ headers, body: { name } });
+    return c.json({ name });
   });
   if (pilotRetailer) {
     registerPilotRetailer(app, { pool, identity, json, validated });
@@ -455,7 +463,7 @@ export function createApp({
   });
   app.post("/api/staff/account", async (c) => {
     const { headers } = await staffAccount(c);
-    const { name } = await json(c, staffProfile);
+    const { name } = await json(c, displayNameInput);
     await auth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
   });

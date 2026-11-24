@@ -576,10 +576,54 @@ export function LiveCheckout() {
 
 export function LiveProfile() {
   const shop = useLiveShop()!;
+  const tokens = useTokens();
   const { profile } = shop;
+  const [draft, setDraft] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [unknown, setUnknown] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const lock = useRef(false);
   useEffect(() => {
     if (!profile.value) void profile.refresh();
   }, []);
+
+  async function saveName() {
+    if (lock.current || !draft?.trim() || unknown) return;
+    lock.current = true;
+    setSaving(true);
+    setMessage("");
+    setError("");
+    try {
+      const { name } = await shop.requestWithSession<{ name: string }>(
+        "/api/account/profile",
+        "POST",
+        { name: draft.trim() },
+      );
+      profile.setValue((current) => (current ? { ...current, name } : current));
+      setDraft(undefined);
+      setMessage("Display name saved.");
+    } catch (failure) {
+      const unconfirmed =
+        !(failure instanceof ApiFailure) || failure.outcomeUnknown;
+      setUnknown(unconfirmed);
+      setError(
+        unconfirmed
+          ? "The save could not be confirmed. Refresh your account to check the current name."
+          : (failure as Error).message,
+      );
+    } finally {
+      lock.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function checkName() {
+    if (await profile.refresh()) {
+      setUnknown(false);
+      setError("");
+    }
+  }
 
   return (
     <Screen title="My account" back={false}>
@@ -592,6 +636,65 @@ export function LiveProfile() {
           <Heading>Signed in as</Heading>
           <Label strong>{profile.value.name}</Label>
           <Label>{profile.value.email}</Label>
+          {shop.profileEdit &&
+            (draft === undefined ? (
+              <Button
+                title="Edit display name"
+                variant="secondary"
+                disabled={Boolean(profile.error)}
+                onPress={() => {
+                  setDraft(profile.value!.name);
+                  setMessage("");
+                }}
+              />
+            ) : (
+              <>
+                <Field
+                  label="Display name"
+                  value={draft}
+                  onChangeText={setDraft}
+                  maxLength={80}
+                  editable={!saving && !unknown}
+                />
+                <Button
+                  title={saving ? "Saving..." : "Save display name"}
+                  disabled={
+                    saving ||
+                    unknown ||
+                    profile.loading ||
+                    !draft.trim() ||
+                    draft.trim() === profile.value.name
+                  }
+                  onPress={() => void saveName()}
+                />
+                <Button
+                  title="Cancel"
+                  variant="secondary"
+                  disabled={saving || unknown}
+                  onPress={() => {
+                    setDraft(undefined);
+                    setError("");
+                  }}
+                />
+              </>
+            ))}
+          {error && (
+            <Notice
+              message={error}
+              retry={
+                unknown && !profile.loading ? () => void checkName() : undefined
+              }
+              retryLabel="Refresh account"
+            />
+          )}
+          {message && (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: tokens.foreground }}
+            >
+              {message}
+            </Text>
+          )}
         </Card>
       )}
       <Button

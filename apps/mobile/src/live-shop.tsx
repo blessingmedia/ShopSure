@@ -347,6 +347,7 @@ const LiveStore = createContext<
       signOut: () => Promise<void>;
       pilotCheckout: boolean;
       pilotRetailer: boolean;
+      profileEdit: boolean;
     })
   | null
 >(null);
@@ -358,17 +359,19 @@ function CustomerStore({
   signOut,
   pilotCheckout,
   pilotRetailer,
+  profileEdit,
 }: {
   children: React.ReactNode;
   onExpired: () => void;
   signOut: () => Promise<void>;
   pilotCheckout: boolean;
   pilotRetailer: boolean;
+  profileEdit: boolean;
 }) {
   const state = useLiveStore(onExpired);
   return (
     <LiveStore.Provider
-      value={{ ...state, signOut, pilotCheckout, pilotRetailer }}
+      value={{ ...state, signOut, pilotCheckout, pilotRetailer, profileEdit }}
     >
       {children}
     </LiveStore.Provider>
@@ -382,6 +385,7 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState("");
   const [pilotCheckout, setPilotCheckout] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
+  const [profileEdit, setProfileEdit] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -390,13 +394,16 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
   async function restore() {
     setError("");
     try {
-      const { role, pilot_checkout, pilot_retailer } = await liveRequest<{
-        role: string;
-        pilot_checkout?: boolean;
-        pilot_retailer?: boolean;
-      }>("/api/me");
+      const { role, pilot_checkout, pilot_retailer, profile_edit } =
+        await liveRequest<{
+          role: string;
+          pilot_checkout?: boolean;
+          pilot_retailer?: boolean;
+          profile_edit?: boolean;
+        }>("/api/me");
       setPilotCheckout(pilot_checkout === true);
       setPilotRetailer(pilot_retailer === true);
+      setProfileEdit(profile_edit === true);
       setPhase(role === "customer" ? "customer" : "denied");
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.status === 401)
@@ -464,6 +471,7 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
         signOut={signOut}
         pilotCheckout={pilotCheckout}
         pilotRetailer={pilotRetailer}
+        profileEdit={profileEdit}
       >
         {children}
       </CustomerStore>

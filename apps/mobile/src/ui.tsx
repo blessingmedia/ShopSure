@@ -545,15 +545,11 @@ export function Screen({
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
             ListEmptyComponent={<>{list.empty}</>}
             ListFooterComponent={list.footer ? <>{list.footer}</> : undefined}
-            onRefresh={
-              reload
-                ? async () => {
-                    setRefreshing(true);
-                    await reload();
-                    setRefreshing(false);
-                  }
-                : undefined
-            }
+            onRefresh={reload ? async () => {
+              setRefreshing(true);
+              await reload();
+              setRefreshing(false);
+            } : undefined}
             refreshing={refreshing}
           />
         ) : (
@@ -568,18 +564,16 @@ export function Screen({
                 paddingBottom: 24,
               },
             ]}
-            refreshControl={
-              reload ? (
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={async () => {
-                    setRefreshing(true);
-                    await reload();
-                    setRefreshing(false);
-                  }}
-                />
-              ) : undefined
-            }
+            refreshControl={reload ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={async () => {
+                  setRefreshing(true);
+                  await reload();
+                  setRefreshing(false);
+                }}
+              />
+            ) : undefined}
           >
             {children}
           </ScrollView>

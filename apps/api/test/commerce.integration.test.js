@@ -415,7 +415,36 @@ test(
     assert.equal((await request("/api/me", { cookie: operator })).status, 200);
     assert.deepEqual(
       await (await request("/api/me", { cookie: customer })).json(),
-      { role: "customer" },
+      { role: "customer", profile_edit: true },
+    );
+    const saveCustomerName = (cookie, body) =>
+      request("/api/account/profile", { method: "POST", cookie, body });
+    assert.equal(
+      (await saveCustomerName(undefined, { name: "Fixture" })).status,
+      401,
+    );
+    assert.equal(
+      (await saveCustomerName(admin, { name: "Fixture" })).status,
+      403,
+    );
+    assert.equal(
+      (await saveCustomerName(customer, { name: "Fixture", role: "admin" }))
+        .status,
+      400,
+    );
+    const profile = await saveCustomerName(customer, {
+      name: "  Customer profile fixture  ",
+    });
+    assert.equal(profile.status, 200);
+    assert.deepEqual(await profile.json(), {
+      name: "Customer profile fixture",
+    });
+    const identityProfile = await request("/api/auth/get-session", {
+      cookie: customer,
+    });
+    assert.equal(
+      (await identityProfile.json()).user.name,
+      "Customer profile fixture",
     );
     assert.equal((await request("/api/admin/audit")).status, 401);
     for (const path of ["/api/admin/retailers", "/api/admin/pickup-sites"]) {
@@ -2097,7 +2126,7 @@ test(
             await call("/api/me", { cookie: applicantCookie }).then((r) =>
               r.json(),
             ),
-            { role: "customer", pilot_retailer: true },
+            { role: "customer", pilot_retailer: true, profile_edit: true },
           );
           assert.equal(
             (await call("/api/cart", { cookie: applicantCookie })).status,
@@ -2193,6 +2222,7 @@ test(
               const photo = await upload(image);
               assert.equal(photo.status, 201);
               const first = (await photo.json()).key;
+              assert.match(first, /^[a-f0-9-]{36}$/);
               assert.equal((await upload(image)).status, 409);
               assert.equal((await publish(true)).status, 409);
               await assert.rejects(
@@ -2203,7 +2233,8 @@ test(
                 { code: "23514" },
               );
               const privateImage = "/media/" + first + "/thumb";
-              assert.equal((await catalogueCall(privateImage)).status, 404);
+              const draftMedia = await catalogueCall(privateImage);
+              assert.equal(draftMedia.status, 404, await draftMedia.text());
               assert.equal(
                 (
                   await catalogueCall(path + "/photo/" + first, {

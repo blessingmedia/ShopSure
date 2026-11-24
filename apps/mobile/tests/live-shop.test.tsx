@@ -260,6 +260,55 @@ it("saves a retailer draft, submits the known revision, and shows review status"
   );
 });
 
+it("checks the persisted display name before retrying an unconfirmed profile edit", async () => {
+  let name = "Original customer";
+  jest.mocked(liveAuth!.getSession).mockImplementation(
+    async () =>
+      ({
+        data: { user: { name, email: "customer@example.test" } },
+        error: null,
+      }) as never,
+  );
+  jest.mocked(liveRequest).mockImplementation(async (path, _, body) => {
+    if (path === "/api/me")
+      return { role: "customer", profile_edit: true } as never;
+    if (path === "/api/account/profile") {
+      name = (body as { name: string }).name;
+      throw new Error("Connection lost after write");
+    }
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveProfile />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Edit display name" }),
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Display name"),
+    "Updated customer",
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Save display name" }),
+  );
+  expect(
+    await screen.findByText(/The save could not be confirmed/),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Save display name" }),
+  ).toBeDisabled();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Refresh account" }),
+  );
+  expect(await screen.findByText("Updated customer")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Save display name" }),
+  ).toBeDisabled();
+  expect(screen.getByText("customer@example.test")).toBeTruthy();
+});
+
 it("reviews a server-quoted delivery and retries the same pilot confirmation after a lost response", async () => {
   const item = {
     variant_id: "tee",
