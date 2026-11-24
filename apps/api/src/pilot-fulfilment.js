@@ -27,7 +27,8 @@ const transitions = {
   receive: [["pickup_operator"], "pilot_in_transit", "pilot_ready_for_pickup"],
   release: [["pickup_operator"], "pilot_ready_for_pickup", "pilot_released"],
 };
-const fields = "id, status, 'pickup' as method, items, centre_id, courier_id";
+const fields = `id, status, 'pickup' as method, items, centre_id, courier_id,
+  (select s.name from shopsure.pickup_sites s where s.id=centre_id) as centre_name`;
 
 function staffTransaction(pool, actor, run) {
   return transaction(pool, async (db) => {

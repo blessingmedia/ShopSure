@@ -1,6 +1,10 @@
 -- Isolated retailer catalogue candidate. Apply after pilot-retailer.sql.
 begin;
 
+alter table shopsure.variants add column colour text;
+alter table shopsure.variants drop constraint variants_product_id_size_key;
+create unique index pilot_variant_options on shopsure.variants
+  (product_id, lower(size), lower(colour)) nulls not distinct;
 alter table shopsure.products add column pilot_catalogue boolean not null default false;
 create table shopsure.pilot_product_photos (
   key uuid primary key,
@@ -54,6 +58,6 @@ grant update (position) on shopsure.pilot_product_photos to shopsure_runtime;
 grant insert (id, retailer_id, name, requires_size, base_minor, markup_minor, pilot_catalogue)
   on shopsure.products to shopsure_runtime;
 grant update (active) on shopsure.products to shopsure_runtime;
-grant insert (id, product_id, size, stock) on shopsure.variants to shopsure_runtime;
+grant insert (id, product_id, size, colour, stock) on shopsure.variants to shopsure_runtime;
 
 commit;

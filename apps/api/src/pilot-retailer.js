@@ -21,7 +21,7 @@ const application = z.strictObject({
 });
 const revision = z.strictObject({ revision: z.uuid() });
 const decision = z.discriminatedUnion("status", [
-  revision.extend({ status: z.literal("approved") }),
+  revision.extend({ status: z.literal("approved"), pickup_site_id: z.uuid() }),
   revision.extend({
     status: z.enum(["changes_requested", "rejected"]),
     reason: text(400),
@@ -200,10 +200,15 @@ export function registerPilotRetailer(
         );
         if (!record) throw new HttpError(409, "application_changed");
         const retailerId = input.status === "approved" ? randomUUID() : null;
-        if (retailerId) {
+        if (input.status === "approved") {
+          const { rowCount } = await db.query(
+            "select 1 from shopsure.pickup_sites where id=$1 for share",
+            [input.pickup_site_id],
+          );
+          if (!rowCount) throw new HttpError(409, "pickup_site_unavailable");
           await db.query(
-            "insert into shopsure.retailers(id,display_name) values($1,$2)",
-            [retailerId, record.shop_name],
+            "insert into shopsure.retailers(id,display_name,pickup_site_id) values($1,$2,$3)",
+            [retailerId, record.shop_name, input.pickup_site_id],
           );
         }
         const {

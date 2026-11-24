@@ -19,15 +19,27 @@ const product = z
     name: name(120),
     base_minor: z.number().int().min(1).max(1000000),
     variants: z
-      .array(z.strictObject({ size: name(40).nullable(), stock }))
+      .array(
+        z.strictObject({
+          size: name(40).nullable(),
+          colour: name(40).nullable().optional(),
+          stock,
+        }),
+      )
       .min(1)
       .max(16),
   })
   .refine(({ variants }) => {
-    const sizes = variants.map(({ size }) => size?.toLowerCase() ?? null);
+    const pairs = variants.map(({ size, colour }) =>
+      JSON.stringify([
+        size?.toLowerCase() ?? null,
+        colour?.toLowerCase() ?? null,
+      ]),
+    );
+    const sized = variants[0]?.size != null;
     return (
-      new Set(sizes).size === sizes.length &&
-      (!sizes.includes(null) || sizes.length === 1)
+      new Set(pairs).size === pairs.length &&
+      variants.every(({ size }) => (size !== null) === sized)
     );
   });
 const gallery = z
@@ -91,7 +103,7 @@ export function registerPilotCatalogue(
     const { rows } = await pool.query(
       `select p.id,p.name,p.active,p.base_minor,
          array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
-         (select json_agg(json_build_object('id',id,'size',size,'stock',stock) order by size)
+         (select json_agg(json_build_object('id',id,'size',size,'colour',colour,'stock',stock) order by size,colour,id)
             from shopsure.variants where product_id=p.id) as variants
        from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
        order by p.id limit 50`,
@@ -142,8 +154,14 @@ export function registerPilotCatalogue(
         for (const variant of input.variants) {
           const variantId = randomUUID();
           await db.query(
-            "insert into shopsure.variants(id,product_id,size,stock) values($1,$2,$3,$4)",
-            [variantId, id, variant.size, variant.stock],
+            "insert into shopsure.variants(id,product_id,size,colour,stock) values($1,$2,$3,$4,$5)",
+            [
+              variantId,
+              id,
+              variant.size,
+              variant.colour ?? null,
+              variant.stock,
+            ],
           );
           variants.push({ id: variantId, ...variant });
         }
@@ -257,7 +275,7 @@ export function registerPilotCatalogue(
       } = await db.query(
         `update shopsure.variants v set stock=$1 from shopsure.products p
          where v.product_id=p.id and p.id=$2 and v.id=$3 and v.stock=$4
-           and p.retailer_id=$5 and p.pilot_catalogue returning v.id,v.size,v.stock`,
+           and p.retailer_id=$5 and p.pilot_catalogue returning v.id,v.size,v.colour,v.stock`,
         [input.stock, id, variantId, input.expected_stock, actor.retailerId],
       );
       if (!variant) throw new HttpError(409, "variant_stock_changed");

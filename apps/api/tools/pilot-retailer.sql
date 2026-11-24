@@ -33,6 +33,6 @@ create policy staff_reviews_record on shopsure.retailer_applications to shopsure
 grant select, insert on shopsure.retailer_applications to shopsure_runtime;
 grant update (shop_name, legal_name, status, verification_image, reason, retailer_id,
   revision, consent_at, updated_at) on shopsure.retailer_applications to shopsure_runtime;
-grant insert (id, display_name) on shopsure.retailers to shopsure_runtime;
+grant insert (id, display_name, pickup_site_id) on shopsure.retailers to shopsure_runtime;
 
 commit;

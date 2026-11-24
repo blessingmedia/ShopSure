@@ -79,10 +79,11 @@ async function snapshot(db, customerId, recipient, reserve) {
     subtotal_minor: subtotal,
     shipping_minor: shipping,
     total_minor: subtotal + shipping,
-    items: lines.map(({ id, name, size, quantity, unit_minor }) => ({
+    items: lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
       variant_id: id,
       name,
       size,
+      ...(colour && { colour }),
       quantity,
       unit_minor,
     })),

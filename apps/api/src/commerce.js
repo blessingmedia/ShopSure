@@ -32,12 +32,14 @@ export async function catalogue(
     )
     select p.*, options.variants
     from page p cross join lateral (
-      select json_agg(json_build_object('id',v.id,'size',v.size,'inStock',v.stock > 0)
-        order by v.size) as variants
+      select json_agg(jsonb_build_object('id',v.id,'size',v.size,'inStock',v.stock > 0)
+        || jsonb_strip_nulls(jsonb_build_object('colour',v.colour))
+        order by v.size,v.colour,v.id) as variants
       from (
-        select v.id, v.size, v.stock from shopsure.variants v where v.product_id = p.id
+        select v.id, v.size, v.stock, to_jsonb(v)->>'colour' as colour
+        from shopsure.variants v where v.product_id = p.id
           and (not p.requires_size or nullif(trim(v.size),'') is not null)
-        order by case when $5::int is not null then v.stock > 0 end desc, v.size
+        order by case when $5::int is not null then v.stock > 0 end desc, v.size,colour,v.id
         limit $5
       ) v
     ) options
@@ -103,18 +105,21 @@ export async function cart(pool, customerId) {
   return customerTransaction(pool, customerId, async (db) => {
     const { rows } = await db.query(
       `
-      select v.id as variant_id,p.name,v.size,c.quantity,p.base_minor+p.markup_minor as unit_minor
+      select v.id as variant_id,p.name,v.size,to_jsonb(v)->>'colour' as colour,
+        c.quantity,p.base_minor+p.markup_minor as unit_minor
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
       [customerId],
     );
-    return rows;
+    return rows.map(({ colour, ...line }) =>
+      colour ? { ...line, colour } : line,
+    );
   });
 }
 
 export async function readCheckoutCart(db, customerId, reserve = false) {
   const { rows: lines } = await db.query(
-    `select v.id,p.name,v.size,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
+    `select v.id,p.name,v.size,to_jsonb(v)->>'colour' as colour,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
         p.base_minor+p.markup_minor as unit_minor, r.pickup_site_id, s.name as pickup_name
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id
@@ -160,10 +165,11 @@ export async function checkoutPreview(pool, customerId) {
     currency: "USD",
     subtotal_minor: subtotal,
     pickup_site: pickup,
-    items: lines.map(({ id, name, size, quantity, unit_minor }) => ({
+    items: lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
       variant_id: id,
       name,
       size,
+      ...(colour && { colour }),
       quantity,
       unit_minor,
     })),
