@@ -193,3 +193,18 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
     return { created: true, order: { id, created_at, ...quote } };
   });
 }
+
+export function pilotOrders(pool, customerId, id = null) {
+  return customerTransaction(pool, customerId, async (db) => {
+    const { rows } = await db.query(
+      `select id, created_at, 'pilot_confirmed' as status, snapshot->'items' as items,
+              snapshot->'subtotal_minor' as subtotal_minor,
+              snapshot->'shipping_minor' as shipping_minor,
+              snapshot->'total_minor' as total_minor
+       from shopsure.pilot_orders where customer_id=$1 and ($2::uuid is null or id=$2)
+       order by created_at desc, id desc limit 100`,
+      [customerId, id],
+    );
+    return rows;
+  });
+}

@@ -204,6 +204,101 @@ it("shows the checkout preview returned by the server without placing an order",
   expect(liveRequest).toHaveBeenCalledWith("/api/checkout/preview");
 });
 
+it("reviews a server-quoted delivery and retries the same pilot confirmation after a lost response", async () => {
+  const item = {
+    variant_id: "tee",
+    name: "Demo tee",
+    size: "M",
+    quantity: 1,
+    unit_minor: 125,
+  };
+  const pickup_site = { id: "centre", name: "Town Collection" };
+  const confirmationBodies: object[] = [];
+  jest.mocked(liveRequest).mockImplementation(async (path, _, body) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    if (path === "/api/checkout/preview")
+      return {
+        currency: "USD",
+        subtotal_minor: 125,
+        pickup_site,
+        items: [item],
+      } as never;
+    if (path === "/api/checkout/pilot/quote")
+      return {
+        currency: "USD",
+        subtotal_minor: 125,
+        shipping_minor: 325,
+        total_minor: 450,
+        recipient: body,
+        pickup_site: null,
+        items: [item],
+        quote_id: "quote",
+        expires_at: 1,
+        quote_signature: "signature",
+      } as never;
+    if (path === "/api/checkout/pilot/confirm") {
+      confirmationBodies.push(body!);
+      if (confirmationBodies.length === 1) throw new Error("Connection lost");
+      return {
+        id: "order",
+        currency: "USD",
+        subtotal_minor: 125,
+        shipping_minor: 325,
+        total_minor: 450,
+        recipient: (body as { details: object }).details,
+        pickup_site: null,
+        items: [item],
+      } as never;
+    }
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveCheckout />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.changeText(
+    await screen.findByLabelText("Recipient name"),
+    "Fixture customer",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Contact phone"),
+    "+263 771 234 567",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Delivery" }));
+  await fireEvent.changeText(
+    screen.getByLabelText("Street address"),
+    "12 Fixture Street",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Area or suburb"),
+    "Fixture Area",
+  );
+  await fireEvent.changeText(screen.getByLabelText("Town"), "Gweru");
+  await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
+  expect(await screen.findByText("Total US$4.50")).toBeTruthy();
+  expect(screen.getByText("Shipping US$3.25")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm pilot order" }),
+  );
+  expect(
+    await screen.findByText(/Order confirmation could not be checked/),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Retry confirmation" }),
+  );
+  expect(await screen.findByText("Pilot order confirmed")).toBeTruthy();
+  expect(confirmationBodies).toHaveLength(2);
+  expect(confirmationBodies[0]).toEqual(confirmationBodies[1]);
+  expect(confirmationBodies[0]).toMatchObject({
+    quote_id: "quote",
+    idempotency_key: "quote",
+  });
+  expect(confirmationBodies[0]).not.toHaveProperty("total_minor");
+});
+
 it.each([
   [404, "not_found", "Checkout is currently unavailable"],
   [

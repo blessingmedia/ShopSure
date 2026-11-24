@@ -34,6 +34,8 @@ export type LiveOrder = {
   id: string;
   status: string;
   total_minor: number;
+  subtotal_minor?: number;
+  shipping_minor?: number;
   items?:
     | {
         name: string;
@@ -44,7 +46,7 @@ export type LiveOrder = {
     | null;
 };
 
-type CheckoutPreview = {
+export type CheckoutPreview = {
   currency: "USD";
   subtotal_minor: number;
   pickup_site: { id: string; name: string };
@@ -179,6 +181,22 @@ function useLiveStore(onExpired: () => void) {
     const { name, email } = data.user;
     return { name, email };
   }, revoke);
+
+  async function sendPilotCheckout<T>(
+    action: "quote" | "confirm",
+    body: object,
+  ) {
+    try {
+      return await liveRequest<T>(
+        "/api/checkout/pilot/" + action,
+        "POST",
+        body,
+      );
+    } catch (failure) {
+      revoke(failure);
+      throw failure;
+    }
+  }
   const writeLock = useRef(false);
   const requiresRead = useRef(false);
   const retryAt = useRef(0);
@@ -308,6 +326,7 @@ function useLiveStore(onExpired: () => void) {
     bag,
     orders,
     checkout,
+    sendPilotCheckout,
     profile,
     busy,
     bagError,
@@ -320,7 +339,11 @@ function useLiveStore(onExpired: () => void) {
 }
 
 const LiveStore = createContext<
-  (ReturnType<typeof useLiveStore> & { signOut: () => Promise<void> }) | null
+  | (ReturnType<typeof useLiveStore> & {
+      signOut: () => Promise<void>;
+      pilotCheckout: boolean;
+    })
+  | null
 >(null);
 export const useLiveShop = () => useContext(LiveStore);
 
@@ -328,14 +351,16 @@ function CustomerStore({
   children,
   onExpired,
   signOut,
+  pilotCheckout,
 }: {
   children: React.ReactNode;
   onExpired: () => void;
   signOut: () => Promise<void>;
+  pilotCheckout: boolean;
 }) {
   const state = useLiveStore(onExpired);
   return (
-    <LiveStore.Provider value={{ ...state, signOut }}>
+    <LiveStore.Provider value={{ ...state, signOut, pilotCheckout }}>
       {children}
     </LiveStore.Provider>
   );
@@ -346,6 +371,7 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
     "loading" | "signed-out" | "customer" | "offline" | "denied"
   >("loading");
   const [email, setEmail] = useState("");
+  const [pilotCheckout, setPilotCheckout] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -354,7 +380,11 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
   async function restore() {
     setError("");
     try {
-      const { role } = await liveRequest<{ role: string }>("/api/me");
+      const { role, pilot_checkout } = await liveRequest<{
+        role: string;
+        pilot_checkout?: boolean;
+      }>("/api/me");
+      setPilotCheckout(pilot_checkout === true);
       setPhase(role === "customer" ? "customer" : "denied");
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.status === 401)
@@ -417,7 +447,11 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
 
   if (phase === "customer") {
     return (
-      <CustomerStore onExpired={() => setPhase("signed-out")} signOut={signOut}>
+      <CustomerStore
+        onExpired={() => setPhase("signed-out")}
+        signOut={signOut}
+        pilotCheckout={pilotCheckout}
+      >
         {children}
       </CustomerStore>
     );

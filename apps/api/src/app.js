@@ -38,6 +38,7 @@ import {
   confirmPilotCheckout,
   pilotConfirmation,
   pilotDetails,
+  pilotOrders,
   quotePilotCheckout,
 } from "./pilot-checkout.js";
 import { insertProvisionedAccount } from "./provision-account.js";
@@ -173,6 +174,10 @@ export function createApp({
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
+  const pilotCheckout =
+    config.NODE_ENV === "test" &&
+    config.PAYNOW_MODE === "disabled" &&
+    config.PILOT_CHECKOUT_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -372,7 +377,12 @@ export function createApp({
   });
   app.get("/api/me", async (c) => {
     const actor = await identity(c, roles);
-    return c.json({ role: actor.role });
+    c.header("Cache-Control", "private, no-store");
+    return c.json({
+      role: actor.role,
+      ...(pilotCheckout &&
+        actor.role === "customer" && { pilot_checkout: true }),
+    });
   });
 
   async function staffAccount(c) {
@@ -431,11 +441,7 @@ export function createApp({
     validated(emptyObject, c.req.query());
     return c.json(await checkoutPreview(pool, actor.userId));
   });
-  if (
-    config.NODE_ENV === "test" &&
-    config.PAYNOW_MODE === "disabled" &&
-    config.PILOT_CHECKOUT_ENABLED === "true"
-  ) {
+  if (pilotCheckout) {
     app.post("/api/checkout/pilot/quote", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer"]);
@@ -492,12 +498,30 @@ export function createApp({
       "pickup_operator",
       ...admins,
     ]);
+    c.header("Cache-Control", "private, no-store");
+    if (pilotCheckout && actor.role === "customer") {
+      const [regular, pilot] = await Promise.all([
+        listOrders(pool, actor, paymentSandbox),
+        pilotOrders(pool, actor.userId),
+      ]);
+      return c.json(
+        [...regular, ...pilot]
+          .sort(
+            (a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id),
+          )
+          .slice(0, 100),
+      );
+    }
     return c.json(await listOrders(pool, actor, paymentSandbox));
   });
   app.get("/api/orders/:id", async (c) => {
     const actor = await identity(c, ["customer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     c.header("Cache-Control", "private, no-store");
+    if (pilotCheckout) {
+      const [order] = await pilotOrders(pool, actor.userId, id);
+      if (order) return c.json(order);
+    }
     return c.json(await getCustomerOrder(pool, actor.userId, id));
   });
   app.post("/api/orders/:id/payment", async (c) => {

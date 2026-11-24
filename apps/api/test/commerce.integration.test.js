@@ -1705,6 +1705,9 @@ test(
       await t.test(
         "no-money checkout requires an owned, current quote and reserves once",
         async () => {
+          const { cookie: pilotCustomer } = await signInCustomer(
+            accounts.customer,
+          );
           await pool.query(
             await readFile(
               new URL("../tools/pilot-checkout.sql", import.meta.url),
@@ -1749,21 +1752,29 @@ test(
             },
           };
           assert.equal(
-            (await post("quote", customer, delivery, paymentGate)).status,
+            (await post("quote", pilotCustomer, delivery, paymentGate)).status,
             404,
           );
           assert.equal((await post("quote", admin, delivery)).status, 403);
           assert.equal(
-            (await post("quote", customer, { ...delivery, address: undefined }))
-              .status,
+            (
+              await post("quote", pilotCustomer, {
+                ...delivery,
+                address: undefined,
+              })
+            ).status,
             400,
           );
           assert.equal(
-            (await post("quote", customer, { ...delivery, shipping_minor: 0 }))
-              .status,
+            (
+              await post("quote", pilotCustomer, {
+                ...delivery,
+                shipping_minor: 0,
+              })
+            ).status,
             400,
           );
-          for (const cookie of [customer, otherCustomer.cookie]) {
+          for (const cookie of [pilotCustomer, otherCustomer.cookie]) {
             const added = await request("/api/cart", {
               method: "PUT",
               cookie,
@@ -1773,7 +1784,7 @@ test(
           }
           assert.equal(
             (
-              await post("quote", customer, {
+              await post("quote", pilotCustomer, {
                 ...delivery,
                 address: { ...delivery.address, town: "Unconfigured" },
               })
@@ -1804,11 +1815,11 @@ test(
               idempotency_key: randomUUID(),
             };
           };
-          const input = await quote(customer, delivery, 325);
+          const input = await quote(pilotCustomer, delivery, 325);
           const wrongOwner = await post("confirm", otherCustomer.cookie, input);
           assert.equal(wrongOwner.status, 409);
           assert.equal((await wrongOwner.json()).code, "pilot_quote_changed");
-          const expired = await post("confirm", customer, {
+          const expired = await post("confirm", pilotCustomer, {
             ...input,
             expires_at: 1,
           });
@@ -1818,12 +1829,12 @@ test(
             "update shopsure.pilot_delivery_rates set shipping_minor=350 where pickup_site_id=$1",
             [pickup.id],
           );
-          const stale = await post("confirm", customer, input);
+          const stale = await post("confirm", pilotCustomer, input);
           assert.equal(stale.status, 409);
           assert.equal((await stale.json()).code, "pilot_quote_changed");
 
           const attempts = [
-            [customer, await quote(customer, delivery, 350)],
+            [pilotCustomer, await quote(pilotCustomer, delivery, 350)],
             [
               otherCustomer.cookie,
               await quote(otherCustomer.cookie, pickupDetails, 0),
@@ -1840,6 +1851,39 @@ test(
           const saved = await responses[winner].json();
           const [winnerCookie, winnerInput] = attempts[winner];
           assert.equal(saved.mode, "no_money_pilot");
+          const ownerDetail = await request("/api/orders/" + saved.id, {
+            cookie: winnerCookie,
+            targetApp: pilotApp,
+          });
+          assert.equal(ownerDetail.status, 200);
+          const ownerOrder = await ownerDetail.json();
+          assert.equal(ownerOrder.status, "pilot_confirmed");
+          assert.equal(ownerOrder.total_minor, saved.total_minor);
+          assert.equal(ownerOrder.recipient, undefined);
+          const otherCookie = attempts[1 - winner][0];
+          assert.equal(
+            (
+              await request("/api/orders/" + saved.id, {
+                cookie: otherCookie,
+                targetApp: pilotApp,
+              })
+            ).status,
+            404,
+          );
+          for (const [cookie, seesOrder] of [
+            [winnerCookie, true],
+            [otherCookie, false],
+          ]) {
+            const history = await request("/api/orders", {
+              cookie,
+              targetApp: pilotApp,
+            });
+            assert.equal(history.status, 200);
+            assert.equal(
+              (await history.json()).some(({ id }) => id === saved.id),
+              seesOrder,
+            );
+          }
           const retry = await post("confirm", winnerCookie, winnerInput);
           assert.equal(retry.status, 200);
           assert.deepEqual(await retry.json(), saved);

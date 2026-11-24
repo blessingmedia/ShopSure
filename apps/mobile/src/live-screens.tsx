@@ -4,6 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { BrandBrowseHeader, IconAction } from "./catalog";
 import { EmptyBag } from "./empty-bag";
 import { apiOrigin, liveRequest } from "./live-api";
+import { LivePilotCheckout } from "./live-pilot-checkout";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import {
   cataloguePageSize,
@@ -421,7 +422,15 @@ export function LiveBag() {
                 )}
               </Label>
             </View>
-            <Label meta>Checkout is currently unavailable.</Label>
+            {shop.pilotCheckout ? (
+              <Button
+                title="Pilot checkout"
+                disabled={blocked}
+                onPress={() => router.push("/checkout")}
+              />
+            ) : (
+              <Label meta>Checkout is currently unavailable.</Label>
+            )}
           </>
         ) : undefined
       }
@@ -495,7 +504,7 @@ export function LiveBag() {
 }
 
 export function LiveCheckout() {
-  const { checkout } = useLiveShop()!;
+  const { checkout, pilotCheckout } = useLiveShop()!;
   const [opened, setOpened] = useState(false);
   useEffect(() => {
     void checkout.refresh();
@@ -504,6 +513,7 @@ export function LiveCheckout() {
   const pending = !opened || checkout.loading;
   const preview = !pending && !checkout.error ? checkout.value : undefined;
   if (preview === null) return <LiveUnavailable title="Checkout" />;
+  if (pilotCheckout && preview) return <LivePilotCheckout preview={preview} />;
 
   return (
     <Screen title="Checkout">
@@ -596,7 +606,7 @@ export function LiveOrders() {
       {shop.orders.value?.map((order) => (
         <Card key={order.id}>
           <Label strong>{order.id.slice(0, 8)}</Label>
-          <Label>{order.status.replaceAll("_", " ")}</Label>
+          <Label>{orderStatus(order.status)}</Label>
           <Label>{money(order.total_minor)}</Label>
           <Button
             title="View details"
@@ -610,6 +620,12 @@ export function LiveOrders() {
       ))}
     </Screen>
   );
+}
+
+function orderStatus(status: string) {
+  return status === "pilot_confirmed"
+    ? "Pilot order confirmed"
+    : status.replaceAll("_", " ");
 }
 
 export function LiveOrderDetail() {
@@ -689,7 +705,18 @@ function OrderDetail({ id }: { id: string }) {
       {order && (
         <>
           <Card>
-            <Heading>{order.status.replaceAll("_", " ")}</Heading>
+            <Heading>{orderStatus(order.status)}</Heading>
+            {order.status === "pilot_confirmed" && (
+              <>
+                <Label>No payment was taken.</Label>
+                {order.subtotal_minor !== undefined && (
+                  <Label>Items {money(order.subtotal_minor)}</Label>
+                )}
+                {order.shipping_minor !== undefined && (
+                  <Label>Shipping {money(order.shipping_minor)}</Label>
+                )}
+              </>
+            )}
             <Label strong>{money(order.total_minor)}</Label>
             {order.items?.map((item, index) => (
               <Label key={index}>

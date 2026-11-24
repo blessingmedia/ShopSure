@@ -20,6 +20,8 @@ create table shopsure.pilot_orders (
   unique (customer_id, checkout_key),
   unique (customer_id, quote_id)
 );
+create index pilot_orders_customer_recent_idx
+  on shopsure.pilot_orders (customer_id, created_at desc, id desc);
 
 alter table shopsure.pilot_orders enable row level security;
 alter table shopsure.pilot_orders force row level security;
