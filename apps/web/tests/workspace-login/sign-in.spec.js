@@ -320,8 +320,15 @@ async function mockApi(page, state) {
         });
       }
       if (path === "/api/admin/sample-catalogue/fixture-product/base-price") {
+        state.priceRequests = (state.priceRequests ?? 0) + 1;
         state.priceEdit = request.postDataJSON();
+        if (state.priceConflict) {
+          state.baseMinor = 1100;
+          return reply(409, { code: "sample_product_price_changed" });
+        }
+        if (state.priceHold) await state.priceHold;
         state.baseMinor = state.priceEdit.baseMinor;
+        if (state.priceOffline) return route.abort("failed");
         return reply(200, {
           id: "fixture-product",
           base_minor: state.baseMinor,
@@ -709,7 +716,7 @@ test("restored dashboard navigation uses the role's live data panels", async ({
   if (control) {
     await page
       .getByLabel("New operator password", { exact: true })
-      .fill(`test-only-${Date.now()}`);
+      .fill("test-only-fixture-password");
     await page
       .getByRole("button", { name: "Create pickup operator", exact: true })
       .click();
@@ -1276,4 +1283,90 @@ test("product rename keeps the draft through validation, conflicts and an ambigu
     page.getByText("Sample product name saved.", { exact: true }),
   ).toBeVisible();
   expect(state.nameRequests).toBe(5);
+});
+
+test("base price preserves a draft and checks persisted state before another write", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    priceConflict: true,
+  };
+  await mockApi(page, state);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(
+    (theme) => localStorage.setItem("shopsure-ui-theme", theme),
+    info.project.name === "control" ? "dark" : "light",
+  );
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Sample catalogue", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Sample tee", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const input = page.getByLabel("Base price (USD)", { exact: true });
+  const save = page.getByRole("button", { name: "Save base price" });
+  const check = page.getByRole("button", { name: "Check current price" });
+
+  await input.fill("0");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(save).toBeDisabled();
+  await input.fill("12.50");
+  await input.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("record changed");
+  await expect(page.getByRole("alert")).toBeFocused();
+  await expect(input).toHaveValue("12.50");
+  await expect(save).toBeDisabled();
+  await input.press("Enter");
+  expect(state.priceRequests).toBe(1);
+  const audit = await new AxeBuilder({ page })
+    .include('form:has(input[name="sample-base-price"])')
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(audit.violations).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await page.screenshot({
+      path: info.outputPath("price-conflict.png"),
+      animations: "disabled",
+    });
+  }
+
+  await check.click();
+  await expect(
+    page.getByText(/Current saved base price is \$11.00/),
+  ).toBeVisible();
+  await expect(input).toHaveValue("12.50");
+  state.priceConflict = false;
+  state.priceOffline = true;
+  let release;
+  state.priceHold = new Promise((resolve) => {
+    release = resolve;
+  });
+  await input.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Saving price…" }),
+  ).toBeDisabled();
+  await input.press("Enter");
+  release();
+  await expect(page.getByRole("alert")).toContainText("could not confirm");
+  await expect(page.getByText("Sample product base price saved.")).toHaveCount(
+    0,
+  );
+  await expect(save).toBeDisabled();
+  expect(state.priceRequests).toBe(2);
+  expect(state.priceEdit).toEqual({ baseMinor: 1250, expectedBaseMinor: 1100 });
+
+  await check.click();
+  await expect(
+    page.getByText("The current base price matches your draft."),
+  ).toBeVisible();
+  await expect(save).toBeDisabled();
+  state.priceOffline = false;
+  await input.fill("12.75");
+  await save.click();
+  await expect(
+    page.getByText("Sample product base price saved."),
+  ).toBeVisible();
+  expect(state.priceEdit).toEqual({ baseMinor: 1275, expectedBaseMinor: 1250 });
+  expect(state.priceRequests).toBe(3);
 });
