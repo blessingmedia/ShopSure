@@ -2701,7 +2701,7 @@ test(
               assert.equal((await catalogueCall(privateImage)).status, 200);
               await catalogueTest.test(
                 "an independent buyer collects a newly approved retailer's published product",
-                async () => {
+                async (buyerTest) => {
                   const buyerAccount = {
                     ...credentials("customer"),
                     PROVISION_EMAIL: `pilot-buyer-${suffix}@example.com`,
@@ -2805,6 +2805,167 @@ test(
                     [variant.id],
                   );
                   assert.deepEqual(stock, [{ stock: 1 }]);
+
+                  await buyerTest.test(
+                    "retailer suspension withdraws listings and preserves past orders",
+                    async () => {
+                      const changeAccess = (body, cookie = admin) =>
+                        catalogueCall(`${staffPath}/${approved.id}/access`, {
+                          method: "POST",
+                          cookie,
+                          body,
+                        });
+                      const reason = "Fixture policy review";
+                      const suspend = {
+                        action: "suspend",
+                        revision: approved.revision,
+                        reason,
+                      };
+                      assert.equal(
+                        (await changeAccess(suspend, null)).status,
+                        401,
+                      );
+                      for (const cookie of [
+                        buyer,
+                        applicantCookie,
+                        centre.cookie,
+                      ]) {
+                        assert.equal(
+                          (await changeAccess(suspend, cookie)).status,
+                          403,
+                        );
+                      }
+                      assert.equal(
+                        (
+                          await changeAccess({
+                            action: "suspend",
+                            revision: approved.revision,
+                          })
+                        ).status,
+                        400,
+                      );
+                      const result = await changeAccess(suspend);
+                      assert.equal(
+                        result.status,
+                        200,
+                        await result.clone().text(),
+                      );
+                      const suspended = await result.json();
+                      assert.deepEqual(suspended, {
+                        ...approved,
+                        status: "suspended",
+                        reason,
+                        revision: suspended.revision,
+                        updated_at: suspended.updated_at,
+                      });
+                      assert.notEqual(suspended.revision, approved.revision);
+                      assert.equal((await changeAccess(suspend)).status, 409);
+                      const suspendedQueue = await catalogueCall(
+                        `${staffPath}?status=suspended`,
+                        {
+                          cookie: superadmin,
+                        },
+                      );
+                      assert.equal(suspendedQueue.status, 200);
+                      assert.deepEqual(await suspendedQueue.json(), [
+                        suspended,
+                      ]);
+                      assert.equal(
+                        (await call(studioPath, { cookie: applicantCookie }))
+                          .status,
+                        403,
+                      );
+                      assert.equal((await publish(true)).status, 403);
+                      const assertWithdrawn = async () => {
+                        assert.equal(
+                          (await catalogueCall(`/api/catalogue/${product.id}`))
+                            .status,
+                          404,
+                        );
+                        assert.equal(
+                          (await catalogueCall(privateImage)).status,
+                          404,
+                        );
+                        const priorOrder = await pilotCall(
+                          `/api/orders/${order.id}`,
+                          { cookie: buyer },
+                        );
+                        assert.equal(priorOrder.status, 200);
+                        assert.deepEqual(await priorOrder.json(), delivered);
+                      };
+                      await assertWithdrawn();
+
+                      const reinstate = {
+                        action: "reinstate",
+                        revision: suspended.revision,
+                      };
+                      assert.equal(
+                        (
+                          await changeAccess(
+                            { ...reinstate, revision: approved.revision },
+                            superadmin,
+                          )
+                        ).status,
+                        409,
+                      );
+                      const restored = await changeAccess(
+                        reinstate,
+                        superadmin,
+                      );
+                      assert.equal(
+                        restored.status,
+                        200,
+                        await restored.clone().text(),
+                      );
+                      const reinstated = await restored.json();
+                      assert.deepEqual(reinstated, {
+                        ...approved,
+                        revision: reinstated.revision,
+                        updated_at: reinstated.updated_at,
+                      });
+                      assert.notEqual(reinstated.revision, suspended.revision);
+                      assert.equal(
+                        (await changeAccess(reinstate, superadmin)).status,
+                        409,
+                      );
+                      assert.equal(
+                        (await call(studioPath, { cookie: applicantCookie }))
+                          .status,
+                        200,
+                      );
+                      await assertWithdrawn();
+                      const studio = await catalogueCall(
+                        "/api/retailer/products",
+                        { cookie: applicantCookie },
+                      );
+                      assert.equal(studio.status, 200);
+                      const draftProduct = (await studio.json()).find(
+                        ({ id }) => id === product.id,
+                      );
+                      assert.equal(draftProduct.active, false);
+                      assert.deepEqual(draftProduct.photo_keys, [
+                        second,
+                        first,
+                      ]);
+                      const lifecycle = await pool.query(
+                        `select action, actor_id is not null as recorded_actor
+                         from shopsure.audit where subject_id=$1 and action in
+                         ('retailer_application_suspended','retailer_application_reinstated') order by id`,
+                        [approved.id],
+                      );
+                      assert.deepEqual(lifecycle.rows, [
+                        {
+                          action: "retailer_application_suspended",
+                          recorded_actor: true,
+                        },
+                        {
+                          action: "retailer_application_reinstated",
+                          recorded_actor: true,
+                        },
+                      ]);
+                      assert.equal((await publish(true)).status, 200);
+                    },
+                  );
                 },
               );
               assert.equal(

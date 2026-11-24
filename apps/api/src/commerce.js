@@ -118,6 +118,17 @@ export async function cart(pool, customerId) {
 }
 
 export async function readCheckoutCart(db, customerId, reserve = false) {
+  if (reserve) {
+    // Studio and suspension lock the retailer before product rows.
+    await db.query(
+      `select r.id from shopsure.retailers r where r.id in (
+         select p.retailer_id from shopsure.cart_items c
+         join shopsure.variants v on v.id=c.variant_id
+         join shopsure.products p on p.id=v.product_id where c.customer_id=$1
+       ) order by r.id for share`,
+      [customerId],
+    );
+  }
   const { rows: lines } = await db.query(
     `select v.id,p.name,v.size,to_jsonb(v)->>'colour' as colour,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
         p.base_minor+p.markup_minor as unit_minor, r.pickup_site_id, s.name as pickup_name
@@ -125,7 +136,7 @@ export async function readCheckoutCart(db, customerId, reserve = false) {
       join shopsure.products p on p.id=v.product_id
       join shopsure.retailers r on r.id=p.retailer_id
       left join shopsure.pickup_sites s on s.id=r.pickup_site_id
-      where c.customer_id=$1 order by v.id ${reserve ? "for update of v for share of p,r" : ""}`,
+      where c.customer_id=$1 order by v.id ${reserve ? "for update of v for share of p" : ""}`,
     [customerId],
   );
   if (!lines.length) throw new HttpError(409, "cart_empty");

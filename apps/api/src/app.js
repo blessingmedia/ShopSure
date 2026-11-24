@@ -433,7 +433,13 @@ export function createApp({
     return c.json({ name });
   });
   if (pilotRetailer) {
-    registerPilotRetailer(app, { pool, identity, json, validated });
+    registerPilotRetailer(app, {
+      pool,
+      identity,
+      json,
+      validated,
+      invalidate: search.invalidate,
+    });
     app.get("/api/retailer/studio/access", async (c) => {
       const actor = await identity(c, ["customer", "retailer"]);
       return c.json({

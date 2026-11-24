@@ -57,7 +57,6 @@ grant select, insert, delete on shopsure.pilot_product_photos to shopsure_runtim
 grant update (position) on shopsure.pilot_product_photos to shopsure_runtime;
 grant insert (id, retailer_id, name, requires_size, base_minor, markup_minor, pilot_catalogue)
   on shopsure.products to shopsure_runtime;
-grant update (active) on shopsure.products to shopsure_runtime;
 grant insert (id, product_id, size, colour, stock) on shopsure.variants to shopsure_runtime;
 
 commit;

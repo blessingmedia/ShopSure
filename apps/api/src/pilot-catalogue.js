@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { audit } from "./commerce.js";
-import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
-import { requirePilotRetailer } from "./pilot-retailer.js";
+import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
 import { processImage } from "./storage.js";
 
 const stock = z.number().int().min(0).max(100000);
@@ -81,17 +80,17 @@ export function registerPilotCatalogue(
     return { ...actor, retailerId: await requirePilotRetailer(pool, actor) };
   }
   async function scoped(c, run) {
-    const actor = await seller(c);
+    const actor = await identity(c, ["customer", "retailer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     return withProduct(actor, id, run);
   }
   function withProduct(actor, id, run) {
-    return transaction(pool, async (db) => {
+    return withPilotRetailer(pool, actor, async (db, retailerId) => {
       const {
         rows: [record],
       } = await db.query(
         "select active from shopsure.products where id=$1 and retailer_id=$2 and pilot_catalogue for update",
-        [id, actor.retailerId],
+        [id, retailerId],
       );
       if (!record) throw new HttpError(404, "product_not_found");
       return run(db, id, actor, record);
@@ -134,17 +133,17 @@ export function registerPilotCatalogue(
   });
 
   app.post(path, async (c) => {
-    const actor = await seller(c);
+    const actor = await identity(c, ["customer", "retailer"]);
     const input = await json(c, product);
     return c.json(
-      await transaction(pool, async (db) => {
+      await withPilotRetailer(pool, actor, async (db, retailerId) => {
         const id = randomUUID();
         await db.query(
           `insert into shopsure.products(id,retailer_id,name,requires_size,base_minor,markup_minor,pilot_catalogue)
          values($1,$2,$3,$4,$5,0,true)`,
           [
             id,
-            actor.retailerId,
+            retailerId,
             input.name,
             input.variants[0].size !== null,
             input.base_minor,
@@ -265,23 +264,27 @@ export function registerPilotCatalogue(
   });
 
   app.put(path + "/:id/variants/:variant", async (c) => {
-    const actor = await seller(c);
+    const actor = await identity(c, ["customer", "retailer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     const variantId = validated(z.uuid(), c.req.param("variant"));
     const input = await json(c, stockChange);
-    const result = await transaction(pool, async (db) => {
-      const {
-        rows: [variant],
-      } = await db.query(
-        `update shopsure.variants v set stock=$1 from shopsure.products p
+    const result = await withPilotRetailer(
+      pool,
+      actor,
+      async (db, retailerId) => {
+        const {
+          rows: [variant],
+        } = await db.query(
+          `update shopsure.variants v set stock=$1 from shopsure.products p
          where v.product_id=p.id and p.id=$2 and v.id=$3 and v.stock=$4
            and p.retailer_id=$5 and p.pilot_catalogue returning v.id,v.size,v.colour,v.stock`,
-        [input.stock, id, variantId, input.expected_stock, actor.retailerId],
-      );
-      if (!variant) throw new HttpError(409, "variant_stock_changed");
-      await audit(db, actor.userId, "pilot_product_stock_changed", id);
-      return variant;
-    });
+          [input.stock, id, variantId, input.expected_stock, retailerId],
+        );
+        if (!variant) throw new HttpError(409, "variant_stock_changed");
+        await audit(db, actor.userId, "pilot_product_stock_changed", id);
+        return variant;
+      },
+    );
     invalidate();
     return c.json(result);
   });
