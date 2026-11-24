@@ -47,13 +47,13 @@ export async function catalogue(
   return rows;
 }
 
-async function lockCart(db, customerId) {
+export async function lockCart(db, customerId) {
   await db.query("select pg_advisory_xact_lock(40817,hashtext($1))", [
     customerId,
   ]);
 }
 
-function customerTransaction(pool, customerId, run) {
+export function customerTransaction(pool, customerId, run) {
   return transaction(pool, async (db) => {
     await db.query("select set_config('shopsure.customer_id', $1, true)", [
       customerId,
@@ -112,7 +112,7 @@ export async function cart(pool, customerId) {
   });
 }
 
-async function readCheckoutCart(db, customerId, reserve = false) {
+export async function readCheckoutCart(db, customerId, reserve = false) {
   const { rows: lines } = await db.query(
     `select v.id,p.name,v.size,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
         p.base_minor+p.markup_minor as unit_minor, r.pickup_site_id, s.name as pickup_name

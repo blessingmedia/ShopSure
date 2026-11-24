@@ -40,7 +40,7 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /scratch:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
             --mount "type=bind,source=$PWD/apps/api/test,target=/app/apps/api/test,readonly" \
-            --mount "type=bind,source=$PWD/apps/api/tools/runtime-role.sql,target=/app/apps/api/tools/runtime-role.sql,readonly" \
+            --mount "type=bind,source=$PWD/apps/api/tools,target=/app/apps/api/tools,readonly" \
             --entrypoint /usr/bin/env shopsure-runtime-test \
             -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/scratch TMPDIR=/scratch \
             SHOPSURE_TEST_RUNTIME_ROLE=1 \

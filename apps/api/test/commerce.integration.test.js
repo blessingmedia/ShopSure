@@ -180,9 +180,10 @@ test(
         expoOrigin,
         captchaToken,
         expectedCartQuantity,
+        targetApp = app,
       } = {},
     ) =>
-      app.request(path, {
+      targetApp.request(path, {
         method,
         headers: {
           ...(cookie && { cookie }),
@@ -1700,5 +1701,180 @@ test(
       200,
     );
     assert.equal((await request("/health/ready")).status, 200);
+    if (rehearseRuntimeRole) {
+      await t.test(
+        "no-money checkout requires an owned, current quote and reserves once",
+        async () => {
+          await pool.query(
+            await readFile(
+              new URL("../tools/pilot-checkout.sql", import.meta.url),
+              "utf8",
+            ),
+          );
+          await pool.query(
+            "insert into shopsure.pilot_delivery_rates values ($1,'gweru',325)",
+            [pickup.id],
+          );
+          await pool.query("update shopsure.variants set stock=1 where id=$1", [
+            variantId,
+          ]);
+          const pilotApp = createApp({
+            config: {
+              ...config,
+              PAYNOW_MODE: "disabled",
+              PILOT_CHECKOUT_ENABLED: "true",
+              UPLOAD_ROOT: uploadRoot,
+            },
+            pool: runtimePool,
+            log: () => {},
+            fetcher: () => {
+              throw new Error("Pilot checkout must never reach Paynow");
+            },
+          });
+          const post = (path, cookie, body, targetApp = pilotApp) =>
+            request("/api/checkout/pilot/" + path, {
+              method: "POST",
+              cookie,
+              body,
+              targetApp,
+            });
+          const delivery = {
+            method: "delivery",
+            recipient: "Fixture Customer",
+            phone: "+263 771 234 567",
+            address: {
+              street: "12 Fixture Street",
+              area: "Fixture Area",
+              town: "Gweru",
+            },
+          };
+          assert.equal(
+            (await post("quote", customer, delivery, paymentGate)).status,
+            404,
+          );
+          assert.equal((await post("quote", admin, delivery)).status, 403);
+          assert.equal(
+            (await post("quote", customer, { ...delivery, address: undefined }))
+              .status,
+            400,
+          );
+          assert.equal(
+            (await post("quote", customer, { ...delivery, shipping_minor: 0 }))
+              .status,
+            400,
+          );
+          for (const cookie of [customer, otherCustomer.cookie]) {
+            const added = await request("/api/cart", {
+              method: "PUT",
+              cookie,
+              body: { variantId, quantity: 1 },
+            });
+            assert.equal(added.status, 200);
+          }
+          assert.equal(
+            (
+              await post("quote", customer, {
+                ...delivery,
+                address: { ...delivery.address, town: "Unconfigured" },
+              })
+            ).status,
+            409,
+          );
+          const pickupDetails = {
+            method: "pickup",
+            recipient: delivery.recipient,
+            phone: delivery.phone,
+          };
+          const quote = async (cookie, details, shipping) => {
+            const response = await post("quote", cookie, details);
+            assert.equal(response.status, 200);
+            assert.equal(
+              response.headers.get("cache-control"),
+              "private, no-store",
+            );
+            const result = await response.json();
+            assert.equal(result.shipping_minor, shipping);
+            assert.equal(result.total_minor, result.subtotal_minor + shipping);
+            assert.equal(result.currency, "USD");
+            return {
+              details,
+              quote_id: result.quote_id,
+              expires_at: result.expires_at,
+              quote_signature: result.quote_signature,
+              idempotency_key: randomUUID(),
+            };
+          };
+          const input = await quote(customer, delivery, 325);
+          const wrongOwner = await post("confirm", otherCustomer.cookie, input);
+          assert.equal(wrongOwner.status, 409);
+          assert.equal((await wrongOwner.json()).code, "pilot_quote_changed");
+          const expired = await post("confirm", customer, {
+            ...input,
+            expires_at: 1,
+          });
+          assert.equal(expired.status, 409);
+          assert.equal((await expired.json()).code, "pilot_quote_expired");
+          await pool.query(
+            "update shopsure.pilot_delivery_rates set shipping_minor=350 where pickup_site_id=$1",
+            [pickup.id],
+          );
+          const stale = await post("confirm", customer, input);
+          assert.equal(stale.status, 409);
+          assert.equal((await stale.json()).code, "pilot_quote_changed");
+
+          const attempts = [
+            [customer, await quote(customer, delivery, 350)],
+            [
+              otherCustomer.cookie,
+              await quote(otherCustomer.cookie, pickupDetails, 0),
+            ],
+          ];
+          const responses = await Promise.all(
+            attempts.map(([cookie, body]) => post("confirm", cookie, body)),
+          );
+          assert.deepEqual(
+            responses.map(({ status }) => status).sort(),
+            [201, 409],
+          );
+          const winner = responses.findIndex(({ status }) => status === 201);
+          const saved = await responses[winner].json();
+          const [winnerCookie, winnerInput] = attempts[winner];
+          assert.equal(saved.mode, "no_money_pilot");
+          const retry = await post("confirm", winnerCookie, winnerInput);
+          assert.equal(retry.status, 200);
+          assert.deepEqual(await retry.json(), saved);
+          assert.equal(
+            (
+              await post("confirm", winnerCookie, {
+                ...winnerInput,
+                idempotency_key: randomUUID(),
+              })
+            ).status,
+            409,
+          );
+          assert.equal(
+            (
+              await post("confirm", winnerCookie, {
+                ...winnerInput,
+                details: { ...winnerInput.details, recipient: "Changed" },
+              })
+            ).status,
+            409,
+          );
+          const proof = await pool.query(
+            `select stock, (select count(*)::int from shopsure.pilot_orders) as orders,
+             (select count(*)::int from shopsure.audit where action='pilot_order_confirmed') as events
+           from shopsure.variants where id=$1`,
+            [variantId],
+          );
+          assert.deepEqual(proof.rows, [{ stock: 0, orders: 1, events: 1 }]);
+          assert.deepEqual(
+            (await runtimePool.query("select id from shopsure.pilot_orders"))
+              .rows,
+            [],
+          );
+        },
+      );
+    }
   },
 );

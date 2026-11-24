@@ -34,6 +34,12 @@ import {
 } from "./identity.js";
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
+import {
+  confirmPilotCheckout,
+  pilotConfirmation,
+  pilotDetails,
+  quotePilotCheckout,
+} from "./pilot-checkout.js";
 import { insertProvisionedAccount } from "./provision-account.js";
 import {
   adjustSampleStock,
@@ -425,6 +431,35 @@ export function createApp({
     validated(emptyObject, c.req.query());
     return c.json(await checkoutPreview(pool, actor.userId));
   });
+  if (
+    config.NODE_ENV === "test" &&
+    config.PAYNOW_MODE === "disabled" &&
+    config.PILOT_CHECKOUT_ENABLED === "true"
+  ) {
+    app.post("/api/checkout/pilot/quote", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer"]);
+      return c.json(
+        await quotePilotCheckout(
+          pool,
+          config.BETTER_AUTH_SECRET,
+          actor.userId,
+          await json(c, pilotDetails),
+        ),
+      );
+    });
+    app.post("/api/checkout/pilot/confirm", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer"]);
+      const { order, created } = await confirmPilotCheckout(
+        pool,
+        config.BETTER_AUTH_SECRET,
+        actor.userId,
+        await json(c, pilotConfirmation),
+      );
+      return c.json(order, created ? 201 : 200);
+    });
+  }
   app.post("/api/checkout", async (c) => {
     sandbox();
     const actor = await identity(c, ["customer"]);
