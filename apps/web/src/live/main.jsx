@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { requestJson } from "@shopsure/core/services/api-request.js";
-import { Toaster } from "sonner";
+import { toast, Toaster } from "sonner";
 import { StaffAssignments } from "./StaffAssignments";
 import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
+import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
@@ -106,8 +107,6 @@ async function api(path, body, captchaToken) {
       throw new Error(
         "The demo pickup operator account already exists. Its password was not changed.",
       );
-    if (error.error === "sample_product_price_changed")
-      throw new Error("The base price changed. Refresh before editing again.");
     if (error.error === "demo_pickup_site_unavailable")
       throw new Error("The Avondale sample pickup centre is unavailable.");
     if (
@@ -664,23 +663,17 @@ const sampleCatalogueColumns = [
 
 function SampleCatalogue({ version }) {
   const [selected, setSelected] = useState(null);
-  const [notice, setNotice] = useState("");
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
         Unpublished sample products and their inventory.
       </p>
-      {notice && (
-        <p role="status" className="text-sm">
-          {notice}
-        </p>
-      )}
       <Region
         heading="Sample catalogue"
         path="/api/admin/sample-catalogue"
         version={version}
       >
-        {(rows, refresh, updateRows) => {
+        {(rows, _refresh, updateRows) => {
           const product = rows.find((row) => row.id === selected);
           return (
             <div className="grid gap-4">
@@ -689,10 +682,7 @@ function SampleCatalogue({ version }) {
                 columns={sampleCatalogueColumns}
                 label="Sample catalogue"
                 selected={selected}
-                onSelect={(id) => {
-                  setSelected(id);
-                  setNotice("");
-                }}
+                onSelect={setSelected}
               />
               {product && (
                 <SampleNameForm
@@ -719,13 +709,17 @@ function SampleCatalogue({ version }) {
               )}
               {product && (
                 <SamplePriceForm
-                  key={product.id + product.base_minor}
+                  key={product.id}
                   product={product}
-                  refresh={refresh}
-                  saved={() => {
-                    setNotice("Sample product base price saved.");
-                    refresh();
-                  }}
+                  reconcile={(baseMinor) =>
+                    updateRows((previous) =>
+                      previous.map((row) =>
+                        row.id === product.id
+                          ? { ...row, base_minor: baseMinor }
+                          : row,
+                      ),
+                    )
+                  }
                 />
               )}
               {product?.variants?.some((variant) => variant.stockVersion) && (
@@ -774,34 +768,99 @@ function SampleCatalogue({ version }) {
   );
 }
 
-function SamplePriceForm({ product, refresh, saved }) {
+function SamplePriceForm({ product, reconcile }) {
   const [input, setInput] = useState((product.base_minor / 100).toFixed(2));
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [review, setReview] = useState(false);
+  const locked = useRef(false);
+  const form = useRef(null);
+  const notice = useRef(null);
+  const errorId = useId();
+  const coolingDown = useRetryAfter(failure?.retryAt);
+  const requiresRead =
+    failure?.outcomeUnknown || [401, 409].includes(failure?.status);
   const parts = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(input.trim());
   const minor = parts
     ? Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2, "0"))
     : 0;
   const valid = minor >= 1 && minor <= 1_000_000;
+  const fieldError =
+    failure?.fieldErrors?.baseMinor ??
+    (!valid ? "Enter a price from $0.01 to $10,000.00." : undefined);
+  const cannotSave =
+    requiresRead ||
+    coolingDown ||
+    [403, 404].includes(failure?.status) ||
+    !valid ||
+    product.base_minor === minor;
+
+  useEffect(() => {
+    if (failure?.fieldErrors?.baseMinor)
+      form.current?.elements.namedItem("sample-base-price")?.focus();
+    else if (failure) notice.current?.focus();
+  }, [failure]);
+
   async function submit(event) {
     event.preventDefault();
-    if (!valid) return;
-    setError("");
-    setPending(true);
+    if (locked.current || cannotSave) return;
+    locked.current = true;
+    setFailure(null);
+    setBusy("Saving price…");
     try {
-      await api(`/api/admin/sample-catalogue/${product.id}/base-price`, {
-        baseMinor: minor,
-        expectedBaseMinor: product.base_minor,
+      const result = await api(
+        `/api/admin/sample-catalogue/${product.id}/base-price`,
+        { baseMinor: minor, expectedBaseMinor: product.base_minor },
+      );
+      if (result.id !== product.id || result.base_minor !== minor) {
+        setFailure({
+          outcomeUnknown: true,
+          message:
+            "ShopSure could not confirm the price. Check the current price.",
+        });
+        return;
+      }
+      reconcile(result.base_minor);
+      setReview(false);
+      form.current?.elements.namedItem("sample-base-price")?.focus();
+      toast.success("Sample product base price saved.", {
+        id: "sample-product-price-" + product.id,
       });
-      saved();
     } catch (error) {
-      setError(error.message);
+      setFailure(error);
     } finally {
-      setPending(false);
+      locked.current = false;
+      setBusy("");
+    }
+  }
+
+  async function checkCurrent() {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy("Checking price…");
+    try {
+      const rows = await api("/api/admin/sample-catalogue");
+      const current = rows.find(({ id }) => id === product.id);
+      if (!current) {
+        setFailure({
+          status: 404,
+          message: "This product is no longer available for editing.",
+        });
+        return;
+      }
+      reconcile(current.base_minor);
+      setFailure(null);
+      setReview(true);
+      form.current?.elements.namedItem("sample-base-price")?.focus();
+    } catch (error) {
+      setFailure({ ...error, outcomeUnknown: true, message: error.message });
+    } finally {
+      locked.current = false;
+      setBusy("");
     }
   }
   return (
-    <form className="grid gap-3" onSubmit={submit}>
+    <form ref={form} className="grid gap-3" onSubmit={submit}>
       <p className="text-sm">
         Variant stock:{" "}
         {(product.variants ?? [])
@@ -811,34 +870,69 @@ function SamplePriceForm({ product, refresh, saved }) {
       <label className="grid gap-2 text-sm">
         Base price (USD)
         <Input
+          name="sample-base-price"
           inputMode="decimal"
           value={input}
-          onChange={(event) => setInput(event.target.value)}
-          disabled={pending}
+          onChange={(event) => {
+            setInput(event.target.value);
+            if (failure?.fieldErrors?.baseMinor) setFailure(null);
+          }}
+          readOnly={Boolean(busy)}
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby={fieldError ? errorId : undefined}
           required
         />
       </label>
-      {!valid && (
-        <p className="text-sm text-muted-foreground">
-          Enter a price from $0.01 to $10,000.00.
+      {fieldError && (
+        <p id={errorId} role="alert" className="text-sm text-destructive">
+          {fieldError}
         </p>
       )}
-      {error && (
-        <p role="alert" className="text-sm">
-          {error}
+      {failure && !failure.fieldErrors?.baseMinor && (
+        <div className="grid gap-2">
+          <p ref={notice} tabIndex={-1} role="alert" className="text-sm">
+            {failure.message}
+          </p>
+          {failure.requestId && (
+            <p className="text-xs text-muted-foreground">
+              Request ID {failure.requestId}
+            </p>
+          )}
+          {failure.status === 401 && (
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm underline"
+            >
+              Sign in in a new tab
+            </a>
+          )}
+        </div>
+      )}
+      {review && (
+        <p className="text-sm" role="status">
+          {minor === product.base_minor
+            ? "The current base price matches your draft."
+            : `Current saved base price is ${money.format(product.base_minor / 100)}. Review it before saving your draft.`}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={pending || !valid || product.base_minor === minor}
-        >
-          Save base price
+      <span role="status" className="sr-only">
+        {busy}
+      </span>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={Boolean(busy) || cannotSave}>
+          {busy === "Saving price…" ? busy : "Save base price"}
         </Button>
-        {error && (
-          <Button type="button" size="sm" variant="outline" onClick={refresh}>
-            Reload product
+        {requiresRead && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={Boolean(busy) || coolingDown}
+            onClick={checkCurrent}
+          >
+            {busy === "Checking price…" ? busy : "Check current price"}
           </Button>
         )}
       </div>
