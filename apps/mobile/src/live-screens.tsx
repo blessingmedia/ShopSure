@@ -496,8 +496,24 @@ export function LiveBag() {
 
 export function LiveProfile() {
   const shop = useLiveShop()!;
+  const { profile } = shop;
+  useEffect(() => {
+    if (!profile.value) void profile.refresh();
+  }, []);
+
   return (
     <Screen title="My account" back={false}>
+      {profile.error && (
+        <Notice message={profile.error} retry={() => void profile.refresh()} />
+      )}
+      {!profile.value && !profile.error && <Skeleton />}
+      {profile.value && (
+        <Card>
+          <Heading>Signed in as</Heading>
+          <Label strong>{profile.value.name}</Label>
+          <Label>{profile.value.email}</Label>
+        </Card>
+      )}
       <Button
         title="Orders"
         variant="secondary"

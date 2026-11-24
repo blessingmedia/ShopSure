@@ -16,6 +16,7 @@ import {
   LiveBrowse,
   LiveOrderDetail,
   LiveOrders,
+  LiveProfile,
   LiveProductDetail,
 } from "../src/live-screens";
 import { Button } from "../src/ui";
@@ -33,7 +34,11 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("../src/live-api", () => ({
   liveRequest: jest.fn(),
-  liveAuth: { signOut: jest.fn(), signIn: { email: jest.fn() } },
+  liveAuth: {
+    getSession: jest.fn(),
+    signOut: jest.fn(),
+    signIn: { email: jest.fn() },
+  },
 }));
 
 function Probe() {
@@ -113,6 +118,52 @@ it("opens the selected order detail from the live order history", async () => {
     pathname: "/order/[id]",
     params: { id },
   });
+});
+
+it("retries the profile read and shows the signed-in customer's details", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    return [] as never;
+  });
+  jest
+    .mocked(liveAuth!.getSession)
+    .mockResolvedValueOnce({ data: null, error: { status: 503 } } as never)
+    .mockResolvedValueOnce({
+      data: {
+        user: { name: "Demo Buyer", email: "buyer@example.test" },
+        session: { token: "must-not-render" },
+      },
+      error: null,
+    } as never);
+
+  await render(
+    <LiveCustomerGate>
+      <LiveProfile />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByRole("button", { name: "Orders" })).toBeTruthy();
+  await fireEvent.press(await screen.findByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Demo Buyer")).toBeTruthy();
+  expect(screen.getByText("buyer@example.test")).toBeTruthy();
+  expect(screen.queryByText("must-not-render")).toBeNull();
+});
+
+it("returns to sign-in when Better Auth no longer has a customer session", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    return [] as never;
+  });
+  jest
+    .mocked(liveAuth!.getSession)
+    .mockResolvedValueOnce({ data: null, error: null });
+
+  await render(
+    <LiveCustomerGate>
+      <LiveProfile />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+  expect(screen.queryByText("My account")).toBeNull();
 });
 
 it.each([

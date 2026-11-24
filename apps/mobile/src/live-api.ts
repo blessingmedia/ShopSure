@@ -16,6 +16,7 @@ export const liveAuth = apiOrigin
           cookiePrefix: "shopsure",
           storagePrefix: "shopsure-live",
           storage: SecureStore,
+          disableCache: true,
         }),
       ],
     })
