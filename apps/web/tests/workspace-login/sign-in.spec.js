@@ -164,18 +164,23 @@ async function mockApi(page, state) {
       }
       if (path === "/api/admin/pickup-sites")
         return reply(200, [{ id: "fixture-centre", name: "Fixture centre" }]);
-      if (path === "/api/admin/demo-orders")
-        return reply(200, [
-          {
-            id: "fixture-order",
-            stage: state.demoStage ?? "queued",
-            product_name: "Sample tee",
-            retailer: "Sample retailer",
-            pickup_site: "Sample centre",
-            quantity: 1,
-            size: "M",
-          },
-        ]);
+      if (path === "/api/admin/demo-orders") {
+        state.demoReads = (state.demoReads ?? 0) + 1;
+        return reply(
+          200,
+          state.demoOrders ?? [
+            {
+              id: "fixture-order",
+              stage: state.demoStage ?? "queued",
+              product_name: "Sample tee",
+              retailer: "Sample retailer",
+              pickup_site: "Sample centre",
+              quantity: 1,
+              size: "M",
+            },
+          ],
+        );
+      }
       if (path === "/api/admin/demo-orders/fixture-order/stage") {
         state.demoAction = request.postDataJSON().action;
         state.demoStage =
@@ -1420,4 +1425,85 @@ test("System Health recovers from a dependency failure and stays out of Operatio
   await expect(metric("Readiness")).toHaveText("Ready");
   await expect(metric("Database response")).toHaveText("7 ms");
   expect(state.healthReads).toBe(4);
+});
+
+test("staff can find demo orders by reference, product and stage", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    demoOrders: [
+      {
+        id: "00000000-0000-0000-0000-000000000001",
+        stage: "queued",
+        product_name: "Sample tee",
+        retailer: "Sample retailer",
+        pickup_site: "Sample centre",
+        quantity: 1,
+      },
+      {
+        id: "00000000-0000-0000-0000-000000000002",
+        stage: "packed",
+        product_name: "Sample jacket",
+        retailer: "Sample retailer",
+        pickup_site: "Sample centre",
+        quantity: 2,
+      },
+    ],
+  };
+  await mockApi(page, state);
+  await page.addInitScript(
+    (theme) => localStorage.setItem("shopsure-ui-theme", theme),
+    info.project.name === "control" ? "dark" : "light",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo-orders");
+  const search = page.getByRole("searchbox", {
+    name: "Search visible demo orders",
+  });
+  const stage = page.getByRole("combobox", { name: "Demo order stage" });
+  const queued = page.getByRole("button", {
+    name: "Demo 00000001",
+    exact: true,
+  });
+  const packed = page.getByRole("button", {
+    name: "Demo 00000002",
+    exact: true,
+  });
+  await expect(queued).toBeVisible();
+  await expect(packed).toBeVisible();
+
+  await search.fill(" SAMPLE TEE ");
+  await expect(queued).toBeVisible();
+  await expect(packed).toHaveCount(0);
+  await stage.press("Enter");
+  await page.getByRole("option", { name: "Packed", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "No matching records" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(queued).toBeVisible();
+  await expect(packed).toBeVisible();
+
+  await search.fill("demo 00000002");
+  await expect(queued).toHaveCount(0);
+  await packed.click();
+  await expect(
+    page.getByRole("button", { name: "Mark ready for pickup" }),
+  ).toBeVisible();
+  const audit = await new AxeBuilder({ page })
+    .include(
+      'div:has(> label input[type="search"]):has(> div [role="combobox"])',
+    )
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(audit.violations).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await page.screenshot({
+      path: info.outputPath("demo-order-filters.png"),
+      animations: "disabled",
+    });
+  }
+  expect(state.demoReads).toBe(1);
+  expect(state.demoAction).toBeUndefined();
 });
