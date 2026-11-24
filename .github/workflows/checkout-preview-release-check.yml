@@ -1,0 +1,56 @@
+name: Checkout preview release verification
+
+on:
+  push:
+    branches: [qa/dr-209-checkout-preview-76d3a44]
+
+permissions:
+  contents: read
+
+jobs:
+  guarded-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_DB: shopsure_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shopsure_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 76d3a44a7b5ee19831c3eed7c3ee6da0e5ab7f5c
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --workspace @shopsure/api
+      - name: Exercise isolated PostgreSQL 18.7 and production-mode authentication
+        env:
+          TEST_DATABASE_URL: postgres://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/shopsure_ci
+        run: npm test -w @shopsure/api
+      - name: Build and check the production image
+        env:
+          DATABASE_URL: postgres://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/shopsure_ci
+          BETTER_AUTH_URL: https://api.example.invalid
+          PORT: 38417
+        run: |
+          docker build --file apps/api/Dockerfile --tag shopsure-api:guard .
+          export BETTER_AUTH_SECRET="$(openssl rand -hex 48)"
+          cid=$(docker run -d --network host --env DATABASE_URL --env BETTER_AUTH_URL \
+            --env BETTER_AUTH_SECRET --env PORT shopsure-api:guard)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          base="http://127.0.0.1:$PORT"
+          curl -fsS --retry 10 --retry-connrefused "$base/health/ready"
+          curl -fsS "$base/api/catalogue" >/dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/api/checkout/preview")" = 401
+          for route in /api/checkout /api/payments/paynow/callback; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base$route")
+            test "$status" = 503
+          done
