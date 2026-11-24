@@ -101,6 +101,60 @@ export async function cart(pool, customerId) {
   return rows;
 }
 
+async function readCheckoutCart(db, customerId, reserve = false) {
+  const { rows: lines } = await db.query(
+    `select v.id,p.name,v.size,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
+        p.base_minor+p.markup_minor as unit_minor, r.pickup_site_id, s.name as pickup_name
+      from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
+      join shopsure.products p on p.id=v.product_id
+      join shopsure.retailers r on r.id=p.retailer_id
+      left join shopsure.pickup_sites s on s.id=r.pickup_site_id
+      where c.customer_id=$1 order by v.id ${reserve ? "for update of v for share of p,r" : ""}`,
+    [customerId],
+  );
+  if (!lines.length) throw new HttpError(409, "cart_empty");
+  const first = lines[0];
+  if (lines.some((line) => line.retailer_id !== first.retailer_id))
+    throw new HttpError(409, "select_one_retailer");
+  if (
+    lines.some(
+      (line) =>
+        !line.active ||
+        line.stock < line.quantity ||
+        (line.requires_size && !line.size?.trim()),
+    )
+  ) {
+    throw new HttpError(409, "variant_unavailable");
+  }
+  if (!first.pickup_site_id)
+    throw new HttpError(409, "pickup_site_unavailable");
+  return {
+    lines,
+    retailerId: first.retailer_id,
+    pickup: { id: first.pickup_site_id, name: first.pickup_name },
+    subtotal: lines.reduce(
+      (sum, line) => sum + line.quantity * line.unit_minor,
+      0,
+    ),
+  };
+}
+
+export async function checkoutPreview(pool, customerId) {
+  const { lines, pickup, subtotal } = await readCheckoutCart(pool, customerId);
+  return {
+    currency: "USD",
+    subtotal_minor: subtotal,
+    pickup_site: pickup,
+    items: lines.map(({ id, name, size, quantity, unit_minor }) => ({
+      variant_id: id,
+      name,
+      size,
+      quantity,
+      unit_minor,
+    })),
+  };
+}
+
 export async function checkout(pool, customerId, key) {
   return transaction(pool, async (db) => {
     await lockCart(db, customerId);
@@ -110,38 +164,10 @@ export async function checkout(pool, customerId, key) {
       [customerId, key],
     );
     if (prior.rowCount) return { order: prior.rows[0], created: false };
-    const { rows: lines } = await db.query(
-      `
-      select v.id,p.name,v.size,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
-        p.base_minor+p.markup_minor as unit_minor
-      from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
-      join shopsure.products p on p.id=v.product_id
-      where c.customer_id=$1 order by v.id for update of v for share of p`,
-      [customerId],
-    );
-    if (!lines.length) throw new HttpError(409, "cart_empty");
-    const retailerId = lines[0].retailer_id;
-    if (lines.some((line) => line.retailer_id !== retailerId))
-      throw new HttpError(409, "select_one_retailer");
-    if (
-      lines.some(
-        (line) =>
-          !line.active ||
-          line.stock < line.quantity ||
-          (line.requires_size && !line.size?.trim()),
-      )
-    ) {
-      throw new HttpError(409, "variant_unavailable");
-    }
-    const location = await db.query(
-      "select pickup_site_id from shopsure.retailers where id=$1 for share",
-      [retailerId],
-    );
-    const pickupSiteId = location.rows[0]?.pickup_site_id;
-    if (!pickupSiteId) throw new HttpError(409, "pickup_site_unavailable");
-    const total = lines.reduce(
-      (sum, line) => sum + line.quantity * line.unit_minor,
-      0,
+    const { lines, retailerId, pickup, subtotal } = await readCheckoutCart(
+      db,
+      customerId,
+      true,
     );
     const id = randomUUID();
     const {
@@ -150,7 +176,7 @@ export async function checkout(pool, customerId, key) {
       `
       insert into shopsure.orders(id,customer_id,retailer_id,checkout_key,status,total_minor,pickup_site_id)
       values($1,$2,$3,$4,'awaiting_payment',$5,$6) returning ${publicOrder},payment_url`,
-      [id, customerId, retailerId, key, total, pickupSiteId],
+      [id, customerId, retailerId, key, subtotal, pickup.id],
     );
     for (const line of lines) {
       await db.query(
