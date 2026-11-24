@@ -2224,6 +2224,11 @@ test(
               );
               const { code } = await codeResponse.json();
               assert.match(code, /^[0-9a-f]{16}$/i);
+              const alternatePath = "/api/pilot/fulfilment/" + id.toUpperCase();
+              const alternateCode = await pilotCall(alternatePath + "/code", {
+                cookie: pilotCustomer,
+              });
+              assert.deepEqual(await alternateCode.json(), { code });
               const wrongCode = `${code[0] === "0" ? "1" : "0"}${code.slice(1)}`;
               assert.equal(
                 (await advance(wrongCentre.cookie, "release", { code })).status,
@@ -2250,7 +2255,11 @@ test(
               await rejectWrongCode("ready_for_pickup");
               const releases = await Promise.all([
                 advance(centre.cookie, "release", { code }),
-                advance(centre.cookie, "release", { code }),
+                pilotCall(alternatePath, {
+                  method: "POST",
+                  cookie: centre.cookie,
+                  body: { action: "release", code },
+                }),
               ]);
               for (const response of releases) {
                 await assertAdvance(response, expected("released", courier.id));
@@ -2698,7 +2707,12 @@ test(
                   inStock: true,
                 },
               ]);
-              assert.equal((await catalogueCall(privateImage)).status, 200);
+              const publicPhoto = await catalogueCall(privateImage);
+              assert.equal(publicPhoto.status, 200);
+              assert.equal(
+                publicPhoto.headers.get("cache-control"),
+                "private, no-store",
+              );
               await catalogueTest.test(
                 "an independent buyer collects a newly approved retailer's published product",
                 async (buyerTest) => {

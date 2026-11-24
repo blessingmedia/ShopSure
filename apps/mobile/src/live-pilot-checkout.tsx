@@ -166,6 +166,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
               <Label key={item.variant_id}>
                 {item.quantity} × {item.name}
                 {item.size ? " · Size " + item.size : ""}
+                {item.colour ? " · Colour " + item.colour : ""}
                 {" · " + money(item.quantity * item.unit_minor)}
               </Label>
             ))}

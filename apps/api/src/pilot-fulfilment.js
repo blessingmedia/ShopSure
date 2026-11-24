@@ -65,7 +65,10 @@ export function listPilotFulfilment(pool, actor) {
 }
 
 export function lockPilotOrder(db, id) {
-  return db.query("select pg_advisory_xact_lock(40818,hashtext($1))", [id]);
+  return db.query(
+    "select pg_advisory_xact_lock(40818,hashtext($1::uuid::text))",
+    [id],
+  );
 }
 
 export function advancePilotFulfilment(pool, secret, actor, id, input) {
@@ -86,7 +89,7 @@ export function advancePilotFulfilment(pool, secret, actor, id, input) {
       input.action === "release" &&
       !timingSafeEqual(
         Buffer.from(input.code, "hex"),
-        Buffer.from(pickupCode(secret, id), "hex"),
+        Buffer.from(pickupCode(secret, order.id), "hex"),
       )
     )
       throw new HttpError(409, "invalid_pickup_code");
@@ -120,12 +123,12 @@ export function readPilotPickupCode(pool, secret, customerId, id) {
     const {
       rows: [order],
     } = await db.query(
-      "select status from shopsure.pilot_pickups where id=$1 and customer_id=$2",
+      "select id,status from shopsure.pilot_pickups where id=$1 and customer_id=$2",
       [id, customerId],
     );
     if (!order) throw new HttpError(404, "order_not_found");
     if (order.status !== "pilot_ready_for_pickup")
       throw new HttpError(409, "pilot_pickup_not_ready");
-    return { code: pickupCode(secret, id) };
+    return { code: pickupCode(secret, order.id) };
   });
 }

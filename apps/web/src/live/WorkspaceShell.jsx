@@ -100,6 +100,7 @@ const settings = [
   "Workspace settings",
   "Manage your profile, session and appearance.",
 ];
+const controlOrders = ["orders", "Orders", Package, "Orders"];
 export const staffRoleLabels = {
   admin: "Administrator",
   superadmin: "Superadmin",
@@ -115,6 +116,7 @@ export function WorkspaceShell({
   workspace,
   title,
   role,
+  pilotFulfilment,
   onRefresh,
   onSignOut,
   busy,
@@ -129,7 +131,11 @@ export function WorkspaceShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { resolvedTheme } = useTheme();
-  const available = sections[workspace].filter(([path]) =>
+  const available = (
+    control && pilotFulfilment
+      ? [sections.control[0], controlOrders, ...sections.control.slice(1)]
+      : sections[workspace]
+  ).filter(([path]) =>
     path === "demo-orders"
       ? role === "pickup_operator" || canReadPartnerDirectories(role)
       : !["retailers", "centres", "catalogue"].includes(path) ||

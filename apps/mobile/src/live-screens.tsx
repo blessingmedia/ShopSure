@@ -5,6 +5,7 @@ import { BrandBrowseHeader, IconAction } from "./catalog";
 import { EmptyBag } from "./empty-bag";
 import { apiOrigin, liveRequest } from "./live-api";
 import { LivePilotCheckout } from "./live-pilot-checkout";
+import { pilotStatus } from "./live-pilot-fulfilment";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import {
   cataloguePageSize,
@@ -372,14 +373,18 @@ export function LiveProductDetail() {
           <ProductGallery key={product.id} product={product} />
           <Heading>{product.name}</Heading>
           <Label strong>{money(product.price_minor)}</Label>
-          <Label strong>Choose a size</Label>
+          <Label strong>
+            {product.variants.some((option) => option.colour || option.color)
+              ? "Choose a size and colour"
+              : "Choose a size"}
+          </Label>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {product.variants.map((option) => (
               <Button
                 key={option.id}
                 title={[
                   option.size ?? "One size",
-                  option.color,
+                  option.colour ?? option.color,
                   !option.inStock && "Out of stock",
                 ]
                   .filter(Boolean)
@@ -471,7 +476,10 @@ export function LiveBag() {
       {lines?.map((line) => (
         <Card key={line.variant_id}>
           <Label strong>{line.name}</Label>
-          <Label meta>{line.size ?? "One size"}</Label>
+          <Label meta>
+            {line.size ?? "One size"}
+            {line.colour ? ` · ${line.colour}` : ""}
+          </Label>
           <Label strong>{money(line.unit_minor * line.quantity)}</Label>
           <Row>
             <Button
@@ -554,6 +562,7 @@ export function LiveCheckout() {
               <Label key={item.variant_id}>
                 {item.quantity} × {item.name}
                 {item.size ? " · Size " + item.size : ""}
+                {item.colour ? " · Colour " + item.colour : ""}
               </Label>
             ))}
             <Label strong>Subtotal {money(preview.subtotal_minor)}</Label>
@@ -755,9 +764,7 @@ export function LiveOrders() {
 }
 
 function orderStatus(status: string) {
-  if (status === "pilot_confirmed") return "Pilot order confirmed";
-  if (status === "pilot_canceled") return "Pilot order canceled";
-  return status.replaceAll("_", " ");
+  return pilotStatus[status] ?? status.replaceAll("_", " ");
 }
 
 export function LiveOrderDetail() {
@@ -777,6 +784,9 @@ function OrderDetail({ id }: { id: string }) {
   const [canceling, setCanceling] = useState(false);
   const readingCode = useRef(false);
   const cancelLock = useRef(false);
+  const isPilotReady =
+    order?.status === "pilot_ready_for_pickup" && shop.pilotFulfilment;
+  const canShowCode = order?.status === "ready_for_pickup" || isPilotReady;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -808,14 +818,15 @@ function OrderDetail({ id }: { id: string }) {
       readingCode.current ||
       loadingOrder ||
       orderError ||
-      order?.status !== "ready_for_pickup"
+      !order ||
+      !canShowCode
     )
       return;
     readingCode.current = true;
     setLoadingCode(true);
     setPickupError("");
     try {
-      const { code } = await shop.readPickupCode(order.id);
+      const { code } = await shop.readPickupCode(order.id, isPilotReady);
       setPickup({ id: order.id, code });
     } catch (failure) {
       setPickupError((failure as Error).message);
@@ -862,7 +873,7 @@ function OrderDetail({ id }: { id: string }) {
         <>
           <Card>
             <Heading>{orderStatus(order.status)}</Heading>
-            {["pilot_confirmed", "pilot_canceled"].includes(order.status) && (
+            {order.status.startsWith("pilot_") && (
               <>
                 <Label>No payment was taken.</Label>
                 {order.subtotal_minor !== undefined && (
@@ -877,7 +888,9 @@ function OrderDetail({ id }: { id: string }) {
             {order.items?.map((item, index) => (
               <Label key={index}>
                 {item.quantity} × {item.name}
-                {item.size ? " · " + item.size : ""} · {money(item.unit_minor)}
+                {item.size ? " · Size " + item.size : ""}
+                {item.colour ? " · Colour " + item.colour : ""} ·{" "}
+                {money(item.unit_minor)}
               </Label>
             ))}
             <Button
@@ -908,7 +921,7 @@ function OrderDetail({ id }: { id: string }) {
               />
             )}
           </Card>
-          {order.status === "ready_for_pickup" && (
+          {canShowCode && (
             <Card>
               <Heading>Collection</Heading>
               {pickup?.id === order.id ? (

@@ -1,8 +1,25 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Badge } from "@/components/reui/badge";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RecordList } from "../control/ControlUI";
 
@@ -18,6 +35,8 @@ export function RetailerApplicationReview({
   decide,
   onReviewed,
   refresh,
+  accessState,
+  label = "Retailer applications",
 }) {
   const [selected, setSelected] = useState(null);
   const application = rows.find(({ id }) => id === selected);
@@ -28,17 +47,220 @@ export function RetailerApplicationReview({
         columns={columns}
         selected={selected}
         onSelect={setSelected}
-        label="Retailer applications"
+        label={label}
       />
-      {application && (
-        <Application
-          key={application.revision}
-          application={application}
-          apiOrigin={apiOrigin}
-          decide={decide}
-          onReviewed={onReviewed}
-          refresh={refresh}
-        />
+      {application &&
+        (accessState ? (
+          <RetailerAccessDecision
+            key={`${application.id}:${application.revision}`}
+            application={application}
+            suspended={accessState === "suspended"}
+            decide={decide}
+            onReviewed={onReviewed}
+            refresh={refresh}
+          />
+        ) : (
+          <Application
+            key={`${application.id}:${application.revision}`}
+            application={application}
+            apiOrigin={apiOrigin}
+            decide={decide}
+            onReviewed={onReviewed}
+            refresh={refresh}
+          />
+        ))}
+    </div>
+  );
+}
+
+function RetailerAccessDecision({
+  application,
+  suspended,
+  decide,
+  onReviewed,
+  refresh,
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const reasonId = useId();
+  const writing = useRef(false);
+  const action = suspended ? "reinstate" : "suspend";
+  const label = suspended ? "Reinstate access" : "Suspend access";
+
+  function changeOpen(next) {
+    if (writing.current) return;
+    setOpen(next);
+    if (!next) {
+      setError("");
+      setReason("");
+    }
+  }
+
+  async function submit() {
+    if (writing.current || error || (!suspended && !reason.trim())) return;
+    writing.current = true;
+    setSaving(true);
+    try {
+      await decide(
+        `${reviewPath}/${encodeURIComponent(application.id)}/access`,
+        {
+          action,
+          revision: application.revision,
+          ...(!suspended && { reason: reason.trim() }),
+        },
+      );
+      setOpen(false);
+      onReviewed();
+    } catch (failure) {
+      setError(
+        failure.outcomeUnknown || failure.status === 409
+          ? "Refresh to check this retailer’s current access."
+          : failure.message,
+      );
+    } finally {
+      setSaving(false);
+      writing.current = false;
+    }
+  }
+
+  return (
+    <div className="grid justify-items-start gap-2">
+      <p className="text-sm font-medium">{application.shop_name}</p>
+      {suspended && application.reason && (
+        <p className="text-sm text-muted-foreground">{application.reason}</p>
+      )}
+      <AlertDialog open={open} onOpenChange={changeOpen}>
+        <AlertDialogTrigger asChild>
+          <Button type="button" size="sm" variant="outline">
+            {label}
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {label} for {application.shop_name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {suspended
+                ? "This restores Studio access. Listings stay as drafts until the retailer publishes them."
+                : "This removes Studio access and unpublishes the retailer’s listings."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {!suspended && (
+            <div className="grid gap-2">
+              <label className="text-sm font-medium" htmlFor={reasonId}>
+                Reason for suspension
+              </label>
+              <Input
+                id={reasonId}
+                value={reason}
+                maxLength={400}
+                disabled={saving || !!error}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+          )}
+          {error && (
+            <p role="status" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button" size="sm" disabled={saving}>
+              Cancel
+            </AlertDialogCancel>
+            {error ? (
+              <Button type="button" size="sm" onClick={refresh}>
+                Refresh retailer access
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant={suspended ? "default" : "destructive"}
+                disabled={saving || (!suspended && !reason.trim())}
+                onClick={() => void submit()}
+              >
+                {saving ? "Saving…" : label}
+              </Button>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function PickupCentreChoice({ read, value, onChange, disabled }) {
+  const [result, setResult] = useState({ loading: true });
+  const [attempt, setAttempt] = useState(0);
+  const labelId = useId();
+
+  useEffect(() => {
+    let current = true;
+    void read("/api/admin/pickup-sites").then(
+      (centres) => {
+        if (current) setResult({ centres });
+      },
+      () => {
+        if (current) setResult({ error: true });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [read, attempt]);
+
+  function refresh() {
+    setResult({ loading: true });
+    setAttempt((value) => value + 1);
+  }
+
+  return (
+    <div className="grid justify-items-start gap-2">
+      <span id={labelId} className="text-sm font-medium">
+        Pickup centre
+      </span>
+      {result.loading && (
+        <div role="status">
+          <span className="sr-only">Loading pickup centres</span>
+          <Skeleton className="h-7 w-32" />
+        </div>
+      )}
+      {(result.error || result.centres?.length === 0) && (
+        <>
+          <p
+            role="status"
+            className={
+              result.error
+                ? "text-sm text-destructive"
+                : "text-sm text-muted-foreground"
+            }
+          >
+            {result.error
+              ? "Pickup centres could not be loaded."
+              : "No pickup centres are available."}
+          </p>
+          <Button type="button" size="sm" variant="outline" onClick={refresh}>
+            {result.error ? "Retry pickup centres" : "Refresh pickup centres"}
+          </Button>
+        </>
+      )}
+      {!!result.centres?.length && (
+        <Select value={value} onValueChange={onChange} disabled={disabled}>
+          <SelectTrigger aria-labelledby={labelId} size="sm">
+            <SelectValue placeholder="Choose pickup centre" />
+          </SelectTrigger>
+          <SelectContent>
+            {result.centres.map(({ id, name }) => (
+              <SelectItem key={id} value={id}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
     </div>
   );
@@ -51,6 +273,7 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
   const reasonId = useId();
   const [document, setDocument] = useState("");
   const [reason, setReason] = useState("");
+  const [pickupSiteId, setPickupSiteId] = useState("");
   const [readError, setReadError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [viewing, setViewing] = useState(false);
@@ -98,7 +321,7 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
     if (
       writing.current ||
       !document ||
-      (status !== "approved" && !reason.trim())
+      (status === "approved" ? !pickupSiteId : !reason.trim())
     )
       return;
     writing.current = true;
@@ -108,7 +331,9 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
       await decide(path + "/decision", {
         revision: application.revision,
         status,
-        ...(status !== "approved" && { reason: reason.trim() }),
+        ...(status === "approved"
+          ? { pickup_site_id: pickupSiteId }
+          : { reason: reason.trim() }),
       });
       setDocument("");
       onReviewed();
@@ -166,22 +391,30 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
           </div>
         )}
         {document && (
-          <div className="grid gap-2">
-            <label className="text-sm font-medium" htmlFor={reasonId}>
-              Reason for changes or rejection
-            </label>
-            <Input
-              id={reasonId}
-              maxLength={400}
-              value={reason}
-              disabled={saving}
-              onChange={(event) => setReason(event.target.value)}
+          <div className="grid gap-3">
+            <PickupCentreChoice
+              read={decide}
+              value={pickupSiteId}
+              onChange={setPickupSiteId}
+              disabled={saving || !!saveError}
             />
+            <div className="grid gap-2">
+              <label className="text-sm font-medium" htmlFor={reasonId}>
+                Reason for changes or rejection
+              </label>
+              <Input
+                id={reasonId}
+                maxLength={400}
+                value={reason}
+                disabled={saving}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
-                disabled={saving || !!saveError}
+                disabled={saving || !!saveError || !pickupSiteId}
                 onClick={() => void submit("approved")}
               >
                 Approve

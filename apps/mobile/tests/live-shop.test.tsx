@@ -12,6 +12,7 @@ import { router } from "expo-router";
 import { liveAuth, liveRequest } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
+import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import {
   LiveBag,
@@ -436,6 +437,58 @@ it("opens an owned draft and keeps publication disabled until two photos are pre
   expect(screen.getByLabelText("Stock · M")).toHaveProp("value", "1");
 });
 
+it("creates separate Studio variants with the same size and different colours", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path, method) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/products" && method === "POST")
+      return { id: "new-draft" } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveRetailerStudio />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Create product draft" }),
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Product name"),
+    "Pilot tee",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Base price in US cents"),
+    "1200",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
+  for (const option of [1, 2]) {
+    await fireEvent.changeText(
+      screen.getByLabelText(`Size for option ${option} (optional)`),
+      "M",
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText(`Colour for option ${option} (optional)`),
+      option === 1 ? "Navy" : "Teal",
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText(`Stock for option ${option}`),
+      "2",
+    );
+  }
+  await fireEvent.press(screen.getByRole("button", { name: "Save draft" }));
+  expect(request).toHaveBeenCalledWith("/api/retailer/products", "POST", {
+    name: "Pilot tee",
+    base_minor: 1200,
+    variants: [
+      { size: "M", colour: "Navy", stock: 2 },
+      { size: "M", colour: "Teal", stock: 2 },
+    ],
+  });
+});
+
 it("confirms pilot cancellation and keeps the order in history state", async () => {
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me")
@@ -572,6 +625,108 @@ it("keeps the confirmed order visible through a connection failure and refreshes
   ).toBeDisabled();
   await fireEvent.press(retry);
   expect(await screen.findByText("released")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show pickup code" })).toBeNull();
+});
+
+it.each([
+  [
+    "deliverer",
+    "pilot_assigned",
+    "Dispatch to centre",
+    "dispatch",
+    "In transit to pickup centre",
+  ],
+  [
+    "pickup_operator",
+    "pilot_ready_for_pickup",
+    "Release pickup",
+    "release",
+    "Collected",
+  ],
+])(
+  "restricts the live native workspace to the %s pilot queue",
+  async (role, status, button, action, updated) => {
+    const order = {
+      id: "pilot-order",
+      status,
+      method: "pickup",
+      centre_id: "centre",
+      items: [],
+    };
+    const request = jest.mocked(liveRequest);
+    request.mockClear();
+    request.mockImplementation(async (path, method) => {
+      if (path === "/api/me") return { role, pilot_fulfilment: true } as never;
+      if (path === "/api/pilot/fulfilment") return { orders: [order] } as never;
+      if (path === "/api/pilot/fulfilment/pilot-order" && method === "POST") {
+        order.status =
+          action === "dispatch" ? "pilot_in_transit" : "pilot_released";
+        return order as never;
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+    await render(
+      <LiveCustomerGate
+        staffWorkspace={(staff) => <LivePilotStaffWorkspace {...staff} />}
+      >
+        <Text>Customer routes</Text>
+      </LiveCustomerGate>,
+    );
+    const next = await screen.findByRole("button", { name: button });
+    expect(screen.queryByText("Customer routes")).toBeNull();
+    if (action === "release") {
+      expect(next).toBeDisabled();
+      await fireEvent.changeText(
+        screen.getByLabelText("Pickup code"),
+        "ab0123456789cdef",
+      );
+    }
+    await fireEvent.press(next);
+    expect(await screen.findByText(updated)).toBeTruthy();
+    expect(request).toHaveBeenCalledWith(
+      "/api/pilot/fulfilment/pilot-order",
+      "POST",
+      {
+        action,
+        ...(action === "release" && { code: "AB0123456789CDEF" }),
+      },
+    );
+    expect(
+      request.mock.calls.some(([path]) => path.startsWith("/api/catalogue")),
+    ).toBe(false);
+  },
+);
+
+it("uses the pilot code endpoint only while a pilot pickup is ready", async () => {
+  let status = "pilot_ready_for_pickup";
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_fulfilment: true } as never;
+    if (path === "/api/orders/product")
+      return { id: "product", status, total_minor: 125 } as never;
+    if (path === "/api/pilot/fulfilment/product/code")
+      return { code: "AB0123456789CDEF" } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveOrderDetail />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByText("Ready for pickup")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Cancel pilot order" }),
+  ).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Show pickup code" }),
+  );
+  expect(await screen.findByText("AB0123456789CDEF")).toBeTruthy();
+  status = "pilot_released";
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh order" }));
+  expect(await screen.findByText("Collected")).toBeTruthy();
+  expect(screen.queryByText("AB0123456789CDEF")).toBeNull();
   expect(screen.queryByRole("button", { name: "Show pickup code" })).toBeNull();
 });
 

@@ -1041,6 +1041,7 @@ export function createApp({
     let image = pilotCatalogue
       ? await pilotPublicPhoto(pool, key, variant)
       : undefined;
+    const pilotImage = Boolean(image);
     if (!image) {
       const product = await pool.query(
         "select 1 from shopsure.products where active and image_key=$1",
@@ -1050,7 +1051,10 @@ export function createApp({
       image = await storage.read(key, variant);
     }
     c.header("Content-Type", "image/webp");
-    c.header("Cache-Control", "public, max-age=3600, immutable");
+    c.header(
+      "Cache-Control",
+      pilotImage ? "private, no-store" : "public, max-age=3600, immutable",
+    );
     c.header("Cross-Origin-Resource-Policy", "cross-origin");
     return c.body(image);
   });

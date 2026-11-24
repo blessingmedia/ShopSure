@@ -96,6 +96,7 @@ async function mockApi(page, state) {
           ? reply(200, {
               role: account,
               ...(state.pilotRetailer && { pilot_retailer: true }),
+              ...(state.pilotFulfilment && { pilot_fulfilment: true }),
             })
           : reply(401, { error: "unauthenticated" });
       }
@@ -147,9 +148,51 @@ async function mockApi(page, state) {
         return reply(200, { ok: true });
       }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
+      if (path === "/api/pilot/fulfilment" && state.pilotFulfilment)
+        return reply(200, {
+          orders: [state.pilotOrder],
+          couriers: [{ id: "fixture-courier", name: "Fixture courier" }],
+        });
+      if (
+        path === "/api/pilot/fulfilment/fixture-order" &&
+        state.pilotFulfilment
+      ) {
+        const body = request.postDataJSON();
+        state.pilotActions.push(body);
+        if (body.action === "release" && body.code !== "AB0123456789CDEF")
+          return reply(409, { error: "invalid_pickup_code" });
+        state.pilotOrder.status = {
+          pack: "pilot_packed",
+          assign: "pilot_assigned",
+          receive: "pilot_ready_for_pickup",
+          release: "pilot_released",
+        }[body.action];
+        return reply(200, state.pilotOrder);
+      }
       if (path === "/api/admin/audit") return reply(200, state.events ?? []);
-      if (path === "/api/admin/retailer-applications")
-        return reply(200, state.applications ?? []);
+      if (path === "/api/admin/retailer-applications") {
+        const filter = new URL(request.url()).searchParams.get("status");
+        return reply(
+          200,
+          (filter
+            ? state.accessRows?.filter(({ status }) => status === filter)
+            : state.applications) ?? [],
+        );
+      }
+      if (path === "/api/admin/retailer-applications/fixture-access/access") {
+        const body = request.postDataJSON();
+        state.accessActions.push(body);
+        const row = state.accessRows[0];
+        Object.assign(row, {
+          status: body.action === "suspend" ? "suspended" : "approved",
+          reason: body.reason,
+          revision:
+            body.action === "suspend"
+              ? "suspended-revision"
+              : "reinstated-revision",
+        });
+        return reply(200, row);
+      }
       if (
         path === "/api/admin/retailer-applications/fixture-application/document"
       ) {
@@ -191,8 +234,13 @@ async function mockApi(page, state) {
           display_name: state.retailerName,
         });
       }
-      if (path === "/api/admin/pickup-sites")
+      if (path === "/api/admin/pickup-sites") {
+        if (state.pickupSitesFail) {
+          state.pickupSitesFail = false;
+          return reply(503, {});
+        }
         return reply(200, [{ id: "fixture-centre", name: "Fixture centre" }]);
+      }
       if (path === "/api/admin/demo-orders") {
         state.demoReads = (state.demoReads ?? 0) + 1;
         return reply(
@@ -1273,6 +1321,174 @@ test("staff privately opens a verification image and records a revision-checked 
     revision: "current",
     reason: "Correct the shop name",
   });
+});
+
+test("staff retries the pickup centre list and assigns a centre on approval", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    pilotRetailer: true,
+    documentReads: 1,
+    pickupSitesFail: true,
+    applications: [
+      {
+        id: "fixture-application",
+        shop_name: "Fixture shop",
+        legal_name: "Fixture applicant",
+        revision: "current",
+      },
+    ],
+  };
+  await mockApi(page, state);
+  await page.goto("/retailers");
+  await page.getByRole("button", { name: "Fixture shop", exact: true }).click();
+  await page.getByRole("button", { name: "View verification image" }).click();
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeDisabled();
+  await page.getByRole("button", { name: "Retry pickup centres" }).click();
+  await page.getByRole("combobox", { name: "Pickup centre" }).click();
+  await page.getByRole("option", { name: "Fixture centre" }).click();
+  await approve.click();
+  await expect(
+    page.getByText("No retailer applications to display"),
+  ).toBeVisible();
+  expect(state.decision).toEqual({
+    status: "approved",
+    revision: "current",
+    pickup_site_id: "fixture-centre",
+  });
+});
+
+test("staff can suspend retailer access and reinstate a suspended retailer", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    pilotRetailer: true,
+    accessRows: [
+      {
+        id: "fixture-access",
+        shop_name: "Fixture access shop",
+        legal_name: "Fixture applicant",
+        revision: "approved-revision",
+        status: "approved",
+      },
+    ],
+    accessActions: [],
+  };
+  await mockApi(page, state);
+  await page.goto("/retailers");
+  const retailer = page.getByRole("button", {
+    name: "Fixture access shop",
+    exact: true,
+  });
+  await retailer.click();
+  await page
+    .getByRole("button", { name: "Suspend access", exact: true })
+    .click();
+  const dialog = page.getByRole("alertdialog");
+  const suspend = dialog.getByRole("button", {
+    name: "Suspend access",
+    exact: true,
+  });
+  await expect(suspend).toBeDisabled();
+  await dialog
+    .getByLabel("Reason for suspension")
+    .fill("Review shop information");
+  await suspend.click();
+  await expect(
+    page.getByText("No approved retailers to display"),
+  ).toBeVisible();
+  await retailer.click();
+  await page
+    .getByRole("button", { name: "Reinstate access", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Reinstate access", exact: true })
+    .click();
+  await expect(
+    page.getByText("No suspended retailers to display"),
+  ).toBeVisible();
+  expect(state.accessActions).toEqual([
+    {
+      action: "suspend",
+      revision: "approved-revision",
+      reason: "Review shop information",
+    },
+    { action: "reinstate", revision: "suspended-revision" },
+  ]);
+});
+
+test.describe("pilot fulfilment workspace", () => {
+  for (const pickup of [false, true]) {
+    test(
+      pickup
+        ? "centre receives an order and releases it with the pickup code"
+        : "admin packs an order and assigns a courier",
+      async ({ page }, info) => {
+        const control = info.project.name === "control";
+        test.skip(pickup && control, "Pickup operators use Operations");
+        const state = {
+          account: pickup
+            ? "pickup_operator"
+            : control
+              ? "superadmin"
+              : "admin",
+          pilotFulfilment: true,
+          pilotOrder: {
+            id: "fixture-order",
+            method: "pickup",
+            status: pickup ? "pilot_in_transit" : "pilot_confirmed",
+            items: [{ name: "Fixture tee", quantity: 2, size: "M" }],
+          },
+          pilotActions: [],
+        };
+        await page.setViewportSize({ width: pickup ? 1280 : 390, height: 844 });
+        await mockApi(page, state);
+        await page.goto("/orders");
+        await expect(
+          page.getByRole("heading", { name: "Pilot fulfilment" }),
+        ).toBeVisible();
+        await expect(page.getByText(/Fixture tee/)).toBeVisible();
+        if (pickup) {
+          await page.getByRole("button", { name: "Receive at centre" }).click();
+          const code = page.getByRole("textbox", { name: "Pickup code" });
+          const release = page.getByRole("button", { name: "Release pickup" });
+          await code.fill("0000000000000000");
+          await release.click();
+          await expect(
+            page.getByText("Check the pickup code and try again."),
+          ).toBeVisible();
+          await code.fill("ab0123456789cdef");
+          await release.click();
+          await expect(
+            page.getByText("Collected", { exact: true }),
+          ).toBeVisible();
+          expect(state.pilotActions).toEqual([
+            { action: "receive" },
+            { action: "release", code: "0000000000000000" },
+            { action: "release", code: "AB0123456789CDEF" },
+          ]);
+        } else {
+          await page.getByRole("button", { name: "Mark packed" }).click();
+          await page.getByRole("combobox", { name: "Courier" }).click();
+          await page.getByRole("option", { name: "Fixture courier" }).click();
+          await page.getByRole("button", { name: "Assign courier" }).click();
+          await expect(
+            page.getByText("Courier assigned", { exact: true }),
+          ).toBeVisible();
+          expect(state.pilotActions).toEqual([
+            { action: "pack" },
+            { action: "assign", courier_id: "fixture-courier" },
+          ]);
+        }
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(page.viewportSize().width);
+      },
+    );
+  }
 });
 
 test("product rename keeps the draft through validation, conflicts and an ambiguous response", async ({

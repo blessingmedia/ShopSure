@@ -9,6 +9,7 @@ import { DemoProvider, repository } from "../src/state";
 import { Button, Notice, Screen, Skeleton, useTokens } from "../src/ui";
 import { apiOrigin } from "../src/live-api";
 import { LiveCustomerGate } from "../src/live-shop";
+import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { useOptionalDemo } from "../src/state";
 const demoRoutes = [
   "account",
@@ -34,7 +35,13 @@ const demoRoutes = [
   "workspace",
 ];
 
-function Routes({ live = false }: { live?: boolean }) {
+function Routes({
+  live = false,
+  staff,
+}: {
+  live?: boolean;
+  staff?: React.ComponentProps<typeof LivePilotStaffWorkspace>;
+}) {
   const [fontsReady, setFontsReady] = useState(false),
     [fontError, setFontError] = useState("");
   const loadFonts = () => {
@@ -104,19 +111,23 @@ function Routes({ live = false }: { live?: boolean }) {
   return (
     <>
       <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: reduced ? "fade" : "default",
-          contentStyle: { backgroundColor: t.background },
-        }}
-      >
-        <Stack.Protected guard={!live}>
-          {demoRoutes.map((route) => (
-            <Stack.Screen key={route} name={route} />
-          ))}
-        </Stack.Protected>
-      </Stack>
+      {staff ? (
+        <LivePilotStaffWorkspace key={staff.role} {...staff} />
+      ) : (
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: reduced ? "fade" : "default",
+            contentStyle: { backgroundColor: t.background },
+          }}
+        >
+          <Stack.Protected guard={!live}>
+            {demoRoutes.map((route) => (
+              <Stack.Screen key={route} name={route} />
+            ))}
+          </Stack.Protected>
+        </Stack>
+      )}
     </>
   );
 }
@@ -140,7 +151,9 @@ export default function Layout() {
   if (apiOrigin) {
     return (
       <SafeAreaProvider>
-        <LiveCustomerGate>
+        <LiveCustomerGate
+          staffWorkspace={(staff) => <Routes live staff={staff} />}
+        >
           <Routes live />
         </LiveCustomerGate>
       </SafeAreaProvider>

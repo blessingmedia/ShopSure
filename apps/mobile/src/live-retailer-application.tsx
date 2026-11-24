@@ -19,7 +19,13 @@ type Application = {
   id: string;
   shop_name: string;
   legal_name: string;
-  status: "draft" | "submitted" | "changes_requested" | "rejected" | "approved";
+  status:
+    | "draft"
+    | "submitted"
+    | "changes_requested"
+    | "rejected"
+    | "approved"
+    | "suspended";
   revision: string;
   has_document: boolean;
   reason?: string;
@@ -30,6 +36,7 @@ const labels = {
   changes_requested: "Changes requested",
   rejected: "Application rejected",
   approved: "Application approved",
+  suspended: "Studio access suspended",
 };
 const path = "/api/retailer/application";
 

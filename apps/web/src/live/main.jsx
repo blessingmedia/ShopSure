@@ -6,6 +6,7 @@ import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
 import { RetailerApplicationReview } from "./RetailerApplicationReview";
+import { PilotFulfilment } from "./PilotFulfilment";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
@@ -264,6 +265,7 @@ function Order({ order, role, updated }) {
           <li key={index}>
             {item.quantity} × {item.name}
             {item.size ? ` · ${item.size}` : ""}
+            {item.colour ? ` · Colour ${item.colour}` : ""}
           </li>
         ))}
       </ul>
@@ -484,11 +486,33 @@ function Workspace() {
     </Region>
   );
 
+  const pilotFulfilment =
+    account.pilot_fulfilment === true &&
+    ["admin", "superadmin", "pickup_operator"].includes(account.role);
+  const pilotOrders = pilotFulfilment && (
+    <Region
+      heading="Pilot fulfilment"
+      path="/api/pilot/fulfilment"
+      version={version}
+    >
+      {({ orders, couriers }, refreshOrders) => (
+        <PilotFulfilment
+          orders={orders}
+          couriers={couriers}
+          role={account.role}
+          save={api}
+          refresh={refreshOrders}
+        />
+      )}
+    </Region>
+  );
+
   return (
     <WorkspaceShell
       workspace={workspaceKey}
       title={title}
       role={account.role}
+      pilotFulfilment={pilotFulfilment}
       onRefresh={() => setVersion((value) => value + 1)}
       onSignOut={signOut}
       busy={busy}
@@ -512,6 +536,7 @@ function Workspace() {
                 <OverviewCounts version={version} />
               )}
               {orderRegion(section, navigate)}
+              {pilotOrders}
               {control ? (
                 auditRegion
               ) : (
@@ -548,23 +573,34 @@ function Workspace() {
         if (section === "retailers")
           return (
             <div className="grid gap-6">
-              {account.pilot_retailer === true && (
-                <Region
-                  heading="Retailer applications"
-                  path="/api/admin/retailer-applications"
-                  version={version}
-                >
-                  {(rows, refreshQueue) => (
-                    <RetailerApplicationReview
-                      rows={rows}
-                      apiOrigin={apiOrigin}
-                      decide={api}
-                      onReviewed={() => setVersion((value) => value + 1)}
-                      refresh={refreshQueue}
-                    />
-                  )}
-                </Region>
-              )}
+              {account.pilot_retailer === true &&
+                [
+                  [undefined, "Retailer applications"],
+                  ["approved", "Approved retailers"],
+                  ["suspended", "Suspended retailers"],
+                ].map(([accessState, heading]) => (
+                  <Region
+                    key={heading}
+                    heading={heading}
+                    path={
+                      "/api/admin/retailer-applications" +
+                      (accessState ? `?status=${accessState}` : "")
+                    }
+                    version={version}
+                  >
+                    {(rows, refreshQueue) => (
+                      <RetailerApplicationReview
+                        rows={rows}
+                        apiOrigin={apiOrigin}
+                        decide={api}
+                        onReviewed={() => setVersion((value) => value + 1)}
+                        refresh={refreshQueue}
+                        accessState={accessState}
+                        label={heading}
+                      />
+                    )}
+                  </Region>
+                ))}
               <RetailerDirectory version={version} />
             </div>
           );
@@ -647,7 +683,14 @@ function Workspace() {
               )}
             </Region>
           );
-        if (!control && ["orders", "shipments", "reports"].includes(section))
+        if (section === "orders" || (!control && section === "shipments"))
+          return (
+            <div className="grid gap-6">
+              {pilotOrders}
+              {orderRegion(section, navigate)}
+            </div>
+          );
+        if (!control && section === "reports")
           return orderRegion(section, navigate);
         if (section === "settings")
           return (

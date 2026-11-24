@@ -20,7 +20,12 @@ import {
   money,
 } from "./ui";
 
-type Variant = { id: string; size: string | null; stock: number };
+type Variant = {
+  id: string;
+  size: string | null;
+  colour?: string | null;
+  stock: number;
+};
 type Product = {
   id: string;
   name: string;
@@ -196,18 +201,28 @@ function NewProduct({
 }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
-  const [variants, setVariants] = useState([{ size: "", stock: "" }]);
+  const [variants, setVariants] = useState([
+    { size: "", colour: "", stock: "" },
+  ]);
   const canSave =
     name.trim() &&
     /^\d{1,7}$/.test(price) &&
     Number(price) > 0 &&
     Number(price) <= 1000000 &&
-    variants.every(
-      (v) => stockCount(v.stock) && (variants.length === 1 || v.size.trim()),
-    ) &&
-    new Set(variants.map((v) => v.size.trim().toLowerCase())).size ===
-      variants.length;
-  function edit(index: number, field: "size" | "stock", value: string) {
+    variants.every((v) => stockCount(v.stock)) &&
+    new Set(
+      variants.map(({ size, colour }) =>
+        JSON.stringify([
+          size.trim().toLowerCase(),
+          colour.trim().toLowerCase(),
+        ]),
+      ),
+    ).size === variants.length;
+  function edit(
+    index: number,
+    field: "size" | "colour" | "stock",
+    value: string,
+  ) {
     setVariants((items) =>
       items.map((item, position) =>
         position === index ? { ...item, [field]: value } : item,
@@ -238,10 +253,21 @@ function NewProduct({
             label={
               variants.length === 1
                 ? "Size (optional for one size)"
-                : "Size " + (index + 1)
+                : `Size for option ${index + 1} (optional)`
             }
             value={variant.size}
             onChangeText={(value) => edit(index, "size", value)}
+            editable={!busy}
+            maxLength={40}
+          />
+          <Field
+            label={
+              variants.length === 1
+                ? "Colour (optional)"
+                : `Colour for option ${index + 1} (optional)`
+            }
+            value={variant.colour}
+            onChangeText={(value) => edit(index, "colour", value)}
             editable={!busy}
             maxLength={40}
           />
@@ -257,15 +283,17 @@ function NewProduct({
       ))}
       {variants.length < 16 && (
         <Button
-          title="Add size"
+          title="Add variant"
           variant="secondary"
           disabled={busy}
-          onPress={() => setVariants([...variants, { size: "", stock: "" }])}
+          onPress={() =>
+            setVariants([...variants, { size: "", colour: "", stock: "" }])
+          }
         />
       )}
       {variants.length > 1 && (
         <Button
-          title="Remove last size"
+          title="Remove last variant"
           variant="secondary"
           disabled={busy}
           onPress={() => setVariants(variants.slice(0, -1))}
@@ -280,6 +308,7 @@ function NewProduct({
             base_minor: Number(price),
             variants: variants.map((v) => ({
               size: v.size.trim() || null,
+              ...(v.colour.trim() && { colour: v.colour.trim() }),
               stock: Number(v.stock),
             })),
           })
@@ -396,10 +425,13 @@ function ManageProduct({
         <Heading>Variant stock</Heading>
         {product.variants.map((variant) => {
           const value = stock[variant.id] ?? String(variant.stock);
+          const details = [variant.size ?? "One size", variant.colour]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <View key={variant.id} style={{ gap: 8 }}>
               <Field
-                label={"Stock · " + (variant.size ?? "One size")}
+                label={"Stock · " + details}
                 value={value}
                 editable={!busy}
                 keyboardType="number-pad"
@@ -409,7 +441,7 @@ function ManageProduct({
                 }
               />
               <Button
-                title={"Save stock · " + (variant.size ?? "One size")}
+                title={"Save stock · " + details}
                 variant="secondary"
                 disabled={
                   busy || !stockCount(value) || Number(value) === variant.stock

@@ -242,10 +242,12 @@ export function cancelPilotOrder(pool, customerId, id) {
       if (pickup && pickup.status !== "pilot_confirmed")
         throw new HttpError(409, "pilot_order_transition_conflict");
       if (pickup) {
-        await db.query(
-          "update shopsure.pilot_pickups set status='pilot_canceled' where id=$1",
+        const { rowCount } = await db.query(
+          "update shopsure.pilot_pickups set status='pilot_canceled' where id=$1 and status='pilot_confirmed'",
           [id],
         );
+        if (rowCount !== 1)
+          throw new HttpError(409, "pilot_order_transition_conflict");
       }
       // Checkout snapshots store lines in variant ID order, matching the reservation locks.
       for (const item of order.items) {

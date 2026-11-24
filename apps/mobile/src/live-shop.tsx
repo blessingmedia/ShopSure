@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { liveAuth, liveRequest } from "./live-api";
+import type { PilotStaffRole } from "./live-pilot-fulfilment";
 import { Button, Card, Field, Heading, Notice, Screen, Skeleton } from "./ui";
 
 export const cataloguePageSize = 12;
@@ -20,6 +21,7 @@ export type LiveProduct = {
   variants: {
     id: string;
     size: string | null;
+    colour?: string | null;
     color?: string | null;
     inStock: boolean;
   }[];
@@ -28,6 +30,7 @@ export type LiveLine = {
   variant_id: string;
   name: string;
   size: string | null;
+  colour?: string | null;
   quantity: number;
   unit_minor: number;
 };
@@ -41,6 +44,7 @@ export type LiveOrder = {
     | {
         name: string;
         size?: string | null;
+        colour?: string | null;
         quantity: number;
         unit_minor: number;
       }[]
@@ -236,10 +240,13 @@ function useLiveStore(onExpired: () => void) {
     }
   }
 
-  async function readPickupCode(id: string) {
+  async function readPickupCode(id: string, pilot = false) {
     try {
+      const orderId = encodeURIComponent(id);
       return await liveRequest<{ code: string }>(
-        "/api/orders/" + encodeURIComponent(id) + "/pickup",
+        pilot
+          ? `/api/pilot/fulfilment/${orderId}/code`
+          : `/api/orders/${orderId}/pickup`,
       );
     } catch (failure) {
       revoke(failure);
@@ -346,6 +353,7 @@ const LiveStore = createContext<
   | (ReturnType<typeof useLiveStore> & {
       signOut: () => Promise<void>;
       pilotCheckout: boolean;
+      pilotFulfilment: boolean;
       pilotRetailer: boolean;
       profileEdit: boolean;
     })
@@ -358,6 +366,7 @@ function CustomerStore({
   onExpired,
   signOut,
   pilotCheckout,
+  pilotFulfilment,
   pilotRetailer,
   profileEdit,
 }: {
@@ -365,25 +374,49 @@ function CustomerStore({
   onExpired: () => void;
   signOut: () => Promise<void>;
   pilotCheckout: boolean;
+  pilotFulfilment: boolean;
   pilotRetailer: boolean;
   profileEdit: boolean;
 }) {
   const state = useLiveStore(onExpired);
   return (
     <LiveStore.Provider
-      value={{ ...state, signOut, pilotCheckout, pilotRetailer, profileEdit }}
+      value={{
+        ...state,
+        signOut,
+        pilotCheckout,
+        pilotFulfilment,
+        pilotRetailer,
+        profileEdit,
+      }}
     >
       {children}
     </LiveStore.Provider>
   );
 }
 
-export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
+export function LiveCustomerGate({
+  children,
+  staffWorkspace,
+}: {
+  children: React.ReactNode;
+  staffWorkspace?: (staff: {
+    role: PilotStaffRole;
+    signOut: () => Promise<void>;
+    onExpired: () => void;
+  }) => React.ReactNode;
+}) {
   const [phase, setPhase] = useState<
-    "loading" | "signed-out" | "customer" | "offline" | "denied"
+    | "loading"
+    | "signed-out"
+    | "customer"
+    | "offline"
+    | "denied"
+    | PilotStaffRole
   >("loading");
   const [email, setEmail] = useState("");
   const [pilotCheckout, setPilotCheckout] = useState(false);
+  const [pilotFulfilment, setPilotFulfilment] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
   const [profileEdit, setProfileEdit] = useState(false);
   const [password, setPassword] = useState("");
@@ -394,17 +427,31 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
   async function restore() {
     setError("");
     try {
-      const { role, pilot_checkout, pilot_retailer, profile_edit } =
-        await liveRequest<{
-          role: string;
-          pilot_checkout?: boolean;
-          pilot_retailer?: boolean;
-          profile_edit?: boolean;
-        }>("/api/me");
+      const {
+        role,
+        pilot_checkout,
+        pilot_fulfilment,
+        pilot_retailer,
+        profile_edit,
+      } = await liveRequest<{
+        role: string;
+        pilot_checkout?: boolean;
+        pilot_fulfilment?: boolean;
+        pilot_retailer?: boolean;
+        profile_edit?: boolean;
+      }>("/api/me");
       setPilotCheckout(pilot_checkout === true);
+      setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
       setProfileEdit(profile_edit === true);
-      setPhase(role === "customer" ? "customer" : "denied");
+      if (role === "customer") setPhase("customer");
+      else if (
+        pilot_fulfilment === true &&
+        staffWorkspace &&
+        (role === "deliverer" || role === "pickup_operator")
+      )
+        setPhase(role);
+      else setPhase("denied");
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.status === 401)
         setPhase("signed-out");
@@ -470,12 +517,21 @@ export function LiveCustomerGate({ children }: { children: React.ReactNode }) {
         onExpired={() => setPhase("signed-out")}
         signOut={signOut}
         pilotCheckout={pilotCheckout}
+        pilotFulfilment={pilotFulfilment}
         pilotRetailer={pilotRetailer}
         profileEdit={profileEdit}
       >
         {children}
       </CustomerStore>
     );
+  }
+
+  if (phase === "deliverer" || phase === "pickup_operator") {
+    return staffWorkspace?.({
+      role: phase,
+      signOut,
+      onExpired: () => setPhase("signed-out"),
+    });
   }
 
   return (
