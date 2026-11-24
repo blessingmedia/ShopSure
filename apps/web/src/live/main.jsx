@@ -13,6 +13,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   ArrowUpRight,
   ClipboardList,
   PackageCheck,
@@ -1013,6 +1020,8 @@ function DemoOperatorForm() {
 
 function DemoOrderDirectory({ version, pickup }) {
   const [selected, setSelected] = useState(null);
+  const [query, setQuery] = useState("");
+  const [stage, setStage] = useState("all");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -1081,13 +1090,76 @@ function DemoOrderDirectory({ version, pickup }) {
         version={version}
       >
         {(rows, refresh) => {
-          const order = rows.find((row) => row.id === selected);
+          const term = query.trim().toLowerCase();
+          const visible = pickup
+            ? rows
+            : rows.filter(
+                (row) =>
+                  (stage === "all" || row.stage === stage) &&
+                  [
+                    demoOrderReference(row),
+                    row.id,
+                    row.product_name,
+                    row.retailer,
+                    row.pickup_site,
+                  ].some((value) => value?.toLowerCase().includes(term)),
+              );
+          const order = visible.find((row) => row.id === selected);
           return (
             <div className="grid gap-4">
+              {!pickup && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-2 text-sm">
+                    Search visible demo orders
+                    <Input
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      disabled={pending}
+                    />
+                  </label>
+                  <div className="grid gap-2 text-sm">
+                    <span>Stage</span>
+                    <Select
+                      value={stage}
+                      onValueChange={setStage}
+                      disabled={pending}
+                    >
+                      <SelectTrigger size="sm" aria-label="Demo order stage">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All stages</SelectItem>
+                        {Object.entries(demoStageLabel).map(
+                          ([value, label]) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
               <RecordList
-                rows={rows}
+                key={JSON.stringify([term, stage])}
+                rows={visible}
                 columns={demoOrderColumns}
                 label="Demo orders"
+                emptyAction={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setQuery("");
+                      setStage("all");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                }
                 selected={selected}
                 onSelect={
                   pending
@@ -1193,11 +1265,15 @@ function DemoOrderDirectory({ version, pickup }) {
   );
 }
 
+function demoOrderReference(row) {
+  return `Demo ${row.id.slice(-8).toUpperCase()}`;
+}
+
 const demoOrderColumns = [
   {
     key: "id",
     title: "Demo reference",
-    render: (row) => `Demo ${row.id.slice(-8).toUpperCase()}`,
+    render: demoOrderReference,
   },
   { key: "product_name", title: "Product" },
   { key: "retailer", title: "Retailer" },
