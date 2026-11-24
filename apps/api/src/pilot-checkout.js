@@ -227,7 +227,7 @@ export function cancelPilotOrder(pool, customerId, id) {
     const {
       rows: [order],
     } = await db.query(
-      `select canceled_at, snapshot->'items' as items from shopsure.pilot_orders
+      `select id,canceled_at, snapshot->'items' as items from shopsure.pilot_orders
        where id=$1 and customer_id=$2 for update`,
       [id, customerId],
     );
@@ -260,8 +260,8 @@ export function cancelPilotOrder(pool, customerId, id) {
         "update shopsure.pilot_orders set canceled_at=now() where id=$1",
         [id],
       );
-      await audit(db, customerId, "pilot_order_canceled", id);
+      await audit(db, customerId, "pilot_order_canceled", order.id);
     }
-    return { id, status: "pilot_canceled" };
+    return { id: order.id, status: "pilot_canceled" };
   });
 }

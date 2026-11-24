@@ -113,7 +113,12 @@ export function advancePilotFulfilment(pool, secret, actor, id, input) {
       [id, to, input.courier_id ?? null, from],
     );
     if (!changed) throw new HttpError(409, "pilot_order_transition_conflict");
-    await audit(db, actor.userId, to.replace("pilot_", "pilot_order_"), id);
+    await audit(
+      db,
+      actor.userId,
+      to.replace("pilot_", "pilot_order_"),
+      order.id,
+    );
     return changed;
   });
 }
@@ -200,7 +205,7 @@ export function savePilotCentre(pool, actor, name, id = null, input = null) {
         : input.active
           ? "pickup_site_reactivated"
           : "pickup_site_deactivated";
-    await audit(db, actor.userId, event, id);
-    return { id, name, active: input.active };
+    await audit(db, actor.userId, event, current.id);
+    return { id: current.id, name, active: input.active };
   });
 }

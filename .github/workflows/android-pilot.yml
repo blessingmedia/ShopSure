@@ -38,6 +38,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Free space for the Android release build
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h .
       - run: npm ci
       - name: Install the Android toolchain
         run: |
@@ -51,7 +55,8 @@ jobs:
           set +o pipefail
           yes | "$manager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
           set -o pipefail
-          "$manager" --sdk_root="$ANDROID_HOME" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" emulator platform-tools "system-images;android-35;google_apis;x86_64"
+          "$manager" --sdk_root="$ANDROID_HOME" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
+          echo "PILOT_SDK_MANAGER=$manager" >> "$GITHUB_ENV"
           echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
       - name: Generate a separate test package
         working-directory: apps/mobile
@@ -85,6 +90,11 @@ jobs:
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 3
+      - name: Install emulator after assembly
+        run: |
+          rm -rf apps/mobile/android/app/build/intermediates apps/mobile/android/app/build/tmp
+          "$PILOT_SDK_MANAGER" --sdk_root="$ANDROID_HOME" emulator platform-tools "system-images;android-35;google_apis;x86_64"
+          df -h .
       - name: Verify Android role switching against PostgreSQL 18.7
         env:
           PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}

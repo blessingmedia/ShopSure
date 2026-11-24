@@ -1731,6 +1731,14 @@ test(
     );
     assert.equal((await request("/health/ready")).status, 200);
     if (rehearseRuntimeRole) {
+      for (const tool of ["pilot-checkout", "pilot-fulfilment"]) {
+        await pool.query(
+          await readFile(
+            new URL(`../tools/${tool}.sql`, import.meta.url),
+            "utf8",
+          ),
+        );
+      }
       const pilotSettings = {
         PAYNOW_MODE: "disabled",
         PILOT_CHECKOUT_ENABLED: "true",
@@ -1959,14 +1967,6 @@ test(
           const { cookie: pilotCustomer } = await signInCustomer(
             accounts.customer,
           );
-          for (const tool of ["pilot-checkout", "pilot-fulfilment"]) {
-            await pool.query(
-              await readFile(
-                new URL(`../tools/${tool}.sql`, import.meta.url),
-                "utf8",
-              ),
-            );
-          }
           await pool.query(
             "insert into shopsure.pilot_delivery_rates values ($1,'gweru',325)",
             [pickup.id],
