@@ -21,9 +21,21 @@ async function lockCart(db, customerId) {
   ]);
 }
 
-export async function updateCart(pool, customerId, { variantId, quantity }) {
+export async function updateCart(
+  pool,
+  customerId,
+  { variantId, quantity, expectedQuantity },
+) {
   await transaction(pool, async (db) => {
     await lockCart(db, customerId);
+    if (expectedQuantity !== undefined) {
+      const { rows } = await db.query(
+        "select quantity from shopsure.cart_items where customer_id=$1 and variant_id=$2",
+        [customerId, variantId],
+      );
+      if ((rows[0]?.quantity ?? 0) !== expectedQuantity)
+        throw new HttpError(409, "cart_quantity_changed");
+    }
     if (quantity === 0) {
       await db.query(
         "delete from shopsure.cart_items where customer_id=$1 and variant_id=$2",

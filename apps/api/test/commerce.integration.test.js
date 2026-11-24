@@ -618,6 +618,74 @@ test(
       ).status,
       200,
     );
+    const signInCustomer = async (account) => {
+      peer++;
+      const response = await login(authPath, account, {
+        expoOrigin: "shopsure://",
+      });
+      assert.equal(response.status, 200);
+      const { user } = await response.json();
+      return {
+        id: user.id,
+        cookie: response.headers
+          .getSetCookie()
+          .map((value) => value.split(";")[0])
+          .join("; "),
+      };
+    };
+    const secondSession = await signInCustomer(accounts.customer);
+    assert.notEqual(secondSession.cookie, customer);
+    const otherAccount = {
+      ...credentials("customer"),
+      PROVISION_EMAIL: `other-customer-${suffix}@example.com`,
+    };
+    run("provision", otherAccount);
+    const otherCustomer = await signInCustomer(otherAccount);
+    assert.notEqual(otherCustomer.id, secondSession.id);
+
+    for (const [cookie, expected] of [
+      [secondSession.cookie, [1]],
+      [otherCustomer.cookie, []],
+    ]) {
+      const current = await request("/api/cart", { cookie });
+      assert.equal(current.status, 200);
+      assert.deepEqual(
+        (await current.json()).map((line) => line.quantity),
+        expected,
+      );
+    }
+
+    const changeCart = (cookie, quantity, expected) =>
+      app.request("/api/cart", {
+        method: "PUT",
+        headers: {
+          cookie,
+          "content-type": "application/json",
+          "x-shopsure-request": "1",
+          "x-shopsure-cart-quantity": expected,
+        },
+        body: JSON.stringify({ variantId, quantity }),
+      });
+    assert.equal((await changeCart(customer, 0, "01")).status, 400);
+    const results = await Promise.all([
+      changeCart(customer, 0, "1"),
+      changeCart(secondSession.cookie, 0, "1"),
+    ]);
+    assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+    const conflict = results.find((result) => result.status === 409);
+    assert.deepEqual(await conflict.json(), { error: "cart_quantity_changed" });
+    const readFixtureRows = async () =>
+      (
+        await pool.query(
+          "select customer_id, quantity from shopsure.cart_items where variant_id=$1",
+          [variantId],
+        )
+      ).rows;
+    assert.deepEqual(await readFixtureRows(), []);
+    assert.equal((await changeCart(secondSession.cookie, 1, "0")).status, 200);
+    assert.deepEqual(await readFixtureRows(), [
+      { customer_id: secondSession.id, quantity: 1 },
+    ]);
     const checkout = () =>
       request("/api/checkout", {
         method: "POST",
