@@ -1426,6 +1426,67 @@ test(
     ]) {
       assert.equal(audit.filter((event) => event.action === action).length, 1);
     }
+    const auditPath = "/api/admin/audit";
+    const expectedAudit = (
+      await pool.query(
+        "select id, actor_id, action, subject_id, occurred_at from shopsure.audit where subject_id=$1 order by id desc",
+        [order.id],
+      )
+    ).rows.map((row) => ({
+      ...row,
+      occurred_at: row.occurred_at.toISOString(),
+    }));
+    const auditUrl = (options) =>
+      auditPath + "?" + new URLSearchParams({ subject: order.id, ...options });
+    const firstAuditPage = await request(auditUrl({ limit: 2 }), {
+      cookie: admin,
+    });
+    assert.equal(firstAuditPage.status, 200);
+    assert.equal(
+      firstAuditPage.headers.get("cache-control"),
+      "private, no-store",
+    );
+    assert.deepEqual(await firstAuditPage.json(), expectedAudit.slice(0, 2));
+    const secondAuditPage = await request(
+      auditUrl({ before: expectedAudit[1].id, limit: 2 }),
+      { cookie: superadmin },
+    );
+    assert.deepEqual(await secondAuditPage.json(), expectedAudit.slice(2, 4));
+    const packed = expectedAudit.find((row) => row.action === "order_packed");
+    assert.deepEqual(
+      await (
+        await request(
+          auditUrl({ actor: packed.actor_id, action: packed.action }),
+          { cookie: admin },
+        )
+      ).json(),
+      [packed],
+    );
+    assert.deepEqual(
+      await (
+        await request(auditUrl({ since: "2200-01-01T00:00:00Z" }), {
+          cookie: admin,
+        })
+      ).json(),
+      [],
+    );
+    assert.equal(
+      (await request(auditUrl({ limit: 2 }), { cookie: retailer })).status,
+      403,
+    );
+    for (const query of [
+      "limit=101",
+      "before=9223372036854775808",
+      "before=invalid",
+      "actor=%00",
+      "since=tomorrow",
+      "role=admin",
+    ]) {
+      assert.equal(
+        (await request(auditPath + "?" + query, { cookie: admin })).status,
+        400,
+      );
+    }
     assert.equal(
       (
         await request("/api/auth/sign-out", {

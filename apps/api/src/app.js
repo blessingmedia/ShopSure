@@ -493,8 +493,48 @@ export function createApp({
   });
   app.get("/api/admin/audit", async (c) => {
     await identity(c, admins);
+    c.header("Cache-Control", "private, no-store");
+    const { before, actor, subject, action, since, limit } = validated(
+      z.strictObject({
+        before: z
+          .string()
+          .regex(/^[1-9]\d{0,18}$/)
+          .refine(
+            (value) => value.length < 19 || value <= "9223372036854775807",
+          )
+          .optional(),
+        actor: z
+          .string()
+          .trim()
+          .min(1)
+          .max(128)
+          .regex(/^[^\p{Cc}]+$/u)
+          .optional(),
+        subject: z
+          .string()
+          .trim()
+          .min(1)
+          .max(128)
+          .regex(/^[^\p{Cc}]+$/u)
+          .optional(),
+        action: z
+          .string()
+          .regex(/^[a-z][a-z0-9_]{0,79}$/)
+          .optional(),
+        since: z.iso.datetime({ offset: true }).optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(100),
+      }),
+      c.req.query(),
+    );
     const { rows } = await pool.query(
-      "select id,action,subject_id,occurred_at from shopsure.audit order by id desc limit 100",
+      `select id,actor_id,action,subject_id,occurred_at from shopsure.audit
+      where ($1::bigint is null or id < $1)
+        and ($2::text is null or actor_id = $2)
+        and ($3::text is null or subject_id = $3)
+        and ($4::text is null or action = $4)
+        and ($5::timestamptz is null or occurred_at >= $5)
+      order by id desc limit $6`,
+      [before, actor, subject, action, since, limit],
     );
     return c.json(rows);
   });
