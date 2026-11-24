@@ -33,6 +33,7 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
   let lastRefill = clock();
   let catalogueActive = 0;
   let catalogueRejected = 0;
+  let generation = 0;
 
   function timedRead(options) {
     return transaction(pool, async (client) => {
@@ -51,7 +52,7 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
       firstPages.delete(limit);
     }
     const pending = catalogueRequests.get(shareKey);
-    if (pending && pending.waiters < maxWaiters) {
+    if (pending?.generation === generation && pending.waiters < maxWaiters) {
       pending.waiters++;
       return pending.promise;
     }
@@ -60,10 +61,12 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
       throw retryable(503, "catalogue_busy");
     }
     catalogueActive++;
+    const readGeneration = generation;
     const promise = timedRead(options)
       .then((rows) => {
         if (
           sharePage &&
+          readGeneration === generation &&
           Buffer.byteLength(JSON.stringify(rows)) <= maxResponseBytes
         ) {
           firstPages.set(limit, { rows, expiresAt: clock() + 5000 });
@@ -78,7 +81,9 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
         catalogueActive--;
         if (shareKey) catalogueRequests.delete(shareKey);
       });
-    if (shareKey) catalogueRequests.set(shareKey, { promise, waiters: 0 });
+    if (shareKey) {
+      catalogueRequests.set(shareKey, { promise, waiters: 0, generation });
+    }
     return promise;
   }
 
@@ -116,7 +121,7 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
     }
     cache.delete(key);
     const pending = inFlight.get(key);
-    if (pending && pending.waiters < maxWaiters) {
+    if (pending?.generation === generation && pending.waiters < maxWaiters) {
       pending.waiters++;
       stats.joined++;
       return pending.promise;
@@ -132,6 +137,7 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
     }
     tokens--;
     stats.queries++;
+    const readGeneration = generation;
     const promise = timedRead({
       query,
       limit,
@@ -143,9 +149,11 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
         if (Buffer.byteLength(body) > maxResponseBytes) {
           throw new HttpError(503, "search_response_too_large");
         }
-        if (cache.size >= maxCacheEntries)
-          cache.delete(cache.keys().next().value);
-        cache.set(key, { body, expiresAt: clock() + ttlMs });
+        if (readGeneration === generation) {
+          if (cache.size >= maxCacheEntries)
+            cache.delete(cache.keys().next().value);
+          cache.set(key, { body, expiresAt: clock() + ttlMs });
+        }
         return body;
       })
       .catch((error) => {
@@ -160,13 +168,18 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
         if (durations.length === 128) durations.shift();
         durations.push(Math.round(clock() - now));
       });
-    inFlight.set(key, { promise, waiters: 0 });
+    inFlight.set(key, { promise, waiters: 0, generation });
     return promise;
   }
 
   return {
     read,
     readCatalogue,
+    invalidate() {
+      generation++;
+      cache.clear();
+      firstPages.clear();
+    },
     metrics: () => {
       const sorted = durations.toSorted((a, b) => a - b);
       const percentile = (p) => sorted[Math.ceil(sorted.length * p) - 1];

@@ -781,15 +781,16 @@ export function createApp({
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));
     const { minor } = await json(c, markup);
-    return transaction(pool, async (db) => {
+    await transaction(pool, async (db) => {
       const { rowCount } = await db.query(
         "update shopsure.products set markup_minor=$2 where id=$1",
         [id, minor],
       );
       if (!rowCount) throw new HttpError(404, "product_not_found");
       await audit(db, actor.userId, "product_markup_updated", id);
-      return c.json({ id, markup_minor: minor });
     });
+    search.invalidate();
+    return c.json({ id, markup_minor: minor });
   });
   app.put("/api/admin/products/:id/image", async (c) => {
     const actor = await identity(c, admins);
@@ -805,15 +806,16 @@ export function createApp({
       Buffer.from(await c.req.arrayBuffer()),
       c.req.header("content-type"),
     );
-    return transaction(pool, async (db) => {
+    await transaction(pool, async (db) => {
       const result = await db.query(
         "update shopsure.products set image_key=$2 where id=$1",
         [id, key],
       );
       if (!result.rowCount) throw new HttpError(404, "product_not_found");
       await audit(db, actor.userId, "product_image_updated", id);
-      return c.json({ id, image_key: key });
     });
+    search.invalidate();
+    return c.json({ id, image_key: key });
   });
   app.get("/media/:key/:variant", async (c) => {
     const key = validated(z.uuid(), c.req.param("key"));

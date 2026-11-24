@@ -110,3 +110,32 @@ test("bounds catalogue reads independently and shares a small public page", asyn
   await search.readCatalogue({ id: "one", limit: 1 });
   assert.equal(reads, 5);
 });
+
+test("committed catalogue changes expire cached pages and exclude older in-flight results", async () => {
+  let name = "Cotton tee";
+  const previous = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const search = createCatalogueSearch(
+    database(async ([, query]) => {
+      if (query !== "pending" || name !== "Cotton tee") return [{ name }];
+      started.resolve();
+      return previous.promise;
+    }),
+    () => 0,
+  );
+  const first = { limit: 12 };
+  const term = { query: "cotton" };
+  const pending = { query: "pending" };
+  assert.equal((await search.readCatalogue(first))[0].name, name);
+  assert.equal(JSON.parse(await search.read(term))[0].name, name);
+  const old = search.read(pending);
+  await started.promise;
+  name = "Updated cotton tee";
+  search.invalidate();
+  await assert.rejects(search.read(pending), { status: 429, retryAfter: 1 });
+  previous.resolve([{ name: "Cotton tee" }]);
+  assert.equal(JSON.parse(await old)[0].name, "Cotton tee");
+  assert.equal(JSON.parse(await search.read(pending))[0].name, name);
+  assert.equal(JSON.parse(await search.read(term))[0].name, name);
+  assert.equal((await search.readCatalogue(first))[0].name, name);
+});
