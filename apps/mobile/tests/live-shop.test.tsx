@@ -11,12 +11,21 @@ import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { liveAuth, liveRequest } from "../src/live-api";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
-import { LiveBag, LiveOrders, LiveProductDetail } from "../src/live-screens";
+import {
+  LiveBag,
+  LiveBrowse,
+  LiveOrderDetail,
+  LiveOrders,
+  LiveProfile,
+  LiveProductDetail,
+} from "../src/live-screens";
 import { Button } from "../src/ui";
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   useLocalSearchParams: () => ({ id: "product" }),
+  useFocusEffect: (callback: () => void) =>
+    require("react").useEffect(callback, [callback]),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -25,7 +34,11 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("../src/live-api", () => ({
   liveRequest: jest.fn(),
-  liveAuth: { signOut: jest.fn(), signIn: { email: jest.fn() } },
+  liveAuth: {
+    getSession: jest.fn(),
+    signOut: jest.fn(),
+    signIn: { email: jest.fn() },
+  },
 }));
 
 function Probe() {
@@ -80,7 +93,9 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   const footer = screen.getByRole("button", { name: "Add to bag" }).parent;
   expect(footer).not.toBeNull();
   expect(within(footer!).getByText("Bag updated.")).toBeTruthy();
-  expect(within(footer!).getByRole("button", { name: "View bag" })).toBeTruthy();
+  expect(
+    within(footer!).getByRole("button", { name: "View bag" }),
+  ).toBeTruthy();
 });
 
 it("opens the selected order detail from the live order history", async () => {
@@ -103,6 +118,185 @@ it("opens the selected order detail from the live order history", async () => {
     pathname: "/order/[id]",
     params: { id },
   });
+});
+
+it("retries the profile read and shows the signed-in customer's details", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    return [] as never;
+  });
+  jest
+    .mocked(liveAuth!.getSession)
+    .mockResolvedValueOnce({ data: null, error: { status: 503 } } as never)
+    .mockResolvedValueOnce({
+      data: {
+        user: { name: "Demo Buyer", email: "buyer@example.test" },
+        session: { token: "must-not-render" },
+      },
+      error: null,
+    } as never);
+
+  await render(
+    <LiveCustomerGate>
+      <LiveProfile />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByRole("button", { name: "Orders" })).toBeTruthy();
+  await fireEvent.press(await screen.findByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Demo Buyer")).toBeTruthy();
+  expect(screen.getByText("buyer@example.test")).toBeTruthy();
+  expect(screen.queryByText("must-not-render")).toBeNull();
+});
+
+it("returns to sign-in when Better Auth no longer has a customer session", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    return [] as never;
+  });
+  jest
+    .mocked(liveAuth!.getSession)
+    .mockResolvedValueOnce({ data: null, error: null });
+
+  await render(
+    <LiveCustomerGate>
+      <LiveProfile />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+  expect(screen.queryByText("My account")).toBeNull();
+});
+
+it.each([
+  ["direct detail", undefined, false],
+  ["older API", "not_found", true],
+  ["unavailable order", "order_not_found", false],
+])(
+  "loads %s with the expected order-history fallback",
+  async (_, code, fallback) => {
+    const order = {
+      id: "product",
+      status: "paid",
+      total_minor: 125,
+      items: [{ name: "Snapshot tee", quantity: 1, unit_minor: 125 }],
+    };
+    const paths: string[] = [];
+    jest.mocked(liveRequest).mockImplementation(async (path) => {
+      paths.push(path);
+      if (path === "/api/me") return { role: "customer" } as never;
+      if (path === "/api/orders/product") {
+        if (code) throw new ApiFailure({ status: 404, code });
+        return order as never;
+      }
+      if (path === "/api/orders") return [order] as never;
+      return [] as never;
+    });
+    await render(
+      <LiveCustomerGate>
+        <LiveOrderDetail />
+      </LiveCustomerGate>,
+    );
+    if (code === "order_not_found") {
+      expect(await screen.findByText("Order unavailable")).toBeTruthy();
+    } else {
+      expect(await screen.findByText(/Snapshot tee/)).toBeTruthy();
+    }
+    expect(paths.includes("/api/orders")).toBe(fallback);
+  },
+);
+
+it("keeps the confirmed order visible through a connection failure and refreshes its status on retry", async () => {
+  let reads = 0;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/orders/product") {
+      if (++reads === 2) throw new ApiFailure({ code: "connection_failed" });
+      return {
+        id: "product",
+        status: reads === 1 ? "ready_for_pickup" : "released",
+        total_minor: 125,
+      } as never;
+    }
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveOrderDetail />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByText("ready for pickup")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh order" }));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.getByText("ready for pickup")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Show pickup code" }),
+  ).toBeDisabled();
+  await fireEvent.press(retry);
+  expect(await screen.findByText("released")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show pickup code" })).toBeNull();
+});
+
+it("debounces, cancels, and reuses normalized public searches", async () => {
+  jest.useFakeTimers();
+  try {
+    const requests: {
+      query: string;
+      signal?: AbortSignal;
+      finish: (data: unknown) => void;
+    }[] = [];
+    jest
+      .mocked(liveRequest)
+      .mockImplementation(async (path, _method, _body, options) => {
+        if (path === "/api/me") return { role: "customer" } as never;
+        const query = new URL(path, "https://shop.example").searchParams.get(
+          "query",
+        );
+        if (!query) return [] as never;
+        return new Promise((finish) =>
+          requests.push({ query, signal: options?.signal, finish }),
+        );
+      });
+    const product = (name: string) => [
+      { id: name, name, price_minor: 125, image_key: null, variants: [] },
+    ];
+    const mounted = await render(
+      <LiveCustomerGate>
+        <LiveBrowse mode="search" />
+      </LiveCustomerGate>,
+    );
+    const input = () => screen.getByLabelText("Search products");
+    const wait = async () =>
+      act(async () => {
+        jest.advanceTimersByTime(260);
+      });
+    await fireEvent.changeText(input(), "c");
+    await wait();
+    expect(requests).toHaveLength(0);
+    await fireEvent.changeText(input(), "cot");
+    await fireEvent.changeText(input(), "cotton");
+    await wait();
+    expect(requests.map(({ query }) => query)).toEqual(["cotton"]);
+    await fireEvent.changeText(input(), "linen");
+    await wait();
+    expect(requests[0].signal?.aborted).toBe(true);
+    await act(async () => {
+      requests[1].finish(product("Linen trousers"));
+      requests[0].finish(product("Cotton tee"));
+    });
+    expect(screen.getByText("Linen trousers")).toBeTruthy();
+    expect(screen.queryByText("Cotton tee")).toBeNull();
+    await fireEvent.changeText(input(), "");
+    await wait();
+    await fireEvent.changeText(input(), " LINEN ");
+    await wait();
+    expect(requests).toHaveLength(2);
+    expect(screen.getByText("Linen trousers")).toBeTruthy();
+    await fireEvent.changeText(input(), "shoes");
+    await wait();
+    await mounted.unmount();
+    expect(requests[2].signal?.aborted).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it("renders confirmed catalogue and bag despite an unrelated orders failure and blocks a duplicate ambiguous write", async () => {

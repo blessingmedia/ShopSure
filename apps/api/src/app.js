@@ -4,12 +4,13 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import { createCatalogueSearch } from "./catalogue-search.js";
 import {
   audit,
   cart,
-  catalogue,
   checkout,
   fulfill,
+  getCustomerOrder,
   listOrders,
   pickupCode,
   updateCart,
@@ -128,6 +129,7 @@ export function createApp({
   log = console.log,
 }) {
   const app = new Hono();
+  const search = createCatalogueSearch(pool);
   const requests = {
     since: new Date().toISOString(),
     total: 0,
@@ -344,15 +346,20 @@ export function createApp({
       z.object({
         limit: z.coerce.number().int().min(1).max(100).optional(),
         after: z.uuid().optional(),
-        query: z.string().trim().max(80).optional(),
+        query: z.string().max(80).trim().optional(),
       }),
       c.req.query(),
     );
-    return c.json(await catalogue(pool, options));
+    if (options.query) {
+      return c.body(await search.read(options), 200, {
+        "Content-Type": "application/json; charset=UTF-8",
+      });
+    }
+    return c.json(await search.readCatalogue(options));
   });
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
-    const [product] = await catalogue(pool, { id, limit: 1 });
+    const [product] = await search.readCatalogue({ id, limit: 1 });
     if (!product) throw new HttpError(404, "product_not_found");
     return c.json(product);
   });
@@ -445,6 +452,12 @@ export function createApp({
     ]);
     return c.json(await listOrders(pool, actor, paymentSandbox));
   });
+  app.get("/api/orders/:id", async (c) => {
+    const actor = await identity(c, ["customer"]);
+    const id = validated(z.uuid(), c.req.param("id"));
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await getCustomerOrder(pool, actor.userId, id));
+  });
   app.post("/api/orders/:id/payment", async (c) => {
     sandbox();
     const actor = await identity(c, ["customer"]);
@@ -486,6 +499,7 @@ export function createApp({
         storage,
         revision: config.APP_REVISION,
         requests,
+        search: search.metrics(),
       }),
     );
   });
@@ -827,6 +841,7 @@ export function createApp({
   );
   app.onError((error, c) => {
     if (error instanceof HttpError) {
+      if (error.retryAfter) c.header("Retry-After", String(error.retryAfter));
       const messages = {
         400: "Check the submitted information.",
         401: "Sign in to continue.",

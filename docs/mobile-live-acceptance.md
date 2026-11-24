@@ -1,5 +1,9 @@
 # Native live-marketplace acceptance
 
+## Updated purchase-action APK
+
+Verification source `8caf4a4` installed in place after checking the exact APK digest and matching test certificate on the Samsung. The signed-in session survived. With size M selected, the confirmed Bag status occupied visible bounds above Add to bag. View bag opened quantity one for the confirmed product, the line survived a process restart, and an online cleanup left the Bag empty. Updated offline and populated order checks still need an unlocked device and suitable fixture. The device build predates catalogue search hardening.
+
 ## Signed-in standalone Samsung evidence
 
 Release source `a73b42d289a0f17f9c2e6f1426d0d2214b9d3d7c` installed as a fresh test-signed `com.shopsure.demo` APK on Samsung SM-S928N, Android 17. This release predates the new live order card action.

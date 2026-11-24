@@ -986,6 +986,38 @@ test(
     assert.ok(nextPage.every((row) => row.id > firstPage[0].id));
     const matches = await (await request("/api/catalogue?query=COTTON")).json();
     assert.ok(matches.some((row) => row.id === product.id));
+    assert.equal((await request("/api/catalogue?query=c")).status, 400);
+    assert.equal(
+      (await request("/api/catalogue?query=" + "%20".repeat(80) + "tee"))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await request("/api/catalogue?query=tee&limit=25")).status,
+      400,
+    );
+    assert.deepEqual(
+      await (await request("/api/catalogue?query=cotton%25")).json(),
+      [],
+    );
+    const blocker = await pool.connect();
+    try {
+      await blocker.query("begin");
+      await blocker.query(
+        "lock table shopsure.products in access exclusive mode",
+      );
+      const timedOut = await request("/api/catalogue?query=blocked%20search");
+      assert.equal(timedOut.status, 503);
+      assert.equal(timedOut.headers.get("Retry-After"), "1");
+      assert.equal((await timedOut.json()).code, "search_timeout");
+    } finally {
+      await blocker.query("rollback");
+      blocker.release();
+    }
+    assert.equal(
+      (await request("/api/catalogue?query=blocked%20search")).status,
+      200,
+    );
     assert.equal((await request("/api/catalogue?limit=101")).status, 400);
     assert.equal(
       (await request("/api/catalogue/" + sampleProduct)).status,
@@ -1235,6 +1267,41 @@ test(
     });
     assert.equal(otherOrders.status, 200);
     assert.deepEqual(await otherOrders.json(), []);
+    const detailPath = `/api/orders/${order.id}`;
+    const ownDetail = await request(detailPath, { cookie: customer });
+    assert.equal(ownDetail.status, 200);
+    assert.equal(ownDetail.headers.get("cache-control"), "private, no-store");
+    const details = await ownDetail.json();
+    assert.equal(details.id, order.id);
+    assert.equal(details.status, "ready_for_pickup");
+    assert.equal(details.total_minor, order.total_minor);
+    assert.deepEqual(
+      details.items,
+      orders.find((item) => item.id === order.id).items,
+    );
+    assert.deepEqual(Object.keys(details).sort(), [
+      "created_at",
+      "id",
+      "items",
+      "status",
+      "total_minor",
+    ]);
+    const unrelatedDetail = await request(detailPath, {
+      cookie: otherCustomer.cookie,
+    });
+    const missingDetail = await request(`/api/orders/${randomUUID()}`, {
+      cookie: otherCustomer.cookie,
+    });
+    for (const response of [unrelatedDetail, missingDetail]) {
+      assert.equal(response.status, 404);
+      assert.equal((await response.json()).code, "order_not_found");
+    }
+    assert.equal((await request(detailPath, { cookie: retailer })).status, 403);
+    assert.equal((await request(detailPath)).status, 401);
+    assert.equal(
+      (await request("/api/orders/invalid", { cookie: customer })).status,
+      400,
+    );
     const customerPickupPath = `/api/orders/${order.id}/pickup`;
     assert.equal(
       (await request(customerPickupPath, { cookie: otherCustomer.cookie }))

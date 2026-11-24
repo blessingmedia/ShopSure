@@ -8,7 +8,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
 const missing = "Not instrumented";
 
 export function SystemHealth({ data }) {
-  const { database, pool, requests } = data;
+  const { database, pool, requests, search } = data;
   return (
     <div className="grid gap-4">
       <HealthGroup
@@ -33,6 +33,12 @@ export function SystemHealth({ data }) {
           ["Pool connections", pool.total],
           ["Idle pool connections", pool.idle],
           ["Requests waiting for a connection", pool.waiting],
+          [
+            "API process memory",
+            data.processMemoryRss == null
+              ? missing
+              : `${numeric.format(Math.round(data.processMemoryRss / 1048576))} MiB RSS`,
+          ],
           [
             "Upload storage",
             data.uploadsAvailable ? "Accessible" : "Unavailable",
@@ -60,6 +66,32 @@ export function SystemHealth({ data }) {
           [
             "Open demo orders created over 48 hours ago",
             database?.olderOpenDemoOrders ?? "Unavailable",
+          ],
+        ]}
+      />
+      <HealthGroup
+        title="Catalogue search"
+        items={[
+          ["Database searches", search?.queries],
+          ["Cache hits", search?.hits],
+          ["Shared in-flight searches", search?.joined],
+          ["Searches rate-limited", search?.rejected],
+          ["Search timeouts", search?.timeouts],
+          ["Active searches", search?.active],
+          ["Active browse and detail reads", search?.catalogueActive],
+          ["Browse and detail reads shed", search?.catalogueRejected],
+          ["Recent database reads measured", search?.recentDatabaseReads],
+          [
+            "Recent DB-read p50",
+            search?.p50Ms == null ? missing : `${search.p50Ms} ms`,
+          ],
+          [
+            "Recent DB-read p95",
+            search?.p95Ms == null ? missing : `${search.p95Ms} ms`,
+          ],
+          [
+            "Recent DB-read p99",
+            search?.p99Ms == null ? missing : `${search.p99Ms} ms`,
           ],
         ]}
       />

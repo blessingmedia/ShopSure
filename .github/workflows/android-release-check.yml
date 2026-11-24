@@ -1,5 +1,7 @@
 name: Android release verification
 
+# This handset candidate covers session-backed customer profile and order details.
+
 on:
   workflow_dispatch:
     inputs:

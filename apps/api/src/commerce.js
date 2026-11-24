@@ -7,19 +7,42 @@ const publicOrder = "id, status, total_minor, created_at";
 
 export async function catalogue(
   pool,
-  { limit = 100, after = null, query = "", id = null } = {},
+  {
+    limit = 100,
+    after = null,
+    query = "",
+    id = null,
+    variantLimit = null,
+  } = {},
 ) {
   const { rows } = await pool.query(
     `
-    select p.id, p.name, p.requires_size, p.image_key, p.base_minor + p.markup_minor as price_minor,
-      json_agg(json_build_object('id',v.id,'size',v.size,'inStock',v.stock > 0) order by v.size) as variants
-    from shopsure.products p join shopsure.variants v on v.product_id = p.id
-    where p.active and (not p.requires_size or nullif(trim(v.size),'') is not null)
-      and ($1::uuid is null or p.id > $1)
-      and ($2::text = '' or strpos(lower(p.name), lower($2)) > 0)
-      and ($3::uuid is null or p.id = $3)
-    group by p.id order by p.id limit $4`,
-    [after, query, id, limit],
+    with page as materialized (
+      select p.id, p.name, p.requires_size, p.image_key, p.base_minor + p.markup_minor as price_minor
+      from shopsure.products p
+      where p.active
+        and ($1::uuid is null or p.id > $1)
+        and ($2::text = '' or strpos(lower(p.name), lower($2)) > 0)
+        and ($3::uuid is null or p.id = $3)
+        and exists (
+          select 1 from shopsure.variants v where v.product_id = p.id
+            and (not p.requires_size or nullif(trim(v.size),'') is not null)
+        )
+      order by p.id limit $4
+    )
+    select p.*, options.variants
+    from page p cross join lateral (
+      select json_agg(json_build_object('id',v.id,'size',v.size,'inStock',v.stock > 0)
+        order by v.size) as variants
+      from (
+        select v.id, v.size, v.stock from shopsure.variants v where v.product_id = p.id
+          and (not p.requires_size or nullif(trim(v.size),'') is not null)
+        order by case when $5::int is not null then v.stock > 0 end desc, v.size
+        limit $5
+      ) v
+    ) options
+    order by p.id`,
+    [after, query, id, limit, variantLimit],
   );
   return rows;
 }
@@ -169,13 +192,15 @@ const filters = {
   superadmin: ["true"],
 };
 
+const orderItems = `
+  (select json_agg(json_build_object('name',i.name,'size',i.size,'quantity',i.quantity,'unit_minor',i.unit_minor)
+    order by i.variant_id) from shopsure.order_items i where i.order_id=o.id) as items`;
+
 export async function listOrders(pool, identity, exposePaymentUrl = false) {
   const [where, value] = filters[identity.role];
   const { rows } = await pool.query(
     `
-    select ${publicOrder},
-      (select json_agg(json_build_object('name',i.name,'size',i.size,'quantity',i.quantity,'unit_minor',i.unit_minor)
-        order by i.variant_id) from shopsure.order_items i where i.order_id=o.id) as items,
+    select ${publicOrder}, ${orderItems},
       case when $${value ? 2 : 1}::boolean and status='awaiting_payment' then payment_url end as payment_url
     from shopsure.orders o where ${where} order by created_at desc,id desc limit 100`,
     value
@@ -183,6 +208,18 @@ export async function listOrders(pool, identity, exposePaymentUrl = false) {
       : [false],
   );
   return rows;
+}
+
+export async function getCustomerOrder(pool, customerId, orderId) {
+  const {
+    rows: [order],
+  } = await pool.query(
+    `select ${publicOrder}, ${orderItems}
+    from shopsure.orders o where o.id=$1 and o.customer_id=$2`,
+    [orderId, customerId],
+  );
+  if (!order) throw new HttpError(404, "order_not_found");
+  return order;
 }
 
 export function pickupCode(secret, orderId) {
