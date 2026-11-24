@@ -2221,7 +2221,9 @@ test(
               );
               const photo = await upload(image);
               assert.equal(photo.status, 201);
-              const first = (await photo.json()).key;
+              const { photo_keys: firstGallery } = await photo.json();
+              assert.equal(firstGallery.length, 1);
+              const [first] = firstGallery;
               assert.match(first, /^[a-f0-9-]{36}$/);
               assert.equal((await upload(image)).status, 409);
               assert.equal((await publish(true)).status, 409);
@@ -2263,7 +2265,10 @@ test(
                 .toBuffer();
               const secondUpload = await upload(different);
               assert.equal(secondUpload.status, 201);
-              const second = (await secondUpload.json()).key;
+              const { photo_keys: secondGallery } = await secondUpload.json();
+              const [, second] = secondGallery;
+              assert.deepEqual(secondGallery, [first, second]);
+              assert.match(second, /^[a-f0-9-]{36}$/);
               const reorder = (keys, expected_keys) =>
                 catalogueCall(path + "/gallery", {
                   method: "PUT",
