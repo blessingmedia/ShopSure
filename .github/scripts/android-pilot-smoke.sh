@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+apk=$1
+[[ "${GITHUB_ACTIONS:-}" == true && "${PILOT_PG_PORT:-}" =~ ^[0-9]+$ && "${PILOT_PG_CONTAINER:-}" =~ ^[a-f0-9]+$ ]]
+scratch=$(mktemp -d "$RUNNER_TEMP/shopsure-pilot.XXXXXX")
+adb="$ANDROID_HOME/platform-tools/adb"
+package=com.shopsure.pilotci
+component="$package/.MainActivity"
+psql() {
+  docker exec -i "$PILOT_PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d shopsure_test "$@"
+}
+
+export NODE_ENV=test PAYNOW_MODE=disabled AUTH_ALLOW_SIGNUP=false
+export PILOT_CHECKOUT_ENABLED=true PILOT_RETAILER_ENABLED=true PILOT_CATALOGUE_ENABLED=true
+export BETTER_AUTH_URL=http://127.0.0.1:38417 UPLOAD_ROOT="$scratch"
+export BETTER_AUTH_SECRET="$(openssl rand -hex 48)"
+export DATABASE_URL="postgres://postgres:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
+[[ "$(psql -Atc 'show server_version_num')" == 180007 ]]
+node apps/api/src/migrate.js
+SHOPSURE_DEMO_SEED=true node apps/api/src/seed.js
+for schema in runtime-role pilot-checkout pilot-fulfilment pilot-retailer pilot-catalogue; do
+  psql -q -f - < "apps/api/tools/$schema.sql"
+done
+psql -qc "create role shopsure_pilot_ci login in role shopsure_runtime password 'fixture-only'"
+centre="$(psql -Atc 'select id from shopsure.pickup_sites order by id limit 1')"
+export PROVISION_PASSWORD="$(openssl rand -hex 20)"
+for role in customer deliverer pickup_operator; do
+  site=""
+  if [[ "$role" == pickup_operator ]]; then site="$centre"; fi
+  env -u PROVISION_PICKUP_SITE_ID PROVISION_NAME="CI $role" PROVISION_ROLE="$role" +    PROVISION_EMAIL="$role@example.invalid" +    bash -c 'if [[ -n "$1" ]]; then export PROVISION_PICKUP_SITE_ID="$1"; fi; exec node apps/api/src/provision.js' _ "$site"
+done
+export DATABASE_URL="postgres://shopsure_pilot_ci:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
+node --input-type=module - > "$scratch/api.log" 2>&1 <<'JS' &
+import { serve } from "@hono/node-server";
+import { createApp } from "./apps/api/src/app.js";
+import { readConfig } from "./apps/api/src/config.js";
+import { openDatabase } from "./apps/api/src/db.js";
+const config = readConfig();
+const app = createApp({ config, pool: openDatabase(config), log: () => {} });
+serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 38417 });
+JS
+api_pid=$!
+emulator_pid=
+trap 'kill "$api_pid" ${emulator_pid:+"$emulator_pid"} 2>/dev/null || true' EXIT
+curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:38417/health/ready >/dev/null
+
+test -e /dev/kvm
+sudo chmod a+rw /dev/kvm
+echo no | "$ANDROID_AVDMANAGER" create avd -n shopsure-pilot -k 'system-images;android-35;google_apis;x86_64'
+"$ANDROID_HOME/emulator/emulator" @shopsure-pilot -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$scratch/emulator.log" 2>&1 &
+emulator_pid=$!
+timeout 150 "$adb" wait-for-device
+timeout 150 bash -c 'until [ "$("$1" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' _ "$adb"
+"$adb" shell input keyevent 82
+"$adb" reverse tcp:38417 tcp:38417
+"$adb" install "$apk"
+"$adb" shell am start -W -n "$component" >/dev/null
+
+locate() {
+  for attempt in {1..12}; do
+    if "$adb" shell uiautomator dump /sdcard/shopsure-pilot-ci.xml >/dev/null 2>&1 &&
+       "$adb" exec-out cat /sdcard/shopsure-pilot-ci.xml > "$scratch/ui.xml"; then
+      if python - "$scratch/ui.xml" "$1" <<'PY'
+import re
+import sys
+from xml.etree import ElementTree
+try:
+    tree = ElementTree.parse(sys.argv[1])
+except ElementTree.ParseError:
+    sys.exit(1)
+for node in tree.iter("node"):
+    if sys.argv[2] in (node.get("text"), node.get("content-desc")):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+        print((x1+x2)//2, (y1+y2)//2)
+        sys.exit(0)
+sys.exit(1)
+PY
+      then return 0; fi
+    fi
+    sleep 2
+  done
+  echo "Android screen did not show expected label: $1" >&2
+  return 1
+}
+tap() {
+  local position x y
+  position=$(locate "$1")
+  read -r x y <<< "$position"
+  "$adb" shell input tap "$x" "$y"
+}
+sign_in() {
+  tap Email
+  "$adb" shell input text "$1@example.invalid"
+  tap Password
+  "$adb" shell input text "$PROVISION_PASSWORD"
+  "$adb" shell input keyevent KEYCODE_BACK
+  tap "Sign in"
+}
+
+sign_in deliverer
+locate "ShopSure Courier" >/dev/null
+"$adb" shell am force-stop "$package"
+"$adb" shell am start -W -n "$component" >/dev/null
+locate "ShopSure Courier" >/dev/null
+tap "Sign out"
+sign_in pickup_operator
+locate "ShopSure Collect" >/dev/null
+tap "Sign out"
+sign_in customer
+locate "Bag" >/dev/null
+echo "Android verified courier restart, sign-out, pickup operator switch and customer navigation."
