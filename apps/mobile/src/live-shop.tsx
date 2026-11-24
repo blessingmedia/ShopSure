@@ -44,7 +44,24 @@ export type LiveOrder = {
     | null;
 };
 
-function useRead<T>(read: () => Promise<T>, onError: (failure: unknown) => void) {
+type CheckoutPreview = {
+  currency: "USD";
+  subtotal_minor: number;
+  pickup_site: { id: string; name: string };
+  items: LiveLine[];
+};
+
+const checkoutMessages: Record<string, string> = {
+  cart_empty: "Your bag is empty. Add an item before checking collection.",
+  select_one_retailer: "Review your bag and keep items from one retailer.",
+  variant_unavailable: "An item is no longer available. Review your bag.",
+  pickup_site_unavailable: "Collection is unavailable for this retailer.",
+};
+
+function useRead<T>(
+  read: () => Promise<T>,
+  onError: (failure: unknown) => void,
+) {
   const [value, setValue] = useState<T>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -82,7 +99,8 @@ function useLiveStore(onExpired: () => void) {
   }
 
   const catalogue = useRead(
-    () => liveRequest<LiveProduct[]>("/api/catalogue?limit=" + cataloguePageSize),
+    () =>
+      liveRequest<LiveProduct[]>("/api/catalogue?limit=" + cataloguePageSize),
     revoke,
   );
   const [moreLoading, setMoreLoading] = useState(false);
@@ -130,6 +148,18 @@ function useLiveStore(onExpired: () => void) {
   }
   const bag = useRead(() => liveRequest<LiveLine[]>("/api/cart"), revoke);
   const orders = useRead(() => liveRequest<LiveOrder[]>("/api/orders"), revoke);
+  const checkout = useRead(async () => {
+    try {
+      return await liveRequest<CheckoutPreview>("/api/checkout/preview");
+    } catch (failure) {
+      if (failure instanceof ApiFailure) {
+        if (failure.status === 404 && failure.code === "not_found") return null;
+        const message = checkoutMessages[failure.code ?? ""];
+        if (failure.status === 409 && message) throw new Error(message);
+      }
+      throw failure;
+    }
+  }, revoke);
   const profile = useRead(async () => {
     if (!liveAuth) throw new Error("The ShopSure API is unavailable.");
     const { data, error } = await liveAuth.getSession({
@@ -138,7 +168,9 @@ function useLiveStore(onExpired: () => void) {
     });
     if (error) {
       if ([401, 403].includes(error.status)) onExpired();
-      throw new Error("Your account details could not be loaded. Please retry.");
+      throw new Error(
+        "Your account details could not be loaded. Please retry.",
+      );
     }
     if (!data) {
       onExpired();
@@ -275,6 +307,7 @@ function useLiveStore(onExpired: () => void) {
       !endOfCatalogue && (catalogue.value?.length ?? 0) >= cataloguePageSize,
     bag,
     orders,
+    checkout,
     profile,
     busy,
     bagError,
