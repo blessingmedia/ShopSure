@@ -4,7 +4,7 @@ import { demoCollectionCode } from "../src/demo-orders.js";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -14,6 +14,7 @@ import { openDatabase } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
+const rehearseRuntimeRole = process.env.SHOPSURE_TEST_RUNTIME_ROLE === "1";
 const config = readConfig({
   NODE_ENV: "test",
   DATABASE_URL: databaseUrl ?? "postgres://localhost/unused",
@@ -45,12 +46,51 @@ test(
   "auth and commerce use PostgreSQL through checkout, payment, pickup and audit",
   { skip: !databaseUrl },
   async (t) => {
+    if (rehearseRuntimeRole) {
+      const target = new URL(databaseUrl);
+      assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname));
+      assert.equal(target.pathname, "/shopsure_test");
+    }
     const pool = openDatabase(config);
     t.after(() => pool.end());
     const uploadRoot = await mkdtemp(join(tmpdir(), "shopsure-api-test-"));
     t.after(() => rm(uploadRoot, { recursive: true, force: true }));
     await migrate(pool);
     await migrate(pool);
+    let runtimePool = pool;
+    if (rehearseRuntimeRole) {
+      await pool.query(
+        await readFile(
+          new URL("../tools/runtime-role.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      const password = randomBytes(32).toString("hex");
+      await pool.query(
+        `create role shopsure_runtime_fixture login in role shopsure_runtime password '${password}'`,
+      );
+      const login = new URL(databaseUrl);
+      login.username = "shopsure_runtime_fixture";
+      login.password = password;
+      runtimePool = openDatabase({ DATABASE_URL: login.href });
+      t.after(() => runtimePool.end());
+      const {
+        rows: [access],
+      } = await runtimePool.query(
+        `select rolsuper, rolbypassrls,
+               has_schema_privilege('shopsure', 'CREATE') as can_create,
+               has_table_privilege('shopsure.audit', 'UPDATE, DELETE, TRUNCATE') as can_edit_audit,
+               has_table_privilege('shopsure_migrations.applied', 'INSERT, UPDATE, DELETE') as can_edit_ledger
+          from pg_roles where rolname = current_user`,
+      );
+      assert.deepEqual(access, {
+        rolsuper: false,
+        rolbypassrls: false,
+        can_create: false,
+        can_edit_audit: false,
+        can_edit_ledger: false,
+      });
+    }
     const env = { ...process.env, ...config, NODE_ENV: "test" };
     const run = (name, extra) =>
       execFileSync(
@@ -100,7 +140,7 @@ test(
     const subnet = randomBytes(2);
     const app = createApp({
       config: { ...config, UPLOAD_ROOT: uploadRoot },
-      pool,
+      pool: runtimePool,
       log: () => {},
       peerIp: () => `10.${subnet[0]}.${subnet[1]}.${peer}`,
       fetcher: async (url, init) => {
@@ -1249,7 +1289,7 @@ test(
       });
     const paymentGate = createApp({
       config: { ...config, NODE_ENV: "production", UPLOAD_ROOT: uploadRoot },
-      pool,
+      pool: runtimePool,
       log: () => {},
       fetcher: () => {
         throw new Error("Provider processing must stay disabled");
