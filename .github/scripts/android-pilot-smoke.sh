@@ -61,7 +61,7 @@ locate() {
   for attempt in {1..12}; do
     if "$adb" shell uiautomator dump /sdcard/shopsure-pilot-ci.xml >/dev/null 2>&1 &&
        "$adb" exec-out cat /sdcard/shopsure-pilot-ci.xml > "$scratch/ui.xml"; then
-      if python - "$scratch/ui.xml" "$1" <<'PY'
+      if python - "$scratch/ui.xml" "$1" "${2:-}" <<'PY'
 import re
 import sys
 from xml.etree import ElementTree
@@ -70,6 +70,8 @@ try:
 except ElementTree.ParseError:
     sys.exit(1)
 for node in tree.iter("node"):
+    if sys.argv[3] and node.get("class") != sys.argv[3]:
+        continue
     if sys.argv[2] in (node.get("text"), node.get("content-desc")):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
         print((x1+x2)//2, (y1+y2)//2)
@@ -85,14 +87,14 @@ PY
 }
 tap() {
   local position x y
-  position=$(locate "$1")
+  position=$(locate "$@")
   read -r x y <<< "$position"
   "$adb" shell input tap "$x" "$y"
 }
 sign_in() {
-  tap Email
+  tap Email android.widget.EditText
   "$adb" shell input text "$1@example.invalid"
-  tap Password
+  tap Password android.widget.EditText
   "$adb" shell input text "$PROVISION_PASSWORD"
   "$adb" shell input keyevent KEYCODE_BACK
   tap "Sign in"
