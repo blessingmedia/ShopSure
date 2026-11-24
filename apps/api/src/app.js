@@ -40,6 +40,7 @@ import {
   registerPilotCatalogue,
 } from "./pilot-catalogue.js";
 import {
+  cancelPilotOrder,
   confirmPilotCheckout,
   pilotConfirmation,
   pilotDetails,
@@ -517,6 +518,12 @@ export function createApp({
         await json(c, pilotConfirmation),
       );
       return c.json(order, created ? 201 : 200);
+    });
+    app.post("/api/orders/:id/pilot-cancel", async (c) => {
+      const actor = await identity(c, ["customer"]);
+      const id = validated(z.uuid(), c.req.param("id"));
+      await json(c, emptyObject);
+      return c.json(await cancelPilotOrder(pool, actor.userId, id));
     });
   }
   app.post("/api/checkout", async (c) => {

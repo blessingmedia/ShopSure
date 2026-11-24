@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Text } from "react-native";
+import { Alert, Text } from "react-native";
 import {
   fireEvent,
   render,
@@ -434,6 +434,50 @@ it("opens an owned draft and keeps publication disabled until two photos are pre
   ).toBeDisabled();
   expect(screen.getByRole("button", { name: "Add photo" })).toBeEnabled();
   expect(screen.getByLabelText("Stock · M")).toHaveProp("value", "1");
+});
+
+it("confirms pilot cancellation and keeps the order in history state", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    if (path === "/api/orders/product")
+      return {
+        id: "product",
+        status: "pilot_confirmed",
+        total_minor: 125,
+      } as never;
+    if (path === "/api/orders/product/pilot-cancel")
+      return { id: "product", status: "pilot_canceled" } as never;
+    return [] as never;
+  });
+  const dialog = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  try {
+    await render(
+      <LiveCustomerGate>
+        <LiveOrderDetail />
+      </LiveCustomerGate>,
+    );
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Cancel pilot order" }),
+    );
+    expect(liveRequest).not.toHaveBeenCalledWith(
+      "/api/orders/product/pilot-cancel",
+      "POST",
+      {},
+    );
+    await act(() =>
+      dialog.mock.calls[0][2]
+        ?.find(({ text }) => text === "Cancel order")
+        ?.onPress?.(),
+    );
+    expect(await screen.findByText("Pilot order canceled")).toBeTruthy();
+    expect(screen.getByText("No payment was taken.")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Cancel pilot order" }),
+    ).toBeNull();
+  } finally {
+    dialog.mockRestore();
+  }
 });
 
 it.each([

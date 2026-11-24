@@ -755,9 +755,9 @@ export function LiveOrders() {
 }
 
 function orderStatus(status: string) {
-  return status === "pilot_confirmed"
-    ? "Pilot order confirmed"
-    : status.replaceAll("_", " ");
+  if (status === "pilot_confirmed") return "Pilot order confirmed";
+  if (status === "pilot_canceled") return "Pilot order canceled";
+  return status.replaceAll("_", " ");
 }
 
 export function LiveOrderDetail() {
@@ -774,7 +774,9 @@ function OrderDetail({ id }: { id: string }) {
   const [pickup, setPickup] = useState<{ id: string; code: string }>();
   const [pickupError, setPickupError] = useState("");
   const [loadingCode, setLoadingCode] = useState(false);
+  const [canceling, setCanceling] = useState(false);
   const readingCode = useRef(false);
+  const cancelLock = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -823,6 +825,28 @@ function OrderDetail({ id }: { id: string }) {
     }
   }
 
+  async function cancelOrder() {
+    if (cancelLock.current || order?.status !== "pilot_confirmed") return;
+    cancelLock.current = true;
+    setCanceling(true);
+    try {
+      const result = await shop.requestWithSession<{
+        id: string;
+        status: string;
+      }>("/api/orders/" + encodeURIComponent(id) + "/pilot-cancel", "POST", {});
+      if (result.id !== id || result.status !== "pilot_canceled")
+        throw new Error("Unexpected cancellation response");
+      setOrder((current) => current && { ...current, status: result.status });
+    } catch {
+      setOrderError(
+        "Cancellation could not be confirmed. Refresh to check the current order status.",
+      );
+    } finally {
+      cancelLock.current = false;
+      setCanceling(false);
+    }
+  }
+
   return (
     <Screen title={order ? "Order " + order.id.slice(0, 8) : "Order details"}>
       {orderError && <Notice message={orderError} retry={refreshOrder} />}
@@ -838,7 +862,7 @@ function OrderDetail({ id }: { id: string }) {
         <>
           <Card>
             <Heading>{orderStatus(order.status)}</Heading>
-            {order.status === "pilot_confirmed" && (
+            {["pilot_confirmed", "pilot_canceled"].includes(order.status) && (
               <>
                 <Label>No payment was taken.</Label>
                 {order.subtotal_minor !== undefined && (
@@ -859,9 +883,30 @@ function OrderDetail({ id }: { id: string }) {
             <Button
               title={loadingOrder ? "Refreshing order..." : "Refresh order"}
               variant="secondary"
-              disabled={loadingOrder || loadingCode}
+              disabled={loadingOrder || loadingCode || canceling}
               onPress={refreshOrder}
             />
+            {order.status === "pilot_confirmed" && (
+              <Button
+                title={canceling ? "Canceling..." : "Cancel pilot order"}
+                variant="secondary"
+                disabled={canceling || loadingOrder || !!orderError}
+                onPress={() =>
+                  Alert.alert(
+                    "Cancel this pilot order?",
+                    "The stock reserved for this order will become available again.",
+                    [
+                      { text: "Keep order", style: "cancel" },
+                      {
+                        text: "Cancel order",
+                        style: "destructive",
+                        onPress: () => void cancelOrder(),
+                      },
+                    ],
+                  )
+                }
+              />
+            )}
           </Card>
           {order.status === "ready_for_pickup" && (
             <Card>

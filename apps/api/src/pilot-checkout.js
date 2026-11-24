@@ -124,7 +124,7 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
     const {
       rows: [prior],
     } = await db.query(
-      `select id, snapshot, created_at, checkout_key, quote_id, quote_expires_at, quote_signature
+      `select id, snapshot, created_at, canceled_at, checkout_key, quote_id, quote_expires_at, quote_signature
        from shopsure.pilot_orders
        where customer_id=$1 and (checkout_key=$2 or quote_id=$3)
        order by (checkout_key=$2) desc limit 1`,
@@ -141,6 +141,7 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
       ) {
         throw new HttpError(409, "pilot_checkout_conflict");
       }
+      if (prior.canceled_at) throw new HttpError(409, "pilot_order_canceled");
       return {
         created: false,
         order: {
@@ -197,7 +198,9 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
 export function pilotOrders(pool, customerId, id = null) {
   return customerTransaction(pool, customerId, async (db) => {
     const { rows } = await db.query(
-      `select id, created_at, 'pilot_confirmed' as status, snapshot->'items' as items,
+      `select id, created_at,
+              case when canceled_at is null then 'pilot_confirmed' else 'pilot_canceled' end as status,
+              snapshot->'items' as items,
               snapshot->'subtotal_minor' as subtotal_minor,
               snapshot->'shipping_minor' as shipping_minor,
               snapshot->'total_minor' as total_minor
@@ -206,5 +209,33 @@ export function pilotOrders(pool, customerId, id = null) {
       [customerId, id],
     );
     return rows;
+  });
+}
+
+export function cancelPilotOrder(pool, customerId, id) {
+  return customerTransaction(pool, customerId, async (db) => {
+    const {
+      rows: [order],
+    } = await db.query(
+      `select canceled_at, snapshot->'items' as items from shopsure.pilot_orders
+       where id=$1 and customer_id=$2 for update`,
+      [id, customerId],
+    );
+    if (!order) throw new HttpError(404, "order_not_found");
+    if (!order.canceled_at) {
+      // Checkout snapshots store lines in variant ID order, matching the reservation locks.
+      for (const item of order.items) {
+        await db.query(
+          "update shopsure.variants set stock=stock+$2 where id=$1",
+          [item.variant_id, item.quantity],
+        );
+      }
+      await db.query(
+        "update shopsure.pilot_orders set canceled_at=now() where id=$1",
+        [id],
+      );
+      await audit(db, customerId, "pilot_order_canceled", id);
+    }
+    return { id, status: "pilot_canceled" };
   });
 }

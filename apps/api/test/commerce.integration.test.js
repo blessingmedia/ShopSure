@@ -1941,6 +1941,50 @@ test(
             [variantId],
           );
           assert.deepEqual(proof.rows, [{ stock: 0, orders: 1, events: 1 }]);
+          const cancel = (cookie) =>
+            request("/api/orders/" + saved.id + "/pilot-cancel", {
+              method: "POST",
+              cookie,
+              body: {},
+              targetApp: pilotApp,
+            });
+          assert.equal((await cancel(otherCookie)).status, 404);
+          const cancellations = await Promise.all([
+            cancel(winnerCookie),
+            cancel(winnerCookie),
+          ]);
+          for (const result of cancellations) {
+            assert.equal(result.status, 200);
+            assert.deepEqual(await result.json(), {
+              id: saved.id,
+              status: "pilot_canceled",
+            });
+          }
+          const afterCancellation = await request("/api/orders/" + saved.id, {
+            cookie: winnerCookie,
+            targetApp: pilotApp,
+          });
+          assert.deepEqual(await afterCancellation.json(), {
+            ...ownerOrder,
+            status: "pilot_canceled",
+          });
+          const release = await pool.query(
+            `select stock, (select count(*)::int from shopsure.audit
+              where subject_id=$2 and action='pilot_order_canceled') as cancellations
+              from shopsure.variants where id=$1`,
+            [variantId, saved.id],
+          );
+          assert.deepEqual(release.rows, [{ stock: 1, cancellations: 1 }]);
+          const canceledRetry = await post(
+            "confirm",
+            winnerCookie,
+            winnerInput,
+          );
+          assert.equal(canceledRetry.status, 409);
+          assert.equal(
+            (await canceledRetry.json()).code,
+            "pilot_order_canceled",
+          );
           assert.deepEqual(
             (await runtimePool.query("select id from shopsure.pilot_orders"))
               .rows,
