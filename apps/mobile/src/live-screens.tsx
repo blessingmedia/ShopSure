@@ -56,6 +56,28 @@ function ProductPhoto({ product }: { product: LiveProduct }) {
   );
 }
 
+function ProductGallery({ product }: { product: LiveProduct }) {
+  const [index, setIndex] = useState(0);
+  const keys = product.photo_keys;
+  if (!keys || keys.length < 2) return <ProductPhoto product={product} />;
+  const current = index % keys.length;
+  return (
+    <>
+      <ProductPhoto product={{ ...product, image_key: keys[current] }} />
+      <Row>
+        <Label meta>
+          Photo {current + 1} of {keys.length}
+        </Label>
+        <Button
+          title="Next photo"
+          variant="secondary"
+          onPress={() => setIndex((value) => (value + 1) % keys.length)}
+        />
+      </Row>
+    </>
+  );
+}
+
 const CatalogueTile = React.memo(function CatalogueTile({
   product,
 }: {
@@ -347,7 +369,7 @@ export function LiveProductDetail() {
       )}
       {product && (
         <>
-          <ProductPhoto product={product} />
+          <ProductGallery key={product.id} product={product} />
           <Heading>{product.name}</Heading>
           <Label strong>{money(product.price_minor)}</Label>
           <Label strong>Choose a size</Label>
@@ -577,6 +599,13 @@ export function LiveProfile() {
         variant="secondary"
         onPress={() => router.push("/orders")}
       />
+      {shop.pilotRetailer && (
+        <Button
+          title="Retailer application"
+          variant="secondary"
+          onPress={() => router.push("/pilot-retailer")}
+        />
+      )}
       <Button title="Sign out" onPress={() => void shop.signOut()} />
     </Screen>
   );

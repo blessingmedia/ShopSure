@@ -2097,7 +2097,7 @@ test(
             await call("/api/me", { cookie: applicantCookie }).then((r) =>
               r.json(),
             ),
-            { role: "customer" },
+            { role: "customer", pilot_retailer: true },
           );
           assert.equal(
             (await call("/api/cart", { cookie: applicantCookie })).status,
@@ -2135,7 +2135,17 @@ test(
                 PROVISION_EMAIL: "another-retailer-" + suffix + "@example.com",
               };
               run("provision", foreignAccount);
-              const { cookie: foreign } = await signInCustomer(foreignAccount);
+              peer++;
+              unusedTokens.add("catalogue-retailer");
+              const foreignSession = await login(staffPath, foreignAccount, {
+                origin: "https://operator.example",
+                captchaToken: "catalogue-retailer",
+              });
+              assert.equal(foreignSession.status, 200);
+              const foreign = foreignSession.headers
+                .getSetCookie()
+                .map((value) => value.split(";")[0])
+                .join("; ");
               const catalogueApp = createApp({
                 config: {
                   ...config,

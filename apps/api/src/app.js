@@ -404,6 +404,8 @@ export function createApp({
       role: actor.role,
       ...(pilotCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
+      ...(pilotRetailer &&
+        actor.role === "customer" && { pilot_retailer: true }),
     });
   });
   if (pilotRetailer) {

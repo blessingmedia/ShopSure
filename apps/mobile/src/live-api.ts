@@ -29,7 +29,12 @@ export async function liveRequest<T>(
   {
     signal,
     headers,
-  }: { signal?: AbortSignal; headers?: Record<string, string> } = {},
+    upload,
+  }: {
+    signal?: AbortSignal;
+    headers?: Record<string, string>;
+    upload?: { mime: string; bytes: ArrayBuffer };
+  } = {},
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
@@ -56,11 +61,11 @@ export async function liveRequest<T>(
     headers: {
       ...headers,
       ...(cookie && { Cookie: cookie }),
-      ...(body && {
-        "Content-Type": "application/json",
+      ...((body || upload) && {
+        "Content-Type": upload?.mime ?? "application/json",
         "X-ShopSure-Request": "1",
       }),
     },
-    body: body && JSON.stringify(body),
+    body: upload?.bytes ?? (body && JSON.stringify(body)),
   });
 }

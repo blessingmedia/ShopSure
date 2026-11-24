@@ -10,6 +10,7 @@ import {
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { liveAuth, liveRequest } from "../src/live-api";
+import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import {
   LiveBag,
@@ -202,6 +203,61 @@ it("shows the checkout preview returned by the server without placing an order",
     screen.queryByRole("button", { name: /place order|pay now/i }),
   ).toBeNull();
   expect(liveRequest).toHaveBeenCalledWith("/api/checkout/preview");
+});
+
+it("saves a retailer draft, submits the known revision, and shows review status", async () => {
+  const draft = {
+    id: "application",
+    shop_name: "Fixture shop",
+    legal_name: "Fixture applicant",
+    status: "draft",
+    revision: "current",
+    has_document: true,
+  };
+  jest.mocked(liveRequest).mockImplementation(async (path, method) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/application")
+      return (method === "PUT" ? draft : null) as never;
+    if (path === "/api/retailer/application/submit")
+      return { ...draft, status: "submitted" } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveRetailerApplication />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.changeText(
+    await screen.findByLabelText("Shop name"),
+    "Fixture shop",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Legal name"),
+    "Fixture applicant",
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "I am 18 or older" }),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "I agree to private staff review" }),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Save application" }),
+  );
+  expect(await screen.findByText("Verification image attached")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Submit for review" }),
+  );
+  expect(await screen.findByText("Awaiting review")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Check Studio access" }),
+  ).toBeNull();
+  expect(liveRequest).toHaveBeenCalledWith(
+    "/api/retailer/application/submit",
+    "POST",
+    { revision: "current" },
+  );
 });
 
 it("reviews a server-quoted delivery and retries the same pilot confirmation after a lost response", async () => {
