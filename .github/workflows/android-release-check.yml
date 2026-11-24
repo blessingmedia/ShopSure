@@ -1,6 +1,6 @@
 name: Android release verification
 
-# This handset candidate covers session-backed customer profile and order details.
+# This handset candidate also covers the read-only checkout preview.
 
 on:
   workflow_dispatch:
