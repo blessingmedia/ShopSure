@@ -616,6 +616,31 @@ test(
     const uploaded = await upload(admin, image);
     assert.equal(uploaded.status, 200);
     const { image_key } = await uploaded.json();
+    const searchAfterUpload = await (
+      await request("/api/catalogue?query=COTTON")
+    ).json();
+    assert.equal(
+      searchAfterUpload.find((row) => row.id === product.id).image_key,
+      image_key,
+    );
+    const setMarkup = (minor) =>
+      request(`/api/admin/products/${product.id}/markup`, {
+        method: "PUT",
+        cookie: admin,
+        body: { minor },
+      });
+    const { markup_minor: originalMarkup } = (
+      await pool.query(
+        "select markup_minor from shopsure.products where id=$1",
+        [product.id],
+      )
+    ).rows[0];
+    assert.equal((await setMarkup(originalMarkup + 25)).status, 200);
+    const pageAfterMarkup = await (
+      await request("/api/catalogue?limit=1")
+    ).json();
+    assert.equal(pageAfterMarkup[0].price_minor, 150);
+    assert.equal((await setMarkup(originalMarkup)).status, 200);
     const media = await app.request(`/media/${image_key}/thumb`);
     assert.equal(media.status, 200);
     assert.equal(media.headers.get("content-type"), "image/webp");
