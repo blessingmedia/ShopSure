@@ -1,0 +1,48 @@
+name: PostgreSQL runtime role rehearsal
+
+on:
+  push:
+    paths:
+      - '.github/workflows/runtime-role.yml'
+      - 'apps/api/**'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-role:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Prepare the existing API toolchain
+        run: docker build -f apps/api/Dockerfile -t shopsure-runtime-test .
+      - name: Exercise the runtime login on disposable PostgreSQL 18.7
+        run: |
+          docker run --detach --name shopsure-db --network none --read-only \
+            --cpus 1 --memory 512m --pids-limit 64 --ulimit fsize=67108864 \
+            --security-opt no-new-privileges \
+            --tmpfs /var/lib/postgresql:size=256m --tmpfs /var/run/postgresql:size=8m \
+            --tmpfs /tmp:size=8m \
+            -e POSTGRES_DB=shopsure_test -e POSTGRES_PASSWORD=fixture-only postgres:18.7
+          trap 'docker rm -f shopsure-db >/dev/null' EXIT
+          for attempt in {1..30}; do
+            if docker exec shopsure-db pg_isready -h 127.0.0.1 -U postgres -d shopsure_test; then
+              break
+            fi
+            sleep 1
+          done
+          docker run --rm --network container:shopsure-db --read-only \
+            --cpus 1 --memory 512m --pids-limit 64 --ulimit fsize=33554432 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /scratch:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
+            --mount "type=bind,source=$PWD/apps/api/test,target=/app/apps/api/test,readonly" \
+            --mount "type=bind,source=$PWD/apps/api/tools/runtime-role.sql,target=/app/apps/api/tools/runtime-role.sql,readonly" \
+            --entrypoint /usr/bin/env shopsure-runtime-test \
+            -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/scratch TMPDIR=/scratch \
+            SHOPSURE_TEST_RUNTIME_ROLE=1 \
+            TEST_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_test \
+            node --test apps/api/test/commerce.integration.test.js

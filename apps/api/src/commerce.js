@@ -53,12 +53,21 @@ async function lockCart(db, customerId) {
   ]);
 }
 
+function customerTransaction(pool, customerId, run) {
+  return transaction(pool, async (db) => {
+    await db.query("select set_config('shopsure.customer_id', $1, true)", [
+      customerId,
+    ]);
+    return run(db);
+  });
+}
+
 export async function updateCart(
   pool,
   customerId,
   { variantId, quantity, expectedQuantity },
 ) {
-  await transaction(pool, async (db) => {
+  await customerTransaction(pool, customerId, async (db) => {
     await lockCart(db, customerId);
     if (expectedQuantity !== undefined) {
       const { rows } = await db.query(
@@ -91,14 +100,16 @@ export async function updateCart(
 }
 
 export async function cart(pool, customerId) {
-  const { rows } = await pool.query(
-    `
-    select v.id as variant_id,p.name,v.size,c.quantity,p.base_minor+p.markup_minor as unit_minor
-    from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
-    join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
-    [customerId],
-  );
-  return rows;
+  return customerTransaction(pool, customerId, async (db) => {
+    const { rows } = await db.query(
+      `
+      select v.id as variant_id,p.name,v.size,c.quantity,p.base_minor+p.markup_minor as unit_minor
+      from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
+      join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
+      [customerId],
+    );
+    return rows;
+  });
 }
 
 async function readCheckoutCart(db, customerId, reserve = false) {
@@ -140,7 +151,11 @@ async function readCheckoutCart(db, customerId, reserve = false) {
 }
 
 export async function checkoutPreview(pool, customerId) {
-  const { lines, pickup, subtotal } = await readCheckoutCart(pool, customerId);
+  const { lines, pickup, subtotal } = await customerTransaction(
+    pool,
+    customerId,
+    (db) => readCheckoutCart(db, customerId),
+  );
   return {
     currency: "USD",
     subtotal_minor: subtotal,
@@ -156,7 +171,7 @@ export async function checkoutPreview(pool, customerId) {
 }
 
 export async function checkout(pool, customerId, key) {
-  return transaction(pool, async (db) => {
+  return customerTransaction(pool, customerId, async (db) => {
     await lockCart(db, customerId);
     const prior = await db.query(
       `select ${publicOrder},payment_url from shopsure.orders

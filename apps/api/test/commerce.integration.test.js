@@ -59,6 +59,10 @@ test(
     await migrate(pool);
     let runtimePool = pool;
     if (rehearseRuntimeRole) {
+      const {
+        rows: [{ server_version_num }],
+      } = await pool.query("show server_version_num");
+      assert.equal(server_version_num, "180007");
       await pool.query(
         await readFile(
           new URL("../tools/runtime-role.sql", import.meta.url),
@@ -77,16 +81,25 @@ test(
       const {
         rows: [access],
       } = await runtimePool.query(
-        `select rolsuper, rolbypassrls,
+        `select rolsuper, rolbypassrls, rolcreaterole, rolcreatedb,
                has_schema_privilege('shopsure', 'CREATE') as can_create,
+               pg_has_role(current_user, c.relowner, 'MEMBER') as can_assume_owner,
+               c.relrowsecurity and c.relforcerowsecurity as cart_rls_enforced,
+               has_table_privilege('shopsure.cart_items', 'TRUNCATE') as can_truncate_cart,
                has_table_privilege('shopsure.audit', 'UPDATE, DELETE, TRUNCATE') as can_edit_audit,
                has_table_privilege('shopsure_migrations.applied', 'INSERT, UPDATE, DELETE') as can_edit_ledger
-          from pg_roles where rolname = current_user`,
+          from pg_roles cross join pg_class c
+          where rolname = current_user and c.oid = 'shopsure.cart_items'::regclass`,
       );
       assert.deepEqual(access, {
         rolsuper: false,
         rolbypassrls: false,
+        rolcreaterole: false,
+        rolcreatedb: false,
         can_create: false,
+        can_assume_owner: false,
+        cart_rls_enforced: true,
+        can_truncate_cart: false,
         can_edit_audit: false,
         can_edit_ledger: false,
       });
@@ -1164,6 +1177,54 @@ test(
     run("provision", otherAccount);
     const otherCustomer = await signInCustomer(otherAccount);
     assert.notEqual(otherCustomer.id, secondSession.id);
+    if (rehearseRuntimeRole) {
+      await t.test(
+        "cart RLS is fail-closed across reuse of one backend",
+        async () => {
+          const db = await runtimePool.connect();
+          const readCartOwners = async () =>
+            (
+              await db.query(
+                "select distinct customer_id from shopsure.cart_items",
+              )
+            ).rows.map(({ customer_id }) => customer_id);
+          const setActor = (id) =>
+            db.query("select set_config('shopsure.customer_id', $1, true)", [
+              id,
+            ]);
+          try {
+            assert.deepEqual(await readCartOwners(), []);
+            await db.query("begin");
+            await setActor(secondSession.id);
+            assert.deepEqual(await readCartOwners(), [secondSession.id]);
+            await db.query("commit");
+            assert.deepEqual(await readCartOwners(), []);
+
+            await db.query("begin");
+            await setActor(otherCustomer.id);
+            assert.deepEqual(await readCartOwners(), []);
+            assert.equal(
+              (await db.query("delete from shopsure.cart_items")).rowCount,
+              0,
+            );
+            await assert.rejects(
+              db.query(
+                "insert into shopsure.cart_items(customer_id,variant_id,quantity) values ($1,$2,1)",
+                [secondSession.id, variantId],
+              ),
+              { code: "42501" },
+            );
+            await db.query("rollback");
+            assert.deepEqual(await readCartOwners(), []);
+          } finally {
+            db.release(true);
+          }
+        },
+      );
+      for (const cookie of [retailer, operator]) {
+        assert.equal((await request("/api/cart", { cookie })).status, 403);
+      }
+    }
     for (const [cookie, quantity] of [
       [secondSession.cookie, [1]],
       [otherCustomer.cookie, []],
