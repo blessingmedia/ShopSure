@@ -45,6 +45,30 @@ export function discardCustomerPhoto(uri: string | null) {
     if (file.exists) file.delete();
   }
 }
+
+export async function chooseImageUpload() {
+  const choice = await Picker.launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    allowsMultipleSelection: false,
+  });
+  if (choice.canceled) return null;
+  const asset = choice.assets[0];
+  try {
+    const file = new File(asset.uri);
+    const mime = asset.mimeType || file.type;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mime))
+      throw new Error("Choose a JPEG, PNG or WebP image.");
+    if (file.size > 5 * 1024 * 1024)
+      throw new Error("Choose an image under 5 MB.");
+    return { mime, bytes: await file.arrayBuffer() };
+  } finally {
+    try {
+      discardCustomerPhoto(asset.uri);
+    } catch {
+      /* The picker owns its cache. */
+    }
+  }
+}
 export function useCustomerPhoto() {
   const [photo, setPhoto] = useState(""),
     [error, setError] = useState(""),

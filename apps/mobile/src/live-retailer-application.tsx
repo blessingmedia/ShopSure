@@ -1,9 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { File } from "expo-file-system";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { discardCustomerPhoto } from "./customer-photo";
+import { chooseImageUpload } from "./customer-photo";
 import { useLiveShop } from "./live-shop";
 import {
   Button,
@@ -82,34 +80,16 @@ export function LiveRetailerApplication() {
   }, [enabled]);
 
   async function attach(current: Application) {
-    const choice = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: false,
-    });
-    if (choice.canceled) return;
-    const asset = choice.assets[0];
-    try {
-      const file = new File(asset.uri);
-      const mime = asset.mimeType || file.type;
-      if (!["image/jpeg", "image/png", "image/webp"].includes(mime))
-        throw new Error("Choose a JPEG, PNG or WebP image.");
-      if (file.size > 5 * 1024 * 1024)
-        throw new Error("Choose an image under 5 MB.");
-      show(
-        await shop!.requestWithSession<Application>(
-          path + "/document/" + current.revision,
-          "PUT",
-          undefined,
-          { upload: { mime, bytes: await file.arrayBuffer() } },
-        ),
-      );
-    } finally {
-      try {
-        discardCustomerPhoto(asset.uri);
-      } catch {
-        /* The picker owns its cache. */
-      }
-    }
+    const upload = await chooseImageUpload();
+    if (!upload) return;
+    show(
+      await shop!.requestWithSession<Application>(
+        path + "/document/" + current.revision,
+        "PUT",
+        undefined,
+        { upload },
+      ),
+    );
   }
 
   if (!enabled)
@@ -249,14 +229,15 @@ export function LiveRetailerApplication() {
               <Label>Studio access confirmed.</Label>
             ) : (
               <Button
-                title="Check Studio access"
+                title="Open Studio"
                 disabled={busy}
                 onPress={() =>
                   void run(async () => {
-                    await shop!.requestWithSession(
-                      "/api/retailer/studio/access",
-                    );
-                    setStudio(true);
+                    const access = await shop!.requestWithSession<{
+                      catalogue?: boolean;
+                    }>("/api/retailer/studio/access");
+                    if (access.catalogue) router.push("/pilot-studio");
+                    else setStudio(true);
                   })
                 }
               />

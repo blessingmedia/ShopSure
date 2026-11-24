@@ -5,6 +5,7 @@ import { StaffAssignments } from "./StaffAssignments";
 import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
+import { RetailerApplicationReview } from "./RetailerApplicationReview";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
@@ -545,7 +546,28 @@ function Workspace() {
         }
         if (control && section === "audit") return auditRegion;
         if (section === "retailers")
-          return <RetailerDirectory version={version} />;
+          return (
+            <div className="grid gap-6">
+              {account.pilot_retailer === true && (
+                <Region
+                  heading="Retailer applications"
+                  path="/api/admin/retailer-applications"
+                  version={version}
+                >
+                  {(rows, refreshQueue) => (
+                    <RetailerApplicationReview
+                      rows={rows}
+                      apiOrigin={apiOrigin}
+                      decide={api}
+                      onReviewed={() => setVersion((value) => value + 1)}
+                      refresh={refreshQueue}
+                    />
+                  )}
+                </Region>
+              )}
+              <RetailerDirectory version={version} />
+            </div>
+          );
         if (section === "catalogue")
           return <SampleCatalogue version={version} />;
         if (section === "demo-orders")

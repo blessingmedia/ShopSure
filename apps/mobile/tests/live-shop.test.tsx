@@ -11,6 +11,7 @@ import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { liveAuth, liveRequest } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
+import { LiveRetailerStudio } from "../src/live-retailer-studio";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import {
   LiveBag,
@@ -37,6 +38,7 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("../src/live-api", () => ({
   liveRequest: jest.fn(),
   liveAuth: {
+    getCookie: jest.fn(() => ""),
     getSession: jest.fn(),
     signOut: jest.fn(),
     signIn: { email: jest.fn() },
@@ -250,9 +252,7 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     screen.getByRole("button", { name: "Submit for review" }),
   );
   expect(await screen.findByText("Awaiting review")).toBeTruthy();
-  expect(
-    screen.queryByRole("button", { name: "Check Studio access" }),
-  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open Studio" })).toBeNull();
   expect(liveRequest).toHaveBeenCalledWith(
     "/api/retailer/application/submit",
     "POST",
@@ -353,6 +353,38 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
     idempotency_key: "quote",
   });
   expect(confirmationBodies[0]).not.toHaveProperty("total_minor");
+});
+
+it("opens an owned draft and keeps publication disabled until two photos are present", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/products")
+      return [
+        {
+          id: "draft",
+          name: "Fixture tee",
+          base_minor: 125,
+          active: false,
+          variants: [{ id: "medium", size: "M", stock: 1 }],
+          photo_keys: ["cover"],
+        },
+      ] as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveRetailerStudio />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Manage Fixture tee" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Publish product" }),
+  ).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Add photo" })).toBeEnabled();
+  expect(screen.getByLabelText("Stock · M")).toHaveProp("value", "1");
 });
 
 it.each([

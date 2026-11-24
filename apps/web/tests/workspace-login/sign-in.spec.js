@@ -93,7 +93,10 @@ async function mockApi(page, state) {
         if (state.forbidden) return reply(403, { error: "access_denied" });
         const account = getAccount(request.headers().origin);
         return account
-          ? reply(200, { role: account })
+          ? reply(200, {
+              role: account,
+              ...(state.pilotRetailer && { pilot_retailer: true }),
+            })
           : reply(401, { error: "unauthenticated" });
       }
       if (path === "/api/auth/staff/sign-in/email") {
@@ -145,6 +148,32 @@ async function mockApi(page, state) {
       }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
       if (path === "/api/admin/audit") return reply(200, state.events ?? []);
+      if (path === "/api/admin/retailer-applications")
+        return reply(200, state.applications ?? []);
+      if (
+        path === "/api/admin/retailer-applications/fixture-application/document"
+      ) {
+        state.documentReads = (state.documentReads ?? 0) + 1;
+        if (state.documentReads === 1) return reply(503, {});
+        return route.fulfill({
+          status: 200,
+          headers,
+          contentType: "image/webp",
+          path: fileURLToPath(
+            new URL(
+              "../../src/live/assets/workspace-logo-compact.webp",
+              import.meta.url,
+            ),
+          ),
+        });
+      }
+      if (
+        path === "/api/admin/retailer-applications/fixture-application/decision"
+      ) {
+        state.decision = request.postDataJSON();
+        state.applications = [];
+        return reply(200, { status: state.decision.status });
+      }
       if (path === "/api/admin/retailers")
         return reply(200, [
           {
@@ -1195,6 +1224,56 @@ for (const [width, height, size] of [
     expect(await page.evaluate(() => window.verification.resets)).toBe(1);
   });
 }
+
+test("staff privately opens a verification image and records a revision-checked review", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    pilotRetailer: true,
+    applications: [
+      {
+        id: "fixture-application",
+        shop_name: "Fixture shop",
+        legal_name: "Fixture applicant",
+        revision: "current",
+      },
+    ],
+  };
+  await mockApi(page, state);
+  await page.goto("/retailers");
+  await page.getByRole("button", { name: "Fixture shop", exact: true }).click();
+  expect(state.documentReads).toBeUndefined();
+  await expect(
+    page.getByRole("button", { name: "Approve", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "View verification image" }).click();
+  await page.getByRole("button", { name: "Retry image" }).click();
+  const picture = page.getByRole("img", {
+    name: "Verification image for Fixture shop",
+  });
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((image) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  const change = page.getByRole("button", {
+    name: "Request changes",
+    exact: true,
+  });
+  await expect(change).toBeDisabled();
+  await page
+    .getByLabel("Reason for changes or rejection")
+    .fill("Correct the shop name");
+  await change.click();
+  await expect(
+    page.getByText("No retailer applications to display"),
+  ).toBeVisible();
+  expect(state.decision).toEqual({
+    status: "changes_requested",
+    revision: "current",
+    reason: "Correct the shop name",
+  });
+});
 
 test("product rename keeps the draft through validation, conflicts and an ambiguous response", async ({
   page,

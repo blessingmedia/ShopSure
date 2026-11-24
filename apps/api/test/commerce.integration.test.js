@@ -2130,22 +2130,7 @@ test(
                   "utf8",
                 ),
               );
-              const foreignAccount = {
-                ...credentials("retailer"),
-                PROVISION_EMAIL: "another-retailer-" + suffix + "@example.com",
-              };
-              run("provision", foreignAccount);
-              peer++;
-              unusedTokens.add("catalogue-retailer");
-              const foreignSession = await login(staffPath, foreignAccount, {
-                origin: "https://operator.example",
-                captchaToken: "catalogue-retailer",
-              });
-              assert.equal(foreignSession.status, 200);
-              const foreign = foreignSession.headers
-                .getSetCookie()
-                .map((value) => value.split(";")[0])
-                .join("; ");
+              const foreign = otherCustomer.cookie;
               const catalogueApp = createApp({
                 config: {
                   ...config,
@@ -2172,6 +2157,16 @@ test(
                   },
                 });
               assert.equal((await create(otherCustomer.cookie)).status, 403);
+              await pool.query(
+                `insert into shopsure.retailer_applications(id,user_id,shop_name,legal_name,status,retailer_id,revision)
+                 values($1,$2,'Second Fixture Shop','Second Fixture Applicant','approved',$3,$4)`,
+                [
+                  randomUUID(),
+                  otherCustomer.id,
+                  accounts.retailer.PROVISION_RETAILER_ID,
+                  randomUUID(),
+                ],
+              );
               const created = await create(applicantCookie);
               assert.equal(created.status, 201);
               const product = await created.json();

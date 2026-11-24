@@ -405,14 +405,19 @@ export function createApp({
       ...(pilotCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
       ...(pilotRetailer &&
-        actor.role === "customer" && { pilot_retailer: true }),
+        (actor.role === "customer" || admins.includes(actor.role)) && {
+          pilot_retailer: true,
+        }),
     });
   });
   if (pilotRetailer) {
     registerPilotRetailer(app, { pool, identity, json, validated });
     app.get("/api/retailer/studio/access", async (c) => {
       const actor = await identity(c, ["customer", "retailer"]);
-      return c.json({ retailer_id: await requirePilotRetailer(pool, actor) });
+      return c.json({
+        retailer_id: await requirePilotRetailer(pool, actor),
+        ...(pilotCatalogue && { catalogue: true }),
+      });
     });
   }
   if (pilotCatalogue) {

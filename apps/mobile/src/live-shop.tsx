@@ -189,7 +189,11 @@ function useLiveStore(onExpired: () => void) {
     try {
       return await liveRequest<T>(...args);
     } catch (failure) {
-      revoke(failure);
+      if (!(
+        failure instanceof ApiFailure &&
+        failure.code === "retailer_approval_required"
+      ))
+        revoke(failure);
       throw failure;
     }
   }

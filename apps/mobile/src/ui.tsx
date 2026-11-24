@@ -396,12 +396,14 @@ export function Photo({
   label = "Product photograph",
   fit = "cover",
   aspectRatio,
+  headers,
 }: {
   name: string;
   height?: number;
   label?: string;
   fit?: "cover" | "contain";
   aspectRatio?: number;
+  headers?: Record<string, string>;
 }) {
   const t = useTokens();
   const [failed, setFailed] = useState(false),
@@ -410,7 +412,10 @@ export function Photo({
     <View style={{ gap: 8 }}>
       <Image
         key={attempt}
-        source={assets[name] || { uri: name }}
+        source={
+          headers ? { uri: name, headers } : assets[name] || { uri: name }
+        }
+        cachePolicy={headers ? "none" : undefined}
         style={{
           height: aspectRatio ? undefined : height,
           aspectRatio,
@@ -540,11 +545,15 @@ export function Screen({
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
             ListEmptyComponent={<>{list.empty}</>}
             ListFooterComponent={list.footer ? <>{list.footer}</> : undefined}
-            onRefresh={reload ? async () => {
-              setRefreshing(true);
-              await reload();
-              setRefreshing(false);
-            } : undefined}
+            onRefresh={
+              reload
+                ? async () => {
+                    setRefreshing(true);
+                    await reload();
+                    setRefreshing(false);
+                  }
+                : undefined
+            }
             refreshing={refreshing}
           />
         ) : (
@@ -559,16 +568,18 @@ export function Screen({
                 paddingBottom: 24,
               },
             ]}
-            refreshControl={reload ? (
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={async () => {
-                  setRefreshing(true);
-                  await reload();
-                  setRefreshing(false);
-                }}
-              />
-            ) : undefined}
+            refreshControl={
+              reload ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={async () => {
+                    setRefreshing(true);
+                    await reload();
+                    setRefreshing(false);
+                  }}
+                />
+              ) : undefined
+            }
           >
             {children}
           </ScrollView>
