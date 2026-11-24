@@ -1921,7 +1921,7 @@ test(
       );
       await t.test(
         "retailer approval keeps verification images private and preserves shopping",
-        async () => {
+        async (onboardingTest) => {
           await pool.query(
             await readFile(
               new URL("../tools/pilot-retailer.sql", import.meta.url),
@@ -2119,6 +2119,160 @@ test(
           assert.deepEqual(
             recorded.rows.map(({ action }) => action),
             ["retailer_document_viewed", "retailer_application_approved"],
+          );
+
+          await onboardingTest.test(
+            "retailer products stay private until two distinct photos are published",
+            async () => {
+              await pool.query(
+                await readFile(
+                  new URL("../tools/pilot-catalogue.sql", import.meta.url),
+                  "utf8",
+                ),
+              );
+              const foreignAccount = {
+                ...credentials("retailer"),
+                PROVISION_EMAIL: "another-retailer-" + suffix + "@example.com",
+              };
+              run("provision", foreignAccount);
+              const { cookie: foreign } = await signInCustomer(foreignAccount);
+              const catalogueApp = createApp({
+                config: {
+                  ...config,
+                  PILOT_RETAILER_ENABLED: "true",
+                  PILOT_CATALOGUE_ENABLED: "true",
+                  UPLOAD_ROOT: uploadRoot,
+                },
+                pool: runtimePool,
+                log: () => {},
+              });
+              const catalogueCall = (path, options) =>
+                request(path, { targetApp: catalogueApp, ...options });
+              const create = (cookie) =>
+                catalogueCall("/api/retailer/products", {
+                  method: "POST",
+                  cookie,
+                  body: {
+                    name: "Fixture photo product",
+                    base_minor: 600,
+                    variants: [
+                      { size: "S", stock: 1 },
+                      { size: "M", stock: 2 },
+                    ],
+                  },
+                });
+              assert.equal((await create(otherCustomer.cookie)).status, 403);
+              const created = await create(applicantCookie);
+              assert.equal(created.status, 201);
+              const product = await created.json();
+              const path = "/api/retailer/products/" + product.id;
+              const publish = (active, cookie = applicantCookie) =>
+                catalogueCall(path + "/publication", {
+                  method: "PUT",
+                  cookie,
+                  body: { active },
+                });
+              const upload = (body, cookie = applicantCookie) =>
+                catalogueCall(path + "/photo", {
+                  method: "PUT",
+                  cookie,
+                  type: "image/png",
+                  body,
+                });
+              assert.equal((await publish(true, foreign)).status, 404);
+              assert.equal((await publish(true)).status, 409);
+              assert.equal(
+                (await upload(Buffer.from("not an image"))).status,
+                415,
+              );
+              const photo = await upload(image);
+              assert.equal(photo.status, 201);
+              const first = (await photo.json()).key;
+              assert.equal((await upload(image)).status, 409);
+              assert.equal((await publish(true)).status, 409);
+              await assert.rejects(
+                runtimePool.query(
+                  "update shopsure.products set active=true,image_key=$2 where id=$1",
+                  [product.id, first],
+                ),
+                { code: "23514" },
+              );
+              const privateImage = "/media/" + first + "/thumb";
+              assert.equal((await catalogueCall(privateImage)).status, 404);
+              assert.equal(
+                (
+                  await catalogueCall(path + "/photo/" + first, {
+                    cookie: foreign,
+                  })
+                ).status,
+                404,
+              );
+              assert.equal(
+                (
+                  await catalogueCall(path + "/photo/" + first, {
+                    cookie: applicantCookie,
+                  })
+                ).status,
+                200,
+              );
+              const different = await sharp({
+                create: {
+                  width: 4,
+                  height: 4,
+                  channels: 3,
+                  background: "blue",
+                },
+              })
+                .png()
+                .toBuffer();
+              const secondUpload = await upload(different);
+              assert.equal(secondUpload.status, 201);
+              const second = (await secondUpload.json()).key;
+              const reorder = (keys, expected_keys) =>
+                catalogueCall(path + "/gallery", {
+                  method: "PUT",
+                  cookie: applicantCookie,
+                  body: { keys, expected_keys },
+                });
+              assert.equal(
+                (await reorder([second, first], [first])).status,
+                409,
+              );
+              assert.equal(
+                (await reorder([second, first], [first, second])).status,
+                200,
+              );
+              assert.equal((await publish(true)).status, 200);
+              const publicDetail = await catalogueCall(
+                "/api/catalogue/" + product.id,
+              );
+              assert.equal(publicDetail.status, 200);
+              assert.deepEqual((await publicDetail.json()).photo_keys, [
+                second,
+                first,
+              ]);
+              assert.equal((await catalogueCall(privateImage)).status, 200);
+              assert.equal(
+                (await reorder([first], [second, first])).status,
+                409,
+              );
+              const adjustStock = (expected_stock, cookie = applicantCookie) =>
+                catalogueCall(path + "/variants/" + product.variants[0].id, {
+                  method: "PUT",
+                  cookie,
+                  body: { stock: 4, expected_stock },
+                });
+              assert.equal((await adjustStock(1, foreign)).status, 409);
+              assert.equal((await adjustStock(1)).status, 200);
+              assert.equal((await adjustStock(1)).status, 409);
+              assert.equal((await publish(false)).status, 200);
+              assert.equal(
+                (await reorder([first], [second, first])).status,
+                200,
+              );
+              assert.equal((await publish(true)).status, 409);
+              assert.equal((await catalogueCall(privateImage)).status, 404);
+            },
           );
         },
       );

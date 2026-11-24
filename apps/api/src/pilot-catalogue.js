@@ -1,0 +1,270 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { audit } from "./commerce.js";
+import { transaction } from "./db.js";
+import { HttpError } from "./identity.js";
+import { requirePilotRetailer } from "./pilot-retailer.js";
+import { processImage } from "./storage.js";
+
+const stock = z.number().int().min(0).max(100000);
+const name = (max) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[^\p{Cc}]+$/u);
+const product = z
+  .strictObject({
+    name: name(120),
+    base_minor: z.number().int().min(1).max(1000000),
+    variants: z
+      .array(z.strictObject({ size: name(40).nullable(), stock }))
+      .min(1)
+      .max(16),
+  })
+  .refine(({ variants }) => {
+    const sizes = variants.map(({ size }) => size?.toLowerCase() ?? null);
+    return (
+      new Set(sizes).size === sizes.length &&
+      (!sizes.includes(null) || sizes.length === 1)
+    );
+  });
+const gallery = z
+  .strictObject({
+    keys: z.array(z.uuid()).max(6),
+    expected_keys: z.array(z.uuid()).max(6),
+  })
+  .refine(({ keys }) => new Set(keys).size === keys.length);
+const publication = z.strictObject({ active: z.boolean() });
+const stockChange = z.strictObject({ stock, expected_stock: stock });
+
+export function pilotPhotoKeys(db, productId, publicOnly = false) {
+  return db.query(
+    `select g.key from shopsure.pilot_product_photos g join shopsure.products p on p.id=g.product_id
+     where g.product_id=$1 and (not $2 or p.active) order by g.position`,
+    [productId, publicOnly],
+  );
+}
+
+export async function pilotPublicPhoto(db, key, variant) {
+  const {
+    rows: [photo],
+  } = await db.query(
+    `select case when $2='thumb' then g.thumb else g.main end as image
+     from shopsure.pilot_product_photos g join shopsure.products p on p.id=g.product_id
+     where g.key=$1 and p.active`,
+    [key, variant],
+  );
+  return photo?.image;
+}
+
+export function registerPilotCatalogue(
+  app,
+  { pool, identity, json, validated, invalidate },
+) {
+  const path = "/api/retailer/products";
+  async function seller(c) {
+    const actor = await identity(c, ["customer", "retailer"]);
+    return { ...actor, retailerId: await requirePilotRetailer(pool, actor) };
+  }
+  async function scoped(c, run) {
+    const actor = await seller(c);
+    const id = validated(z.uuid(), c.req.param("id"));
+    return withProduct(actor, id, run);
+  }
+  function withProduct(actor, id, run) {
+    return transaction(pool, async (db) => {
+      const {
+        rows: [record],
+      } = await db.query(
+        "select active from shopsure.products where id=$1 and retailer_id=$2 and pilot_catalogue for update",
+        [id, actor.retailerId],
+      );
+      if (!record) throw new HttpError(404, "product_not_found");
+      return run(db, id, actor, record);
+    });
+  }
+
+  app.get(path, async (c) => {
+    const actor = await seller(c);
+    const { rows } = await pool.query(
+      `select p.id,p.name,p.active,p.base_minor,
+         array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
+         (select json_agg(json_build_object('id',id,'size',size,'stock',stock) order by size)
+            from shopsure.variants where product_id=p.id) as variants
+       from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
+       order by p.id limit 50`,
+      [actor.retailerId],
+    );
+    return c.json(rows);
+  });
+
+  app.get(path + "/:id/photo/:key", async (c) => {
+    const actor = await seller(c);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const key = validated(z.uuid(), c.req.param("key"));
+    const {
+      rows: [photo],
+    } = await pool.query(
+      `select g.thumb from shopsure.pilot_product_photos g join shopsure.products p on p.id=g.product_id
+       where p.id=$1 and p.retailer_id=$2 and g.key=$3`,
+      [id, actor.retailerId, key],
+    );
+    if (!photo) throw new HttpError(404, "not_found");
+    return new Response(photo.thumb, {
+      headers: {
+        "Content-Type": "image/webp",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  });
+
+  app.post(path, async (c) => {
+    const actor = await seller(c);
+    const input = await json(c, product);
+    return c.json(
+      await transaction(pool, async (db) => {
+        const id = randomUUID();
+        await db.query(
+          `insert into shopsure.products(id,retailer_id,name,requires_size,base_minor,markup_minor,pilot_catalogue)
+         values($1,$2,$3,$4,$5,0,true)`,
+          [
+            id,
+            actor.retailerId,
+            input.name,
+            input.variants[0].size !== null,
+            input.base_minor,
+          ],
+        );
+        const variants = [];
+        for (const variant of input.variants) {
+          const variantId = randomUUID();
+          await db.query(
+            "insert into shopsure.variants(id,product_id,size,stock) values($1,$2,$3,$4)",
+            [variantId, id, variant.size, variant.stock],
+          );
+          variants.push({ id: variantId, ...variant });
+        }
+        await audit(db, actor.userId, "pilot_product_created", id);
+        return {
+          id,
+          name: input.name,
+          active: false,
+          variants,
+          photo_keys: [],
+        };
+      }),
+      201,
+    );
+  });
+
+  app.put(path + "/:id/photo", async (c) => {
+    const actor = await seller(c);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const scope = await pool.query(
+      "select active from shopsure.products where id=$1 and retailer_id=$2 and pilot_catalogue",
+      [id, actor.retailerId],
+    );
+    if (!scope.rowCount) throw new HttpError(404, "product_not_found");
+    if (scope.rows[0].active) throw new HttpError(409, "product_is_published");
+    if (c.req.header("x-shopsure-request") !== "1")
+      throw new HttpError(415, "image_required");
+    const { main, thumb } = await processImage(
+      Buffer.from(await c.req.arrayBuffer()),
+      c.req.header("content-type"),
+    );
+    return c.json(
+      await withProduct(actor, id, async (db, productId, owner, record) => {
+        if (record.active) throw new HttpError(409, "product_is_published");
+        const { rows } = await pilotPhotoKeys(db, productId);
+        if (rows.length >= 6) throw new HttpError(409, "photo_limit");
+        const key = randomUUID();
+        const digest = createHash("sha256").update(main).digest("hex");
+        const added = await db.query(
+          `insert into shopsure.pilot_product_photos(key,product_id,digest,position,main,thumb)
+         values($1,$2,$3,$4,$5,$6) on conflict(product_id,digest) do nothing`,
+          [key, productId, digest, rows.length + 1, main, thumb],
+        );
+        if (!added.rowCount) throw new HttpError(409, "duplicate_photo");
+        await audit(db, owner.userId, "pilot_product_photo_added", productId);
+        return { photo_keys: [...rows.map(({ key }) => key), key] };
+      }),
+      201,
+    );
+  });
+
+  app.put(path + "/:id/gallery", async (c) => {
+    const { keys, expected_keys } = await json(c, gallery);
+    return c.json(
+      await scoped(c, async (db, id, actor, record) => {
+        if (record.active) throw new HttpError(409, "product_is_published");
+        const { rows } = await pilotPhotoKeys(db, id);
+        const known = new Set(rows.map(({ key }) => key));
+        if (
+          expected_keys.length !== rows.length ||
+          expected_keys.some((key, index) => key !== rows[index].key) ||
+          keys.some((key) => !known.has(key))
+        )
+          throw new HttpError(409, "gallery_changed");
+        await db.query(
+          "delete from shopsure.pilot_product_photos where product_id=$1 and not(key=any($2::uuid[]))",
+          [id, keys],
+        );
+        await db.query(
+          `update shopsure.pilot_product_photos g set position=o.position
+         from unnest($2::uuid[]) with ordinality as o(key, position)
+         where g.product_id=$1 and g.key=o.key`,
+          [id, keys],
+        );
+        await audit(db, actor.userId, "pilot_product_gallery_changed", id);
+        return { photo_keys: keys };
+      }),
+    );
+  });
+
+  app.put(path + "/:id/publication", async (c) => {
+    const { active } = await json(c, publication);
+    const result = await scoped(c, async (db, id, actor) => {
+      const { rows: photos } = await pilotPhotoKeys(db, id);
+      if (active && photos.length < 2)
+        throw new HttpError(409, "product_needs_two_photos");
+      await db.query(
+        "update shopsure.products set active=$2,image_key=$3 where id=$1",
+        [id, active, photos[0]?.key ?? null],
+      );
+      await audit(
+        db,
+        actor.userId,
+        active ? "pilot_product_published" : "pilot_product_unpublished",
+        id,
+      );
+      return { id, active, photo_keys: photos.map(({ key }) => key) };
+    });
+    invalidate();
+    return c.json(result);
+  });
+
+  app.put(path + "/:id/variants/:variant", async (c) => {
+    const actor = await seller(c);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const variantId = validated(z.uuid(), c.req.param("variant"));
+    const input = await json(c, stockChange);
+    const result = await transaction(pool, async (db) => {
+      const {
+        rows: [variant],
+      } = await db.query(
+        `update shopsure.variants v set stock=$1 from shopsure.products p
+         where v.product_id=p.id and p.id=$2 and v.id=$3 and v.stock=$4
+           and p.retailer_id=$5 and p.pilot_catalogue returning v.id,v.size,v.stock`,
+        [input.stock, id, variantId, input.expected_stock, actor.retailerId],
+      );
+      if (!variant) throw new HttpError(409, "variant_stock_changed");
+      await audit(db, actor.userId, "pilot_product_stock_changed", id);
+      return variant;
+    });
+    invalidate();
+    return c.json(result);
+  });
+}

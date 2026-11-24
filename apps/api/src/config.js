@@ -27,6 +27,7 @@ const schema = z.object({
   PAYNOW_MODE: z.enum(["disabled", "sandbox"]).default("disabled"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PAYNOW_INTEGRATION_ID: z.string().regex(/^\d+$/).optional(),
   PAYNOW_INTEGRATION_KEY: z.string().min(1).optional(),
   PAYNOW_TEST_EMAIL: z.email().optional(),

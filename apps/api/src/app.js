@@ -35,6 +35,11 @@ import {
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
 import {
+  pilotPhotoKeys,
+  pilotPublicPhoto,
+  registerPilotCatalogue,
+} from "./pilot-catalogue.js";
+import {
   confirmPilotCheckout,
   pilotConfirmation,
   pilotDetails,
@@ -184,6 +189,8 @@ export function createApp({
     config.PILOT_CHECKOUT_ENABLED === "true";
   const pilotRetailer =
     config.NODE_ENV === "test" && config.PILOT_RETAILER_ENABLED === "true";
+  const pilotCatalogue =
+    pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -249,7 +256,9 @@ export function createApp({
       c.req.method === "PUT" &&
       (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
         (pilotRetailer &&
-          /^\/api\/retailer\/application\/document\/[^/]+$/.test(c.req.path)));
+          /^\/api\/retailer\/application\/document\/[^/]+$/.test(c.req.path)) ||
+        (pilotCatalogue &&
+          /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)));
     return (upload ? imageBody : smallBody)(c, next);
   });
 
@@ -381,6 +390,11 @@ export function createApp({
     const id = validated(z.uuid(), c.req.param("id"));
     const [product] = await search.readCatalogue({ id, limit: 1 });
     if (!product) throw new HttpError(404, "product_not_found");
+    if (pilotCatalogue) {
+      const { rows } = await pilotPhotoKeys(pool, id, true);
+      if (rows.length)
+        return c.json({ ...product, photo_keys: rows.map(({ key }) => key) });
+    }
     return c.json(product);
   });
   app.get("/api/me", async (c) => {
@@ -397,6 +411,15 @@ export function createApp({
     app.get("/api/retailer/studio/access", async (c) => {
       const actor = await identity(c, ["customer", "retailer"]);
       return c.json({ retailer_id: await requirePilotRetailer(pool, actor) });
+    });
+  }
+  if (pilotCatalogue) {
+    registerPilotCatalogue(app, {
+      pool,
+      identity,
+      json,
+      validated,
+      invalidate: search.invalidate,
     });
   }
 
@@ -944,12 +967,17 @@ export function createApp({
       z.enum(["main", "thumb"]),
       c.req.param("variant"),
     );
-    const product = await pool.query(
-      "select 1 from shopsure.products where active and image_key=$1",
-      [key],
-    );
-    if (!product.rowCount) throw new HttpError(404, "not_found");
-    const image = await storage.read(key, variant);
+    let image = pilotCatalogue
+      ? await pilotPublicPhoto(pool, key, variant)
+      : undefined;
+    if (!image) {
+      const product = await pool.query(
+        "select 1 from shopsure.products where active and image_key=$1",
+        [key],
+      );
+      if (!product.rowCount) throw new HttpError(404, "not_found");
+      image = await storage.read(key, variant);
+    }
     c.header("Content-Type", "image/webp");
     c.header("Cache-Control", "public, max-age=3600, immutable");
     c.header("Cross-Origin-Resource-Policy", "cross-origin");
