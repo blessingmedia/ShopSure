@@ -41,6 +41,10 @@ import {
   pilotOrders,
   quotePilotCheckout,
 } from "./pilot-checkout.js";
+import {
+  registerPilotRetailer,
+  requirePilotRetailer,
+} from "./pilot-retailer.js";
 import { insertProvisionedAccount } from "./provision-account.js";
 import {
   adjustSampleStock,
@@ -178,6 +182,8 @@ export function createApp({
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "disabled" &&
     config.PILOT_CHECKOUT_ENABLED === "true";
+  const pilotRetailer =
+    config.NODE_ENV === "test" && config.PILOT_RETAILER_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -241,7 +247,9 @@ export function createApp({
   app.use("/api/*", (c, next) => {
     const upload =
       c.req.method === "PUT" &&
-      /^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path);
+      (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
+        (pilotRetailer &&
+          /^\/api\/retailer\/application\/document\/[^/]+$/.test(c.req.path)));
     return (upload ? imageBody : smallBody)(c, next);
   });
 
@@ -384,6 +392,13 @@ export function createApp({
         actor.role === "customer" && { pilot_checkout: true }),
     });
   });
+  if (pilotRetailer) {
+    registerPilotRetailer(app, { pool, identity, json, validated });
+    app.get("/api/retailer/studio/access", async (c) => {
+      const actor = await identity(c, ["customer", "retailer"]);
+      return c.json({ retailer_id: await requirePilotRetailer(pool, actor) });
+    });
+  }
 
   async function staffAccount(c) {
     const workspace = staffOrigin(c);

@@ -1919,6 +1919,209 @@ test(
           );
         },
       );
+      await t.test(
+        "retailer approval keeps verification images private and preserves shopping",
+        async () => {
+          await pool.query(
+            await readFile(
+              new URL("../tools/pilot-retailer.sql", import.meta.url),
+              "utf8",
+            ),
+          );
+          const { cookie: applicantCookie } = await signInCustomer(
+            accounts.customer,
+          );
+          const retailerApp = createApp({
+            config: {
+              ...config,
+              PILOT_RETAILER_ENABLED: "true",
+              UPLOAD_ROOT: uploadRoot,
+            },
+            pool: runtimePool,
+            log: () => {},
+          });
+          const call = (path, options) =>
+            request(path, { targetApp: retailerApp, ...options });
+          const applicantPath = "/api/retailer/application";
+          const studioPath = "/api/retailer/studio/access";
+          const staffPath = "/api/admin/retailer-applications";
+          const fields = {
+            shop_name: "Fixture Shop",
+            legal_name: "Fixture Applicant",
+            adult: true,
+            consent: true,
+          };
+          const save = (body, cookie = applicantCookie) =>
+            call(applicantPath, { method: "PUT", cookie, body });
+          assert.equal(
+            (await call(studioPath, { cookie: applicantCookie })).status,
+            403,
+          );
+          assert.equal((await save({ ...fields, adult: false })).status, 400);
+          assert.equal(
+            (await save({ ...fields, status: "approved" })).status,
+            400,
+          );
+          const draftResponse = await save(fields);
+          assert.equal(draftResponse.status, 200);
+          const draft = await draftResponse.json();
+          assert.equal(draft.status, "draft");
+          assert.equal((await save(fields)).status, 409);
+          const submit = (revision) =>
+            call(applicantPath + "/submit", {
+              method: "POST",
+              cookie: applicantCookie,
+              body: { revision },
+            });
+          assert.equal((await submit(draft.revision)).status, 409);
+          const uploadVerification = (
+            revision,
+            body,
+            cookie = applicantCookie,
+          ) =>
+            call(applicantPath + "/document/" + revision, {
+              method: "PUT",
+              cookie,
+              type: "image/png",
+              body,
+            });
+          assert.equal(
+            (
+              await uploadVerification(
+                draft.revision,
+                Buffer.from("invalid image"),
+              )
+            ).status,
+            415,
+          );
+          assert.equal(
+            (
+              await uploadVerification(
+                draft.revision,
+                image,
+                otherCustomer.cookie,
+              )
+            ).status,
+            409,
+          );
+          const uploadResponse = await uploadVerification(
+            draft.revision,
+            image,
+          );
+          assert.equal(uploadResponse.status, 200);
+          const withDocument = await uploadResponse.json();
+          assert.equal(withDocument.has_document, true);
+          assert.equal(withDocument.verification_image, undefined);
+          const submittedResponse = await submit(withDocument.revision);
+          assert.equal(submittedResponse.status, 200);
+          const submitted = await submittedResponse.json();
+          assert.equal((await submit(withDocument.revision)).status, 409);
+
+          const docPath = staffPath + "/" + draft.id + "/document";
+          const choice = (status, revision, reason) =>
+            call(staffPath + "/" + draft.id + "/decision", {
+              method: "POST",
+              cookie: admin,
+              body: { status, revision, ...(reason && { reason }) },
+            });
+          assert.equal(
+            (await call(docPath, { cookie: otherCustomer.cookie })).status,
+            403,
+          );
+          assert.equal(
+            (await call("/media/" + draft.id + "/main")).status,
+            404,
+          );
+          const document = await call(docPath, { cookie: admin });
+          assert.equal(document.status, 200);
+          assert.equal(
+            document.headers.get("cache-control"),
+            "private, no-store",
+          );
+          const meta = await sharp(
+            Buffer.from(await document.arrayBuffer()),
+          ).metadata();
+          assert.equal(meta.format, "webp");
+          assert.equal(
+            (
+              await call(staffPath, { cookie: admin }).then((r) => r.json())
+            ).find(({ id }) => id === draft.id).status,
+            "submitted",
+          );
+          assert.equal(
+            await call(applicantPath, { cookie: otherCustomer.cookie }).then(
+              (r) => r.json(),
+            ),
+            null,
+          );
+          const requested = await choice(
+            "changes_requested",
+            submitted.revision,
+            "Correct your shop name",
+          );
+          assert.equal(requested.status, 200);
+          assert.equal((await call(docPath, { cookie: admin })).status, 404);
+          const changes = await requested.json();
+          const corrected = await save({
+            ...fields,
+            shop_name: "Corrected Fixture Shop",
+            revision: changes.revision,
+          });
+          assert.equal(corrected.status, 200);
+          const resubmitted = await submit((await corrected.json()).revision);
+          assert.equal(resubmitted.status, 200);
+          const current = (await resubmitted.json()).revision;
+          const verdicts = await Promise.all([
+            choice("approved", current),
+            choice("approved", current),
+          ]);
+          assert.deepEqual(
+            verdicts.map(({ status }) => status).sort(),
+            [200, 409],
+          );
+          const approved = await verdicts
+            .find(({ status }) => status === 200)
+            .json();
+          assert.equal(approved.has_document, false);
+          assert.deepEqual(
+            await call(studioPath, { cookie: applicantCookie }).then((r) =>
+              r.json(),
+            ),
+            { retailer_id: approved.retailer_id },
+          );
+          assert.equal(
+            (await call(studioPath, { cookie: otherCustomer.cookie })).status,
+            403,
+          );
+          assert.deepEqual(
+            await call("/api/me", { cookie: applicantCookie }).then((r) =>
+              r.json(),
+            ),
+            { role: "customer" },
+          );
+          assert.equal(
+            (await call("/api/cart", { cookie: applicantCookie })).status,
+            200,
+          );
+          assert.equal((await call(docPath, { cookie: admin })).status, 404);
+          assert.deepEqual(
+            (
+              await runtimePool.query(
+                "select id from shopsure.retailer_applications",
+              )
+            ).rows,
+            [],
+          );
+          const recorded = await pool.query(
+            "select action from shopsure.audit where subject_id=$1 and action in ('retailer_document_viewed','retailer_application_approved') order by id",
+            [draft.id],
+          );
+          assert.deepEqual(
+            recorded.rows.map(({ action }) => action),
+            ["retailer_document_viewed", "retailer_application_approved"],
+          );
+        },
+      );
     }
   },
 );

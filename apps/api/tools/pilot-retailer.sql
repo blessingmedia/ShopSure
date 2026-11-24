@@ -1,0 +1,38 @@
+-- Isolated retailer onboarding candidate. Apply after runtime-role.sql.
+begin;
+
+create table shopsure.retailer_applications (
+  id uuid primary key,
+  user_id text not null unique references shopsure_auth."user"(id),
+  shop_name text not null,
+  legal_name text not null,
+  status text not null default 'draft'
+    check (status in ('draft','submitted','changes_requested','rejected','approved')),
+  verification_image bytea check (octet_length(verification_image) between 1 and 5242880),
+  reason text,
+  retailer_id uuid unique references shopsure.retailers(id),
+  revision uuid not null,
+  consent_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((status = 'approved') = (retailer_id is not null))
+);
+create index retailer_applications_review_idx
+  on shopsure.retailer_applications(updated_at, id) where status='submitted';
+
+alter table shopsure.retailer_applications enable row level security;
+alter table shopsure.retailer_applications force row level security;
+create policy applicant_owns_record on shopsure.retailer_applications to shopsure_runtime
+  using (user_id = nullif(current_setting('shopsure.applicant_id', true), ''))
+  with check (user_id = nullif(current_setting('shopsure.applicant_id', true), ''));
+create policy staff_reviews_record on shopsure.retailer_applications to shopsure_runtime
+  using (exists (
+    select 1 from shopsure.memberships m where m.role in ('admin','superadmin')
+      and m.user_id = nullif(current_setting('shopsure.onboarding_reviewer_id', true), '')
+  ));
+
+grant select, insert on shopsure.retailer_applications to shopsure_runtime;
+grant update (shop_name, legal_name, status, verification_image, reason, retailer_id,
+  revision, consent_at, updated_at) on shopsure.retailer_applications to shopsure_runtime;
+grant insert (id, display_name) on shopsure.retailers to shopsure_runtime;
+
+commit;
