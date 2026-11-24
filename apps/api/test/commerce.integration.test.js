@@ -432,11 +432,11 @@ test(
         .status,
       400,
     );
-    const profile = await saveCustomerName(customer, {
+    const customerProfile = await saveCustomerName(customer, {
       name: "  Customer profile fixture  ",
     });
-    assert.equal(profile.status, 200);
-    assert.deepEqual(await profile.json(), {
+    assert.equal(customerProfile.status, 200);
+    assert.deepEqual(await customerProfile.json(), {
       name: "Customer profile fixture",
     });
     const identityProfile = await request("/api/auth/get-session", {
