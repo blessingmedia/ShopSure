@@ -75,7 +75,8 @@ async function mockApi(page, state) {
     (url) => url.pathname.startsWith("/api/"),
     async (route) => {
       const request = route.request();
-      const path = new URL(request.url()).pathname;
+      const url = new URL(request.url());
+      const path = url.pathname;
       const headers = {
         "access-control-allow-origin": request.headers().origin,
         "access-control-allow-credentials": "true",
@@ -144,7 +145,22 @@ async function mockApi(page, state) {
         return reply(200, { ok: true });
       }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
-      if (path === "/api/admin/audit") return reply(200, state.events ?? []);
+      if (path === "/api/admin/audit") {
+        const filters = Object.fromEntries(url.searchParams);
+        (state.auditReads ??= []).push(filters);
+        return reply(
+          200,
+          (state.events ?? [])
+            .filter(
+              (event) =>
+                (!filters.action || event.action === filters.action) &&
+                (!filters.subject || event.subject_id === filters.subject) &&
+                (!filters.actor || event.actor_id === filters.actor) &&
+                (!filters.before || BigInt(event.id) < BigInt(filters.before)),
+            )
+            .slice(0, Number(filters.limit ?? 100)),
+        );
+      }
       if (path === "/api/admin/retailers")
         return reply(200, [
           {
@@ -1506,4 +1522,100 @@ test("staff can find demo orders by reference, product and stage", async ({
   }
   expect(state.demoReads).toBe(1);
   expect(state.demoAction).toBeUndefined();
+});
+
+test("Control audit browser uses exact server filters and bigint page cursors", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const subject = "00000000-0000-4000-8000-000000009999";
+  const actor = "staff-fixture-actor";
+  const state = {
+    account: control ? "superadmin" : "admin",
+    events: [
+      {
+        id: "9007199254741008",
+        action: "demo_order_packed",
+        subject_id: subject,
+        actor_id: "other-fixture-actor",
+        occurred_at: "2026-11-23T09:00:00Z",
+      },
+      ...Array.from({ length: 8 }, (_, index) => ({
+        id: String(9007199254741007n - BigInt(index)),
+        action: "demo_order_packed",
+        subject_id: subject,
+        actor_id: actor,
+        occurred_at: "2026-11-23T08:00:00Z",
+      })),
+    ],
+  };
+  await mockApi(page, state);
+  await page.addInitScript(() =>
+    localStorage.setItem("shopsure-ui-theme", "dark"),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/audit");
+  if (!control) {
+    await expect(
+      page.getByRole("heading", { name: "Page not found", level: 1 }),
+    ).toBeVisible();
+    expect(state.auditReads).toBeUndefined();
+    return;
+  }
+
+  const action = page.getByLabel("Exact audit action");
+  const apply = page.getByRole("button", { name: "Apply filters" });
+  const next = page.getByRole("button", { name: "Next page" });
+  const previous = page.getByRole("button", { name: "Previous page" });
+  const articles = page.getByRole("article");
+  await expect(articles).toHaveCount(6);
+  expect(state.auditReads).toEqual([{ limit: "7" }]);
+  await expect(
+    page.getByText("other-fixture-actor", { exact: true }).last(),
+  ).toBeVisible();
+
+  await action.fill("INVALID ACTION");
+  await apply.click();
+  expect(state.auditReads).toHaveLength(1);
+  await action.fill("demo_order_packed");
+  await page.getByLabel("Exact subject reference").fill(subject);
+  await page.getByLabel("Exact actor reference").fill(actor);
+  await action.press("Enter");
+  await expect(
+    page.getByText("other-fixture-actor", { exact: true }),
+  ).toHaveCount(0);
+  const filters = { limit: "7", action: "demo_order_packed", subject, actor };
+  expect(state.auditReads.at(-1)).toEqual(filters);
+  const audit = await new AxeBuilder({ page })
+    .include('form:has(input[name="action"])')
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(audit.violations).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await page.screenshot({
+      path: info.outputPath("audit-filters.png"),
+      animations: "disabled",
+    });
+  }
+
+  await next.click();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(articles).toHaveCount(2);
+  await expect(next).toBeDisabled();
+  expect(state.auditReads.at(-1)).toEqual({
+    ...filters,
+    before: "9007199254741002",
+  });
+  await previous.click();
+  await expect(articles).toHaveCount(6);
+  expect(state.auditReads.at(-1)).toEqual(filters);
+
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(action).toHaveValue("");
+  await expect(
+    page.getByText("other-fixture-actor", { exact: true }).last(),
+  ).toBeVisible();
+  expect(state.auditReads.at(-1)).toEqual({ limit: "7" });
+  await page.goto("/");
+  await expect.poll(() => state.auditReads.at(-1)).toEqual({});
 });

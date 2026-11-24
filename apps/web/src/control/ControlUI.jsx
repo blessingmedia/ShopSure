@@ -233,6 +233,7 @@ export function RecordList({
   label = "Records",
   emptyAction,
   tableClassName = "",
+  paginate = true,
 }) {
   const [page, setPage] = useState(0),
     [sorting, setSorting] = useState([]);
@@ -265,7 +266,9 @@ export function RecordList({
       })),
     [columns, selected, onSelect],
   );
-  const data = rows.slice(safePage * size, (safePage + 1) * size);
+  const data = paginate
+    ? rows.slice(safePage * size, (safePage + 1) * size)
+    : rows;
   const table = useTable({
     features: dataGridFeatures,
     columns: gridColumns,
@@ -324,33 +327,35 @@ export function RecordList({
           </article>
         ))}
       </div>
-      <div className="ct-pagination">
-        <span>
-          {safePage * size + 1}–{Math.min((safePage + 1) * size, rows.length)}{" "}
-          of {rows.length}
-        </span>
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!safePage}
-            onClick={() => setPage(safePage - 1)}
-          >
-            Previous
-          </Button>
+      {paginate && (
+        <div className="ct-pagination">
           <span>
-            {safePage + 1} / {Math.ceil(rows.length / size)}
+            {safePage * size + 1}–{Math.min((safePage + 1) * size, rows.length)}{" "}
+            of {rows.length}
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={(safePage + 1) * size >= rows.length}
-            onClick={() => setPage(safePage + 1)}
-          >
-            Next
-          </Button>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!safePage}
+              onClick={() => setPage(safePage - 1)}
+            >
+              Previous
+            </Button>
+            <span>
+              {safePage + 1} / {Math.ceil(rows.length / size)}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={(safePage + 1) * size >= rows.length}
+              onClick={() => setPage(safePage + 1)}
+            >
+              Next
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }
