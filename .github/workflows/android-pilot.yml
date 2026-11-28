@@ -43,6 +43,11 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
           df -h .
       - run: npm ci
+      - name: Verify actual pilot identity provisioning
+        env:
+          PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash .github/scripts/android-pilot-smoke.sh --prepare
       - name: Install the Android toolchain
         run: |
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"

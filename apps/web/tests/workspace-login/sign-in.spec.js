@@ -97,6 +97,7 @@ async function mockApi(page, state) {
               role: account,
               ...(state.pilotRetailer && { pilot_retailer: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
+              ...(state.pilotListings && { pilot_catalogue: true }),
             })
           : reply(401, { error: "unauthenticated" });
       }
@@ -148,6 +149,19 @@ async function mockApi(page, state) {
         return reply(200, { ok: true });
       }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
+      if (path === "/api/admin/pilot-products" && state.pilotListings)
+        return reply(200, state.pilotListings);
+      if (
+        path === "/api/admin/pilot-products/fixture-listing/moderation" &&
+        state.pilotListings
+      ) {
+        const { blocked, expected_active } = request.postDataJSON();
+        const row = state.pilotListings[0];
+        if (row.active !== expected_active)
+          return reply(409, { code: "pilot_product_changed" });
+        Object.assign(row, { blocked, active: false });
+        return reply(200, row);
+      }
       if (path === "/api/pilot/centres" && state.centres) {
         if (request.method() === "GET")
           return reply(200, { centres: state.centres });
@@ -1474,6 +1488,53 @@ test("staff can create and edit a centre and sees why an assigned centre stays o
   await expect(page.getByRole("alert")).toContainText(
     "active assignment or order",
   );
+});
+
+test("staff withdraws a pilot listing and restores it as draft", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    pilotListings: [
+      {
+        id: "fixture-listing",
+        name: "Fixture listing",
+        retailer: "Fixture shop",
+        active: true,
+        blocked: false,
+      },
+      {
+        id: "other-listing",
+        name: "Other listing",
+        retailer: "Fixture shop",
+        active: true,
+        blocked: false,
+      },
+    ],
+  };
+  await mockApi(page, state);
+  await page.goto("/catalogue");
+  await page
+    .getByRole("button", { name: "Fixture listing", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Withdraw listing", exact: true })
+    .click();
+  await expect(
+    page.getByRole("cell", { name: "Withdrawn", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "Published", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Fixture listing", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Restore as draft", exact: true })
+    .click();
+  await expect(
+    page.getByRole("cell", { name: "Draft", exact: true }),
+  ).toBeVisible();
 });
 
 test.describe("pilot fulfilment workspace", () => {

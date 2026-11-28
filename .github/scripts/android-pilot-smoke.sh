@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-apk=$1
 [[ "${GITHUB_ACTIONS:-}" == true && "${PILOT_PG_PORT:-}" =~ ^[0-9]+$ && "${PILOT_PG_CONTAINER:-}" =~ ^[a-f0-9]+$ ]]
-scratch=$(mktemp -d "$RUNNER_TEMP/shopsure-pilot.XXXXXX")
+scratch="$RUNNER_TEMP/shopsure-pilot"
 adb="$ANDROID_HOME/platform-tools/adb"
 package=com.shopsure.pilotci
 component="$package/.MainActivity"
@@ -14,30 +13,46 @@ psql() {
 export NODE_ENV=test PAYNOW_MODE=disabled AUTH_ALLOW_SIGNUP=false
 export PILOT_CHECKOUT_ENABLED=true PILOT_RETAILER_ENABLED=true PILOT_CATALOGUE_ENABLED=true
 export BETTER_AUTH_URL=http://127.0.0.1:38417 UPLOAD_ROOT="$scratch"
-export BETTER_AUTH_SECRET="$(openssl rand -hex 48)"
-export DATABASE_URL="postgres://postgres:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
-[[ "$(psql -Atc 'show server_version_num')" == 180007 ]]
-node apps/api/src/migrate.js
-SHOPSURE_DEMO_SEED=true node apps/api/src/seed.js
-for schema in runtime-role pilot-checkout pilot-fulfilment pilot-retailer pilot-catalogue; do
-  psql -q -f - < "apps/api/tools/$schema.sql"
-done
-psql -qc "create role shopsure_pilot_ci login in role shopsure_runtime password 'fixture-only'"
-centre="$(psql -Atc 'select id from shopsure.pickup_sites order by id limit 1')"
-export PROVISION_PASSWORD="$(openssl rand -hex 20)"
-for role in customer deliverer pickup_operator; do
+if [[ "$1" == "--prepare" ]]; then
+  mkdir -m 700 "$scratch"
+  export BETTER_AUTH_SECRET="$(openssl rand -hex 48)"
+  export DATABASE_URL="postgres://postgres:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
+  [[ "$(psql -Atc 'show server_version_num')" == 180007 ]]
+  node apps/api/src/migrate.js
+  SHOPSURE_DEMO_SEED=true node apps/api/src/seed.js
+  for schema in runtime-role pilot-checkout pilot-fulfilment pilot-retailer pilot-catalogue; do
+    psql -q -f - < "apps/api/tools/$schema.sql"
+  done
+  psql -qc "create role shopsure_pilot_ci login in role shopsure_runtime password 'fixture-only'"
+  centre="$(psql -Atc 'select id from shopsure.pickup_sites order by id limit 1')"
+  export PROVISION_PASSWORD="$(openssl rand -hex 20)"
+  for role in customer deliverer pickup_operator; do
+    (
+      unset PROVISION_PICKUP_SITE_ID
+      if [[ "$role" == pickup_operator ]]; then export PROVISION_PICKUP_SITE_ID="$centre"; fi
+      PROVISION_NAME="CI $role" PROVISION_ROLE="$role" \
+        PROVISION_EMAIL="$role@example.invalid" node apps/api/src/provision.js
+    )
+  done
+  [[ "$(psql -Atc "select count(*) from shopsure.memberships m
+    join shopsure_auth.\"user\" u on u.id=m.user_id
+    where (u.email='customer@example.invalid' and m.role='customer' and m.pickup_site_id is null)
+       or (u.email='deliverer@example.invalid' and m.role='deliverer' and m.pickup_site_id is null)
+       or (u.email='pickup_operator@example.invalid' and m.role='pickup_operator' and m.pickup_site_id='$centre')")" == 3 ]]
   (
-    unset PROVISION_PICKUP_SITE_ID
-    if [[ "$role" == pickup_operator ]]; then export PROVISION_PICKUP_SITE_ID="$centre"; fi
-    PROVISION_NAME="CI $role" PROVISION_ROLE="$role" \
-      PROVISION_EMAIL="$role@example.invalid" node apps/api/src/provision.js
+    umask 077
+    printf '%s\n%s\n' "$BETTER_AUTH_SECRET" "$PROVISION_PASSWORD" > "$scratch/credentials"
   )
-done
-[[ "$(psql -Atc "select count(*) from shopsure.memberships m
-  join shopsure_auth.\"user\" u on u.id=m.user_id
-  where (u.email='customer@example.invalid' and m.role='customer' and m.pickup_site_id is null)
-     or (u.email='deliverer@example.invalid' and m.role='deliverer' and m.pickup_site_id is null)
-     or (u.email='pickup_operator@example.invalid' and m.role='pickup_operator' and m.pickup_site_id='$centre')")" == 3 ]]
+  echo "Verified three pilot fixture memberships on PostgreSQL 18.7."
+  exit 0
+fi
+
+apk=$1
+{
+  read -r BETTER_AUTH_SECRET
+  read -r PROVISION_PASSWORD
+} < "$scratch/credentials"
+export BETTER_AUTH_SECRET
 export DATABASE_URL="postgres://shopsure_pilot_ci:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
 node --input-type=module - > "$scratch/api.log" 2>&1 <<'JS' &
 import { serve } from "@hono/node-server";
