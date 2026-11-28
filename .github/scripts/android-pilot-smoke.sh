@@ -98,6 +98,8 @@ if ! timeout 300 bash -c '
   exit 1
 fi
 "$adb" shell input keyevent 82
+# This fresh CI emulator uses no Google account. Keep its first-run setup out of the smoke test.
+"$adb" shell am force-stop com.google.android.googlesdksetup
 "$adb" reverse tcp:38417 tcp:38417
 "$adb" install "$apk"
 "$adb" shell am start -W -n "$component"
