@@ -40,6 +40,14 @@ const detail =
 
 function onboarding(pool, actor, run) {
   return transaction(pool, async (db) => {
+    if (actor.role !== "customer") {
+      const { rowCount } = await db.query(
+        `select 1 from shopsure.memberships where user_id=$1 and role=$2
+         and ($2 <> 'retailer' or retailer_id=$3::uuid) for share`,
+        [actor.userId, actor.role, actor.retailerId ?? null],
+      );
+      if (!rowCount) throw new HttpError(403, "access_denied");
+    }
     const setting =
       actor.role === "customer"
         ? "shopsure.applicant_id"

@@ -3075,6 +3075,14 @@ test(
                         403,
                       );
                       assert.equal((await publish(true)).status, 403);
+                      assert.equal(
+                        (
+                          await catalogueCall(path + "/photo/" + first, {
+                            cookie: applicantCookie,
+                          })
+                        ).status,
+                        403,
+                      );
                       const assertWithdrawn = async () => {
                         assert.equal(
                           (await catalogueCall(`/api/catalogue/${product.id}`))

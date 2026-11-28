@@ -103,29 +103,36 @@ export function registerPilotCatalogue(
   }
 
   app.get(path, async (c) => {
-    const actor = await seller(c);
-    const { rows } = await pool.query(
-      `select p.id,p.name,p.active,p.base_minor,
+    const actor = await identity(c, ["customer", "retailer"]);
+    return withPilotRetailer(pool, actor, async (db, retailerId) => {
+      const { rows } = await db.query(
+        `select p.id,p.name,p.active,p.base_minor,
          array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
          (select json_agg(json_build_object('id',id,'size',size,'colour',colour,'stock',stock) order by size,colour,id)
             from shopsure.variants where product_id=p.id) as variants
        from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
        order by p.id limit 50`,
-      [actor.retailerId],
-    );
-    return c.json(rows);
+        [retailerId],
+      );
+      return c.json(rows);
+    });
   });
 
   app.get(path + "/:id/photo/:key", async (c) => {
-    const actor = await seller(c);
+    const actor = await identity(c, ["customer", "retailer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     const key = validated(z.uuid(), c.req.param("key"));
-    const {
-      rows: [photo],
-    } = await pool.query(
-      `select g.thumb from shopsure.pilot_product_photos g join shopsure.products p on p.id=g.product_id
+    const photo = await withPilotRetailer(
+      pool,
+      actor,
+      async (db, retailerId) => {
+        const { rows } = await db.query(
+          `select g.thumb from shopsure.pilot_product_photos g join shopsure.products p on p.id=g.product_id
        where p.id=$1 and p.retailer_id=$2 and g.key=$3`,
-      [id, actor.retailerId, key],
+          [id, retailerId, key],
+        );
+        return rows[0];
+      },
     );
     if (!photo) throw new HttpError(404, "not_found");
     return new Response(photo.thumb, {
