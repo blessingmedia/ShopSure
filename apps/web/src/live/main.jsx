@@ -1626,7 +1626,10 @@ function AuditDirectory({ version }) {
     setFilters(
       Object.fromEntries(
         [...fields]
-          .map(([name, value]) => [name, value.trim()])
+          .map(([name, value]) => [
+            name,
+            name === "since" && value ? value + "T00:00:00Z" : value.trim(),
+          ])
           .filter(([, value]) => value),
       ),
     );
@@ -1661,6 +1664,10 @@ function AuditDirectory({ version }) {
           <label className="grid gap-2 text-sm">
             Exact actor reference
             <Input name="actor" maxLength={128} />
+          </label>
+          <label className="grid gap-2 text-sm">
+            From date (UTC)
+            <Input name="since" type="date" max="9999-12-31" />
           </label>
         </div>
         <div className="flex flex-wrap gap-2">

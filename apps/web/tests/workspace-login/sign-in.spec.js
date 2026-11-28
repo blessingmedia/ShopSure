@@ -1996,7 +1996,16 @@ test("Control audit browser uses exact server filters and bigint page cursors", 
   await expect(
     page.getByText("other-fixture-actor", { exact: true }),
   ).toHaveCount(0);
-  const filters = { limit: "7", action: "demo_order_packed", subject, actor };
+  await page.getByLabel("From date (UTC)").fill("2026-11-24");
+  await apply.click();
+  const filters = {
+    limit: "7",
+    action: "demo_order_packed",
+    subject,
+    actor,
+    since: "2026-11-24T00:00:00Z",
+  };
+  await expect.poll(() => state.auditReads.at(-1)).toEqual(filters);
   expect(state.auditReads.at(-1)).toEqual(filters);
   const audit = await new AxeBuilder({ page })
     .include('form:has(input[name="action"])')
