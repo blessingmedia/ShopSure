@@ -87,6 +87,8 @@ test(
                c.relrowsecurity and c.relforcerowsecurity as cart_rls_enforced,
                has_table_privilege('shopsure.cart_items', 'TRUNCATE') as can_truncate_cart,
                has_table_privilege('shopsure.audit', 'UPDATE, DELETE, TRUNCATE') as can_edit_audit,
+               has_column_privilege('shopsure.audit', 'occurred_at', 'INSERT') as can_set_audit_time,
+               has_column_privilege('shopsure.memberships', 'user_id', 'UPDATE') as can_move_membership,
                has_table_privilege('shopsure_migrations.applied', 'INSERT, UPDATE, DELETE') as can_edit_ledger
           from pg_roles cross join pg_class c
           where rolname = current_user and c.oid = 'shopsure.cart_items'::regclass`,
@@ -101,6 +103,8 @@ test(
         cart_rls_enforced: true,
         can_truncate_cart: false,
         can_edit_audit: false,
+        can_set_audit_time: false,
+        can_move_membership: false,
         can_edit_ledger: false,
       });
     }
