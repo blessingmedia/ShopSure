@@ -304,6 +304,15 @@ export async function fulfill(pool, identity, orderId, action, code, secret) {
   const { role, from, to } = actions[action];
   if (identity.role !== role) throw new HttpError(403, "access_denied");
   return transaction(pool, async (db) => {
+    const { rowCount: authorized } = await db.query(
+      `select 1 from shopsure.memberships
+       where user_id=$1 and role=$2
+         and retailer_id is not distinct from $3::uuid
+         and pickup_site_id is not distinct from $4::uuid
+       for share`,
+      [identity.userId, role, identity.retailerId, identity.pickupSiteId],
+    );
+    if (!authorized) throw new HttpError(403, "access_denied");
     const {
       rows: [order],
     } = await db.query(
