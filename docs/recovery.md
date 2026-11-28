@@ -14,3 +14,5 @@ Keep an offline or password-manager copy of the Restic password. Losing every co
 4. Record explicit approval before applying any production migration or privilege change. Confirm production revision, readiness and authorized workflows after cutover. For an application rollback, use the recorded compatible image and retain orders and audit data. A data restore follows the separately approved recovery procedure.
 
 The 18 December backup target falls after the 15 December pilot. Schema-dependent acceptance requires earlier recovery approval or an authorized isolated pilot.
+
+The [PostgreSQL 18.7 CI rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/46192483657) restored a synthetic schema-007 dump, matched its migration ledger and catalogue fixture, and passed the restricted-runtime suite on the restore. DR-195 still requires a separately stored production backup and an authorized restore from that backup.
