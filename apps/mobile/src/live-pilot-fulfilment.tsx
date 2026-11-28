@@ -65,7 +65,8 @@ export function LivePilotStaffWorkspace({
   const writing = useRef(false);
 
   function sessionExpired(failure: unknown) {
-    if (failure instanceof ApiFailure && failure.status === 401) onExpired();
+    if (failure instanceof ApiFailure && [401, 403].includes(failure.status))
+      onExpired();
   }
 
   async function refresh() {
