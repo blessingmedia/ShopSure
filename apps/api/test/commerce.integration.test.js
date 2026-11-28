@@ -2593,7 +2593,7 @@ test(
             (
               await uploadVerification(
                 draft.revision,
-                image,
+                Buffer.from("invalid image"),
                 otherCustomer.cookie,
               )
             ).status,

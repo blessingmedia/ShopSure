@@ -116,6 +116,14 @@ export function registerPilotRetailer(
     const current = validated(z.uuid(), c.req.param("revision"));
     if (c.req.header("x-shopsure-request") !== "1")
       throw new HttpError(415, "image_required");
+    const draft = await onboarding(pool, actor, (db) =>
+      db.query(
+        `select 1 from shopsure.retailer_applications
+         where user_id=$1 and revision=$2 and ${editable}`,
+        [actor.userId, current],
+      ),
+    );
+    if (!draft.rowCount) throw new HttpError(409, "application_changed");
     const { main } = await processImage(
       Buffer.from(await c.req.arrayBuffer()),
       c.req.header("content-type"),
