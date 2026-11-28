@@ -122,7 +122,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
         setQuote(undefined);
       setError(
         outcomeUnknown
-          ? "Order confirmation could not be checked. Retry to check the same order."
+          ? "Order confirmation could not be checked. Retry to check the same order or view your orders."
           : (messages[apiFailure?.code ?? ""] ??
               "Checkout could not be completed. Please retry."),
       );
@@ -268,6 +268,14 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
             }
             disabled={pending || (!quote && !canQuote)}
             onPress={() => void submit()}
+          />
+        )}
+        {unknown && (
+          <Button
+            title="View orders"
+            variant="secondary"
+            disabled={pending}
+            onPress={() => router.push("/orders")}
           />
         )}
         {quote && !receipt && !unknown && (

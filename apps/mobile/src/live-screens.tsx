@@ -468,6 +468,13 @@ export function LiveBag() {
       <BagNotice />
       {!lines && !shop.bag.error && <Skeleton />}
       {lines && lines.length === 0 && <EmptyBag live />}
+      {shop.pilotCheckout && lines?.length === 0 && !hasError && (
+        <Button
+          title="View orders"
+          variant="secondary"
+          onPress={() => router.push("/orders")}
+        />
+      )}
       {lines && !hasError && (
         <Button
           title="Refresh bag"

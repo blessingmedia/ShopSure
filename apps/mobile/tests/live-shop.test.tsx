@@ -392,6 +392,8 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
     await screen.findByText(/Order confirmation could not be checked/),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "View orders" }));
+  expect(router.push).toHaveBeenCalledWith("/orders");
   await fireEvent.press(
     screen.getByRole("button", { name: "Retry confirmation" }),
   );
@@ -403,6 +405,23 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
     idempotency_key: "quote",
   });
   expect(confirmationBodies[0]).not.toHaveProperty("total_minor");
+});
+
+it("offers order history from an empty pilot bag after restart", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveBag />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "View orders" }),
+  );
+  expect(router.push).toHaveBeenCalledWith("/orders");
 });
 
 it("opens an owned draft and keeps publication disabled until two photos are present", async () => {
