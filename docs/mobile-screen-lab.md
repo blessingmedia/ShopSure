@@ -23,6 +23,10 @@ npm run test:screen-lab -w @shopsure/mobile
 
 Stop the manual server before running Playwright: the suite owns port 8082. One Chromium worker, 320/360/393/412 CSS-pixel mobile viewports. Screenshots and failure traces in apps/mobile/test-results-screen-lab. Test output is ignored by Git. The branch-only Mobile Screen Lab workflow runs the same checks and uploads screenshot artifacts.
 
+## Hosted evidence
+
+The first browser workflow passed native tests/export and Chromium installation, but failed before rendering because npm reported a successful optional installation without resolving react-native-web. The setup now removes inherited workspace filters, targets the repository root, retains the existing lockfile, and verifies package resolution immediately. The normal CI for be3ae41 passed. The corrected browser run is a new verification gate, not a claimed pass.
+
 ## Inventory and acceptance backlog
 
 | Area | Existing routes | Important states |

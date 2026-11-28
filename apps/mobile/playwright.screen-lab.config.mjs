@@ -27,6 +27,8 @@ export default defineConfig({
     cwd: root,
     url: "http://127.0.0.1:8082/screen-lab",
     timeout: 180000,
+    stdout: "pipe",
+    stderr: "pipe",
     reuseExistingServer: false,
     env: { CI: "1", BROWSER: "none" },
   },
