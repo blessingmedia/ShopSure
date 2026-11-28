@@ -316,6 +316,10 @@ export function withPilotRetailer(pool, actor, run) {
       [retailerId ?? null],
     );
     if (!rowCount) throw new HttpError(403, "retailer_approval_required");
+    await db.query(
+      "select set_config('shopsure.studio_retailer_id', $1, true)",
+      [retailerId],
+    );
     return run(db, retailerId);
   });
 }

@@ -2818,6 +2818,26 @@ test(
                 { code: "23514" },
               );
               const privateImage = "/media/" + first + "/thumb";
+              if (rehearseRuntimeRole) {
+                assert.equal(
+                  (
+                    await runtimePool.query(
+                      "select thumb from shopsure.pilot_product_photos where key=$1",
+                      [first],
+                    )
+                  ).rowCount,
+                  0,
+                );
+                assert.equal(
+                  (
+                    await runtimePool.query(
+                      "update shopsure.pilot_product_photos set position=2 where key=$1",
+                      [first],
+                    )
+                  ).rowCount,
+                  0,
+                );
+              }
               const draftMedia = await catalogueCall(privateImage);
               assert.equal(draftMedia.status, 404, await draftMedia.text());
               assert.equal(
