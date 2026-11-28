@@ -10,7 +10,10 @@
     "export:android": "expo export --platform android",
     "doctor": "npx expo-doctor",
     "test": "jest --runInBand",
-    "lint": "node scripts/check-native.mjs"
+    "lint": "node scripts/check-native.mjs",
+    "setup:screen-lab": "node scripts/screen-lab.mjs setup",
+    "screen-lab": "node scripts/screen-lab.mjs start",
+    "test:screen-lab": "playwright test --config playwright.screen-lab.config.mjs"
   },
   "dependencies": {
     "@better-auth/expo": "1.7.26",

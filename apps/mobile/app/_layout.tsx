@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { View, AccessibilityInfo, Alert } from "react-native";
+import { View, AccessibilityInfo, Alert, Platform } from "react-native";
 import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
 import { DemoProvider, repository } from "../src/state";
@@ -121,6 +121,9 @@ function Routes({
             contentStyle: { backgroundColor: t.background },
           }}
         >
+          <Stack.Protected guard={!live && __DEV__ && Platform.OS === "web" && process.env.EXPO_PUBLIC_SHOPSURE_SCREEN_LAB === "1"}>
+            <Stack.Screen name="screen-lab" />
+          </Stack.Protected>
           <Stack.Protected guard={!live}>
             {demoRoutes.map((route) => (
               <Stack.Screen key={route} name={route} />

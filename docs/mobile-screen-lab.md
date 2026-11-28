@@ -1,0 +1,41 @@
+# Mobile Screen Lab — branch checkpoint
+
+Baseline: `f5c37f75e3dc4112f4b6acda82c82bbe735d1643`. Scope: Expo Router / React Native; no Android emulator, ADB, API, authentication or database changes. This checkpoint is source-reviewed, not yet runtime-verified.
+
+## Launch (separate checkout recommended)
+Use Node 22 and a separate Git worktree outside Codex's checkout. From repository root:
+
+```powershell
+git fetch origin
+git worktree add -b ui-lab-local ../ShopSure-ui origin/feat/mobile-ui-refinement
+cd ../ShopSure-ui
+npm ci
+npm run setup:screen-lab -w @shopsure/mobile
+npm run screen-lab -w @shopsure/mobile
+```
+
+Open http://localhost:8082/screen-lab. Use the browser Back button or reopen that URL to choose a scenario. Setup installs only the React Native Web version declared by the installed Expo SDK, without persisting changes to the native lockfile. Re-run setup after npm ci. The server disables dotenv and the live API URL. Metro already limits workers to two.
+
+```powershell
+npx --no-install playwright install chromium
+npm run test:screen-lab -w @shopsure/mobile
+```
+
+Stop the manual server before running Playwright: the suite owns port 8082. One Chromium worker, 320/360/393/412 CSS-pixel mobile viewports. Screenshots and failure traces in apps/mobile/test-results-screen-lab. Test output is not source.
+
+## Inventory and acceptance backlog
+
+| Area | Existing routes | Important states |
+|---|---|---|
+| Entry | /, /auth | onboarding, sign-in, signup, validation, recovery |
+| Discovery | tabs Shop, Categories, Trends; /search, /look, /visual-search, /try-on | initial, loaded, no results, filters, gallery, camera permission, offline |
+| Product | /product/[id], /store | gallery, size/color, stock, long names, unavailable, zoom, edit |
+| Purchase | tabs Bag, /checkout | empty, filled, quantity, remove, conflicts, shipping, errors |
+| Customer | tabs Me, /account, /orders, /order/[id], /wishlist, /preferences, /notifications, /support | guest, signed-in, empty and populated history, errors, dark mode |
+| Retailer | /studio, /listing, /store-settings, /studio-collection, /studio-collections, /studio-order, /studio-pickup, /pilot-retailer, /pilot-studio | pending approval, overview, inventory, orders, insights, collection, forms, errors |
+| Fulfilment | /courier, /collect | shifts, assignments, manual code, scan permission, shelf, duplicate/invalid code, offline |
+| Internal | /workspace, /developer | role selection, internal controls (not production acceptance) |
+
+The initial launcher uses the existing demo routes, domain seed and business rules; it does not create substitute product screens. Live-specific screens, auth and staff flows still require an intercepted HTTP fixture suite or a safely injected test provider (without modifying the production contract). Browser storage is deliberately transient and allowed only for the explicit development Lab. The route is guarded in production/native; fixtures are behind a development-only require. Confirm production bundle exclusion in CI before release.
+
+Known compatibility risks: Expo SQLite web WASM (avoided by the lab storage adapter), SecureStore/native session transport, filesystem photo processing, gesture handling, and camera/QR permissions. Browser screenshots cannot certify Android native behavior. No live backend, real device, or Appetize build was used in this checkpoint. Periodic native validation should use a separately signed test APK from the existing hosted Android workflow, never the owner's ADB device.
