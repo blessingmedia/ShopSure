@@ -106,14 +106,16 @@ export async function cart(pool, customerId) {
     const { rows } = await db.query(
       `
       select v.id as variant_id,p.name,v.size,to_jsonb(v)->>'colour' as colour,
-        c.quantity,p.base_minor+p.markup_minor as unit_minor
+        c.quantity,p.base_minor+p.markup_minor as unit_minor,not p.active as withdrawn
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
       [customerId],
     );
-    return rows.map(({ colour, ...line }) =>
-      colour ? { ...line, colour } : line,
-    );
+    return rows.map(({ colour, withdrawn, ...line }) => ({
+      ...line,
+      ...(colour && { colour }),
+      ...(withdrawn && { withdrawn: true }),
+    }));
   });
 }
 

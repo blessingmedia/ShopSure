@@ -2966,6 +2966,16 @@ test(
                       assert.equal((await publish(true, foreign)).status, 404);
                       assert.equal((await publish(true)).status, 409);
                       assert.equal((await bag()).status, 409);
+                      const staleBag = await pilotCall("/api/cart", {
+                        cookie: buyer,
+                      });
+                      assert.equal(staleBag.status, 200);
+                      assert.equal(
+                        (await staleBag.json()).find(
+                          ({ variant_id }) => variant_id === variant.id,
+                        )?.withdrawn,
+                        true,
+                      );
                       assert.equal(
                         (await post("quote", buyer, pickupDetails)).status,
                         409,

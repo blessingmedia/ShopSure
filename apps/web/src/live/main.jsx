@@ -1592,7 +1592,7 @@ const auditColumns = [
 ];
 
 const fullAuditColumns = [
-  { key: "action", title: "Action" },
+  { ...auditColumns[0], title: "Action" },
   auditColumns[1],
   {
     key: "subject_id",

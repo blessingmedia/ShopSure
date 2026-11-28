@@ -834,6 +834,40 @@ it("renders confirmed catalogue and bag despite an unrelated orders failure and 
   expect(await screen.findByText("Confirmed bag: 1")).toBeTruthy();
 });
 
+it("keeps a withdrawn item removable and disables pilot checkout", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    if (path === "/api/cart")
+      return [
+        {
+          variant_id: "fixture",
+          name: "Fixture tee",
+          size: "M",
+          quantity: 1,
+          unit_minor: 500,
+          withdrawn: true,
+        },
+      ] as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveBag />
+    </LiveCustomerGate>,
+  );
+  expect(
+    await screen.findByText("Unavailable. Remove this item to continue."),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Pilot checkout" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Increase quantity" }),
+  ).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Remove Fixture tee" }),
+  ).toBeEnabled();
+});
+
 it("offers one bag refresh after an unconfirmed write and keeps the confirmed line", async () => {
   const request = jest.mocked(liveRequest);
   const line = {

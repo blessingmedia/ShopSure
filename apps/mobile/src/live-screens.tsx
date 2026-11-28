@@ -427,6 +427,7 @@ export function LiveBag() {
   const tokens = useTokens();
   const lines = shop.bag.value;
   const count = lines?.reduce((total, line) => total + line.quantity, 0);
+  const hasWithdrawn = lines?.some((line) => line.withdrawn);
   const hasError = Boolean(shop.bagError || shop.bag.error);
   const blocked = shop.busy || shop.bag.loading || hasError;
   return (
@@ -439,11 +440,13 @@ export function LiveBag() {
             <View
               style={{ flexDirection: "row", justifyContent: "space-between" }}
             >
-              <Label>Subtotal</Label>
+              <Label>{hasWithdrawn ? "Available subtotal" : "Subtotal"}</Label>
               <Label strong>
                 {money(
                   lines!.reduce(
-                    (total, line) => total + line.unit_minor * line.quantity,
+                    (total, line) =>
+                      total +
+                      (line.withdrawn ? 0 : line.unit_minor * line.quantity),
                     0,
                   ),
                 )}
@@ -452,7 +455,7 @@ export function LiveBag() {
             {shop.pilotCheckout ? (
               <Button
                 title="Pilot checkout"
-                disabled={blocked}
+                disabled={blocked || hasWithdrawn}
                 onPress={() => router.push("/checkout")}
               />
             ) : (
@@ -480,13 +483,17 @@ export function LiveBag() {
             {line.size ?? "One size"}
             {line.colour ? ` · ${line.colour}` : ""}
           </Label>
-          <Label strong>{money(line.unit_minor * line.quantity)}</Label>
+          {line.withdrawn ? (
+            <Label>Unavailable. Remove this item to continue.</Label>
+          ) : (
+            <Label strong>{money(line.unit_minor * line.quantity)}</Label>
+          )}
           <Row>
             <Button
               title="−"
               accessibilityLabel="Decrease quantity"
               variant="secondary"
-              disabled={blocked || line.quantity <= 1}
+              disabled={blocked || line.withdrawn || line.quantity <= 1}
               onPress={() =>
                 void shop.changeBag(line.variant_id, line.quantity - 1)
               }
@@ -501,7 +508,7 @@ export function LiveBag() {
               title="+"
               accessibilityLabel="Increase quantity"
               variant="secondary"
-              disabled={blocked || line.quantity >= 10}
+              disabled={blocked || line.withdrawn || line.quantity >= 10}
               onPress={() =>
                 void shop.changeBag(line.variant_id, line.quantity + 1)
               }
