@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { liveAuth, liveRequest } from "./live-api";
+import { liveAuth, liveRequest, signOutLiveSession } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
 import { Button, Card, Field, Heading, Notice, Screen, Skeleton } from "./ui";
 
@@ -501,8 +501,7 @@ export function LiveCustomerGate({
     setPassword("");
     setPhase("loading");
     try {
-      const result = await liveAuth.signOut();
-      if (result.error) throw new Error();
+      await signOutLiveSession();
       setError("");
       setPhase("signed-out");
     } catch {

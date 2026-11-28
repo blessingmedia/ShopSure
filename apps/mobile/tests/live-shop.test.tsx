@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
-import { liveAuth, liveRequest } from "../src/live-api";
+import { liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
@@ -38,10 +38,10 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("../src/live-api", () => ({
   liveRequest: jest.fn(),
+  signOutLiveSession: jest.fn(),
   liveAuth: {
     getCookie: jest.fn(() => ""),
     getSession: jest.fn(),
-    signOut: jest.fn(),
     signIn: { email: jest.fn() },
   },
 }));
@@ -994,9 +994,8 @@ it("offers one bag refresh after an unconfirmed write and keeps the confirmed li
 it("clears the previous customer's bag across sign-out and sign-in", async () => {
   const auth = liveAuth!;
   let customer = "first";
-  jest.mocked(auth.signOut).mockImplementation(async () => {
+  jest.mocked(signOutLiveSession).mockImplementation(async () => {
     customer = "";
-    return { data: {} } as never;
   });
   jest.mocked(auth.signIn.email).mockImplementation(async () => {
     customer = "second";

@@ -1622,17 +1622,14 @@ test(
         400,
       );
     }
-    assert.equal(
-      (
-        await request("/api/auth/sign-out", {
-          method: "POST",
-          cookie: customer,
-          expoOrigin: "shopsure://",
-          body: {},
-        })
-      ).status,
-      200,
-    );
+    const signedOut = await request("/api/auth/sign-out", {
+      method: "POST",
+      cookie: customer,
+      expoOrigin: "shopsure://",
+      body: { disableRedirect: true },
+    });
+    assert.equal(signedOut.status, 200);
+    assert.equal((await signedOut.json()).success, true);
     assert.equal((await request("/api/me", { cookie: customer })).status, 401);
     const staffAccessPath = "/api/admin/staff-access";
     const readScopedAssignments = (cookie, origin = controlOrigin) =>

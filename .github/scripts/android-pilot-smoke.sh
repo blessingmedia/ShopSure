@@ -174,6 +174,19 @@ sign_in() {
   "$adb" shell input keyevent KEYCODE_BACK
   tap "Sign in" android.widget.Button
 }
+sign_out() {
+  tap "Sign out" android.widget.Button
+  locate Email android.widget.EditText >/dev/null
+  local sessions
+  sessions=$(psql -At -v email="$1@example.invalid" <<'SQL'
+select count(*) from shopsure_auth.session s
+join shopsure_auth."user" u on u.id=s."userId"
+where u.email=:'email';
+SQL
+  )
+  [[ "$sessions" == 0 ]]
+  echo "Verified the fixture session was revoked for $1."
+}
 
 sign_in deliverer
 locate "ShopSure Courier" >/dev/null
@@ -181,11 +194,11 @@ locate "ShopSure Courier" >/dev/null
 "$adb" shell am start -W -n "$component" >/dev/null
 locate "ShopSure Courier" >/dev/null
 locate "No pilot orders in your queue" >/dev/null
-tap "Sign out" android.widget.Button
+sign_out deliverer
 sign_in pickup_operator
 locate "ShopSure Collect" >/dev/null
 locate "No pilot orders in your queue" >/dev/null
-tap "Sign out" android.widget.Button
+sign_out pickup_operator
 sign_in customer
 locate "Bag" >/dev/null
 echo "Android verified courier restart, sign-out, pickup operator switch and customer navigation."
