@@ -2219,6 +2219,13 @@ test(
                 403,
               );
               assert.equal((await advance(pilotCustomer, "pack")).status, 403);
+              for (const cookie of [courier.cookie, operator]) {
+                assert.equal(
+                  (await pilotCall("/api/admin/audit?limit=1", { cookie }))
+                    .status,
+                  403,
+                );
+              }
               for (const cookie of [admin, superadmin]) {
                 const board = await list(cookie);
                 assert.deepEqual(
