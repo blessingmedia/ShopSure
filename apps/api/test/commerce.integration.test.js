@@ -2172,98 +2172,6 @@ test(
           );
 
           await checkoutTest.test(
-            "assigned courier delivers a no-money order with the owner's code",
-            async () => {
-              await pool.query(
-                "update shopsure.variants set stock=2 where id=$1",
-                [variantId],
-              );
-              const added = await pilotCall("/api/cart", {
-                method: "PUT",
-                cookie: pilotCustomer,
-                body: { variantId, quantity: 1 },
-              });
-              assert.equal(added.status, 200);
-              const confirm = await post(
-                "confirm",
-                pilotCustomer,
-                await quote(pilotCustomer, delivery, 350),
-              );
-              assert.equal(confirm.status, 201, await confirm.clone().text());
-              const order = await confirm.json();
-              const { advance, listedOrder, pickupCode } = pilotHandoffs(
-                order.id,
-              );
-              assert.equal((await pickupCode(pilotCustomer)).status, 409);
-              assert.equal((await advance(admin, "pack")).status, 200);
-              assert.equal(
-                (await advance(admin, "assign", { courier_id: courier.id }))
-                  .status,
-                200,
-              );
-              assert.equal(
-                (await listedOrder(courier.cookie)).destination,
-                undefined,
-              );
-              assert.equal(
-                (await advance(courier.cookie, "dispatch")).status,
-                200,
-              );
-              const active = await listedOrder(courier.cookie);
-              assert.equal(active.method, "delivery");
-              assert.deepEqual(active.destination, delivery.address);
-              assert.equal(active.recipient, undefined);
-              assert.equal(await listedOrder(otherCourier.cookie), undefined);
-              assert.equal(await listedOrder(centre.cookie), undefined);
-              assert.equal((await listedOrder(admin)).destination, undefined);
-              assert.equal(
-                (await pickupCode(otherCustomer.cookie)).status,
-                404,
-              );
-              const credential = await pickupCode(pilotCustomer);
-              assert.equal(credential.status, 200);
-              const { code } = await credential.json();
-              assert.equal(
-                (await advance(otherCourier.cookie, "deliver", { code }))
-                  .status,
-                404,
-              );
-              assert.equal(
-                (await advance(centre.cookie, "release", { code })).status,
-                404,
-              );
-              const wrongCode = (code[0] === "0" ? "1" : "0") + code.slice(1);
-              assert.equal(
-                (await advance(courier.cookie, "deliver", { code: wrongCode }))
-                  .status,
-                409,
-              );
-              const completed = await Promise.all([
-                advance(courier.cookie, "deliver", { code }),
-                advance(courier.cookie, "deliver", { code }),
-              ]);
-              for (const response of completed)
-                assert.equal(response.status, 200);
-              assert.equal(
-                (await listedOrder(courier.cookie)).destination,
-                undefined,
-              );
-              assert.equal((await pickupCode(pilotCustomer)).status, 409);
-              const detail = await pilotCall("/api/orders/" + order.id, {
-                cookie: pilotCustomer,
-              });
-              const receipt = await detail.json();
-              assert.equal(receipt.status, "pilot_delivered");
-              assert.deepEqual(receipt.items, order.items);
-              const { rows } = await pool.query(
-                "select count(*)::int as count from shopsure.audit where subject_id=$1 and action='pilot_order_delivered'",
-                [order.id],
-              );
-              assert.deepEqual(rows, [{ count: 1 }]);
-            },
-          );
-
-          await checkoutTest.test(
             "pilot pickup moves through scoped handoffs and releases once",
             async () => {
               assert.equal(
@@ -2506,6 +2414,98 @@ test(
                   assert.deepEqual(snapshot.rows, []);
                 });
               }
+            },
+          );
+
+          await checkoutTest.test(
+            "assigned courier delivers a no-money order with the owner's code",
+            async () => {
+              await pool.query(
+                "update shopsure.variants set stock=1 where id=$1",
+                [variantId],
+              );
+              const added = await pilotCall("/api/cart", {
+                method: "PUT",
+                cookie: pilotCustomer,
+                body: { variantId, quantity: 1 },
+              });
+              assert.equal(added.status, 200);
+              const confirm = await post(
+                "confirm",
+                pilotCustomer,
+                await quote(pilotCustomer, delivery, 350),
+              );
+              assert.equal(confirm.status, 201, await confirm.clone().text());
+              const order = await confirm.json();
+              const { advance, listedOrder, pickupCode } = pilotHandoffs(
+                order.id,
+              );
+              assert.equal((await pickupCode(pilotCustomer)).status, 409);
+              assert.equal((await advance(admin, "pack")).status, 200);
+              assert.equal(
+                (await advance(admin, "assign", { courier_id: courier.id }))
+                  .status,
+                200,
+              );
+              assert.equal(
+                (await listedOrder(courier.cookie)).destination,
+                undefined,
+              );
+              assert.equal(
+                (await advance(courier.cookie, "dispatch")).status,
+                200,
+              );
+              const active = await listedOrder(courier.cookie);
+              assert.equal(active.method, "delivery");
+              assert.deepEqual(active.destination, delivery.address);
+              assert.equal(active.recipient, undefined);
+              assert.equal(await listedOrder(otherCourier.cookie), undefined);
+              assert.equal(await listedOrder(centre.cookie), undefined);
+              assert.equal((await listedOrder(admin)).destination, undefined);
+              assert.equal(
+                (await pickupCode(otherCustomer.cookie)).status,
+                404,
+              );
+              const credential = await pickupCode(pilotCustomer);
+              assert.equal(credential.status, 200);
+              const { code } = await credential.json();
+              assert.equal(
+                (await advance(otherCourier.cookie, "deliver", { code }))
+                  .status,
+                404,
+              );
+              assert.equal(
+                (await advance(centre.cookie, "release", { code })).status,
+                404,
+              );
+              const wrongCode = (code[0] === "0" ? "1" : "0") + code.slice(1);
+              assert.equal(
+                (await advance(courier.cookie, "deliver", { code: wrongCode }))
+                  .status,
+                409,
+              );
+              const completed = await Promise.all([
+                advance(courier.cookie, "deliver", { code }),
+                advance(courier.cookie, "deliver", { code }),
+              ]);
+              for (const response of completed)
+                assert.equal(response.status, 200);
+              assert.equal(
+                (await listedOrder(courier.cookie)).destination,
+                undefined,
+              );
+              assert.equal((await pickupCode(pilotCustomer)).status, 409);
+              const detail = await pilotCall("/api/orders/" + order.id, {
+                cookie: pilotCustomer,
+              });
+              const receipt = await detail.json();
+              assert.equal(receipt.status, "pilot_delivered");
+              assert.deepEqual(receipt.items, order.items);
+              const { rows } = await pool.query(
+                "select count(*)::int as count from shopsure.audit where subject_id=$1 and action='pilot_order_delivered'",
+                [order.id],
+              );
+              assert.deepEqual(rows, [{ count: 1 }]);
             },
           );
         },
