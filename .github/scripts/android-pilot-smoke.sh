@@ -60,7 +60,10 @@ import { createApp } from "./apps/api/src/app.js";
 import { readConfig } from "./apps/api/src/config.js";
 import { openDatabase } from "./apps/api/src/db.js";
 const config = readConfig();
-const app = createApp({ config, pool: openDatabase(config), log: () => {} });
+const app = createApp({ config, pool: openDatabase(config), log: (line) => {
+  const { method, route, status } = JSON.parse(line);
+  if (method && route && status) console.log(method, route, status);
+} });
 serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 38417 });
 JS
 api_pid=$!
@@ -97,11 +100,11 @@ fi
 "$adb" shell input keyevent 82
 "$adb" reverse tcp:38417 tcp:38417
 "$adb" install "$apk"
-"$adb" shell am start -W -n "$component" >/dev/null
+"$adb" shell am start -W -n "$component"
 
 locate() {
   for attempt in {1..12}; do
-    if "$adb" shell uiautomator dump /sdcard/shopsure-pilot-ci.xml >/dev/null 2>&1 &&
+    if "$adb" shell uiautomator dump /sdcard/shopsure-pilot-ci.xml > "$scratch/ui-dump.log" 2>&1 &&
        "$adb" exec-out cat /sdcard/shopsure-pilot-ci.xml > "$scratch/ui.xml"; then
       if python - "$scratch/ui.xml" "$1" "${2:-}" <<'PY'
 import re
@@ -125,6 +128,31 @@ PY
     sleep 2
   done
   echo "Android screen did not show expected label: $1" >&2
+  cat "$scratch/ui-dump.log" >&2
+  "$adb" shell dumpsys activity activities | grep -m 1 mResumedActivity || true
+  "$adb" logcat -d -t 100 -s AndroidRuntime:E ReactNativeJS:E | tail -n 20 || true
+  tail -n 12 "$scratch/api.log" >&2
+  if [[ -s "$scratch/ui.xml" ]]; then
+    python - "$scratch/ui.xml" <<'PY'
+import re
+import sys
+from xml.etree import ElementTree
+
+try:
+    tree = ElementTree.parse(sys.argv[1])
+except ElementTree.ParseError:
+    sys.exit(0)
+for node in list(tree.iter("node"))[:45]:
+    kind = node.get("class", "")
+    if kind == "android.widget.EditText":
+        print(kind, node.get("content-desc", ""))
+    else:
+        label = node.get("content-desc") or node.get("text")
+        if label:
+            label = re.sub(r"\b[0-9a-f]{40}\b|\S+@example\.invalid", "[fixture credential]", label)
+            print(kind, label[:100])
+PY
+  fi
   return 1
 }
 tap() {
@@ -134,6 +162,7 @@ tap() {
   "$adb" shell input tap "$x" "$y"
 }
 sign_in() {
+  echo "Signing in as fixture role $1."
   tap Email android.widget.EditText
   # The sign-in screen retains the previous address after sign-out.
   local erase=()
