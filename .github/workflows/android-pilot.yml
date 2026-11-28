@@ -1,6 +1,12 @@
 name: Isolated Android pilot
+run-name: ${{ inputs.apk_run_id && format('Android smoke replay of run {0}', inputs.apk_run_id) || 'Isolated Android pilot' }}
 on:
   workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Earlier Android pilot build to use for a smoke replay
+        type: string
+        required: false
   push:
     branches: [ops/dr-201-live-native-tabs]
     paths:
@@ -14,6 +20,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !inputs.apk_run_id }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -84,8 +91,12 @@ jobs:
           retention-days: 3
   smoke:
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
     services:
       postgres:
         image: postgres:18.7
@@ -108,10 +119,25 @@ jobs:
           PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: bash .github/scripts/android-pilot-smoke.sh --prepare
+      - name: Verify the imported app artifact's run
+        if: ${{ inputs.apk_run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_RUN_ID: ${{ inputs.apk_run_id }}
+        run: |
+          [[ "$APK_RUN_ID" =~ ^[0-9]+$ && "$APK_RUN_ID" != "$GITHUB_RUN_ID" ]]
+          run_path="repos/$GITHUB_REPOSITORY/actions/runs"
+          expected_workflow="$(gh api "$run_path/$GITHUB_RUN_ID" --jq .workflow_id)"
+          source_run="$(gh api "$run_path/$APK_RUN_ID" --jq '[.workflow_id,.head_branch,.head_sha] | @tsv')"
+          read -r workflow branch apk_sha <<< "$source_run"
+          [[ "$workflow" == "$expected_workflow" && "$branch" == "$GITHUB_REF_NAME" && "$apk_sha" =~ ^[0-9a-f]{40}$ ]]
+          printf 'APK source `%s`, smoke source `%s`.\n' "$apk_sha" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@v4
         with:
           name: shopsure-isolated-pilot-x86_64
           path: ${{ runner.temp }}/pilot-apk
+          github-token: ${{ inputs.apk_run_id && github.token || '' }}
+          run-id: ${{ inputs.apk_run_id || github.run_id }}
       - name: Install the emulator and system image
         run: |
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
