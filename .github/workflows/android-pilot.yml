@@ -140,6 +140,7 @@ jobs:
           run-id: ${{ inputs.apk_run_id || github.run_id }}
       - name: Install the emulator and system image
         run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$manager"
           "$manager" --sdk_root="$ANDROID_HOME" emulator platform-tools "system-images;android-35;google_apis;x86_64"
