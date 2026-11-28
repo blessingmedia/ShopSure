@@ -20,7 +20,8 @@ jobs:
           persist-credentials: false
       - name: Prepare the existing API toolchain
         run: docker build -f apps/api/Dockerfile -t shopsure-runtime-test .
-      - name: Exercise the runtime login on disposable PostgreSQL 18.7
+      - name: Restore a synthetic backup and exercise the runtime login on PostgreSQL 18.7
+        shell: bash
         run: |
           docker run --detach --name shopsure-db --network none --read-only \
             --cpus 1 --memory 512m --pids-limit 64 --ulimit fsize=67108864 \
@@ -28,21 +29,43 @@ jobs:
             --tmpfs /var/lib/postgresql:size=256m --tmpfs /var/run/postgresql:size=8m \
             --tmpfs /tmp:size=8m \
             -e POSTGRES_DB=shopsure_test -e POSTGRES_PASSWORD=fixture-only postgres:18.7
-          trap 'docker rm -f shopsure-db >/dev/null' EXIT
+          dump="$RUNNER_TEMP/shopsure-fixture.pgdump"
+          trap 'rm -f "$dump"; docker rm -f shopsure-db >/dev/null' EXIT
           for attempt in {1..30}; do
             if docker exec shopsure-db pg_isready -h 127.0.0.1 -U postgres -d shopsure_test; then
               break
             fi
             sleep 1
           done
-          docker run --rm --network container:shopsure-db --read-only \
-            --cpus 1 --memory 512m --pids-limit 64 --ulimit fsize=33554432 \
-            --cap-drop ALL --security-opt no-new-privileges \
-            --tmpfs /scratch:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
-            --mount "type=bind,source=$PWD/apps/api/test,target=/app/apps/api/test,readonly" \
-            --mount "type=bind,source=$PWD/apps/api/tools,target=/app/apps/api/tools,readonly" \
-            --entrypoint /usr/bin/env shopsure-runtime-test \
-            -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/scratch TMPDIR=/scratch \
+          run_api() {
+            docker run --rm --network container:shopsure-db --read-only \
+              --cpus 1 --memory 512m --pids-limit 64 --ulimit fsize=33554432 \
+              --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs /scratch:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
+              --mount "type=bind,source=$PWD/apps/api/test,target=/app/apps/api/test,readonly" \
+              --mount "type=bind,source=$PWD/apps/api/tools,target=/app/apps/api/tools,readonly" \
+              --entrypoint /usr/bin/env shopsure-runtime-test \
+              -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/scratch TMPDIR=/scratch "$@"
+          }
+          docker exec shopsure-db createdb -U postgres shopsure_fixture
+          run_api NODE_ENV=test SHOPSURE_DEMO_SEED=true \
+            DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_fixture \
+            BETTER_AUTH_URL=http://127.0.0.1:3000 BETTER_AUTH_SECRET="$(openssl rand -hex 48)" \
+            sh -c 'node apps/api/src/migrate.js && node apps/api/src/seed.js'
+          umask 077
+          docker exec shopsure-db pg_dump -U postgres -Fc shopsure_fixture > "$dump"
+          sha256sum "$dump"
+          docker exec -i shopsure-db pg_restore --exit-on-error --single-transaction \
+            --no-owner --no-privileges -U postgres -d shopsure_test < "$dump"
+          ledger='select name, checksum from shopsure_migrations.applied order by name'
+          fixture_ledger="$(docker exec shopsure-db psql -XAt -U postgres -d shopsure_fixture -c "$ledger")"
+          restored_ledger="$(docker exec shopsure-db psql -XAt -U postgres -d shopsure_test -c "$ledger")"
+          test -n "$fixture_ledger"
+          test "$fixture_ledger" = "$restored_ledger"
+          test "$(docker exec shopsure-db psql -XAt -U postgres -d shopsure_test \
+            -c 'select count(*) from shopsure.products')" = 1
+          echo 'Synthetic backup restored with matching migration checksums and catalogue fixture.'
+          run_api \
             SHOPSURE_TEST_RUNTIME_ROLE=1 \
             TEST_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_test \
             node --test apps/api/test/commerce.integration.test.js
