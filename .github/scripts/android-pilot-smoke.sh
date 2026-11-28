@@ -136,7 +136,7 @@ sign_in() {
   tap Password android.widget.EditText
   "$adb" shell input text "$PROVISION_PASSWORD"
   "$adb" shell input keyevent KEYCODE_BACK
-  tap "Sign in"
+  tap "Sign in" android.widget.Button
 }
 
 sign_in deliverer
@@ -144,10 +144,10 @@ locate "ShopSure Courier" >/dev/null
 "$adb" shell am force-stop "$package"
 "$adb" shell am start -W -n "$component" >/dev/null
 locate "ShopSure Courier" >/dev/null
-tap "Sign out"
+tap "Sign out" android.widget.Button
 sign_in pickup_operator
 locate "ShopSure Collect" >/dev/null
-tap "Sign out"
+tap "Sign out" android.widget.Button
 sign_in customer
 locate "Bag" >/dev/null
 echo "Android verified courier restart, sign-out, pickup operator switch and customer navigation."
