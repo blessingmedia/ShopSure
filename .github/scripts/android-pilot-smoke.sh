@@ -26,10 +26,18 @@ psql -qc "create role shopsure_pilot_ci login in role shopsure_runtime password 
 centre="$(psql -Atc 'select id from shopsure.pickup_sites order by id limit 1')"
 export PROVISION_PASSWORD="$(openssl rand -hex 20)"
 for role in customer deliverer pickup_operator; do
-  site=""
-  if [[ "$role" == pickup_operator ]]; then site="$centre"; fi
-  env -u PROVISION_PICKUP_SITE_ID PROVISION_NAME="CI $role" PROVISION_ROLE="$role" +    PROVISION_EMAIL="$role@example.invalid" +    bash -c 'if [[ -n "$1" ]]; then export PROVISION_PICKUP_SITE_ID="$1"; fi; exec node apps/api/src/provision.js' _ "$site"
+  (
+    unset PROVISION_PICKUP_SITE_ID
+    if [[ "$role" == pickup_operator ]]; then export PROVISION_PICKUP_SITE_ID="$centre"; fi
+    PROVISION_NAME="CI $role" PROVISION_ROLE="$role" \
+      PROVISION_EMAIL="$role@example.invalid" node apps/api/src/provision.js
+  )
 done
+[[ "$(psql -Atc "select count(*) from shopsure.memberships m
+  join shopsure_auth.\"user\" u on u.id=m.user_id
+  where (u.email='customer@example.invalid' and m.role='customer' and m.pickup_site_id is null)
+     or (u.email='deliverer@example.invalid' and m.role='deliverer' and m.pickup_site_id is null)
+     or (u.email='pickup_operator@example.invalid' and m.role='pickup_operator' and m.pickup_site_id='$centre')")" == 3 ]]
 export DATABASE_URL="postgres://shopsure_pilot_ci:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
 node --input-type=module - > "$scratch/api.log" 2>&1 <<'JS' &
 import { serve } from "@hono/node-server";
@@ -93,6 +101,10 @@ tap() {
 }
 sign_in() {
   tap Email android.widget.EditText
+  # The sign-in screen retains the previous address after sign-out.
+  local erase=()
+  for _ in {1..48}; do erase+=(KEYCODE_DEL); done
+  "$adb" shell input keyevent KEYCODE_MOVE_END "${erase[@]}"
   "$adb" shell input text "$1@example.invalid"
   tap Password android.widget.EditText
   "$adb" shell input text "$PROVISION_PASSWORD"
