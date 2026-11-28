@@ -72,7 +72,14 @@ test -e /dev/kvm
 sudo chmod a+rw /dev/kvm
 emulator="$ANDROID_HOME/emulator/emulator"
 "$emulator" -accel-check
-echo no | "$ANDROID_AVDMANAGER" create avd -n shopsure-pilot -k 'system-images;android-35;google_apis;x86_64'
+export ANDROID_SDK_HOME="$scratch"
+export ANDROID_USER_HOME="$scratch/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+"$ANDROID_AVDMANAGER" create avd -n shopsure-pilot \
+  -k 'system-images;android-35;google_apis;x86_64' <<< no
+test -s "$ANDROID_AVD_HOME/shopsure-pilot.ini"
+"$emulator" -list-avds | grep -Fx shopsure-pilot
 "$emulator" @shopsure-pilot -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$scratch/emulator.log" 2>&1 &
 emulator_pid=$!
 echo 'Waiting for Android to finish booting.'
