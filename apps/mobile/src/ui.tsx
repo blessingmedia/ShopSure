@@ -519,7 +519,7 @@ export function Screen({
             </View>
           </View>
         )}
-        {storageError && (
+        {!!storageError && (
           <View style={{ padding: 16 }}>
             <Notice message={storageError} retry={() => void reload?.()} />
           </View>

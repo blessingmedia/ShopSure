@@ -179,7 +179,7 @@ export function Auth() {
           />
         </View>
       )}
-      {notice && <Label>{notice}</Label>}
+      {!!notice && <Label>{notice}</Label>}
       <Card>
         <Label meta>
           {mode === "reset"
@@ -257,7 +257,7 @@ export function Auth() {
             />
           </View>
         )}
-        {error && <Notice message={error} retry={() => void submit()} />}
+        {!!error && <Notice message={error} retry={() => void submit()} />}
         {mode !== "reset" && state.baskets.guest?.length > 0 && (
           <Label meta>
             {mode === "signup"

@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { router, type Href } from "expo-router";
 import { nativeSeed, setBasket, switchProfile } from "@shopsure/core/demo/native.js";
 import { addLine } from "@shopsure/core/domain/commerce.js";
+import { eligibleForPreview } from "../src/try-on-service";
 import { repository, useDemo, type DemoState } from "../src/state";
 import { Button, Card, Heading, Label, Notice, Screen } from "../src/ui";
 
@@ -11,6 +12,7 @@ type Scenario = {
   profile?: string;
   filled?: boolean;
   product?: boolean;
+  tryOn?: boolean;
   emptyCatalogue?: boolean;
 };
 const groups: { title: string; scenarios: Scenario[] }[] = [
@@ -21,7 +23,7 @@ const groups: { title: string; scenarios: Scenario[] }[] = [
     { title: "Categories", route: "/(tabs)/categories" },
     { title: "Trends", route: "/(tabs)/trends" },
     { title: "Search", route: "/search" },
-    { title: "Empty catalogue", route: "/search", emptyCatalogue: true },
+    { title: "Empty catalogue", route: "/search?category=Women", emptyCatalogue: true },
     { title: "Product details", route: "/product/", product: true },
     { title: "Empty bag", route: "/(tabs)/bag" },
     { title: "Populated bag", route: "/(tabs)/bag", filled: true },
@@ -35,8 +37,10 @@ const groups: { title: string; scenarios: Scenario[] }[] = [
     { title: "Notifications", route: "/notifications", profile: "customer-demo" },
     { title: "Support", route: "/support", profile: "customer-demo" },
     { title: "Shop with a Look", route: "/look" },
-    { title: "Visual search", route: "/visual-search" },
-    { title: "Try on", route: "/try-on" },
+    { title: "Visual search (guest)", route: "/visual-search" },
+    { title: "Visual search", route: "/visual-search", profile: "customer-demo" },
+    { title: "Try on (guest)", route: "/try-on" },
+    { title: "Try on", route: "/try-on", profile: "customer-demo", tryOn: true },
   ] },
   { title: "Retailer", scenarios: [
     { title: "Studio", route: "/studio", profile: "retailer-demo" },
@@ -83,6 +87,11 @@ export default function ScreenLab() {
         if (!p) throw Error("No published fixture product.");
         destination += encodeURIComponent(p.id);
       }
+      if (scenario.tryOn) {
+        const product = next.catalog.find(eligibleForPreview);
+        if (!product) throw Error("No clothing fixture for try-on.");
+        destination += "?productId=" + encodeURIComponent(product.id);
+      }
       router.push(destination as Href);
     } catch (failure) {
       setError((failure as Error).message);
@@ -94,7 +103,7 @@ export default function ScreenLab() {
   return (
     <Screen title="Screen Lab" back={false}>
       <Label meta>Development only · isolated in-memory fixtures · no live API</Label>
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
       {groups.map(group => (
         <Card key={group.title}>
           <Heading>{group.title}</Heading>

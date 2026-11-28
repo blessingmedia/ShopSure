@@ -131,7 +131,7 @@ export default function VisualSearch() {
         {media.picking && (
           <Label meta>Choose a photo and crop it in the native picker.</Label>
         )}
-        {media.error && (
+        {!!media.error && (
           <Notice
             message={media.error}
             retry={() => void media.choose("gallery")}
@@ -177,7 +177,7 @@ export default function VisualSearch() {
           />
         </>
       )}
-      {error && <Notice message={error} retry={() => void search()} />}
+      {!!error && <Notice message={error} retry={() => void search()} />}
       {!busy && ids !== null && (
         <>
           <Label strong>Similar colors & textures</Label>

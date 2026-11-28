@@ -166,7 +166,7 @@ export function Profile() {
           onPress={() => void mutate(signOut).catch((e) => setError(e.message))}
         />
       )}
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
       <Label meta>
         Phone demo data stays on this device. Web dashboards have independent
         sessions and records.
@@ -246,7 +246,7 @@ export function Developer() {
           )
         }
       />
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
     </Screen>
   );
 }
@@ -320,7 +320,7 @@ export function Workspace() {
         Account → Developer tools to choose an authorized web demo account.
         Native sessions do not sign you into the browser.
       </Label>
-      {error && <Notice message={error} retry={() => void launch()} />}
+      {!!error && <Notice message={error} retry={() => void launch()} />}
     </Screen>
   );
 }
@@ -333,7 +333,7 @@ export function Notifications() {
   );
   return (
     <Screen title="Notifications">
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
       {!items.length ? (
         <Empty title="You're all caught up" />
       ) : (
@@ -475,7 +475,7 @@ export function Preferences() {
         </Row>
         <Label meta>Saved for this local account.</Label>
       </Card>
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
     </Screen>
   );
 }

@@ -87,7 +87,7 @@ export function Bag() {
         ) : undefined
       }
     >
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
       {!lines.length ? (
         <EmptyBag />
       ) : (
@@ -250,7 +250,7 @@ export function Checkout() {
       footer={
         lines.length ? (
           <>
-            {error && <Notice message={error} />}
+            {!!error && <Notice message={error} />}
             <Label meta>Demo checkout · no payment collected.</Label>
             <CurrencyNote />
             {currency !== "USD" && (
@@ -409,7 +409,7 @@ export function Checkout() {
             real payment is collected. Home delivery coverage remains
             illustrative.
           </Label>
-          {error && <Notice message={error} retry={() => void place()} />}
+          {!!error && <Notice message={error} retry={() => void place()} />}
         </>
       )}
     </Screen>

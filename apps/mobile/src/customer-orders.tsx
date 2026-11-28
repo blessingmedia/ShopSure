@@ -356,7 +356,7 @@ export function Orders() {
     );
   return (
     <Screen title={detail ? "Order details" : "My orders"} density="compact">
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
       {!!confirmed && orders.length > 0 && (
         <Card>
           <Heading>Demo order placed</Heading>

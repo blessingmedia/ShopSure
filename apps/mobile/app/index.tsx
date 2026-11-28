@@ -41,7 +41,7 @@ function Onboarding() {
       header={<View />}
       footer={
         <>
-          {error && <Notice message={error} />}
+          {!!error && <Notice message={error} />}
           <Button
             title="Start shopping"
             disabled={busy}

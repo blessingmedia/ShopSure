@@ -93,7 +93,7 @@ export default function TryOn() {
           />
         </Row>
         {media.picking && <Label meta>Choose and crop your photo.</Label>}
-        {media.error && (
+        {!!media.error && (
           <Notice
             message={media.error}
             retry={() => void media.choose("gallery")}
