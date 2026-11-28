@@ -70,11 +70,23 @@ curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:38417/health/ready >/d
 
 test -e /dev/kvm
 sudo chmod a+rw /dev/kvm
+emulator="$ANDROID_HOME/emulator/emulator"
+"$emulator" -accel-check
 echo no | "$ANDROID_AVDMANAGER" create avd -n shopsure-pilot -k 'system-images;android-35;google_apis;x86_64'
-"$ANDROID_HOME/emulator/emulator" @shopsure-pilot -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$scratch/emulator.log" 2>&1 &
+"$emulator" @shopsure-pilot -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$scratch/emulator.log" 2>&1 &
 emulator_pid=$!
-timeout 150 "$adb" wait-for-device
-timeout 150 bash -c 'until [ "$("$1" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' _ "$adb"
+echo 'Waiting for Android to finish booting.'
+if ! timeout 300 bash -c '
+  while kill -0 "$2" 2>/dev/null; do
+    if [[ "$(timeout 5 "$1" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; then exit 0; fi
+    sleep 2
+  done
+  exit 1
+' _ "$adb" "$emulator_pid"; then
+  "$adb" devices
+  tail -n 60 "$scratch/emulator.log"
+  exit 1
+fi
 "$adb" shell input keyevent 82
 "$adb" reverse tcp:38417 tcp:38417
 "$adb" install "$apk"

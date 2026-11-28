@@ -13,17 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  android:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    services:
-      postgres:
-        image: postgres:18.7
-        env:
-          POSTGRES_DB: shopsure_test
-          POSTGRES_PASSWORD: fixture-only
-        ports: [5432/tcp]
-        options: --health-cmd "pg_isready -U postgres -d shopsure_test" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       EXPO_PUBLIC_API_URL: http://127.0.0.1:38417
     steps:
@@ -43,16 +35,13 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
           df -h .
       - run: npm ci
-      - name: Verify actual pilot identity provisioning
-        env:
-          PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: bash .github/scripts/android-pilot-smoke.sh --prepare
       - name: Install the Android toolchain
         run: |
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           if [ -z "$manager" ]; then
-            curl -fLsS --max-time 180 --retry 2 +              https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip +              -o "$RUNNER_TEMP/android-tools.zip"
+            curl -fLsS --max-time 180 --retry 2 \
+              https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip \
+              -o "$RUNNER_TEMP/android-tools.zip"
             echo "e025545c62a8e64c7559119566a569fb1dec5f60  $RUNNER_TEMP/android-tools.zip" | sha1sum -c -
             unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
             manager="$RUNNER_TEMP/android-tools/cmdline-tools/bin/sdkmanager"
@@ -61,8 +50,6 @@ jobs:
           yes | "$manager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
           set -o pipefail
           "$manager" --sdk_root="$ANDROID_HOME" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
-          echo "PILOT_SDK_MANAGER=$manager" >> "$GITHUB_ENV"
-          echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
       - name: Generate a separate test package
         working-directory: apps/mobile
         run: |
@@ -95,13 +82,45 @@ jobs:
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 3
-      - name: Install emulator after assembly
+  smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_DB: shopsure_test
+          POSTGRES_PASSWORD: fixture-only
+        ports: [5432/tcp]
+        options: --health-cmd "pg_isready -U postgres -d shopsure_test" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify actual pilot identity provisioning
+        env:
+          PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash .github/scripts/android-pilot-smoke.sh --prepare
+      - uses: actions/download-artifact@v4
+        with:
+          name: shopsure-isolated-pilot-x86_64
+          path: ${{ runner.temp }}/pilot-apk
+      - name: Install the emulator and system image
         run: |
-          rm -rf apps/mobile/android/app/build/intermediates apps/mobile/android/app/build/tmp
-          "$PILOT_SDK_MANAGER" --sdk_root="$ANDROID_HOME" emulator platform-tools "system-images;android-35;google_apis;x86_64"
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$manager"
+          "$manager" --sdk_root="$ANDROID_HOME" emulator platform-tools "system-images;android-35;google_apis;x86_64"
+          echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
           df -h .
       - name: Verify Android role switching against PostgreSQL 18.7
         env:
           PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: bash .github/scripts/android-pilot-smoke.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+        run: bash .github/scripts/android-pilot-smoke.sh "$RUNNER_TEMP/pilot-apk/app-release.apk"
