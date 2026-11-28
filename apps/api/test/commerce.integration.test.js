@@ -2823,24 +2823,42 @@ test(
               );
               const privateImage = "/media/" + first + "/thumb";
               if (rehearseRuntimeRole) {
-                assert.equal(
-                  (
-                    await runtimePool.query(
-                      "select thumb from shopsure.pilot_product_photos where key=$1",
-                      [first],
-                    )
-                  ).rowCount,
-                  0,
-                );
-                assert.equal(
-                  (
-                    await runtimePool.query(
-                      "update shopsure.pilot_product_photos set position=2 where key=$1",
-                      [first],
-                    )
-                  ).rowCount,
-                  0,
-                );
+                const db = await runtimePool.connect();
+                const readDraft = () =>
+                  db.query(
+                    "select thumb from shopsure.pilot_product_photos where key=$1",
+                    [first],
+                  );
+                const setScope = (retailerId) =>
+                  db.query(
+                    "select set_config('shopsure.studio_retailer_id',$1,true)",
+                    [retailerId],
+                  );
+                try {
+                  assert.equal((await readDraft()).rowCount, 0);
+                  await db.query("begin");
+                  await setScope(approved.retailer_id);
+                  assert.equal((await readDraft()).rowCount, 1);
+                  await db.query("commit");
+                  assert.equal((await readDraft()).rowCount, 0);
+
+                  await db.query("begin");
+                  await setScope(accounts.retailer.PROVISION_RETAILER_ID);
+                  assert.equal((await readDraft()).rowCount, 0);
+                  assert.equal(
+                    (
+                      await db.query(
+                        "update shopsure.pilot_product_photos set position=2 where key=$1",
+                        [first],
+                      )
+                    ).rowCount,
+                    0,
+                  );
+                  await db.query("rollback");
+                  assert.equal((await readDraft()).rowCount, 0);
+                } finally {
+                  db.release(true);
+                }
               }
               const draftMedia = await catalogueCall(privateImage);
               assert.equal(draftMedia.status, 404, await draftMedia.text());
