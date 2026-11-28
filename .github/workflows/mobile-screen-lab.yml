@@ -1,0 +1,38 @@
+name: Mobile Screen Lab
+on:
+  push:
+    branches: [feat/mobile-ui-refinement]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-screen-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck:mobile
+      - run: npm run lint -w @shopsure/mobile
+      - run: npm test -w @shopsure/mobile
+      - name: Confirm native bundle remains exportable
+        run: npm run export:android -w @shopsure/mobile
+      - name: Install Expo-compatible browser dependency
+        run: npm run setup:screen-lab -w @shopsure/mobile
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Run four viewport checks
+        run: npm run test:screen-lab -w @shopsure/mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-screen-lab-evidence
+          path: apps/mobile/test-results-screen-lab/
+          if-no-files-found: ignore
+          retention-days: 7

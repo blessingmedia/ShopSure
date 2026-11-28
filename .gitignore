@@ -29,3 +29,6 @@ apps/web/dist-control/
 **/ios/
 
 **/.vite/
+
+# Local Screen Lab evidence
+apps/mobile/test-results-screen-lab/

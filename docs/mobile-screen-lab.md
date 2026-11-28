@@ -21,7 +21,7 @@ npx --no-install playwright install chromium
 npm run test:screen-lab -w @shopsure/mobile
 ```
 
-Stop the manual server before running Playwright: the suite owns port 8082. One Chromium worker, 320/360/393/412 CSS-pixel mobile viewports. Screenshots and failure traces in apps/mobile/test-results-screen-lab. Test output is not source.
+Stop the manual server before running Playwright: the suite owns port 8082. One Chromium worker, 320/360/393/412 CSS-pixel mobile viewports. Screenshots and failure traces in apps/mobile/test-results-screen-lab. Test output is ignored by Git. The branch-only Mobile Screen Lab workflow runs the same checks and uploads screenshot artifacts.
 
 ## Inventory and acceptance backlog
 
@@ -36,6 +36,6 @@ Stop the manual server before running Playwright: the suite owns port 8082. One 
 | Fulfilment | /courier, /collect | shifts, assignments, manual code, scan permission, shelf, duplicate/invalid code, offline |
 | Internal | /workspace, /developer | role selection, internal controls (not production acceptance) |
 
-The initial launcher uses the existing demo routes, domain seed and business rules; it does not create substitute product screens. Live-specific screens, auth and staff flows still require an intercepted HTTP fixture suite or a safely injected test provider (without modifying the production contract). Browser storage is deliberately transient and allowed only for the explicit development Lab. The route is guarded in production/native; fixtures are behind a development-only require. Confirm production bundle exclusion in CI before release.
+The initial launcher uses the existing demo routes, domain seed and business rules; it does not create substitute product screens. Live-specific screens, auth and staff flows still require an intercepted HTTP fixture suite or a safely injected test provider (without modifying the production contract). Browser storage is deliberately transient and allowed only for the explicit development Lab. The route is guarded in production/native; a platform-specific entry keeps the new lab module out of Android/iOS resolution, and web loads it only under a development-only require. Confirm production bundle exclusion in CI before release.
 
 Known compatibility risks: Expo SQLite web WASM (avoided by the lab storage adapter), SecureStore/native session transport, filesystem photo processing, gesture handling, and camera/QR permissions. Browser screenshots cannot certify Android native behavior. No live backend, real device, or Appetize build was used in this checkpoint. Periodic native validation should use a separately signed test APK from the existing hosted Android workflow, never the owner's ADB device.

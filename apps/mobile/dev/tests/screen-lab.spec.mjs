@@ -11,7 +11,21 @@ const cases = [
   ["Populated bag", /Continue to checkout/],
   ["Checkout", /Checkout/],
   ["Guest profile", /Sign in/i],
+  ["Customer profile", /Tariro Demo/],
+  ["Orders", /My orders/],
+  ["Account", /Account details/],
+  ["Preferences", /Preferences/],
+  ["Notifications", /Notifications/],
+  ["Support", /How can we help/],
+  ["Shop with a Look", /The Emerald Edit|outfit/i],
+  ["Visual search", /Find your inspiration/],
+  ["Try on", /Try It On Me/],
   ["Studio", /Retailer Studio/],
+  ["Listing", /Create product/],
+  ["Store settings", /Store settings/],
+  ["Collections", /Collections/],
+  ["Courier workspace", /Courier|On duty/],
+  ["Collect workspace", /Collect/],
 ];
 for (const [scenario, expected] of cases) {
   test(scenario, async ({ page }, info) => {
@@ -29,7 +43,7 @@ for (const [scenario, expected] of cases) {
     await expect(page.locator("body")).toContainText(expected);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     if (scenario === "Populated bag") {
-      await page.getByRole("button", { name: "+", exact: true }).click();
+      await page.getByRole("button", { name: "Increase quantity", exact: true }).click();
       await expect(page.getByText("My bag (2)", { exact: true })).toBeVisible();
     }
     await page.screenshot({ path: info.outputPath("screen.png"), animations: "disabled" });
