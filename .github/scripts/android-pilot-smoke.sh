@@ -62,7 +62,7 @@ import { openDatabase } from "./apps/api/src/db.js";
 const config = readConfig();
 const app = createApp({ config, pool: openDatabase(config), log: (line) => {
   const { method, route, status } = JSON.parse(line);
-  if (method && route && status) console.log(method, route, status);
+  if (method && route && status) console.log(new Date().toISOString(), method, route, status);
 } });
 serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 38417 });
 JS
@@ -129,11 +129,11 @@ PY
   done
   echo "Android screen did not show expected label: $1" >&2
   cat "$scratch/ui-dump.log" >&2
-  "$adb" shell dumpsys activity activities | grep -m 1 mResumedActivity || true
-  "$adb" logcat -d -t 100 -s AndroidRuntime:E ReactNativeJS:E | tail -n 20 || true
+  "$adb" shell dumpsys window | grep -m 1 mCurrentFocus >&2 || true
+  "$adb" logcat -d -t 100 -s AndroidRuntime:E ReactNativeJS:E | tail -n 20 >&2 || true
   tail -n 12 "$scratch/api.log" >&2
   if [[ -s "$scratch/ui.xml" ]]; then
-    python - "$scratch/ui.xml" <<'PY'
+    python - "$scratch/ui.xml" >&2 <<'PY'
 import re
 import sys
 from xml.etree import ElementTree
@@ -180,9 +180,11 @@ locate "ShopSure Courier" >/dev/null
 "$adb" shell am force-stop "$package"
 "$adb" shell am start -W -n "$component" >/dev/null
 locate "ShopSure Courier" >/dev/null
+locate "No pilot orders in your queue" >/dev/null
 tap "Sign out" android.widget.Button
 sign_in pickup_operator
 locate "ShopSure Collect" >/dev/null
+locate "No pilot orders in your queue" >/dev/null
 tap "Sign out" android.widget.Button
 sign_in customer
 locate "Bag" >/dev/null
