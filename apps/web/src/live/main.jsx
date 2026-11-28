@@ -570,7 +570,8 @@ function Workspace() {
             </Region>
           );
         }
-        if (control && section === "audit") return auditRegion;
+        if (control && section === "audit")
+          return <AuditDirectory version={version} />;
         if (section === "retailers")
           return (
             <div className="grid gap-6">
@@ -1589,6 +1590,132 @@ const auditColumns = [
     ),
   },
 ];
+
+const fullAuditColumns = [
+  { key: "action", title: "Action" },
+  auditColumns[1],
+  {
+    key: "subject_id",
+    title: "Subject reference",
+    render: (event) => <span className="break-all">{event.subject_id}</span>,
+  },
+  {
+    key: "actor_id",
+    title: "Actor reference",
+    render: (event) => (
+      <span className="break-all">{event.actor_id ?? "—"}</span>
+    ),
+  },
+];
+
+function AuditDirectory({ version }) {
+  const pageSize = 6;
+  const [filters, setFilters] = useState({});
+  const [cursors, setCursors] = useState([""]);
+  const query = new URLSearchParams({
+    limit: String(pageSize + 1),
+    ...filters,
+  });
+  const cursor = cursors.at(-1);
+  if (cursor) query.set("before", cursor);
+  const path = "/api/admin/audit?" + query;
+
+  function apply(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setFilters(
+      Object.fromEntries(
+        [...fields]
+          .map(([name, value]) => [name, value.trim()])
+          .filter(([, value]) => value),
+      ),
+    );
+    setCursors([""]);
+  }
+
+  return (
+    <div className="grid gap-4">
+      <form
+        className="grid gap-3"
+        onSubmit={apply}
+        onReset={() => {
+          setFilters({});
+          setCursors([""]);
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="grid gap-2 text-sm">
+            Exact audit action
+            <Input
+              name="action"
+              placeholder="demo_order_packed"
+              maxLength={80}
+              pattern="[a-z][a-z0-9_]{0,79}"
+              title="Start with a lowercase letter. Use lowercase letters, numbers or underscores."
+            />
+          </label>
+          <label className="grid gap-2 text-sm">
+            Exact subject reference
+            <Input name="subject" maxLength={128} />
+          </label>
+          <label className="grid gap-2 text-sm">
+            Exact actor reference
+            <Input name="actor" maxLength={128} />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm">
+            Apply filters
+          </Button>
+          <Button type="reset" size="sm" variant="outline">
+            Reset filters
+          </Button>
+        </div>
+      </form>
+      <Region key={path} heading="Audit events" path={path} version={version}>
+        {(events) => {
+          const rows = events.slice(0, pageSize);
+          const next = events.length > pageSize ? rows.at(-1).id : null;
+          return (
+            <div className="grid gap-3">
+              <RecordList
+                rows={rows}
+                columns={fullAuditColumns}
+                label="Audit events"
+                paginate={false}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!cursor}
+                  onClick={() =>
+                    setCursors((previous) => previous.slice(0, -1))
+                  }
+                >
+                  Previous page
+                </Button>
+                <span className="text-sm" role="status">
+                  Page {cursors.length}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!next}
+                  onClick={() => setCursors((previous) => [...previous, next])}
+                >
+                  Next page
+                </Button>
+              </div>
+            </div>
+          );
+        }}
+      </Region>
+    </div>
+  );
+}
 
 function OverviewCounts({ version }) {
   return (
