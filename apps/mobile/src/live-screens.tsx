@@ -791,8 +791,11 @@ function OrderDetail({ id }: { id: string }) {
   const [canceling, setCanceling] = useState(false);
   const readingCode = useRef(false);
   const cancelLock = useRef(false);
+  const delivery = order?.method === "delivery";
   const isPilotReady =
-    order?.status === "pilot_ready_for_pickup" && shop.pilotFulfilment;
+    shop.pilotFulfilment &&
+    order?.status ===
+      (delivery ? "pilot_in_transit" : "pilot_ready_for_pickup");
   const canShowCode = order?.status === "ready_for_pickup" || isPilotReady;
 
   useEffect(() => {
@@ -930,13 +933,17 @@ function OrderDetail({ id }: { id: string }) {
           </Card>
           {canShowCode && (
             <Card>
-              <Heading>Collection</Heading>
+              <Heading>{delivery ? "Delivery" : "Collection"}</Heading>
               {pickup?.id === order.id ? (
                 <Label strong>{pickup.code}</Label>
               ) : (
                 <Button
                   title={
-                    loadingCode ? "Checking collection..." : "Show pickup code"
+                    loadingCode
+                      ? "Checking order..."
+                      : delivery
+                        ? "Show delivery code"
+                        : "Show pickup code"
                   }
                   disabled={loadingCode || loadingOrder || Boolean(orderError)}
                   onPress={() => void showPickupCode()}

@@ -39,6 +39,7 @@ export type LiveOrder = {
   id: string;
   status: string;
   total_minor: number;
+  method?: "pickup" | "delivery";
   subtotal_minor?: number;
   shipping_minor?: number;
   items?:

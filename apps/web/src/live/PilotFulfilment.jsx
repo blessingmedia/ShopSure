@@ -18,6 +18,7 @@ const statuses = {
   pilot_in_transit: "In transit",
   pilot_ready_for_pickup: "Ready for pickup",
   pilot_released: "Collected",
+  pilot_delivered: "Delivered",
   pilot_canceled: "Canceled",
 };
 
@@ -37,8 +38,7 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
         pilot_in_transit: ["receive", "Receive at centre"],
         pilot_ready_for_pickup: ["release", "Release pickup"],
       };
-  const [action, label] =
-    (order.method === "pickup" && actionByStatus[order.status]) || [];
+  const [action, label] = actionByStatus[order.status] || [];
   const courier = couriers.find(({ id }) => id === order.courier_id);
 
   async function submit(event) {
@@ -69,7 +69,11 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
         <span className="font-medium">{order.id.slice(0, 8)}</span>
         <Badge
           variant={
-            ["pilot_ready_for_pickup", "pilot_released"].includes(order.status)
+            [
+              "pilot_ready_for_pickup",
+              "pilot_released",
+              "pilot_delivered",
+            ].includes(order.status)
               ? "success-light"
               : order.status === "pilot_canceled"
                 ? "destructive-light"

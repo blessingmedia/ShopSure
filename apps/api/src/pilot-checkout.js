@@ -183,12 +183,18 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
         quote,
       ],
     );
-    if (quote.pickup_site) {
-      await db.query(
-        "insert into shopsure.pilot_pickups(id,customer_id,centre_id,items) values($1,$2,$3,$4)",
-        [id, customerId, quote.pickup_site.id, JSON.stringify(quote.items)],
-      );
-    }
+    await db.query(
+      `insert into shopsure.pilot_pickups(id,customer_id,centre_id,method,delivery_address,items)
+       values($1,$2,$3,$4,$5,$6)`,
+      [
+        id,
+        customerId,
+        quote.pickup_site?.id ?? null,
+        details.method,
+        details.method === "delivery" ? details.address : null,
+        JSON.stringify(quote.items),
+      ],
+    );
     for (const line of quote.items) {
       await db.query(
         "update shopsure.variants set stock=stock-$2 where id=$1",
@@ -208,7 +214,7 @@ export function pilotOrders(pool, customerId, id = null) {
     const { rows } = await db.query(
       `select o.id, o.created_at,
               coalesce(p.status, case when canceled_at is null then 'pilot_confirmed' else 'pilot_canceled' end) as status,
-              snapshot->'items' as items,
+              p.method, snapshot->'items' as items,
               snapshot->'subtotal_minor' as subtotal_minor,
               snapshot->'shipping_minor' as shipping_minor,
               snapshot->'total_minor' as total_minor

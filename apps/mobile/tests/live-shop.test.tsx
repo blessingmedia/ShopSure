@@ -634,7 +634,7 @@ it.each([
     "pilot_assigned",
     "Dispatch to centre",
     "dispatch",
-    "In transit to pickup centre",
+    "In transit",
   ],
   [
     "pickup_operator",
@@ -696,6 +696,63 @@ it.each([
     ).toBe(false);
   },
 );
+
+it("removes a confirmed delivery destination even when the queue refresh fails", async () => {
+  const request = jest.mocked(liveRequest);
+  let delivered = false;
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "deliverer", pilot_fulfilment: true } as never;
+    if (path === "/api/pilot/fulfilment/pilot-order") {
+      delivered = true;
+      return {} as never;
+    }
+    if (delivered) throw new Error("Queue offline");
+    return {
+      orders: [
+        {
+          id: "pilot-order",
+          status: "pilot_in_transit",
+          method: "delivery",
+          items: [],
+          centre_id: null,
+          destination: {
+            street: "Fixture Street",
+            area: "Fixture Area",
+            town: "Gweru",
+          },
+        },
+      ],
+    } as never;
+  });
+  await render(
+    <LiveCustomerGate
+      staffWorkspace={(staff) => <LivePilotStaffWorkspace {...staff} />}
+    >
+      <Text>Customer routes</Text>
+    </LiveCustomerGate>,
+  );
+  expect(
+    await screen.findByText("Fixture Street, Fixture Area, Gweru"),
+  ).toBeTruthy();
+  await fireEvent.changeText(
+    screen.getByLabelText("Delivery code"),
+    "ab0123456789cdef",
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm delivery" }),
+  );
+  expect(await screen.findByText("Delivered")).toBeTruthy();
+  expect(screen.queryByText("Fixture Street, Fixture Area, Gweru")).toBeNull();
+  expect(request).toHaveBeenCalledWith(
+    "/api/pilot/fulfilment/pilot-order",
+    "POST",
+    {
+      action: "deliver",
+      code: "AB0123456789CDEF",
+    },
+  );
+});
 
 it("uses the pilot code endpoint only while a pilot pickup is ready", async () => {
   let status = "pilot_ready_for_pickup";

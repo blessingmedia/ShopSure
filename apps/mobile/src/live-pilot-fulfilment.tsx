@@ -13,13 +13,14 @@ import {
 } from "./ui";
 
 export type PilotStaffRole = "deliverer" | "pickup_operator";
-type StaffAction = "dispatch" | "receive" | "release";
+type StaffAction = "dispatch" | "receive" | "release" | "deliver";
 type PilotOrder = {
   id: string;
   status: string;
   method: string;
   centre_id: string | null;
   centre_name?: string;
+  destination?: { street: string; area: string; town: string };
   items: {
     name: string;
     quantity: number;
@@ -32,9 +33,10 @@ export const pilotStatus: Readonly<Record<string, string>> = {
   pilot_confirmed: "Pilot order confirmed",
   pilot_packed: "Packed",
   pilot_assigned: "Courier assigned",
-  pilot_in_transit: "In transit to pickup centre",
+  pilot_in_transit: "In transit",
   pilot_ready_for_pickup: "Ready for pickup",
   pilot_released: "Collected",
+  pilot_delivered: "Delivered",
   pilot_canceled: "Pilot order canceled",
 };
 
@@ -78,6 +80,9 @@ export function LivePilotStaffWorkspace({
       setOrders(next.orders);
     } catch (failure) {
       sessionExpired(failure);
+      setOrders((current) =>
+        current?.map(({ destination: _destination, ...order }) => order),
+      );
       setError((failure as Error).message);
     } finally {
       reading.current = false;
@@ -102,6 +107,15 @@ export function LivePilotStaffWorkspace({
           ...(code && { code }),
         },
       );
+      if (action === "deliver") {
+        setOrders((current) =>
+          current?.map((order) =>
+            order.id === id
+              ? { ...order, status: "pilot_delivered", destination: undefined }
+              : order,
+          ),
+        );
+      }
       await refresh();
     } catch (failure) {
       sessionExpired(failure);
@@ -175,9 +189,18 @@ function PilotStaffOrder({
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [needsRefresh, setNeedsRefresh] = useState(false);
-  const available =
-    order.method === "pickup" ? actions[role][order.status] : undefined;
-  const hasCode = available?.[0] === "release";
+  const deliveryActions: Record<string, [StaffAction, string]> = {
+    pilot_assigned: ["dispatch", "Dispatch delivery"],
+    pilot_in_transit: ["deliver", "Confirm delivery"],
+  };
+  const delivery = order.method === "delivery";
+  const available = delivery
+    ? role === "deliverer"
+      ? deliveryActions[order.status]
+      : undefined
+    : actions[role][order.status];
+  const hasCode = available?.[0] === "release" || available?.[0] === "deliver";
+  const codeLabel = delivery ? "Delivery code" : "Pickup code";
 
   async function submit(action: StaffAction) {
     setError("");
@@ -192,7 +215,7 @@ function PilotStaffOrder({
         failure instanceof ApiFailure && failure.code === "invalid_pickup_code";
       setError(
         invalidCode
-          ? "Check the pickup code and try again."
+          ? `Check the ${codeLabel.toLowerCase()} and try again.`
           : (failure as Error).message,
       );
       setNeedsRefresh(
@@ -210,6 +233,12 @@ function PilotStaffOrder({
       {order.centre_id && (
         <Label meta>Pickup centre {order.centre_name ?? order.centre_id}</Label>
       )}
+      {order.destination && (
+        <Label>
+          {order.destination.street}, {order.destination.area},{" "}
+          {order.destination.town}
+        </Label>
+      )}
       {order.items.map((item, index) => (
         <Label key={index}>
           {item.quantity} × {item.name}
@@ -219,7 +248,7 @@ function PilotStaffOrder({
       ))}
       {hasCode && (
         <Field
-          label="Pickup code"
+          label={codeLabel}
           maxLength={16}
           value={code}
           editable={!disabled && !needsRefresh}
