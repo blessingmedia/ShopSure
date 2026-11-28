@@ -103,12 +103,13 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   ).toBeTruthy();
 });
 
-it("opens the selected order detail from the live order history", async () => {
+it("refreshes live order history and opens the selected order", async () => {
   const id = "d0000000-0000-4000-8000-000000000002";
+  let status = "pilot_ready_for_pickup";
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me") return { role: "customer" } as never;
     if (path === "/api/orders")
-      return [{ id, status: "ready_for_pickup", total_minor: 125 }] as never;
+      return [{ id, status, total_minor: 125 }] as never;
     return [] as never;
   });
   await render(
@@ -116,6 +117,10 @@ it("opens the selected order detail from the live order history", async () => {
       <LiveOrders />
     </LiveCustomerGate>,
   );
+  expect(await screen.findByText("Ready for pickup")).toBeTruthy();
+  status = "pilot_released";
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh orders" }));
+  expect(await screen.findByText("Collected")).toBeTruthy();
   await fireEvent.press(
     await screen.findByRole("button", { name: "View order d0000000" }),
   );

@@ -751,6 +751,14 @@ export function LiveOrders() {
         />
       )}
       {!shop.orders.value && !shop.orders.error && <Skeleton />}
+      {shop.orders.value && !shop.orders.error && (
+        <Button
+          title="Refresh orders"
+          variant="secondary"
+          disabled={shop.orders.loading}
+          onPress={() => void shop.orders.refresh()}
+        />
+      )}
       {shop.orders.value?.length === 0 && (
         <Empty
           title="No orders yet"
