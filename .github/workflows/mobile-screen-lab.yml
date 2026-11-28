@@ -27,6 +27,15 @@ jobs:
       - name: Install Expo-compatible browser dependency
         run: npm run setup:screen-lab -w @shopsure/mobile
       - run: npx --no-install playwright install --with-deps chromium
+      - name: Run API-connected guest checks (four widths, both themes)
+        run: npx --no-install playwright test --config apps/mobile/playwright.guest.config.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-guest-evidence
+          path: apps/mobile/test-results-guest/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Run four viewport checks
         run: npm run test:screen-lab -w @shopsure/mobile
       - uses: actions/upload-artifact@v4

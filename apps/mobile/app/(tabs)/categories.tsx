@@ -1,11 +1,5 @@
-import { apiOrigin } from "../../src/live-api";
-import { LiveUnavailable } from "../../src/live-screens";
 import React from "react";
+import { apiOrigin } from "../../src/live-api";
+import { LiveBrowse } from "../../src/live-screens";
 import { Browse } from "../../src/catalog";
-export default function Page() {
-  return apiOrigin ? (
-    <LiveUnavailable title="Categories" />
-  ) : (
-    <Browse mode="categories" />
-  );
-}
+export default function Page() { return apiOrigin ? <LiveBrowse mode="categories" /> : <Browse mode="categories" />; }

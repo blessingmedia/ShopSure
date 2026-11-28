@@ -1,4 +1,6 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import { apiOrigin } from "../src/live-api";
+import { LiveProtected } from "../src/live-shop";
+import React, { useEffect, useRef, useState } from "react";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import { decode } from "jpeg-js";
@@ -43,7 +45,7 @@ async function descriptor(uri: string) {
     discardCustomerPhoto(result.uri);
   }
 }
-export default function VisualSearch() {
+function VisualSearch() {
   const { state } = useDemo(),
     media = useCustomerPhoto();
   const [ids, setIds] = useState<string[] | null>(null),
@@ -217,3 +219,5 @@ export default function VisualSearch() {
     </Screen>
   );
 }
+
+export default function Page() { return apiOrigin ? <LiveProtected title="Image search" reason="Sign in to search using a photo when available." /> : <VisualSearch />; }

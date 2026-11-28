@@ -38,7 +38,8 @@ export async function liveRequest<T>(
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
-  const cookie = await liveAuth.getCookie();
+  const publicRead = method === "GET" && /^\/api\/catalogue(?:\/[^/?]+)?(?:\?|$)/.test(path);
+  const cookie = publicRead ? undefined : await liveAuth.getCookie();
   return requestJson<T>(new URL(path, apiOrigin).href, {
     method,
     signal,

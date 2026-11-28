@@ -12,15 +12,13 @@ import { LiveCustomerGate } from "../src/live-shop";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { useOptionalDemo } from "../src/state";
 const demoRoutes = [
-  "account",
-  "auth",
+
   "collect",
   "courier",
   "developer",
   "listing",
   "look",
-  "notifications",
-  "preferences",
+
   "store",
   "store-settings",
   "studio",
@@ -28,10 +26,8 @@ const demoRoutes = [
   "studio-collections",
   "studio-order",
   "studio-pickup",
-  "support",
-  "try-on",
-  "visual-search",
-  "wishlist",
+
+
   "workspace",
 ];
 
