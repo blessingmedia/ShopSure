@@ -141,7 +141,6 @@ export function LivePilotStaffWorkspace({
         />
       )}
       {!loading &&
-        !error &&
         orders?.map((order) => (
           <PilotStaffOrder
             key={order.id}
@@ -150,7 +149,7 @@ export function LivePilotStaffWorkspace({
             save={save}
             refresh={refresh}
             pending={pendingOrder === order.id}
-            disabled={Boolean(pendingOrder)}
+            disabled={Boolean(pendingOrder || error)}
           />
         ))}
       {!loading && !error && Boolean(orders?.length) && (
