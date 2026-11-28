@@ -425,6 +425,8 @@ export function createApp({
         (actor.role === "customer" || admins.includes(actor.role)) && {
           pilot_retailer: true,
         }),
+      ...(pilotCatalogue &&
+        admins.includes(actor.role) && { pilot_catalogue: true }),
     });
   });
   app.post("/api/account/profile", async (c) => {
@@ -1113,7 +1115,9 @@ export function createApp({
           ...errorPayload(
             c,
             error.code,
-            messages[error.status] ??
+            (error.code === "pilot_product_blocked"
+              ? "Staff withdrew this listing. Contact ShopSure before publishing."
+              : messages[error.status]) ??
               "ShopSure could not complete this request.",
           ),
           ...(error.fieldErrors && { fieldErrors: error.fieldErrors }),

@@ -2909,6 +2909,93 @@ test(
                   assert.deepEqual(stock, [{ stock: 1 }]);
 
                   await buyerTest.test(
+                    "staff withdraws one listing and restores it as a draft",
+                    async () => {
+                      const endpoint =
+                        "/api/admin/pilot-products/" +
+                        product.id +
+                        "/moderation";
+                      const moderate = (
+                        blocked,
+                        expected_active,
+                        cookie = admin,
+                      ) =>
+                        catalogueCall(endpoint, {
+                          method: "POST",
+                          cookie,
+                          body: { blocked, expected_active },
+                        });
+                      const bag = () =>
+                        pilotCall("/api/cart", {
+                          cookie: buyer,
+                          method: "PUT",
+                          body: { variantId: variant.id, quantity: 1 },
+                        });
+                      const directory = await catalogueCall(
+                        "/api/admin/pilot-products",
+                        { cookie: admin },
+                      );
+                      assert.ok(
+                        (await directory.json()).some(
+                          ({ id, active }) => id === product.id && active,
+                        ),
+                      );
+                      const cataloguePath = "/api/catalogue";
+                      const other = (
+                        await (await catalogueCall(cataloguePath)).json()
+                      ).find(({ id }) => id !== product.id);
+                      assert.ok(other);
+                      assert.equal((await bag()).status, 200);
+                      assert.equal(
+                        (await moderate(true, true, foreign)).status,
+                        403,
+                      );
+                      assert.equal((await moderate(true, false)).status, 409);
+                      for (let attempt = 0; attempt < 2; attempt++) {
+                        assert.equal((await moderate(true, true)).status, 200);
+                      }
+                      const listings = await (
+                        await catalogueCall(cataloguePath)
+                      ).json();
+                      assert.ok(listings.some(({ id }) => id === other.id));
+                      assert.ok(!listings.some(({ id }) => id === product.id));
+                      assert.equal(
+                        (await catalogueCall(privateImage)).status,
+                        404,
+                      );
+                      assert.equal((await publish(true, foreign)).status, 404);
+                      assert.equal((await publish(true)).status, 409);
+                      assert.equal((await bag()).status, 409);
+                      assert.equal(
+                        (await post("quote", buyer, pickupDetails)).status,
+                        409,
+                      );
+                      assert.equal(
+                        (await moderate(false, false, superadmin)).status,
+                        200,
+                      );
+                      assert.equal(
+                        (await catalogueCall(cataloguePath + "/" + product.id))
+                          .status,
+                        404,
+                      );
+                      assert.equal((await publish(true)).status, 200);
+                      const prior = await pilotCall("/api/orders/" + order.id, {
+                        cookie: buyer,
+                      });
+                      assert.deepEqual(await prior.json(), delivered);
+                      const { rows: events } = await pool.query(
+                        "select action from shopsure.audit where subject_id=$1 and action in ('pilot_product_blocked','pilot_product_unblocked') order by id",
+                        [product.id],
+                      );
+                      assert.deepEqual(
+                        events.map(({ action }) => action),
+                        ["pilot_product_blocked", "pilot_product_unblocked"],
+                      );
+                    },
+                  );
+
+                  await buyerTest.test(
                     "retailer suspension withdraws listings and preserves past orders",
                     async () => {
                       const changeAccess = (body, cookie = admin) =>

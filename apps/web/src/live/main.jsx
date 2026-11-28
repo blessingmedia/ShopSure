@@ -606,7 +606,22 @@ function Workspace() {
             </div>
           );
         if (section === "catalogue")
-          return <SampleCatalogue version={version} />;
+          return (
+            <div className="grid gap-6">
+              {account.pilot_catalogue && (
+                <Region
+                  heading="Pilot listings"
+                  path="/api/admin/pilot-products"
+                  version={version}
+                >
+                  {(rows, refresh) => (
+                    <PilotListingControls rows={rows} refresh={refresh} />
+                  )}
+                </Region>
+              )}
+              <SampleCatalogue version={version} />
+            </div>
+          );
         if (section === "demo-orders")
           return (
             <DemoOrderDirectory
@@ -750,6 +765,98 @@ const sampleCatalogueColumns = [
     render: (row) => money.format((row.base_minor + row.markup_minor) / 100),
   },
 ];
+
+const pilotListingColumns = [
+  { key: "name", title: "Product" },
+  { key: "retailer", title: "Retailer" },
+  {
+    key: "active",
+    title: "Status",
+    render: (row) =>
+      row.blocked ? "Withdrawn" : row.active ? "Published" : "Draft",
+  },
+];
+
+function PilotListingControls({ rows, refresh }) {
+  const [selected, select] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const lock = useRef(false);
+  const listing = rows.find(({ id }) => id === selected);
+  async function change() {
+    if (lock.current || !listing) return;
+    lock.current = true;
+    setPending(true);
+    setError("");
+    try {
+      await api("/api/admin/pilot-products/" + listing.id + "/moderation", {
+        blocked: !listing.blocked,
+        expected_active: listing.active,
+      });
+      refresh();
+    } catch {
+      setError("Refresh to check the current listing status before retrying.");
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
+  return (
+    <div className="grid gap-4">
+      <RecordList
+        rows={rows}
+        columns={pilotListingColumns}
+        label="Pilot listings"
+        selected={selected}
+        onSelect={select}
+      />
+      {listing && (
+        <div className="grid gap-2">
+          <p className="text-sm">{listing.name}</p>
+          {listing.blocked && (
+            <p className="text-sm">
+              Restoration returns the listing to draft for the retailer to
+              publish.
+            </p>
+          )}
+          {error ? (
+            <div className="grid gap-2">
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={refresh}
+                >
+                  Refresh listings
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={change}
+              >
+                {pending
+                  ? "Saving…"
+                  : listing.blocked
+                    ? "Restore as draft"
+                    : "Withdraw listing"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SampleCatalogue({ version }) {
   const [selected, setSelected] = useState(null);

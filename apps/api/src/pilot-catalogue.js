@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { audit } from "./commerce.js";
+import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
 import { processImage } from "./storage.js";
@@ -48,6 +49,10 @@ const gallery = z
   })
   .refine(({ keys }) => new Set(keys).size === keys.length);
 const publication = z.strictObject({ active: z.boolean() });
+const moderation = z.strictObject({
+  blocked: z.boolean(),
+  expected_active: z.boolean(),
+});
 const stockChange = z.strictObject({ stock, expected_stock: stock });
 
 export function pilotPhotoKeys(db, productId, publicOnly = false) {
@@ -89,7 +94,7 @@ export function registerPilotCatalogue(
       const {
         rows: [record],
       } = await db.query(
-        "select active from shopsure.products where id=$1 and retailer_id=$2 and pilot_catalogue for update",
+        "select active,pilot_blocked from shopsure.products where id=$1 and retailer_id=$2 and pilot_catalogue for update",
         [id, retailerId],
       );
       if (!record) throw new HttpError(404, "product_not_found");
@@ -243,7 +248,9 @@ export function registerPilotCatalogue(
 
   app.put(path + "/:id/publication", async (c) => {
     const { active } = await json(c, publication);
-    const result = await scoped(c, async (db, id, actor) => {
+    const result = await scoped(c, async (db, id, actor, record) => {
+      if (active && record.pilot_blocked)
+        throw new HttpError(409, "pilot_product_blocked");
       const { rows: photos } = await pilotPhotoKeys(db, id);
       if (active && photos.length < 2)
         throw new HttpError(409, "product_needs_two_photos");
@@ -261,6 +268,53 @@ export function registerPilotCatalogue(
     });
     invalidate();
     return c.json(result);
+  });
+
+  const staffPath = "/api/admin/pilot-products";
+  app.get(staffPath, async (c) => {
+    await identity(c, ["admin", "superadmin"]);
+    const { rows } = await pool.query(
+      `select p.id,p.name,r.display_name as retailer,p.active,p.pilot_blocked as blocked
+       from shopsure.products p join shopsure.retailers r on r.id=p.retailer_id
+       where p.pilot_catalogue order by p.name,p.id limit 100`,
+    );
+    return c.json(rows);
+  });
+
+  app.post(staffPath + "/:id/moderation", async (c) => {
+    const actor = await identity(c, ["admin", "superadmin"]);
+    const id = validated(z.uuid(), c.req.param("id"));
+    const { blocked, expected_active } = await json(c, moderation);
+    const listing = await transaction(pool, async (db) => {
+      const { rowCount } = await db.query(
+        "select 1 from shopsure.memberships where user_id=$1 and role=$2 for share",
+        [actor.userId, actor.role],
+      );
+      if (!rowCount) throw new HttpError(403, "access_denied");
+      const {
+        rows: [product],
+      } = await db.query(
+        "select id,active,pilot_blocked as blocked from shopsure.products where id=$1 and pilot_catalogue for update",
+        [id],
+      );
+      if (!product) throw new HttpError(404, "product_not_found");
+      if (product.blocked === blocked) return product;
+      if (product.active !== expected_active)
+        throw new HttpError(409, "pilot_product_changed");
+      await db.query(
+        "update shopsure.products set pilot_blocked=$2,active=false where id=$1",
+        [id, blocked],
+      );
+      await audit(
+        db,
+        actor.userId,
+        blocked ? "pilot_product_blocked" : "pilot_product_unblocked",
+        product.id,
+      );
+      return { id: product.id, active: false, blocked };
+    });
+    invalidate();
+    return c.json(listing);
   });
 
   app.put(path + "/:id/variants/:variant", async (c) => {
