@@ -115,7 +115,7 @@ jobs:
             apps/mobile/android/app/build/outputs/apk/release/app-release.apk
             apps/mobile/android/app/build/outputs/apk/release/app-release-metadata.txt
           if-no-files-found: error
-          retention-days: ${{ github.ref_name == 'qa/shopsure-investor-release' && 14 || 3 }}
+          retention-days: ${{ github.ref_name == 'qa/shopsure-investor-release' && 30 || 3 }}
   smoke:
     needs: build
     if: ${{ !cancelled() && github.ref_name != 'qa/shopsure-investor-release' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}

@@ -5,7 +5,7 @@ import Svg, { Path } from "react-native-svg";
 import { BrandLogo, Field, Label, useTokens } from "./ui";
 
 function GoogleMark() {
-  return <Svg width={20} height={20} viewBox="0 0 48 48" accessible={false}>
+  return <Svg width={20} height={20} viewBox="0 0 48 48">
     <Path fill="#4285F4" d="M43.61 20.46H42V20H24v8h11.3a12 12 0 0 1-4.39 6.36l6.19 4.8C40.72 35.82 44 30.9 44 24c0-1.19-.14-2.37-.39-3.54Z" />
     <Path fill="#34A853" d="M24 44c5.17 0 9.52-1.71 12.69-4.64l-6.19-4.8A12 12 0 0 1 12.7 28l-6.4 4.97A20 20 0 0 0 24 44Z" />
     <Path fill="#FBBC05" d="M12.7 28a12 12 0 0 1 0-8l-6.4-4.97a20 20 0 0 0 0 17.94L12.7 28Z" />

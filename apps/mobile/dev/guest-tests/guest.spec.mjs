@@ -10,6 +10,10 @@ const product = {
 test("public catalogue, guest boundaries and persisted delivery preference", async ({ page }, info) => {
   const forbidden = [], errors = [];
   page.on("pageerror", e => errors.push(e.message));
+  page.on("console", message => {
+    if (message.type() === "error" && message.text().includes("Unexpected text node"))
+      errors.push(message.text());
+  });
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (status, body) => route.fulfill({ status, json: body });
@@ -48,11 +52,9 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await page.reload();
   await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
   await expect(visible("US$7.25")).toBeVisible();
-  await tab("Categories").click();
-  await expect(visible("Shop by style")).toBeVisible();
-  await tab("Trends").click();
-  await expect(visible("Styles to explore")).toBeVisible();
-  await tab("Shop").click();
+  await expect(tab("Categories")).toHaveCount(0);
+  await expect(tab("Trends")).toHaveCount(0);
+  await expect(tab("Shop")).toBeVisible();
   await button("Search products").click();
   await page.getByLabel("Search products", { exact: true }).fill("Cotton");
   await expect(visible("Cotton tee")).toBeVisible();

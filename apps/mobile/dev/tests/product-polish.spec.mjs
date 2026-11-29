@@ -28,7 +28,8 @@ for (const theme of ["light","dark"]) {
       await expect(visible("12 / 12")).toBeVisible();
       await button("Rose").click();
       await button("6XL").click();
-      await expect(button("6XL")).toHaveAttribute("aria-selected","true");
+      const sizeSummary = page.getByText("Size", {exact:true}).locator("..");
+      await expect(sizeSummary.getByText("6XL", {exact:true})).toBeVisible();
       await snap("02-last-variants");
       await button("Read More").click();
       await expect(page.getByText(/The final detail is visible when expanded/)).toBeVisible();
@@ -38,6 +39,7 @@ for (const theme of ["light","dark"]) {
       await expect(page.getByRole("button",{name:"Open bag",exact:true}).getByTestId("bag-quantity-badge")).toContainText("1");
       await button("Open bag").click();
       await expect(page.getByRole("tab",{name:"Bag, 1 items"}).getByTestId("bag-quantity-badge")).toContainText("1");
+      await expect(button("Edit size / color")).toHaveText("Rose · 6XL · Edit");
       await snap("03-bag");
       await page.goto("/screen-lab");
       await button("Sign in").click();

@@ -269,7 +269,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
         />
       )}
       {((!term && !shop.catalogue.value && !shop.catalogue.error) ||
-        (term && !search)) && <Skeleton />}
+        (!!term && !search)) && <Skeleton />}
     </Screen>
   );
 }
