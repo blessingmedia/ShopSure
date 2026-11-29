@@ -8,7 +8,7 @@ on:
         type: string
         required: false
   push:
-    branches: [ops/dr-201-live-native-tabs]
+    branches: [ops/dr-201-live-native-tabs, qa/dr-202-arm64-pilot]
     paths:
       [
         .github/workflows/android-pilot.yml,
@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 45
     env:
       EXPO_PUBLIC_API_URL: http://127.0.0.1:38417
+      PILOT_ABI: ${{ github.ref_name == 'qa/dr-202-arm64-pilot' && 'arm64-v8a' || 'x86_64' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -82,16 +83,33 @@ jobs:
           PY
       - name: Assemble test-signed release APK
         working-directory: apps/mobile/android
-        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures="$PILOT_ABI" --no-daemon
+      - name: Inspect the physical-device APK
+        if: ${{ env.PILOT_ABI == 'arm64-v8a' }}
+        working-directory: apps/mobile/android/app/build/outputs/apk/release
+        shell: bash
+        run: |
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          badging="$("$tools/aapt" dump badging app-release.apk)"
+          {
+            printf 'Source SHA: %s\nBackend: %s\n' "$GITHUB_SHA" "$EXPO_PUBLIC_API_URL"
+            grep -E "^package: name='com[.]shopsure[.]pilotci'( |$)" <<< "$badging"
+            grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
+            sha256sum app-release.apk
+            "$tools/apksigner" verify --print-certs app-release.apk
+          } > app-release-metadata.txt
+          cat app-release-metadata.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: shopsure-isolated-pilot-x86_64
-          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          name: shopsure-isolated-pilot-${{ env.PILOT_ABI }}
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            apps/mobile/android/app/build/outputs/apk/release/app-release-metadata.txt
           if-no-files-found: error
           retention-days: 3
   smoke:
     needs: build
-    if: ${{ !cancelled() && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
+    if: ${{ !cancelled() && github.ref_name != 'qa/dr-202-arm64-pilot' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
