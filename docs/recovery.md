@@ -16,3 +16,21 @@ Keep an offline or password-manager copy of the Restic password. Losing every co
 The 18 December backup target falls after the 15 December pilot. Schema-dependent acceptance requires earlier recovery approval or an authorized isolated pilot.
 
 The [PostgreSQL 18.7 CI rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/46192483657) restored a synthetic schema-007 dump, matched its migration ledger and catalogue fixture, and passed the restricted-runtime suite on the restore. DR-195 still requires a separately stored production backup and an authorized restore from that backup.
+
+### 29 November release evidence
+
+- The last independently recorded production database was PostgreSQL 18.7 with migrations 001–007. The last recorded API was `ef900b37d5c2ecbef699536010a8c9aedf6ad91c`, OCI manifest `sha256:b35111f4c92a2856d116a492ddc59e4bcf8bd56bab5364bf6fdc0026c55c7c7d`. Its recorded rollback is `e87d41006b7789a8e9d696524898c8f00758a3f3`, OCI manifest `sha256:96387dcc945fb45052536cf210440fc8ddebe0909520f85f921bcedec6e21b4d`. Re-read these from the running service and inventory live grants, role memberships, table ownership and RLS through the read-only production connection before release. The candidate inventory is available below.
+- For the isolated candidate at `014302c23c13c4896d100bb65576d86894b26e50`, run migrations 001–007, load synthetic fixtures, and apply the following **Git blob** bytes in order under the fixture owner. Switch the API to a login that inherits `shopsure_runtime` and has neither superuser nor `BYPASSRLS`.
+
+| SQL under `apps/api/tools` | SHA-256 |
+| --- | --- |
+| `runtime-role.sql` | `7c7cb2c16f2dc360ff632b4eda466930811344ebee36295a13f4d5fba55bbed7` |
+| `pilot-checkout.sql` | `03b1674299e04b9999aa2f7bb0fb3f706727c3f4061aa78b7122c61dbec9bfc3` |
+| `pilot-fulfilment.sql` | `96640c7f4fb48e34e7d8fc919c01d177df6ea40727d2432a6bb87a9c0c81febd` |
+| `pilot-retailer.sql` | `4289f21d4d22e8895f75f3d0a8a2d341871414f2c89341b84ba34f3f2560435f` |
+| `pilot-catalogue.sql` | `e64e45149c1ef65294da2e3cc0fd848a607f9963e014a017d057bf8857a9c932` |
+
+- The isolated database forces RLS on `cart_items`, `pilot_orders`, `pilot_pickups`, `pilot_product_photos` and `retailer_applications`. Better Auth, legacy commerce and audit still rely on the shared API runtime grants. The service credential can set trusted transaction context and insert audit events. Treat the credential as part of the authorization and audit boundary.
+- The separately staged `008_staff_sample_catalogue.sql` is in `422cf890033af1ef4b548963041a052ac314da87` and hashes to `ff6aa40079c9cc06a205250fc8288b83d83bd1ef9b4b9d2cfd0eb184c24750e0`. Rehearse it alone on a verified production restore before approval. An older migration runner rejects an unknown 008 ledger entry. For an approved application rollback after 008, keep the ledger and customer records, start only a schema-compatible rollback image, and verify readiness and authorized reads before sending traffic back.
+- The 29 November production readiness probe returned HTTP 200 and exposed no revision. To obtain independent recovery evidence, identify a verified encrypted Restic snapshot that includes the database dump and upload tree. Restore both to fresh isolated resources, match the live migration ledger and upload manifest, and test a compatible API against both restored resources before exercising the proposed migration and rollback. The [Ops recovery runbook](https://github.com/blessingmedia/shopsure-ops/blob/main/docs/recovery.md) has the restore commands.
+- The smallest path to the 15 December date is isolated acceptance with synthetic data and disabled Paynow and Resend. The loopback APK covers supervised handset acceptance. Real-user testing beyond the tethered handset still needs an authorized isolated API with HTTPS and a separately configured candidate. Production-backed testing requires the independent encrypted database **and upload** backup by the 15th and a verified recovery before release. The 18 December backup target leaves production release gated.

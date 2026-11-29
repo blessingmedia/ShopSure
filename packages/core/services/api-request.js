@@ -66,7 +66,7 @@ export async function requestJson(
       ...options,
       signal: controller.signal,
     });
-    const payload = await response.json().catch(() => null);
+    const payload = await response.json().catch(() => undefined);
     if (onResponse) {
       try {
         onResponse({
@@ -96,7 +96,7 @@ export async function requestJson(
         mutation,
       });
     }
-    if (payload === null) {
+    if (payload === undefined) {
       throw new ApiFailure({
         code: "unexpected_response",
         requestId,
