@@ -41,6 +41,7 @@ export function CurrencyProvider({ children, readRate, preferenceKey = "shopsure
   const current = useRef<DisplayRate | null>(null);
   const pending = useRef<Promise<void> | null>(null);
   const needsRefresh = useRef(false);
+  const checkedUntil = useRef(0);
   const selected = useRef(false);
   const selectionPending = useRef(false);
 
@@ -55,17 +56,19 @@ export function CurrencyProvider({ children, readRate, preferenceKey = "shopsure
   const refresh = useCallback((force = false): Promise<void> => {
     if (!readRate) return Promise.resolve();
     if (pending.current) return pending.current;
-    if (!force && !needsRefresh.current && current.current && current.current.expiresAt > Date.now()) return Promise.resolve();
+    if (!force && !needsRefresh.current && checkedUntil.current > Date.now()) return Promise.resolve();
     setLoading(true);
     setError("");
     const work = Promise.resolve().then(readRate).then(next => {
       if (next !== null && !validDisplayRate(next)) throw Error("Invalid display rate");
       needsRefresh.current = false;
+      checkedUntil.current = next?.expiresAt ?? Date.now() + 60_000;
       current.current = next;
       setRate(next);
       setStale(!!next && (next.quoteAvailable === false || next.expiresAt <= Date.now()));
     }).catch(() => {
       needsRefresh.current = true;
+      checkedUntil.current = 0;
       const retained = current.current?.allowStaleDisplay ? current.current : null;
       current.current = retained;
       setRate(retained);

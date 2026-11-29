@@ -7,8 +7,8 @@ import type { DisplayCurrency } from "./display-money";
 
 export function CurrencyNote() {
   const { currency, preference, stale, available } = useMoney();
-  if (currency === "ZWG") return <Label meta>{stale ? "ZiG estimates · Last known rate" : "ZiG display estimates · Checkout currency confirmed separately"}</Label>;
-  if (preference === "ZWG" && !available) return <Label meta>ZiG pricing unavailable · Showing USD</Label>;
+  if (currency === "ZWG" && stale) return <Label meta>ZiG prices may be out of date.</Label>;
+  if (preference === "ZWG" && !available) return <Label meta>ZiG unavailable. Showing USD.</Label>;
   return null;
 }
 export function CurrencySwitch() {
@@ -27,7 +27,7 @@ export function CurrencySwitch() {
     <Pressable accessibilityRole="button" accessibilityLabel="Display currency"
       accessibilityHint={state.currency === "ZWG" ? "Current display currency is ZiG" : "Current display currency is US dollars"}
       accessibilityState={{ expanded: open }}
-      onPress={() => { setOpen(true); setError(""); void state.refresh(); }}
+      onPress={() => { setOpen(true); setError(""); void state.refresh(true); }}
       style={({ pressed }) => ({
         minHeight: 44, minWidth: 64, flexDirection: "row", alignItems: "center",
         justifyContent: "center", gap: 4, paddingHorizontal: 10, borderRadius: 22,
@@ -41,18 +41,15 @@ export function CurrencySwitch() {
         <Pressable accessibilityRole="button" accessibilityLabel="Close currencies" onPress={close} disabled={saving} style={{ flex: 1 }} />
         <SafeAreaView edges={["bottom", "left", "right"]} style={{ padding: 16, maxHeight: height * 0.85 }}>
           <ScrollView keyboardShouldPersistTaps="handled"><Card>
-            <Heading>Display currency</Heading>
-            <Label>Choose how you see prices. Your order currency is confirmed at checkout.</Label>
+            <Heading>Currency</Heading>
             <Button title="USD" selected={state.currency === "USD"} icon={state.currency === "USD" ? "checkmark" : undefined}
               variant={state.currency === "USD" ? "primary" : "outline"} disabled={saving} onPress={() => void choose("USD")} />
             <Button title="ZiG" selected={state.currency === "ZWG"} icon={state.currency === "ZWG" ? "checkmark" : undefined}
               variant={state.currency === "ZWG" ? "primary" : "outline"} disabled={saving || !state.available} onPress={() => void choose("ZWG")} />
             {!state.available && <Label meta>{state.loading ? "Checking ZiG availability…" : "ZiG pricing is not available yet."}</Label>}
-            {state.available && <Label meta>{state.stale ? "Last known rate. ZiG prices are estimates." : "ZiG prices are display estimates, not payment quotes."}</Label>}
-            {state.available && !state.quoteAvailable && <Label meta>ZiG estimates only. New ZiG quotes are unavailable.</Label>}
-            {!!state.error && <Notice message={state.error} retry={() => void state.refresh(true)} />}
+            {state.available && state.stale && <Label meta>ZiG prices may be out of date.</Label>}
+            {!!state.error && !state.available && <Notice message="Currency is temporarily unavailable." retry={() => void state.refresh(true)} />}
             {!!error && <Notice message={error} />}
-            {state.labControls}
             <Button title="Done" variant="secondary" disabled={saving} onPress={close} />
           </Card></ScrollView>
         </SafeAreaView>

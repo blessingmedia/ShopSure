@@ -170,7 +170,6 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
             <Button title="ZiG" selected={quoteCurrency === "ZWG"} variant={quoteCurrency === "ZWG" ? "primary" : "outline"} disabled={pending || !quoteAvailable} onPress={() => setChosenCurrency("ZWG")} />
           </Row>
           {!quoteAvailable && <Label meta>ZiG quotation is not available. Choose USD to continue.</Label>}
-          <Label meta>Payment is disabled in both currencies.</Label>
         </>}
         {review && <Label meta>Quotation currency: {review.currency === "ZWG" ? "ZiG" : "USD"}</Label>}
         {review ? (

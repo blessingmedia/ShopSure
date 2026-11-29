@@ -1,21 +1,10 @@
-import {
-  displayLines,
-  displayMoney,
-  recordedMoney,
-  validDisplayRate,
-  type DisplayRate,
-} from "../src/display-money";
-const rate = (zwgPerUsd: string): DisplayRate => ({
-  version: "fixture",
-  zwgPerUsd,
-  expiresAt: 2000,
-  allowStaleDisplay: true,
-});
+import { displayLines, displayMoney, recordedMoney, validDisplayRate, type DisplayRate } from "../src/display-money";
+const rate = (zwgPerUsd: string): DisplayRate => ({ version: "fixture", zwgPerUsd, expiresAt: 2000, allowStaleDisplay: true });
 test("display conversion is decimal, rounded to minor units, and never changes USD", () => {
-  expect(displayMoney(725, "ZWG", rate("40"))).toBe("≈ ZiG 290.00");
-  expect(displayMoney(725, "ZWG", rate("45.489"))).toBe("≈ ZiG 329.80");
-  expect(displayMoney(725, "ZWG", rate("50"))).toBe("≈ ZiG 362.50");
-  expect(displayMoney(1, "ZWG", rate("0.5"))).toBe("≈ ZiG 0.01");
+  expect(displayMoney(725, "ZWG", rate("40"))).toBe("ZiG 290.00");
+  expect(displayMoney(725, "ZWG", rate("45.489"))).toBe("ZiG 329.80");
+  expect(displayMoney(725, "ZWG", rate("50"))).toBe("ZiG 362.50");
+  expect(displayMoney(1, "ZWG", rate("0.5"))).toBe("ZiG 0.01");
   expect(displayMoney(725, "USD", rate("50"))).toBe("US$7.25");
 });
 test("invalid rates cannot cause speculative conversion", () => {
@@ -27,9 +16,10 @@ test("invalid rates cannot cause speculative conversion", () => {
 });
 
 test("bag rounds unit first and history uses recorded currency", () => {
-  expect(
-    displayLines([{ unit_minor: 1, quantity: 3 }], "ZWG", rate("45.489")),
-  ).toBe("≈ ZiG 1.35");
+  expect(displayLines([{unit_minor: 1, quantity: 3}], "ZWG", rate("45.489"))).toBe("ZiG 1.35");
   expect(recordedMoney(12345, "ZWG")).toBe("ZiG 123.45");
-  expect(recordedMoney(9007199254740990, "ZWG")).toBe("ZiG 90071992547409.90");
+  expect(recordedMoney(Number.MAX_SAFE_INTEGER - 1, "ZWG")).toBe(
+    "ZiG 90071992547409.90",
+  );
+  expect(recordedMoney(Number.MAX_SAFE_INTEGER, "ZWG")).toBe("ZiG 90071992547409.91");
 });
