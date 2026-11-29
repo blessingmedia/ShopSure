@@ -14,7 +14,7 @@ function controls(page, info) {
   const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
   const open = () => button("Display currency").click();
   const snap = async name => {
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 2000))]).then(() => undefined));
     await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   };

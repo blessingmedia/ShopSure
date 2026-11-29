@@ -958,3 +958,26 @@ it("renders the public catalogue for guests without reading or writing the accou
   expect(screen.getByText("Published guest style")).toBeTruthy();
   expect(request.mock.calls.every(([path]) => path === "/api/me" || path.startsWith("/api/catalogue"))).toBe(true);
 });
+
+
+it("retailer preview reads the actual published customer price without changing its base", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async path => {
+    if (path === "/api/me") return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/products") return [{
+      id: "published", name: "Published fixture", base_minor: 125,
+      active: true, variants: [], photo_keys: [],
+    }] as never;
+    if (path === "/api/catalogue/published") return {
+      id: "published", name: "Published fixture", price_minor: 199,
+      image_key: null, variants: [],
+    } as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Manage Published fixture" }));
+  expect(await screen.findByText("US$1.99")).toBeTruthy();
+  expect(screen.getByText("Retailer base price: US$1.25")).toBeTruthy();
+  expect(request.mock.calls.every(([, method]) => !method || method === "GET")).toBe(true);
+});

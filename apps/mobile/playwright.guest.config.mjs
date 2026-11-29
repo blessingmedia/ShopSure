@@ -11,6 +11,7 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:8082", browserName: "chromium",
     isMobile: true, hasTouch: true, deviceScaleFactor: 1,
+    actionTimeout: 10000, navigationTimeout: 30000,
     trace: "retain-on-failure", screenshot: "only-on-failure",
   },
   projects: [320, 360, 393, 412].flatMap(width => ["light", "dark"].map(colorScheme => ({

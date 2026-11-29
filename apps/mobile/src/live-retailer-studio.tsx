@@ -3,8 +3,9 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { chooseImageUpload } from "./customer-photo";
-import { apiOrigin, liveAuth } from "./live-api";
-import { useLiveShop } from "./live-shop";
+import { apiOrigin, liveAuth, liveRequest } from "./live-api";
+import { CurrencyNote, CurrencySwitch } from "./currency";
+import { useLiveShop, type LiveProduct } from "./live-shop";
 import {
   Button,
   Card,
@@ -18,6 +19,7 @@ import {
   Screen,
   Skeleton,
   money,
+  useMoney,
 } from "./ui";
 
 type Variant = {
@@ -105,7 +107,9 @@ export function LiveRetailerStudio() {
     });
   return (
     <Screen title="Studio catalogue">
-      {error && (
+      <Row><Label>Display currency</Label><CurrencySwitch /></Row>
+      <CurrencyNote />
+      {!!error && (
         <Notice
           message={error}
           retry={() => void run(read)}
@@ -132,7 +136,7 @@ export function LiveRetailerStudio() {
             <Card key={item.id}>
               <Heading>{item.name}</Heading>
               <Label>
-                {item.active ? "Published" : "Draft"} · {money(item.base_minor)}
+                {item.active ? "Published" : "Draft"} · Base {money(item.base_minor)}
               </Label>
               <Button
                 title={"Manage " + item.name}
@@ -355,6 +359,8 @@ function ManageProduct({
       <Card>
         <Heading>{product.name}</Heading>
         <Label>{product.active ? "Published" : "Draft"}</Label>
+        <Label>Retailer base price: {money(product.base_minor)}</Label>
+        {product.active && <PublishedPrice productId={product.id} /> }
         {photo && apiOrigin && cookie && (
           <Photo
             key={photo}
@@ -460,4 +466,36 @@ function ManageProduct({
       <Button title="Back to products" variant="secondary" onPress={back} />
     </>
   );
+}
+
+
+// Only preview the actual public customer price of a published product.
+// Never infer a markup from the retailer's private base price.
+function PublishedPrice({ productId }: { productId: string }) {
+  const display = useMoney();
+  const [result, setResult] = useState<{ price?: number; error?: boolean }>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult(undefined);
+    void liveRequest<LiveProduct>("/api/catalogue/" + encodeURIComponent(productId), "GET", undefined, { signal: controller.signal })
+      .then(product => {
+        if (controller.signal.aborted) return;
+        if (product.id !== productId || !Number.isSafeInteger(product.price_minor) || product.price_minor < 0)
+          setResult({ error: true });
+        else setResult({ price: product.price_minor });
+      }).catch(() => { if (!controller.signal.aborted) setResult({ error: true }); });
+    return () => controller.abort();
+  }, [productId, attempt]);
+  return <View style={{ gap: 6 }}>
+    <Label strong>Customer-facing price</Label>
+    {!result && <Skeleton />}
+    {result?.error && <Notice message="The published price could not be checked." retry={() => setAttempt(value => value + 1)} />}
+    {result?.price !== undefined && <>
+      <Label>{money(result.price)}</Label>
+      {display.currency === "ZWG" && <Label>{display.money(result.price)}</Label>}
+      <Button title="Refresh published price" variant="outline"
+        onPress={() => { void display.refresh(); setAttempt(value => value + 1); }} />
+    </>}
+  </View>;
 }
