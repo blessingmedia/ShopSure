@@ -18,21 +18,21 @@ const photos: Record<string, string> = {
 export function EmptyBag({ live = false }: { live?: boolean }) {
   const t = useTokens();
   return (
-    <View style={{ gap: 24 }}>
-      <View style={{ alignItems: "center", gap: 12, paddingVertical: 16 }}>
+    <View style={{ gap: 18 }}>
+      <View style={{ alignItems: "center", gap: 10, paddingVertical: 12 }}>
         <View
           accessible={false}
           importantForAccessibility="no-hide-descendants"
           style={{
-            width: 132,
-            height: 132,
+            width: 112,
+            height: 112,
             borderRadius: 32,
             backgroundColor: t.accent,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Svg width={116} height={116} viewBox="0 0 120 120">
+          <Svg width={98} height={98} viewBox="0 0 120 120">
             <Path
               d="M30 43 L90 43 L99 104 L21 104 Z"
               fill={t.card}

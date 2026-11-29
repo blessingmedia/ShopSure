@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, Text, View, ScrollView } from "react-native";
+import { Alert, Pressable, Text, View, ScrollView, useWindowDimensions } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { AccountHero, OrderShortcuts, ProfileRow, orderGroup, orderGroupTitle } from "./profile-ui";
+import { SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
+import { DetailGallery } from "./product-presentation";
+import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
+import { BagLine, PriceRow } from "./bag-ui";
 import { EmptyBag } from "./empty-bag";
 import { apiOrigin, liveRequest } from "./live-api";
 import { LivePilotCheckout } from "./live-pilot-checkout";
@@ -32,7 +37,7 @@ import {
 
 import { recordedMoney } from "./display-money";
 import { CurrencyNote, CurrencySwitch } from "./currency";
-import { LiveDeliveryHeader } from "./live-delivery";
+import { LiveDeliveryHeader, useDeliveryTown } from "./live-delivery";
 
 function ProductPhoto({ product }: { product: LiveProduct }) {
   const tokens = useTokens();
@@ -62,26 +67,10 @@ function ProductPhoto({ product }: { product: LiveProduct }) {
   );
 }
 
-function ProductGallery({ product }: { product: LiveProduct }) {
-  const [index, setIndex] = useState(0);
-  const keys = product.photo_keys;
-  if (!keys || keys.length < 2) return <ProductPhoto product={product} />;
-  const current = index % keys.length;
-  return (
-    <>
-      <ProductPhoto product={{ ...product, image_key: keys[current] }} />
-      <Row>
-        <Label meta>
-          Photo {current + 1} of {keys.length}
-        </Label>
-        <Button
-          title="Next photo"
-          variant="secondary"
-          onPress={() => setIndex((value) => (value + 1) % keys.length)}
-        />
-      </Row>
-    </>
-  );
+function ProductGallery({ product, available }: { product: LiveProduct; available: boolean }) {
+  const keys = product.photo_keys?.length ? product.photo_keys : product.image_key ? [product.image_key] : [];
+  const photos = apiOrigin ? keys.map(key => new URL("/media/" + encodeURIComponent(key) + "/thumb", apiOrigin).href) : [];
+  return <DetailGallery photos={photos} name={product.name} available={available} />;
 }
 
 const CatalogueTile = React.memo(function CatalogueTile({
@@ -208,13 +197,14 @@ export function LiveBrowse({ mode }: { mode: string }) {
     <Screen
       title={mode === "search" ? "Search" : mode === "categories" ? "Categories" : mode === "trends" ? "Explore styles" : "Shop"}
       back={mode === "search"}
-      header={mode !== "search" ? <LiveDeliveryHeader /> : undefined}
+      header={mode !== "search" ? <LiveDeliveryHeader /> : <SearchHeader label="Search products" query={query} onChange={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
       density="compact"
       list={{
         data: matches.slice(0, shown),
         renderItem: renderCatalogueTile,
         empty: !!(term ? search?.products : shop.catalogue.value) && (
-          <Empty
+          <ShoppingEmpty
+            description={term?"Try a different product name or browse all styles.":"New styles will appear here as they become available."}
             title={term ? "No matching products" : "No products available"}
             action={term ? "Clear search" : "Refresh catalogue"}
             onPress={() =>
@@ -258,18 +248,8 @@ export function LiveBrowse({ mode }: { mode: string }) {
         </>}
         <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>
       </View>}
-      {mode === "search" && <Row><CurrencySwitch /><CurrencyNote /></Row>}
-      {mode === "search" && (
-        <Field
-          label="Search products"
-          value={query}
-          maxLength={80}
-          onChangeText={(value) => {
-            setQuery(value);
-            setShown(cataloguePageSize);
-          }}
-        />
-      )}
+      {mode==="search"&&!normalized&&<SearchSuggestions onSelect={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
+      {mode==="search"&&!!term&&search?.products&&<Label strong>{search.products.length} {search.products.length===1?"style":"styles"} found</Label>}
       {mode === "search" && !!normalized && !term && (
         <Label meta>Enter at least two letters or numbers to search.</Label>
       )}
@@ -306,6 +286,7 @@ export function LiveProductDetail() {
   }>();
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState("");
+  const [chosenColour, setChosenColour] = useState("");
   const [submittedProduct, setSubmittedProduct] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
@@ -348,6 +329,17 @@ export function LiveProductDetail() {
   const read = result?.id === id ? result : undefined;
   const product = read && !read.error ? read.product : cached;
   const variant = product?.variants.find((option) => option.id === selected);
+  const t = useTokens();
+  const colourOf = (v: LiveProduct["variants"][number]) => v.colour ?? v.color ?? "";
+  const allColours = [...new Set((product?.variants ?? []).map(colourOf))];
+  const colours = allColours.some(Boolean) ? allColours : [];
+  const colour = chosenColour && colours.includes(chosenColour === "__unspecified__" ? "" : chosenColour) ? (chosenColour === "__unspecified__" ? "" : chosenColour) : colours.length === 1 ? colours[0] : "";
+  const colourChosen = colours.length <= 1 || !!chosenColour;
+  const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
+  const {width:viewport}=useWindowDimensions();
+  const colourWidth=colours.reduce((sum,v)=>sum+Math.max(64,v.length*8+32)+4,0);
+  const stackOptions=colours.length>3 || colourWidth+sizes.reduce((sum,v)=>sum+Math.max(48,v.length*8+32)+4,0)>viewport-44;
+  const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
     shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
   const showBagConfirmation =
@@ -355,11 +347,20 @@ export function LiveProductDetail() {
   return (
     <Screen
       title={product?.name ?? "Product details"}
+      density="compact"
+      header={<View style={{flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:8}}>
+        <IconAction name="arrow-back" label="Go back" onPress={()=>router.canGoBack()?router.back():router.replace("/(tabs)")} />
+        <BrandLogo contentFit="contain" style={{width:112,height:36}} />
+        <View style={{flex:1}} />
+        <IconAction name="bag-handle-outline" label="Open bag" badgeCount={count} onPress={()=>router.push("/(tabs)/bag")} />
+      </View>}
       footer={
         product && (
           <>
             {!shop.guest && <BagNotice showStatus={showBagConfirmation} />}
+            <View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{flex:1}}>
             <Button
+              shape="pill" icon="bag-handle-outline"
               title={shop.busy ? "Updating bag..." : "Add to bag"}
               disabled={
                 !read?.product ||
@@ -378,6 +379,7 @@ export function LiveProductDetail() {
                 void shop.changeBag(selected, quantity + 1);
               }}
             />
+            </View>{shop.guest && <IconAction name="heart-outline" label="Save to wishlist" onPress={()=>shop.openSignIn("Sign in to save your favourite styles.")} />}</View>
             {showBagConfirmation && (
               <Button
                 title="View bag"
@@ -405,37 +407,32 @@ export function LiveProductDetail() {
       )}
       {product && (
         <>
-          <ProductGallery key={product.id} product={product} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={{ flex: 1 }}><Heading>{product.name}</Heading></View>
-            {shop.guest && <IconAction name="heart-outline" label="Save to wishlist" onPress={() => shop.openSignIn("Sign in to save your favourite styles.")} />}
+          <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} />
+          <Heading>{product.name}</Heading>
+          <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
+          <CurrencyNote />
+          <View style={{flexDirection:stackOptions?"column":"row",gap:12,alignItems:stackOptions?"stretch":"flex-start"}}>
+            {colours.length > 0 && <View style={{width:stackOptions?"100%":Math.max(80,colourWidth),minWidth:0,gap:6}}>
+              <Label strong>Color</Label>
+              <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{colour || (colourChosen ? "Not specified" : "Choose")}</Text>
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
+                {colours.map(value=><Button key={value} title={value || "Not specified"} selected={colourChosen && colour===value} variant={colourChosen && colour===value?"primary":"outline"}
+                  onPress={()=>{setChosenColour(value || "__unspecified__");if(colour!==value || !colourChosen)setSelected("");}} />)}
+              </View>
+            </View>}
+            <View style={{flex:1,minWidth:0,gap:6}}>
+              <Label strong>Size</Label>
+              <Label meta>{variant?.size ?? (variant ? "One size" : "Required")}</Label>
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
+                {sizes.map(size=>{
+                  const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || (colourChosen && colourOf(v)===colour)) && v.inStock);
+                  return <Button key={size} title={size} selected={!!match && selected===match.id}
+                    variant={match && selected===match.id?"primary":"outline"} disabled={!match || shop.busy} onPress={()=>{if(match)setSelected(match.id);}} />;
+                })}
+              </View>
+            </View>
           </View>
-          {shop.guest && <Button title="Try it on" variant="outline" onPress={() => shop.openSignIn("Sign in to explore try-on when available.")} />}
-          <Label strong>{money(product.price_minor)}</Label>
-          <Row><CurrencySwitch /><CurrencyNote /></Row>
-          <Label strong>
-            {product.variants.some((option) => option.colour || option.color)
-              ? "Choose a size and colour"
-              : "Choose a size"}
-          </Label>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {product.variants.map((option) => (
-              <Button
-                key={option.id}
-                title={[
-                  option.size ?? "One size",
-                  option.colour ?? option.color,
-                  !option.inStock && "Out of stock",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                selected={selected === option.id}
-                variant={selected === option.id ? "primary" : "secondary"}
-                disabled={!option.inStock || shop.busy}
-                onPress={() => setSelected(option.id)}
-              />
-            ))}
-          </View>
+
         </>
       )}
     </Screen>
@@ -464,134 +461,57 @@ function BagNotice({ showStatus = true }: { showStatus?: boolean }) {
 
 export function LiveBag() {
   const shop = useLiveShop()!;
-  if (shop.guest) return (
-    <Screen title="My bag" back={false} density="compact">
-      <EmptyBag live />
-      <CurrencySwitch />
-      <Button title="Sign in to view your bag" variant="outline" onPress={() => shop.openSignIn("Sign in to view your bag and complete checkout.")} />
-    </Screen>
-  );
-  return <SignedInBag />;
+  if (shop.guest) return <Screen title="My bag" back={false} density="compact">
+    <EmptyBag live/>
+    <Button title="Sign in to view your bag" variant="outline" onPress={()=>shop.openSignIn("Sign in to view your bag and complete checkout.")}/>
+  </Screen>;
+  return <SignedInBag/>;
 }
 function SignedInBag() {
-  const { moneyLines, refresh: refreshCurrency } = useMoney();
-  const shop = useLiveShop()!;
-  const tokens = useTokens();
-  const lines = shop.bag.value;
-  const count = lines?.reduce((total, line) => total + line.quantity, 0);
-  const hasWithdrawn = lines?.some((line) => line.withdrawn);
-  const hasError = Boolean(shop.bagError || shop.bag.error);
-  const blocked = shop.busy || shop.bag.loading || hasError;
-  return (
-    <Screen
-      title={count === undefined ? "My bag" : "My bag (" + count + ")"}
-      back={false}
-      footer={
-        count ? (
-          <>
-            <View
-              style={{ flexDirection: "row", justifyContent: "space-between" }}
-            >
-              <Label>{hasWithdrawn ? "Available subtotal" : "Subtotal"}</Label>
-              <Label strong>
-                {moneyLines(lines!.filter((line) => !line.withdrawn))}
-              </Label>
-            </View>
-            <CurrencyNote />
-            {shop.pilotCheckout ? (
-              <Button
-                title="Pilot checkout"
-                disabled={blocked || hasWithdrawn}
-                onPress={() => router.push("/checkout")}
-              />
-            ) : (
-              <Label meta>Checkout is currently unavailable.</Label>
-            )}
-          </>
-        ) : undefined
-      }
-    >
-      <Row><CurrencySwitch /><CurrencyNote /></Row>
-      <BagNotice />
-      {!lines && !shop.bag.error && <Skeleton />}
-      {lines && lines.length === 0 && <EmptyBag live />}
-      {shop.pilotCheckout && lines?.length === 0 && !hasError && (
-        <Button
-          title="View orders"
-          variant="secondary"
-          onPress={() => router.push("/orders")}
-        />
-      )}
-      {lines && !hasError && (
-        <Button
-          title="Refresh bag"
-          variant="secondary"
-          disabled={shop.bag.loading || shop.busy}
-          onPress={() => { void refreshCurrency(); void shop.refreshBag(); }}
-        />
-      )}
-      {lines?.map((line) => (
-        <Card key={line.variant_id}>
-          <Label strong>{line.name}</Label>
-          <Label meta>
-            {line.size ?? "One size"}
-            {line.colour ? ` · ${line.colour}` : ""}
-          </Label>
-          {line.withdrawn ? (
-            <Label>Unavailable. Remove this item to continue.</Label>
-          ) : (
-            <Label strong>{moneyLines([line])}</Label>
-          )}
-          <Row>
-            <Button
-              title="−"
-              accessibilityLabel="Decrease quantity"
-              variant="secondary"
-              disabled={blocked || line.withdrawn || line.quantity <= 1}
-              onPress={() =>
-                void shop.changeBag(line.variant_id, line.quantity - 1)
-              }
-            />
-            <Text
-              accessibilityLabel={"Quantity " + line.quantity}
-              style={{ color: tokens.foreground }}
-            >
-              {line.quantity}
-            </Text>
-            <Button
-              title="+"
-              accessibilityLabel="Increase quantity"
-              variant="secondary"
-              disabled={blocked || line.withdrawn || line.quantity >= 10}
-              onPress={() =>
-                void shop.changeBag(line.variant_id, line.quantity + 1)
-              }
-            />
-            {!blocked && (
-              <IconAction
-                name="trash-outline"
-                label={"Remove " + line.name}
-                onPress={() =>
-                  Alert.alert(
-                    "Remove item?",
-                    "This removes the selected variant from your bag.",
-                    [
-                      { text: "Keep", style: "cancel" },
-                      {
-                        text: "Remove",
-                        style: "destructive",
-                        onPress: () => void shop.changeBag(line.variant_id, 0),
-                      },
-                    ],
-                  )
-                }
-              />
-            )}
-          </Row>
-        </Card>
-      ))}
-    </Screen>
-  );
+  const { money, moneyLines, refresh:refreshCurrency }=useMoney();
+  const shop=useLiveShop()!,{town}=useDeliveryTown();
+  const lines=shop.bag.value;
+  const count=lines?.reduce((sum,line)=>sum+line.quantity,0);
+  const hasError=!!(shop.bagError||shop.bag.error);
+  const blocked=shop.busy||shop.bag.loading||hasError;
+  const productFor=(id:string)=>shop.catalogue.value?.find(p=>p.variants.some(v=>v.id===id));
+  const unavailable=(line:NonNullable<typeof lines>[number])=>line.withdrawn===true||productFor(line.variant_id)?.variants.find(v=>v.id===line.variant_id)?.inStock===false;
+  const invalid=lines?.some(unavailable)??false;
+  return <Screen title={count===undefined?"My bag":"My bag ("+count+")"} back={false} density="compact"
+    footer={count?<>
+      <PriceRow label="Subtotal" value={moneyLines(lines!)} total/>
+      <Label meta>Shipping calculated at checkout</Label>
+      <CurrencyNote/>
+      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||invalid} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
+    </>:undefined}>
+    <BagNotice showStatus={false}/>
+    {!lines&&!hasError&&<Skeleton/>}
+    {lines?.length===0&&<EmptyBag live/>}
+    {shop.pilotCheckout && lines?.length === 0 && !hasError && <Button title="View orders" variant="outline" onPress={() => router.push("/orders")}/>}
+    {!!lines?.length&&<>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+        <View style={{flex:1,minWidth:0}}><Label meta>Delivery preference</Label><Label strong>{town}, Zimbabwe</Label></View>
+        <Button title="Change" variant="outline" onPress={()=>router.push("/preferences")}/>
+        <CurrencySwitch/>
+      </View>
+      {invalid&&<Notice message="Remove unavailable items before checking out."/>}
+      {lines.map(line=>{
+        const p=productFor(line.variant_id),missing=unavailable(line);
+        const photoKey=p?.image_key;
+        const photo=photoKey&&apiOrigin?new URL("/media/"+encodeURIComponent(photoKey)+"/thumb",apiOrigin).href:undefined;
+        return <BagLine key={line.variant_id} name={line.name} photo={photo}
+          variant={[line.colour,line.size||"One size"].filter(Boolean).join(" · ")}
+          amount={moneyLines([line])} unit={line.quantity>1?money(line.unit_minor):undefined} quantity={line.quantity}
+          unavailable={missing?"This item is no longer available.":undefined}
+          disabled={blocked} canIncrease={!missing&&line.quantity<10}
+          onDecrease={()=>void shop.changeBag(line.variant_id,line.quantity-1)}
+          onIncrease={()=>void shop.changeBag(line.variant_id,line.quantity+1)}
+          onRemove={()=>void shop.changeBag(line.variant_id,0)}
+          onOpen={p&&!line.withdrawn?()=>router.push("/product/"+p.id):undefined}/>;
+      })}
+    </>}
+    {lines&&!hasError&&<Button title="Refresh bag" variant="outline" disabled={blocked} onPress={()=>{void refreshCurrency();void shop.refreshBag();}}/>}
+  </Screen>;
 }
 
 export function LiveCheckout() {
@@ -607,7 +527,7 @@ export function LiveCheckout() {
   if (pilotCheckout && preview) return <LivePilotCheckout preview={preview} />;
 
   return (
-    <Screen title="Checkout">
+    <Screen title="Checkout" density="compact">
       {pending && <Skeleton />}
       {!pending && !!checkout.error && (
         <Notice
@@ -632,7 +552,7 @@ export function LiveCheckout() {
             <Heading>Collection centre</Heading>
             <Label>{preview.pickup_site.name}</Label>
           </Card>
-          <Label>No order is placed and no payment is taken.</Label>
+          <Notice message="Checkout is currently unavailable."/>
         </>
       )}
       <Button
@@ -645,17 +565,17 @@ export function LiveCheckout() {
 }
 
 export function LiveProfile() {
-  const shop = useLiveShop()!;
-  if (shop.guest) return <Screen title="Your space" back={false} density="compact">
-    <Card><Heading>Make it yours.</Heading><Label>Save your favourite styles and follow your orders.</Label>
-    <Button title="Sign in" onPress={() => shop.openSignIn()} /></Card>
-    {["Wishlist", "Orders", "Notifications"].map(title => <Button key={title} title={title} variant="outline" onPress={() => shop.openSignIn("Sign in to view your " + title.toLowerCase() + ".")} />)}
-    <Row><Label>Display currency</Label><CurrencySwitch /></Row>
-    <Button title="Delivery location" variant="outline" onPress={() => router.push("/preferences")} />
-  </Screen>;
-  return <SignedInProfile />;
+ const shop=useLiveShop()!;
+ if(shop.guest)return <Screen title="Your space" back={false} density="compact">
+   <AccountHero onSignIn={()=>shop.openSignIn()}/>
+   <OrderShortcuts onOpen={()=>shop.openSignIn("Sign in to track your orders.")}/>
+   <Card spacing="compact"><Label strong>Shopping</Label><ProfileRow title="Wishlist" icon="heart-outline" onPress={()=>shop.openSignIn("Sign in to save your favourite styles.")}/><ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/></Card>
+   <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Notifications" icon="notifications-outline" onPress={()=>shop.openSignIn("Sign in to keep up with orders.")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
+ </Screen>;
+ return <SignedInProfile/>;
 }
-function SignedInProfile() {
+export function LiveAccount(){return <SignedInProfile accountOnly/>;}
+function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
   const shop = useLiveShop()!;
   const tokens = useTokens();
   const { profile } = shop;
@@ -667,6 +587,7 @@ function SignedInProfile() {
   const lock = useRef(false);
   useEffect(() => {
     if (!profile.value) void profile.refresh();
+    if(!accountOnly)void shop.orders.refresh();
   }, []);
 
   async function saveName() {
@@ -707,17 +628,15 @@ function SignedInProfile() {
   }
 
   return (
-    <Screen title="My account" back={false}>
+    <Screen title={accountOnly?"Account details":"Your space"} back={accountOnly} density="compact">
       {!!profile.error && (
         <Notice message={profile.error} retry={() => void profile.refresh()} />
       )}
       {!profile.value && !profile.error && <Skeleton />}
       {profile.value && (
-        <Card>
-          <Heading>Signed in as</Heading>
-          <Label strong>{profile.value.name}</Label>
-          <Label>{profile.value.email}</Label>
-          {shop.profileEdit &&
+        <>
+          <AccountHero name={profile.value.name} email={profile.value.email} onEdit={!accountOnly?()=>router.push("/account"):undefined}/>
+          {accountOnly&&shop.profileEdit&&
             (draft === undefined ? (
               <Button
                 title="Edit display name"
@@ -776,15 +695,14 @@ function SignedInProfile() {
               {message}
             </Text>
           )}
-        </Card>
+        </>
       )}
-      <Row><Label>Display currency</Label><CurrencySwitch /></Row>
-      <Button
-        title="Orders"
-        variant="secondary"
-        onPress={() => router.push("/orders")}
-      />
-      {shop.pilotRetailer && (
+      {!accountOnly&&<>
+      <OrderShortcuts orders={shop.orders.value}/>
+      {!!shop.orders.error&&<Notice message={shop.orders.error} retry={()=>void shop.orders.refresh()}/>}
+      <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Account details" icon="person-outline" onPress={()=>router.push("/account")}/><ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
+      </>}
+      {!accountOnly&&shop.pilotRetailer && (
         <Button
           title="Retailer application"
           variant="secondary"
@@ -798,11 +716,13 @@ function SignedInProfile() {
 
 export function LiveOrders() {
   const shop = useLiveShop()!;
+  const {group}=useLocalSearchParams<{group?:string}>();
+  const orders=shop.orders.value?.filter(o=>!orderGroupTitle(group)||orderGroup(o.status)===group);
   useEffect(() => {
     void shop.orders.refresh();
   }, []);
   return (
-    <Screen title="Orders">
+    <Screen title="My orders" density="compact">
       {!!shop.orders.error && (
         <Notice
           message={shop.orders.error}
@@ -810,22 +730,10 @@ export function LiveOrders() {
         />
       )}
       {!shop.orders.value && !shop.orders.error && <Skeleton />}
-      {shop.orders.value && !shop.orders.error && (
-        <Button
-          title="Refresh orders"
-          variant="secondary"
-          disabled={shop.orders.loading}
-          onPress={() => void shop.orders.refresh()}
-        />
-      )}
-      {shop.orders.value?.length === 0 && (
-        <Empty
-          title="No orders yet"
-          action="Go to Shop"
-          onPress={() => router.navigate("/(tabs)")}
-        />
-      )}
-      {shop.orders.value?.map((order) => (
+      {orders && !shop.orders.error && <Button title="Refresh orders" variant="outline" disabled={shop.orders.loading} onPress={() => void shop.orders.refresh()}/>}
+      {orderGroupTitle(group)&&<Row><Label strong>{orderGroupTitle(group)}</Label><Button title="All orders" variant="outline" onPress={()=>router.replace("/orders")}/></Row>}
+      {orders?.length===0&&!shop.orders.error&&<ShoppingEmpty kind="orders" title={orderGroupTitle(group)?"No orders in this stage":"Your first order awaits"} description="Track your orders and collection details here." action={orderGroupTitle(group)?"View all orders":"Discover styles"} onPress={()=>router.navigate(orderGroupTitle(group)?"/orders":"/(tabs)")} secondary={orderGroupTitle(group)?undefined:{title:"View my bag",onPress:()=>router.push("/(tabs)/bag")}}/>}
+      {orders?.map((order) => (
         <Card key={order.id}>
           <Label strong>{order.id.slice(0, 8)}</Label>
           <Label>{orderStatus(order.status)}</Label>
@@ -845,7 +753,7 @@ export function LiveOrders() {
 }
 
 function orderStatus(status: string) {
-  return pilotStatus[status] ?? status.replaceAll("_", " ");
+  return status==="pilot_confirmed"?"Order confirmed":status==="pilot_canceled"?"Order cancelled":pilotStatus[status] ?? status.replaceAll("_", " ");
 }
 
 export function LiveOrderDetail() {

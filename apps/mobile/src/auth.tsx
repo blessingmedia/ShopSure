@@ -1,4 +1,4 @@
-import { AuthHeader, AuthLink, AuthSocialOptions } from "./auth-ui";
+import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
 import React, { useState, useRef } from "react";
 import { View, Switch, Modal } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -169,23 +169,17 @@ export function Auth() {
           keyboardType="email-address"
         />
         {mode !== "reset" && (
-          <Field
-            label="Password"
+          <PasswordField
+            visible={showPassword} onToggle={() => setShowPassword(v => !v)}
             placeholder="Enter password"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry={!showPassword}
             autoCapitalize="none"
             autoComplete={
               mode === "signup" ? "new-password" : "current-password"
             }
             onSubmitEditing={() => void submit()}
           />
-        )}
-        {mode !== "reset" && (
-          <View style={{ alignItems: "flex-end" }}>
-            <AuthLink title={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(!showPassword)} />
-          </View>
         )}
         {mode === "signup" && (
           <View style={{ gap: 8 }}>
@@ -216,7 +210,7 @@ export function Auth() {
           <Label meta>
             {mode === "signup"
               ? "Your guest bag will stay with your new account."
-              : "Your guest bag joins your saved bag. Matching variants combine quantities once; stock limits apply."}
+              : "Your bag will be saved to your account."}
           </Label>
         )}
         <Button

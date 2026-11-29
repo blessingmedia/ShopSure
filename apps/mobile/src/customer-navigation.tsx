@@ -6,6 +6,7 @@ import {
   type BottomTabBarProps,
 } from "expo-router/js-tabs";
 import { useTokens } from "./ui";
+import { BagBadge } from "./bag-badge";
 import { useReducedMotion } from "./motion";
 
 const icons = {
@@ -141,36 +142,7 @@ export function CustomerNavigation({
                     color={focused ? t.primary : t.muted}
                     accessible={false}
                   />
-                  {badge != null && (
-                    <View
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        right: -1,
-                        minWidth: 18,
-                        minHeight: 18,
-                        paddingHorizontal: 3,
-                        borderRadius: 9,
-                        backgroundColor: t.primary,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Text
-                        accessibilityLabel={`${badge} items in bag`}
-                        style={{
-                          fontFamily: "Inter-SemiBold",
-                          fontSize: 12,
-                          lineHeight: 16,
-                          color: t.onPrimary,
-                        }}
-                      >
-                        {typeof badge === "number" && badge > 99
-                          ? "99+"
-                          : badge}
-                      </Text>
-                    </View>
-                  )}
+                  <BagBadge count={typeof badge === "number" ? badge : 0} />
                 </View>
                 <Text
                   style={{

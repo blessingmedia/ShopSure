@@ -24,6 +24,9 @@ import {
   money,
   useTokens,
 } from "./ui";
+import { CheckoutProgress } from "./bag-ui";
+import { ShoppingEmpty } from "./discovery-ui";
+import { orderGroup, orderGroupTitle } from "./profile-ui";
 import { CredentialQR } from "./qr";
 
 type OrderStage = {
@@ -104,7 +107,7 @@ const stages: Record<string, OrderStage> = {
   },
   Cancelled: {
     label: "Cancelled",
-    hint: "This order is closed. No payment was taken in this demo.",
+    hint: "This order is closed. No payment was taken.",
     icon: "close-circle-outline",
   },
 };
@@ -214,8 +217,8 @@ function Timeline({ events, complete }: { events: any[]; complete: boolean }) {
       )}
       <Label meta>
         {complete
-          ? "Recorded demo order history."
-          : "Recorded demo updates. Delivery times are awaiting confirmation."}
+          ? "Order history."
+          : "Delivery times are awaiting confirmation."}
       </Label>
     </Card>
   );
@@ -336,9 +339,10 @@ function CollectionDetails({
 export function Orders() {
   const { state, mutate, busy } = useDemo(),
     t = useTokens();
-  const { confirmed, id } = useLocalSearchParams<{
+  const { confirmed, id, group } = useLocalSearchParams<{
     confirmed?: string;
     id?: string;
+    group?: string;
   }>();
   const [error, setError] = useState(""),
     [referenceOpen, setReferenceOpen] = useState(false);
@@ -349,30 +353,24 @@ export function Orders() {
       (o: any) =>
         o.customerId === state.session?.id &&
         (!id || o.id === id) &&
-        (!confirmed || o.id === confirmed),
+        (!confirmed || o.id === confirmed) && (!orderGroupTitle(group)||orderGroup(o.status)===group),
     );
   return (
     <Screen title={detail ? "Order details" : "My orders"} density="compact">
       {!!error && <Notice message={error} />}
       {!!confirmed && orders.length > 0 && (
         <Card>
-          <Heading>Demo order placed</Heading>
+          <CheckoutProgress step={3}/>
+          <Heading>Order placed</Heading>
           <Label>Your items are reserved. No money was collected.</Label>
         </Card>
       )}
-      {!orders.length && (
-        <Empty
-          title={
-            detail
-              ? "This order is unavailable"
-              : "Your orders will appear here"
-          }
-          action={detail ? "View my orders" : "Discover styles"}
-          onPress={() =>
-            detail ? router.replace("/orders") : router.replace("/(tabs)")
-          }
-        />
-      )}
+      {!detail&&orderGroupTitle(group)&&<Row><Label strong>{orderGroupTitle(group)}</Label><Button title="All orders" variant="outline" onPress={()=>router.replace("/orders")}/></Row>}
+      {!orders.length&&(detail?<Empty title="This order is unavailable" action="View my orders" onPress={()=>router.replace("/orders")}/>:<ShoppingEmpty kind="orders"
+        title={orderGroupTitle(group)?"No orders in this stage":"Your first order awaits"}
+        description={orderGroupTitle(group)?"Orders will appear here when they reach this stage.":"Find something you love. Once you place an order, track its journey and collection details right here."}
+        action={orderGroupTitle(group)?"View all orders":"Discover styles"} onPress={()=>router.replace(orderGroupTitle(group)?"/orders":"/(tabs)")}
+        secondary={orderGroupTitle(group)?undefined:{title:"View my bag",onPress:()=>router.push("/(tabs)/bag")}}/>)}
       {orders.map((order: any) => {
         const groups = order.smartHandoff
           ? customerTracking(state, order).groups
@@ -464,7 +462,7 @@ export function Orders() {
                     <Label>{orderStage(group.status).label}</Label>
                   </View>
                 ))}
-              <Label meta>Demo order · No payment collected.</Label>
+              <Label meta>No payment was collected.</Label>
             </Card>
             {order.method === "pickup" &&
               parcels.map((parcel: any) => (
@@ -561,14 +559,14 @@ export function Orders() {
               {order.smartHandoff && canCancelDemoOrder(order) && (
                 <Row>
                   <Button
-                    title="Cancel demo order"
+                    title="Cancel order"
                     variant="secondary"
                     shape="pill"
                     disabled={busy}
                     onPress={() =>
                       Alert.alert(
-                        "Cancel this demo order?",
-                        "Reserved stock will be released. No real payment or refund is processed.",
+                        "Cancel this order?",
+                        "Reserved stock will be released. No payment or refund is processed.",
                         [
                           { text: "Keep order", style: "cancel" },
                           {

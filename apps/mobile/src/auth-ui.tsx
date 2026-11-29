@@ -1,8 +1,8 @@
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, type TextInputProps } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Svg, { Path } from "react-native-svg";
-import { BrandLogo, Label, useTokens } from "./ui";
+import { BrandLogo, Field, Label, useTokens } from "./ui";
 
 function GoogleMark() {
   return <Svg width={20} height={20} viewBox="0 0 48 48" accessible={false}>
@@ -32,23 +32,31 @@ export function AuthLink({ title, onPress, disabled = false }: { title: string; 
   </Pressable>;
 }
 
-// No verified provider capability or wired native social flow in this build.
-// Show unmistakably unavailable controls; never call a mock OAuth adapter.
+export function PasswordField({ visible, onToggle, ...props }: TextInputProps & {visible:boolean;onToggle:()=>void}) {
+  const t=useTokens();
+  return <Field {...props} label="Password" secureTextEntry={!visible}
+    trailing={<Pressable accessibilityRole="button" accessibilityLabel={visible?"Hide password":"Show password"}
+      accessibilityState={{selected:visible}} onPress={onToggle}
+      style={{width:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
+      <Ionicons name={visible?"eye-off-outline":"eye-outline"} size={21} color={t.muted} accessible={false} />
+    </Pressable>} />;
+}
+
+// DR-214: visible branded placeholders, disabled until verified OAuth integration.
 export function AuthSocialOptions() {
   const t = useTokens();
   return <View style={{ gap: 8 }}>
     {(["Google", "Apple"] as const).map(provider => (
-      <View key={provider} accessible accessibilityRole="button" accessibilityLabel={"Continue with " + provider}
+      <Pressable key={provider} disabled accessible accessibilityRole="button" accessibilityLabel={"Continue with " + provider}
         accessibilityState={{ disabled: true }}
-        style={{ minHeight: 44, borderWidth: 1, borderColor: t.border, backgroundColor: t.card, borderRadius: 10, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 12 }}>
+        style={{ minHeight: 44, borderWidth: 1, borderColor: t.border, backgroundColor: t.card, opacity: 0.75, borderRadius: 10, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 12 }}>
         <View style={{ width: 24, alignItems: "center" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {provider === "Google" ? <GoogleMark /> : <Ionicons name="logo-apple" size={22} color={t.foreground} />}
         </View>
         <View style={{ flex: 1 }}><Text style={{ fontFamily: "Inter-SemiBold", fontSize: 14, color: t.muted, textAlign: "center" }}>Continue with {provider}</Text></View>
         <View style={{ width: 24 }} />
-      </View>
+      </Pressable>
     ))}
-    <Label meta>Social sign-in is not available in this build.</Label>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 }}>
       <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
       <Label meta>OR</Label>

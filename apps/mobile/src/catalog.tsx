@@ -35,6 +35,8 @@ import {
 import { assets } from "./assets";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
 import { CurrencyNote, CurrencySwitch } from "./currency";
+import { SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
+import { BagBadge } from "./bag-badge";
 import { QuickAdd } from "./quick-add";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -82,17 +84,20 @@ export function IconAction({
   label,
   onPress,
   selected = false,
+  badgeCount = 0,
 }: {
   name: IconName;
   label: string;
   onPress: () => void;
   selected?: boolean;
+  badgeCount?: number;
 }) {
   const t = useTokens();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={badgeCount > 0 ? badgeCount + " items in bag" : undefined}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -112,6 +117,7 @@ export function IconAction({
           selected ? (name === "heart" ? t.wishlist : t.primary) : t.foreground
         }
       />
+      <BagBadge count={badgeCount} />
     </Pressable>
   );
 }
@@ -302,6 +308,7 @@ export function ProductTile({ product: p }: { product: Product }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Quick add ${p.name}`}
+
           accessibilityState={{ disabled: !available }}
           disabled={!available}
           onPress={() => {
@@ -320,6 +327,7 @@ export function ProductTile({ product: p }: { product: Product }) {
             size={21}
             color={available ? t.primary : t.muted}
           />
+
         </Pressable>
       </View>
       {added && (
@@ -602,6 +610,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                     ? "Trending styles"
                     : "Search"
       }
+      density="compact"
       back={!["home", "categories", "trends"].includes(mode)}
       header={
         mode === "home" ? (
@@ -609,41 +618,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
         ) : mode === "trends" ? (
           <BrandBrowseHeader />
         ) : mode === "search" ? (
-          <View
-            style={{
-              paddingHorizontal: 16,
-              paddingVertical: 8,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            <IconAction
-              name="arrow-back"
-              label="Go back"
-              onPress={() =>
-                router.canGoBack() ? router.back() : router.replace("/(tabs)")
-              }
-            />
-            <View style={{ flex: 1 }}>
-              <Field
-                label="Search styles"
-                hideLabel
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search fashion"
-                returnKeyType="search"
-                onSubmitEditing={() => Keyboard.dismiss()}
-              />
-            </View>
-            {!!query && (
-              <IconAction
-                name="close"
-                label="Clear search"
-                onPress={() => setQuery("")}
-              />
-            )}
-          </View>
+          <SearchHeader query={query} onChange={setQuery}/>
         ) : undefined
       }
       list={
@@ -653,23 +628,13 @@ export function Browse({ mode = "home" }: { mode?: string }) {
               data: products,
               renderItem: ({ item }) => <ProductTile product={item} />,
               empty: (
-                <Empty
-                  title={
-                    mode === "wishlist" && !hasBrowseFilters && !saved.length
-                      ? "Save something you love"
-                      : "No styles found"
-                  }
-                  action={hasBrowseFilters ? "Clear filters" : "Explore styles"}
-                  onPress={() => {
-                    setQuery("");
-                    setCategory("All");
-                    setInStock(false);
-                    setSort("featured");
-                    if (hasBrowseFilters) return;
-                    if (mode === "wishlist") router.push("/(tabs)");
-                    if (params.newOnly === "true" || mode === "store")
-                      router.push("/search");
-                  }}
+                <ShoppingEmpty
+                  kind={mode==="wishlist"?"wishlist":"catalogue"}
+                  title={mode==="wishlist"&&!saved.length?"Save something you love":"No styles found"}
+                  description={mode==="wishlist"&&!saved.length?"Tap the heart on styles you love to find them here later.":query.trim()?"Try another search or remove a filter to discover more styles.":category!=="All"?"There are no matching styles in this category right now. Explore the rest of the shop.":"Explore other styles or check back for new arrivals."}
+                  action={hasBrowseFilters?"Clear filters":"Explore styles"}
+                  onPress={()=>{setQuery("");setCategory("All");setInStock(false);setSort("featured");if(!hasBrowseFilters)router.push("/(tabs)");}}
+                  secondary={hasBrowseFilters?{title:"Explore Shop",onPress:()=>router.navigate("/(tabs)")}:undefined}
                 />
               ),
             }
@@ -748,7 +713,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           />
         </Pressable>
       )}
-      {mode === "search" && (
+      {mode === "search" && !searchIdle && (
         <Heading>
           {params.newOnly === "true"
             ? "New arrivals"
@@ -758,24 +723,8 @@ export function Browse({ mode = "home" }: { mode?: string }) {
         </Heading>
       )}
       {mode === "trends" && <Heading>Trending styles</Heading>}
-      {searchIdle && (
-        <View style={{ gap: 12 }}>
-          <Label>Try a product or category</Label>
-          <Row>
-            {["blazer", "dress", "hoodie", "handbag", "sunglasses"].map(
-              (term) => (
-                <Button
-                  key={term}
-                  title={term}
-                  variant="secondary"
-                  onPress={() => setQuery(term)}
-                />
-              ),
-            )}
-          </Row>
-        </View>
-      )}
-      {!["home", "search", "trends"].includes(mode) && (
+      {searchIdle && <SearchSuggestions onSelect={setQuery}/>}
+      {!["home", "search", "trends"].includes(mode) && (mode !== "wishlist" || saved.length > 0) && (
         <Field
           label="Search styles"
           value={query}
@@ -784,7 +733,7 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           returnKeyType="search"
         />
       )}
-      {mode !== "home" && !searchIdle && (
+      {mode !== "home" && !searchIdle && (mode !== "wishlist" || saved.length > 0) && (
         <Row>
           <Label meta>
             {products.length} {products.length === 1 ? "style" : "styles"}

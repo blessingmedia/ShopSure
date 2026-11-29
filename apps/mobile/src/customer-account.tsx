@@ -6,6 +6,7 @@ import {
 } from "@shopsure/core/demo/native.js";
 import { useDemo, context } from "./state";
 import { canShop, CustomerAccess, customerAction } from "./customer-access";
+import { AccountHero } from "./profile-ui";
 import { Screen, Card, Heading, Label, Field, Button, Notice } from "./ui";
 
 export function CustomerAccount() {
@@ -27,9 +28,9 @@ export function CustomerAccount() {
     }
   };
   return (
-    <Screen title="Account details">
-      <Card>
-        <Heading>{state?.session?.name}</Heading>
+    <Screen title="Account details" density="compact">
+      <AccountHero name={state?.session?.name} email={account?.contact}/>
+      <Card spacing="compact">
         {account ? (
           <>
             <Field
@@ -56,14 +57,10 @@ export function CustomerAccount() {
           </>
         ) : (
           <Label>
-            This provisioned demo identity is read-only. Local customer accounts
-            can edit their own details.
+            This account is read-only.
           </Label>
         )}
-        <Label meta>
-          Contact changes do not verify email or phone ownership. Production
-          verification requires the identity service.
-        </Label>
+        {account&&<Label meta>Changing your contact details does not verify ownership.</Label>}
       </Card>
     </Screen>
   );

@@ -1,8 +1,11 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { useMoney } from "./ui";
+import { CheckoutProgress, PriceRow, ReviewItem } from "./bag-ui";
+import { apiOrigin } from "./live-api";
+import { readDeliveryTown } from "./delivery-preference";
 import { recordedMoney, type DisplayCurrency } from "./display-money";
 import { type CheckoutPreview, useLiveShop } from "./live-shop";
 import {
@@ -61,8 +64,9 @@ const messages: Record<string, string> = {
 export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const { currency, quoteAvailable, refresh } = useMoney();
   const [chosenCurrency, setChosenCurrency] = useState<DisplayCurrency | null>(null);
-  const quoteCurrency = chosenCurrency ?? currency;
-  const { sendPilotCheckout, refreshBag } = useLiveShop()!;
+  const quoteCurrency = chosenCurrency ?? (quoteAvailable ? currency : "USD");
+  const { sendPilotCheckout, refreshBag, catalogue } = useLiveShop()!;
+  function photoFor(variantId:string){const key=catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
   const [phone, setPhone] = useState("");
@@ -74,8 +78,16 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const [receipt, setReceipt] = useState<Receipt>();
   const [pending, setPending] = useState(false);
   const [unknown, setUnknown] = useState(false);
+  const [previousTotal,setPreviousTotal]=useState<{minor:number;currency:DisplayCurrency}>();
+  const [reconfirm,setReconfirm]=useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
+  const townEdited = useRef(false);
+  useEffect(() => {
+    let active = true;
+    void readDeliveryTown().then(value=>{if(active&&!townEdited.current&&value)setTown(value);}).catch(()=>{});
+    return ()=>{active=false;};
+  }, []);
 
   async function submit() {
     if (lock.current || receipt) return;
@@ -124,6 +136,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           (apiFailure.status ?? 0) >= 500);
       setUnknown(outcomeUnknown);
       if (!outcomeUnknown && ["pilot_zwg_unavailable", "pilot_zwg_amount_out_of_range"].includes(apiFailure?.code ?? "")) {
+        if(quote){setPreviousTotal({minor:quote.total_minor,currency:quote.currency});setReconfirm(true);}
         setChosenCurrency("USD");
         setQuote(undefined);
         void refresh(true);
@@ -134,7 +147,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           apiFailure?.code ?? "",
         )
       )
-        { setChosenCurrency(quote?.currency ?? quoteCurrency); setQuote(undefined); void refresh(true); }
+        { if(quote){setPreviousTotal({minor:quote.total_minor,currency:quote.currency});setReconfirm(true);} setChosenCurrency(quote?.currency ?? quoteCurrency); setQuote(undefined); void refresh(true); }
       setError(
         outcomeUnknown
           ? "Order confirmation could not be checked. Retry to check the same order or view your orders."
@@ -152,168 +165,73 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
     phone.trim() &&
     (method === "pickup" || (street.trim() && area.trim() && town.trim()));
   const review = receipt ?? quote;
-  return (
-    <Screen title="Pilot checkout">
-      <Card>
-        <Heading>
-          {receipt
-            ? "Pilot order confirmed"
-            : quote
-              ? "Review your quote"
-              : "Recipient and fulfilment"}
-        </Heading>
-        <Label>No payment will be taken for a pilot order.</Label>
-        {!review && <>
-          <Label strong>Quotation currency</Label>
-          <Row>
-            <Button title="USD" selected={quoteCurrency === "USD"} variant={quoteCurrency === "USD" ? "primary" : "outline"} disabled={pending} onPress={() => setChosenCurrency("USD")} />
-            <Button title="ZiG" selected={quoteCurrency === "ZWG"} variant={quoteCurrency === "ZWG" ? "primary" : "outline"} disabled={pending || !quoteAvailable} onPress={() => setChosenCurrency("ZWG")} />
-          </Row>
-          {!quoteAvailable && <Label meta>ZiG quotation is not available. Choose USD to continue.</Label>}
-        </>}
-        {review && <Label meta>Quotation currency: {review.currency === "ZWG" ? "ZiG" : "USD"}</Label>}
-        {review ? (
-          <>
-            {receipt && <Label>Order reference {receipt.id}</Label>}
-            <Label strong>{review.recipient.recipient}</Label>
-            <Label>{review.recipient.phone}</Label>
-            {review.recipient.email && <Label>{review.recipient.email}</Label>}
-            {review.recipient.method === "delivery" ? (
-              <Label>
-                {review.recipient.address.street},{" "}
-                {review.recipient.address.area}, {review.recipient.address.town}
-              </Label>
-            ) : (
-              <Label>Collection at {review.pickup_site?.name}</Label>
-            )}
-            {review.items.map((item) => (
-              <Label key={item.variant_id}>
-                {item.quantity} × {item.name}
-                {item.size ? " · Size " + item.size : ""}
-                {item.colour ? " · Colour " + item.colour : ""}
-                {" · " + recordedMoney(item.unit_minor, review.currency) + " each · " + recordedMoney(item.line_minor ?? item.quantity * item.unit_minor, review.currency)}
-              </Label>
-            ))}
-            <Label>Items {recordedMoney(review.subtotal_minor, review.currency)}</Label>
-            <Label>Shipping {recordedMoney(review.shipping_minor, review.currency)}</Label>
-            <Label strong>Total {recordedMoney(review.total_minor, review.currency)}</Label>
-          </>
-        ) : (
-          <>
-            <Field
-              label="Recipient name"
-              value={recipient}
-              onChangeText={setRecipient}
-              editable={!pending}
-              maxLength={100}
-            />
-            <Field
-              label="Contact phone"
-              value={phone}
-              onChangeText={setPhone}
-              editable={!pending}
-              keyboardType="phone-pad"
-              maxLength={21}
-            />
-            <Field
-              label="Email (optional)"
-              value={email}
-              onChangeText={setEmail}
-              editable={!pending}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              maxLength={254}
-            />
-            <Row>
-              <Button
-                title="Collection"
-                selected={method === "pickup"}
-                variant={method === "pickup" ? "primary" : "secondary"}
-                disabled={pending}
-                onPress={() => setMethod("pickup")}
-              />
-              <Button
-                title="Delivery"
-                selected={method === "delivery"}
-                variant={method === "delivery" ? "primary" : "secondary"}
-                disabled={pending}
-                onPress={() => setMethod("delivery")}
-              />
-            </Row>
-            {method === "pickup" ? (
-              <Label>Collection at {preview.pickup_site.name}</Label>
-            ) : (
-              <View style={{ gap: 12 }}>
-                <Field
-                  label="Street address"
-                  value={street}
-                  onChangeText={setStreet}
-                  editable={!pending}
-                  maxLength={160}
-                />
-                <Field
-                  label="Area or suburb"
-                  value={area}
-                  onChangeText={setArea}
-                  editable={!pending}
-                  maxLength={80}
-                />
-                <Field
-                  label="Town"
-                  value={town}
-                  onChangeText={setTown}
-                  editable={!pending}
-                  maxLength={80}
-                />
-              </View>
-            )}
-          </>
-        )}
-        {pending && <Skeleton />}
-        {error ? <Notice message={error} /> : null}
-        {receipt ? (
-          <Button
-            title="View order"
-            onPress={() =>
-              router.replace({
-                pathname: "/order/[id]",
-                params: { id: receipt.id },
-              })
-            }
-          />
-        ) : (
-          <Button
-            title={
-              unknown
-                ? "Retry confirmation"
-                : quote
-                  ? "Confirm pilot order"
-                  : "Review quote"
-            }
-            disabled={pending || (!quote && (!canQuote || (quoteCurrency === "ZWG" && !quoteAvailable)))}
-            onPress={() => void submit()}
-          />
-        )}
-        {unknown && (
-          <Button
-            title="View orders"
-            variant="secondary"
-            disabled={pending}
-            onPress={() => router.push("/orders")}
-          />
-        )}
-        {quote && !receipt && !unknown && (
-          <Button
-            title="Edit details"
-            variant="secondary"
-            disabled={pending}
-            onPress={() => {
-              setQuote(undefined);
-              setError("");
-            }}
-          />
-        )}
+  const action = receipt ? "View order" : unknown ? "Retry confirmation" : quote ? "Confirm order" : "Review quote";
+  return <Screen title={receipt?"Order confirmed":"Checkout"} density="compact"
+    footer={<>
+      {review && <PriceRow label="Total" value={recordedMoney(review.total_minor,review.currency)} total/>}
+      {!review && <PriceRow label="Items (USD)" value={recordedMoney(preview.subtotal_minor)}/>}
+      {quote&&!receipt&&<Label meta>No payment will be taken for this order.</Label>}
+      {!!error&&<Notice message={error}/>}
+      <Button title={pending?(quote?"Confirming…":"Getting quote…"):action} accessibilityLabel={action} shape="pill"
+        disabled={pending||(!review&&(!canQuote||(quoteCurrency==="ZWG"&&!quoteAvailable)))}
+        onPress={()=>receipt?router.replace({pathname:"/order/[id]",params:{id:receipt.id}}):void submit()}/>
+      {unknown && !receipt && <Button title="View orders" variant="outline" disabled={pending} onPress={() => router.push("/orders")}/>}
+      {quote&&!receipt&&!unknown&&<Button title="Edit details" variant="outline" disabled={pending} onPress={()=>{setQuote(undefined);setError("");}}/>}
+    </>}>
+    <CheckoutProgress step={receipt?3:quote?2:1}/>
+    {receipt&&<Card><Heading>Order confirmed</Heading><Label>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}
+    {review?<>
+      {!receipt&&<Heading>Review your order</Heading>}
+      {!receipt&&reconfirm&&<Notice message={previousTotal&&previousTotal.currency===review.currency&&previousTotal.minor!==review.total_minor?"Your total has changed from "+recordedMoney(previousTotal.minor,previousTotal.currency)+". Review the new total before confirming.":"Your quote has been refreshed. Please review and confirm again."}/>}
+      <Card spacing="compact">
+        <Label strong>{review.recipient.method==="delivery"?"Delivery address":"Collection"}</Label>
+        <Label strong>{review.recipient.recipient}</Label><Label>{review.recipient.phone}</Label>
+        {!!review.recipient.email&&<Label>{review.recipient.email}</Label>}
+        <Label>{review.recipient.method==="delivery"?[review.recipient.address.street,review.recipient.address.area,review.recipient.address.town].join(", "):"Collection at "+(review.pickup_site?.name??"Collection centre")}</Label>
       </Card>
-    </Screen>
-  );
+      <Card spacing="compact">
+        <Label strong>Order summary</Label>
+        {review.items.map(item=><ReviewItem key={item.variant_id} name={item.name} photo={photoFor(item.variant_id)}
+          variant={[item.colour,item.size,item.quantity+" × "+recordedMoney(item.unit_minor,review.currency)].filter(Boolean).join(" · ")}
+          amount={recordedMoney(item.line_minor??item.quantity*item.unit_minor,review.currency)}/>)}
+        <PriceRow label="Items" value={recordedMoney(review.subtotal_minor,review.currency)}/>
+        <PriceRow label="Shipping" value={recordedMoney(review.shipping_minor,review.currency)}/>
+      </Card>
+    </>:<>
+      <Card spacing="compact">
+        <Label strong>How would you like to receive your order?</Label>
+        <View style={{flexDirection:"row",gap:8}}>
+          <View style={{flex:1}}><Button title="Collection" icon="location-outline" selected={method==="pickup"} variant={method==="pickup"?"primary":"outline"} disabled={pending} onPress={()=>setMethod("pickup")}/></View>
+          <View style={{flex:1}}><Button title="Delivery" icon="car-outline" selected={method==="delivery"} variant={method==="delivery"?"primary":"outline"} disabled={pending} onPress={()=>setMethod("delivery")}/></View>
+        </View>
+        {method==="pickup"?<Label>Collection at {preview.pickup_site.name}</Label>:<Label meta>Shipping is quoted for your delivery address.</Label>}
+      </Card>
+      <Card spacing="compact">
+        <Label strong>Contact details</Label>
+        <Field label="Recipient name" placeholder="Full name" value={recipient} onChangeText={setRecipient} editable={!pending} autoComplete="name" maxLength={100}/>
+        <Field label="Contact phone" placeholder="+263…" value={phone} onChangeText={setPhone} editable={!pending} keyboardType="phone-pad" autoComplete="tel" maxLength={21}/>
+        <Field label="Email (optional)" placeholder="Email address" value={email} onChangeText={setEmail} editable={!pending} autoCapitalize="none" keyboardType="email-address" autoComplete="email" maxLength={254}/>
+      </Card>
+      {method==="delivery"&&<Card spacing="compact">
+        <Label strong>Shipping address</Label>
+        <Field label="Town" value={town} onChangeText={value=>{townEdited.current=true;setTown(value);}} editable={!pending} maxLength={80}/>
+        <Field label="Area or suburb" value={area} onChangeText={setArea} editable={!pending} maxLength={80}/>
+        <Field label="Street address" placeholder="House number and street" value={street} onChangeText={setStreet} editable={!pending} maxLength={160}/>
+      </Card>}
+      <Card spacing="compact">
+        <Label strong>Order currency</Label>
+        <Row>
+          <Button title="USD" selected={quoteCurrency==="USD"} variant={quoteCurrency==="USD"?"primary":"outline"} disabled={pending} onPress={()=>setChosenCurrency("USD")}/>
+          <Button title="ZiG" selected={quoteCurrency==="ZWG"} variant={quoteCurrency==="ZWG"?"primary":"outline"} disabled={pending||!quoteAvailable} onPress={()=>setChosenCurrency("ZWG")}/>
+        </Row>
+        {!quoteAvailable&&quoteCurrency==="ZWG"&&<Label meta>ZiG quotation is unavailable. Choose USD to continue.</Label>}
+      </Card>
+      <Card spacing="compact">
+        <Label strong>Order summary</Label>
+        {preview.items.map(item=><ReviewItem key={item.variant_id} name={item.name} photo={photoFor(item.variant_id)} variant={[item.size,item.colour,item.quantity+" × "+recordedMoney(item.unit_minor)].filter(Boolean).join(" · ")} amount={recordedMoney(item.quantity*item.unit_minor)}/>)}
+        <PriceRow label="Shipping" value="Calculated in quote"/>
+      </Card>
+    </>}
+    {pending&&<Skeleton/>}
+  </Screen>;
 }

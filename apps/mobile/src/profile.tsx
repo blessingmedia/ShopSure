@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Linking, View, Pressable, Text } from "react-native";
+import { Alert, Pressable, Text } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -13,6 +13,9 @@ import {
 } from "@shopsure/core/demo/native.js";
 import { useDemo } from "./state";
 import { towns } from "@shopsure/core/data/config.js";
+import { AccountHero, OrderShortcuts, ProfileRow } from "./profile-ui";
+import { CurrencySwitch } from "./currency";
+import { useMoney } from "./ui";
 import { customerAction } from "./customer-access";
 import {
   Screen,
@@ -67,61 +70,30 @@ export function AccountRow({
 export function Profile() {
   const { state, mutate } = useDemo(),
     [error, setError] = useState("");
+  const {currency}=useMoney();
   if (!state) return null;
   const user = state.session;
+  const account=state.accounts.find(a=>a.id===user?.id);
+  const orders=user?state.orders.filter((o:any)=>o.customerId===user.id):[];
+  const wishlistCount=user?(state.wishlists[owner(state)]||[]).length:undefined;
+  const unread=user?state.notifications.filter((n:any)=>n.customerId===user.id&&!n.read).length:undefined;
+  const prefs=state.preferences[owner(state)]||{};
   return (
-    <Screen title="Your space" back={false}>
-      <Card>
-        <Heading>{user?.name || "Make it yours"}</Heading>
-        <Label>
-          {user
-            ? user.role === "customer"
-              ? "Demo account · saved on this phone"
-              : "Local demo session · " + user.role
-            : "Sign in to save your style and follow your orders."}
-        </Label>
-        {!user && (
-          <Button
-            title="Sign in / Sign Up"
-            onPress={() => router.push("/auth")}
-          />
-        )}
+    <Screen title="Your space" back={false} density="compact">
+      <AccountHero name={user?.name} email={account?.contact} onSignIn={!user?()=>router.push("/auth"):undefined}
+        onEdit={user?.role==="customer"?()=>customerAction(state,{next:"account"}):undefined}/>
+      <OrderShortcuts orders={user?orders:undefined} onOpen={group=>user?router.push({pathname:"/orders",params:group?{group}:{}}):customerAction(state,{next:"orders"})}/>
+      <Card spacing="compact">
+        <Label strong>Shopping</Label>
+        <ProfileRow title="Wishlist" icon="heart-outline" detail={wishlistCount===undefined?undefined:String(wishlistCount)} onPress={()=>customerAction(state,{next:"wishlist"})}/>
+        <ProfileRow title="Delivery location" icon="location-outline" detail={prefs.town||"Harare"} onPress={()=>router.push("/preferences")}/>
       </Card>
-      <Card>
-        <View>
-          {user?.role === "customer" && (
-            <AccountRow
-              title="Account details"
-              icon="person-outline"
-              onPress={() => customerAction(state, { next: "account" })}
-            />
-          )}
-          <AccountRow
-            title="Wishlist"
-            icon="heart-outline"
-            onPress={() => customerAction(state, { next: "wishlist" })}
-          />
-          <AccountRow
-            title="Orders & collection codes"
-            icon="receipt-outline"
-            onPress={() => customerAction(state, { next: "orders" })}
-          />
-          <AccountRow
-            title="Notifications"
-            icon="notifications-outline"
-            onPress={() => router.push("/notifications")}
-          />
-          <AccountRow
-            title="Preferences"
-            icon="settings-outline"
-            onPress={() => router.push("/preferences")}
-          />
-          <AccountRow
-            title="Help & support"
-            icon="help-circle-outline"
-            onPress={() => router.push("/support")}
-          />
-        </View>
+      <Card spacing="compact">
+        <Label strong>Account & app</Label>
+        {user?.role==="customer"&&<ProfileRow title="Account details" icon="person-outline" onPress={()=>customerAction(state,{next:"account"})}/>}
+        <ProfileRow title="Notifications" icon="notifications-outline" count={unread} onPress={()=>customerAction(state,{next:"notifications"})}/>
+        <ProfileRow title="Preferences" icon="settings-outline" detail={currency==="ZWG"?"ZiG":"USD"} onPress={()=>router.push("/preferences")}/>
+        <ProfileRow title="Help & support" icon="help-circle-outline" onPress={()=>router.push("/support")}/>
       </Card>
       {user && user.role !== "customer" && (
         <Card>
@@ -152,13 +124,6 @@ export function Profile() {
           />
         </Card>
       )}
-      {__DEV__ && (
-        <Button
-          title="Developer tools"
-          variant="secondary"
-          onPress={() => router.push("/developer")}
-        />
-      )}
       {user && (
         <Button
           title="Sign out"
@@ -167,10 +132,6 @@ export function Profile() {
         />
       )}
       {!!error && <Notice message={error} />}
-      <Label meta>
-        Phone demo data stays on this device. Web dashboards have independent
-        sessions and records.
-      </Label>
     </Screen>
   );
 }
@@ -398,8 +359,9 @@ export function Preferences() {
   const id = owner(state),
     prefs = state.preferences[id] || {};
   return (
-    <Screen title="Preferences">
-      <Card>
+    <Screen title="Preferences" density="compact">
+      <Card spacing="compact"><Row><Label strong>Display currency</Label><CurrencySwitch/></Row></Card>
+      <Card spacing="compact">
         <Label strong>Delivery location</Label>
         <Label meta>
           Used for browsing. Your delivery quote is confirmed at checkout.
@@ -440,7 +402,7 @@ export function Preferences() {
           }
         />
         <Label meta>
-          These preferences do not subscribe to a production messaging service.
+          Order updates are saved for this device.
         </Label>
       </Card>
       <Card>
@@ -473,7 +435,7 @@ export function Preferences() {
             />
           ))}
         </Row>
-        <Label meta>Saved for this local account.</Label>
+
       </Card>
       {!!error && <Notice message={error} />}
     </Screen>

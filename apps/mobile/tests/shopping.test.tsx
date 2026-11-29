@@ -819,7 +819,7 @@ test("customer authentication restores Image Search and adopts the guest bag onc
 test("a directly opened guest checkout offers authentication before purchase controls", async () => {
   await render(<Checkout />);
   expect(screen.getByText("Sign in to continue")).toBeTruthy();
-  expect(screen.queryByText(/Place demo order/)).toBeNull();
+  expect(screen.queryByRole("button",{name:"Confirm order"})).toBeNull();
 });
 test("one-size products select their real one-size variant", async () => {
   mockParams = { id: "classic-handbag" };
@@ -851,6 +851,8 @@ test("password visibility is explicitly controlled", async () => {
   expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(
     false,
   );
+  await fireEvent.press(screen.getByLabelText("Hide password"));
+  expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
 });
 test("size guide converts the supplied measurements without fabricating new data", async () => {
   await render(<ProductDetail />);
@@ -876,13 +878,11 @@ test("filtered wishlist empty results clear locally without losing saved product
   expect(router.push).not.toHaveBeenCalled();
 });
 
-test("the product retailer opens its own storefront", async () => {
+test("product details omit retailer identity and show stock status", async () => {
   await render(<ProductDetail />);
-  await fireEvent.press(screen.getByLabelText("Visit Emerald Boutique"));
-  expect(router.push).toHaveBeenCalledWith({
-    pathname: "/store",
-    params: { sellerId: "boutique" },
-  });
+  expect(screen.queryByText("Emerald Boutique")).toBeNull();
+  expect(screen.queryByLabelText("Visit Emerald Boutique")).toBeNull();
+  expect(screen.getByText("In Stock")).toBeTruthy();
 });
 test("a guest storefront shows configured retailer details and only its catalog", async () => {
   mockParams = { sellerId: "boutique" };
@@ -989,11 +989,11 @@ test("editing a bag variant preserves quantity and returns after one save", asyn
     qty: 2,
   });
 });
-test("provider buttons are explicitly unavailable without signing in", async () => {
+test("unconfigured providers are visible but disabled without developer copy", async () => {
   await render(<Auth />);
   expect(screen.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Continue with Apple" })).toBeDisabled();
-  expect(screen.getByText("Social sign-in is not available in this build.")).toBeTruthy();
+  expect(screen.queryByText("Social sign-in is not available in this build.")).toBeNull();
   expect(mockMutate).not.toHaveBeenCalled();
   expect(mockState.session).toBeNull();
   await fireEvent.press(screen.getByText("Forgot password?"));
@@ -1691,4 +1691,16 @@ test("stock editing protects reserved units and keeps a published listing intact
     onHand: 6,
     stock: 4,
   });
+});
+
+
+test("long real product description expands and collapses", async () => {
+  const product = mockState.catalog.find((p:any)=>p.id==="tailored-blazer");
+  product.description = "A tailored garment with a clean silhouette. ".repeat(7) + "Final detail.";
+  await render(<ProductDetail />);
+  expect(screen.queryByText(/Final detail/)).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Read More"));
+  expect(screen.getByText(/Final detail/)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Read Less"));
+  expect(screen.queryByText(/Final detail/)).toBeNull();
 });

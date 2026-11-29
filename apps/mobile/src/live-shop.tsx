@@ -5,7 +5,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AuthHeader, AuthLink, AuthSocialOptions } from "./auth-ui";
+import { AccountHero } from "./profile-ui";
+import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -37,6 +38,7 @@ export type LiveLine = {
   quantity: number;
   withdrawn?: true;
   unit_minor: number;
+  withdrawn?: boolean;
 };
 export type LiveOrder = {
   id: string;
@@ -567,17 +569,13 @@ export function LiveCustomerGate({
                 <AuthSocialOptions />
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
-                <Field label="Password" value={password} onChangeText={setPassword}
-                  placeholder="Enter password" secureTextEntry={!showPassword} autoComplete="current-password" editable={!busy}
+                <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}
+                  placeholder="Enter password" autoComplete="current-password" editable={!busy}
                   onSubmitEditing={() => void signIn()} />
-                <View style={{ alignItems: "flex-end" }}>
-                  <AuthLink title={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(value => !value)} />
-                </View>
                 {!!error && <Notice message={error} />}
                 <Button title={busy ? "Signing in..." : "Sign in"}
                   disabled={busy || !email.trim() || !password} onPress={() => void signIn()} />
                 <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
-                <Label meta>Account registration and password recovery are not available in this build.</Label>
               </View>
             </Screen>
           </Modal>
@@ -620,8 +618,9 @@ export function LiveProtected({
   if (shop && !shop.guest && children) return <>{children}</>;
   return (
     <Screen title={title} density="compact">
-      <Card>
-        <Heading>{shop?.guest ? "Make it yours." : title + " is currently unavailable"}</Heading>
+      {shop?.guest&&<AccountHero/>}
+      <Card spacing="compact">
+        <Heading>{shop?.guest ? "Keep your shopping going." : title + " is currently unavailable"}</Heading>
         <Label>{shop?.guest ? reason : "This feature is not available yet."}</Label>
         {shop?.guest && <Button title="Sign in to continue" onPress={() => shop.openSignIn(reason)} />}
         <Button title="Keep browsing" variant="secondary" onPress={() => router.navigate("/(tabs)")} />
