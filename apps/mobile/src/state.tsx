@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import Storage from "expo-sqlite/kv-store";
+import Storage from "./demo-storage";
 import * as Crypto from "expo-crypto";
 import { Platform, ToastAndroid, Alert } from "react-native";
 import { createRepository } from "@shopsure/core/demo/repository.js";

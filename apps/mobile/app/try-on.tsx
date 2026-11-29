@@ -1,3 +1,5 @@
+import { apiOrigin } from "../src/live-api";
+import { LiveProtected } from "../src/live-shop";
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -17,7 +19,7 @@ import {
   Empty,
 } from "../src/ui";
 
-export default function TryOn() {
+function TryOn() {
   const { productId, size, color, edit } = useLocalSearchParams<{
     productId: string;
     size?: string;
@@ -93,7 +95,7 @@ export default function TryOn() {
           />
         </Row>
         {media.picking && <Label meta>Choose and crop your photo.</Label>}
-        {media.error && (
+        {!!media.error && (
           <Notice
             message={media.error}
             retry={() => void media.choose("gallery")}
@@ -148,3 +150,5 @@ export default function TryOn() {
     </Screen>
   );
 }
+
+export default function Page() { return apiOrigin ? <LiveProtected title="Try it on" reason="Sign in to explore try-on when available." /> : <TryOn />; }

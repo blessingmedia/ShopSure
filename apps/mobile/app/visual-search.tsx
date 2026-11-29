@@ -1,4 +1,6 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import { apiOrigin } from "../src/live-api";
+import { LiveProtected } from "../src/live-shop";
+import React, { useEffect, useRef, useState } from "react";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import { decode } from "jpeg-js";
@@ -43,7 +45,7 @@ async function descriptor(uri: string) {
     discardCustomerPhoto(result.uri);
   }
 }
-export default function VisualSearch() {
+function VisualSearch() {
   const { state } = useDemo(),
     media = useCustomerPhoto();
   const [ids, setIds] = useState<string[] | null>(null),
@@ -131,7 +133,7 @@ export default function VisualSearch() {
         {media.picking && (
           <Label meta>Choose a photo and crop it in the native picker.</Label>
         )}
-        {media.error && (
+        {!!media.error && (
           <Notice
             message={media.error}
             retry={() => void media.choose("gallery")}
@@ -177,7 +179,7 @@ export default function VisualSearch() {
           />
         </>
       )}
-      {error && <Notice message={error} retry={() => void search()} />}
+      {!!error && <Notice message={error} retry={() => void search()} />}
       {!busy && ids !== null && (
         <>
           <Label strong>Similar colors & textures</Label>
@@ -217,3 +219,5 @@ export default function VisualSearch() {
     </Screen>
   );
 }
+
+export default function Page() { return apiOrigin ? <LiveProtected title="Image search" reason="Sign in to search using a photo when available." /> : <VisualSearch />; }

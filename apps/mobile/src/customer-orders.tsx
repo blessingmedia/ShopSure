@@ -21,11 +21,9 @@ import {
   Photo,
   Row,
   Screen,
-  useMoney,
+  money,
   useTokens,
-  money as usdMoney,
 } from "./ui";
-import { CurrencyNote } from "./currency";
 import { CredentialQR } from "./qr";
 
 type OrderStage = {
@@ -337,7 +335,6 @@ function CollectionDetails({
 
 export function Orders() {
   const { state, mutate, busy } = useDemo(),
-    { money, currency } = useMoney(),
     t = useTokens();
   const { confirmed, id } = useLocalSearchParams<{
     confirmed?: string;
@@ -356,7 +353,7 @@ export function Orders() {
     );
   return (
     <Screen title={detail ? "Order details" : "My orders"} density="compact">
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
       {!!confirmed && orders.length > 0 && (
         <Card>
           <Heading>Demo order placed</Heading>
@@ -539,12 +536,6 @@ export function Orders() {
                 <Label strong>Order total</Label>
                 <Label strong>{money(order.totalCents || 0)}</Label>
               </View>
-              <CurrencyNote />
-              {currency !== "USD" && (
-                <Label meta>
-                  USD order record: {usdMoney(order.totalCents || 0)}
-                </Label>
-              )}
             </Card>
             <Timeline
               events={order.events || []}

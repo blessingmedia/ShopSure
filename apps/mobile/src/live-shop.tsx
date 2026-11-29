@@ -5,10 +5,13 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { AuthHeader, AuthLink, AuthSocialOptions } from "./auth-ui";
+import { Modal, View } from "react-native";
+import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { liveAuth, liveRequest, signOutLiveSession } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
-import { Button, Card, Field, Heading, Notice, Screen, Skeleton } from "./ui";
+import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
 export const cataloguePageSize = 12;
 
@@ -38,6 +41,7 @@ export type LiveLine = {
 export type LiveOrder = {
   id: string;
   status: string;
+  currency?: "USD" | "ZWG";
   total_minor: number;
   method?: "pickup" | "delivery";
   subtotal_minor?: number;
@@ -49,6 +53,7 @@ export type LiveOrder = {
         colour?: string | null;
         quantity: number;
         unit_minor: number;
+        line_minor?: number;
       }[]
     | null;
 };
@@ -101,9 +106,9 @@ function useRead<T>(
   return { value, setValue, loading, error, refresh, reading: inFlight };
 }
 
-function useLiveStore(onExpired: () => void) {
+function useLiveStore(onExpired: () => void, guest: boolean) {
   function revoke(failure: unknown) {
-    if (failure instanceof ApiFailure && [401, 403].includes(failure.status))
+    if (!guest && failure instanceof ApiFailure && [401, 403].includes(failure.status))
       onExpired();
   }
 
@@ -257,7 +262,7 @@ function useLiveStore(onExpired: () => void) {
   }
 
   async function refreshBag() {
-    if (writeLock.current) return false;
+    if (guest || writeLock.current) return false;
     const confirmed = await bag.refresh();
     if (confirmed) {
       requiresRead.current = false;
@@ -268,6 +273,7 @@ function useLiveStore(onExpired: () => void) {
 
   async function changeBag(variantId: string, quantity: number) {
     if (
+      guest ||
       writeLock.current ||
       bag.reading.current ||
       requiresRead.current ||
@@ -326,7 +332,7 @@ function useLiveStore(onExpired: () => void) {
 
   useEffect(() => {
     void refreshCatalogue();
-    void refreshBag();
+    if (!guest) void refreshBag();
   }, []);
   return {
     catalogue: { ...catalogue, refresh: refreshCatalogue },
@@ -353,6 +359,8 @@ function useLiveStore(onExpired: () => void) {
 
 const LiveStore = createContext<
   | (ReturnType<typeof useLiveStore> & {
+      guest: boolean;
+      openSignIn: (reason?: string) => void;
       signOut: () => Promise<void>;
       pilotCheckout: boolean;
       pilotFulfilment: boolean;
@@ -365,6 +373,8 @@ export const useLiveShop = () => useContext(LiveStore);
 
 function CustomerStore({
   children,
+  guest,
+  openSignIn,
   onExpired,
   signOut,
   pilotCheckout,
@@ -373,6 +383,8 @@ function CustomerStore({
   profileEdit,
 }: {
   children: React.ReactNode;
+  guest: boolean;
+  openSignIn: (reason?: string) => void;
   onExpired: () => void;
   signOut: () => Promise<void>;
   pilotCheckout: boolean;
@@ -380,11 +392,13 @@ function CustomerStore({
   pilotRetailer: boolean;
   profileEdit: boolean;
 }) {
-  const state = useLiveStore(onExpired);
+  const state = useLiveStore(onExpired, guest);
   return (
     <LiveStore.Provider
       value={{
         ...state,
+        guest,
+        openSignIn,
         signOut,
         pilotCheckout,
         pilotFulfilment,
@@ -417,6 +431,8 @@ export function LiveCustomerGate({
     | PilotStaffRole
   >("loading");
   const [email, setEmail] = useState("");
+  const [signInReason, setSignInReason] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [pilotCheckout, setPilotCheckout] = useState(false);
   const [pilotFulfilment, setPilotFulfilment] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
@@ -446,7 +462,7 @@ export function LiveCustomerGate({
       setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
       setProfileEdit(profile_edit === true);
-      if (role === "customer") setPhase("customer");
+      if (role === "customer") { setSignInReason(null); setPhase("customer"); }
       else if (
         pilot_fulfilment === true &&
         staffWorkspace &&
@@ -503,6 +519,7 @@ export function LiveCustomerGate({
     try {
       await signOutLiveSession();
       setError("");
+      setSignInReason(null);
       setPhase("signed-out");
     } catch {
       setPhase("offline");
@@ -512,18 +529,60 @@ export function LiveCustomerGate({
     }
   }
 
-  if (phase === "customer") {
+  if (phase === "customer" || phase === "signed-out") {
+    const guest = phase === "signed-out";
+    const closeSignIn = () => {
+      if (busy) return;
+      setSignInReason(null);
+      setPassword("");
+      setError("");
+      setShowPassword(false);
+    };
     return (
-      <CustomerStore
-        onExpired={() => setPhase("signed-out")}
-        signOut={signOut}
-        pilotCheckout={pilotCheckout}
-        pilotFulfilment={pilotFulfilment}
-        pilotRetailer={pilotRetailer}
-        profileEdit={profileEdit}
-      >
-        {children}
-      </CustomerStore>
+      <>
+        <CustomerStore
+          key={phase}
+          guest={guest}
+          openSignIn={(reason = "Sign in to save your style and follow your orders.") => {
+            setError("");
+            setSignInReason(reason);
+          }}
+          onExpired={() => { setSignInReason(null); setPhase("signed-out"); }}
+          signOut={signOut}
+          pilotCheckout={!guest && pilotCheckout}
+          pilotFulfilment={!guest && pilotFulfilment}
+          pilotRetailer={!guest && pilotRetailer}
+          profileEdit={!guest && profileEdit}
+        >
+          {children}
+        </CustomerStore>
+        {guest && (
+          <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
+            <Screen title="Sign in" back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
+              <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
+                <View style={{ gap: 4 }}>
+                  <Heading>Welcome back.</Heading>
+                  <Label>{signInReason}</Label>
+                </View>
+                <AuthSocialOptions />
+                <Field label="Email" value={email} onChangeText={setEmail}
+                  placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
+                <Field label="Password" value={password} onChangeText={setPassword}
+                  placeholder="Enter password" secureTextEntry={!showPassword} autoComplete="current-password" editable={!busy}
+                  onSubmitEditing={() => void signIn()} />
+                <View style={{ alignItems: "flex-end" }}>
+                  <AuthLink title={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(value => !value)} />
+                </View>
+                {!!error && <Notice message={error} />}
+                <Button title={busy ? "Signing in..." : "Sign in"}
+                  disabled={busy || !email.trim() || !password} onPress={() => void signIn()} />
+                <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
+                <Label meta>Account registration and password recovery are not available in this build.</Label>
+              </View>
+            </Screen>
+          </Modal>
+        )}
+      </>
     );
   }
 
@@ -538,34 +597,11 @@ export function LiveCustomerGate({
   return (
     <Screen title="ShopSure" back={false}>
       {phase === "loading" && <Skeleton />}
-      {error && (
+      {!!error && (
         <Notice
           message={error}
           retry={phase === "offline" ? () => void restore() : undefined}
         />
-      )}
-      {phase === "signed-out" && (
-        <Card>
-          <Heading>Sign in</Heading>
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-          <Field
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
-          <Button
-            title={busy ? "Signing in..." : "Sign in"}
-            disabled={busy || !email.trim() || !password}
-            onPress={() => void signIn()}
-          />
-        </Card>
       )}
       {phase === "denied" && (
         <Card>
@@ -573,6 +609,23 @@ export function LiveCustomerGate({
           <Button title="Sign out" onPress={() => void signOut()} />
         </Card>
       )}
+    </Screen>
+  );
+}
+
+export function LiveProtected({
+  title, reason, children,
+}: { title: string; reason: string; children?: React.ReactNode }) {
+  const shop = useLiveShop();
+  if (shop && !shop.guest && children) return <>{children}</>;
+  return (
+    <Screen title={title} density="compact">
+      <Card>
+        <Heading>{shop?.guest ? "Make it yours." : title + " is currently unavailable"}</Heading>
+        <Label>{shop?.guest ? reason : "This feature is not available yet."}</Label>
+        {shop?.guest && <Button title="Sign in to continue" onPress={() => shop.openSignIn(reason)} />}
+        <Button title="Keep browsing" variant="secondary" onPress={() => router.navigate("/(tabs)")} />
+      </Card>
     </Screen>
   );
 }

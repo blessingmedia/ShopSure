@@ -9,6 +9,7 @@ import {
 } from "@shopsure/core/domain/commerce.js";
 import { towns, centres } from "@shopsure/core/data/config.js";
 import { demoAddressAreas } from "@shopsure/core/domain/delivery.js";
+import { usdMoney } from "./display-money";
 import { useDemo, context } from "./state";
 import {
   Screen,
@@ -22,11 +23,9 @@ import {
   Empty,
   useMoney,
   useTokens,
-  money as usdMoney,
 } from "./ui";
 import { IconAction } from "./catalog";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
-import { CurrencyNote } from "./currency";
 import { EmptyBag } from "./empty-bag";
 export function Bag() {
   const { money } = useMoney();
@@ -78,7 +77,6 @@ export function Bag() {
               <Label strong>{money(subtotalCents(lines, state.catalog))}</Label>
             </View>
             <Label meta>Delivery calculated at checkout.</Label>
-            <CurrencyNote />
             <Button
               title="Continue to checkout"
               onPress={() => customerAction(state, { next: "checkout" })}
@@ -87,7 +85,7 @@ export function Bag() {
         ) : undefined
       }
     >
-      {error && <Notice message={error} />}
+      {!!error && <Notice message={error} />}
       {!lines.length ? (
         <EmptyBag />
       ) : (
@@ -214,7 +212,7 @@ export function Bag() {
   );
 }
 export function Checkout() {
-  const { money, currency } = useMoney();
+  const money = usdMoney;
   const { state, mutate, busy } = useDemo(),
     [town, setTown] = useState("Gweru"),
     [method, setMethod] = useState("pickup"),
@@ -250,19 +248,13 @@ export function Checkout() {
       footer={
         lines.length ? (
           <>
-            {error && <Notice message={error} />}
-            <Label meta>Demo checkout · no payment collected.</Label>
-            <CurrencyNote />
-            {currency !== "USD" && (
-              <Label meta>
-                USD order total: {usdMoney(subtotal + quote.cents)}
-              </Label>
-            )}
+            {!!error && <Notice message={error} />}
+            <Label meta>Practice checkout · no payment collected. Order currency: USD.</Label>
             <Button
               title={
                 busy
                   ? "Saving demo order…"
-                  : "Place demo order · " + money(subtotal + quote.cents)
+                  : "Place demo order · " + usdMoney(subtotal + quote.cents)
               }
               disabled={busy}
               onPress={() => void place()}
@@ -409,7 +401,7 @@ export function Checkout() {
             real payment is collected. Home delivery coverage remains
             illustrative.
           </Label>
-          {error && <Notice message={error} retry={() => void place()} />}
+          {!!error && <Notice message={error} retry={() => void place()} />}
         </>
       )}
     </Screen>

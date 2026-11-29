@@ -1,6 +1,6 @@
-import { BrandLogo } from "./ui";
+import { AuthHeader, AuthLink, AuthSocialOptions } from "./auth-ui";
 import React, { useState, useRef } from "react";
-import { View, Pressable, Text, Switch, Modal } from "react-native";
+import { View, Switch, Modal } from "react-native";
 import * as Crypto from "expo-crypto";
 import {
   genSalt,
@@ -22,9 +22,7 @@ import {
   Field,
   Notice,
   Card,
-  useTokens,
 } from "./ui";
-import { IconAction } from "./catalog";
 import {
   CustomerIntent,
   completeCustomerIntent,
@@ -34,12 +32,12 @@ export const providerAdapters = {
   google: {
     configured: false,
     explain:
-      "Google is not connected yet. Create a local demo account or sign in below.",
+      "Google sign-in is not available in this build.",
   },
   apple: {
     configured: false,
     explain:
-      "Apple is not connected yet. Create a local demo account or sign in below.",
+      "Apple sign-in is not available in this build.",
   },
 };
 // Older prototype accounts retain a verifier reader so an upgrade does not erase them.
@@ -54,7 +52,6 @@ async function legacyVerifier(password: string, salt: string) {
   return hash;
 }
 export function Auth() {
-  const t = useTokens();
   const lock = useRef(false);
   const [showPassword, setShowPassword] = useState(false),
     [agreed, setAgreed] = useState(false),
@@ -78,13 +75,14 @@ export function Auth() {
     try {
       validateCustomerForm({ email, password, name }, mode);
       if (mode === "reset") {
-        setNotice(requestDemoRecovery(email));
+        requestDemoRecovery(email);
+        setNotice("No email or SMS was sent. Recovery is not available for on-device accounts.");
         return;
       }
       if (mode === "signup") {
         if (!agreed)
           throw Error(
-            "Agree to the local demo terms before creating an account.",
+            "Agree to the practice-account terms before creating an account.",
           );
         const salt = await genSalt(10),
           hash = await bcryptHash(password, salt);
@@ -104,7 +102,7 @@ export function Auth() {
         );
         if (!account)
           throw Error(
-            "No local demo account matches. Create one using Sign Up.",
+            "No on-device account matches. Create one using Sign up.",
           );
         const hash =
           account.credential.algorithm === "bcrypt"
@@ -128,25 +126,8 @@ export function Auth() {
   };
   return (
     <Screen
-      header={
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            paddingHorizontal: 12,
-            gap: 8,
-          }}
-        >
-          <IconAction
-            name="arrow-back"
-            label="Go back"
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace("/(tabs)")
-            }
-          />
-          <BrandLogo contentFit="contain" style={{ width: 140, height: 52 }} />
-        </View>
-      }
+      density="compact"
+      header={<AuthHeader disabled={busy} onBack={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} />}
       title={
         mode === "signup"
           ? "Create your account"
@@ -155,7 +136,8 @@ export function Auth() {
             : "Sign in"
       }
     >
-      <View style={{ gap: 8 }}>
+      <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
+      <View style={{ gap: 4 }}>
         <Heading>
           {mode === "signup"
             ? "Find your next favourite."
@@ -165,27 +147,10 @@ export function Auth() {
         </Heading>
         <Label meta>Your style. Closer to home.</Label>
       </View>
-      {mode !== "reset" && (
-        <View style={{ gap: 8 }}>
-          <Button
-            title="Continue with Google"
-            variant="secondary"
-            onPress={() => setNotice(providerAdapters.google.explain)}
-          />
-          <Button
-            title="Continue with Apple"
-            variant="secondary"
-            onPress={() => setNotice(providerAdapters.apple.explain)}
-          />
-        </View>
-      )}
-      {notice && <Label>{notice}</Label>}
-      <Card>
-        <Label meta>
-          {mode === "reset"
-            ? "Password recovery is not connected in this demo. No email or SMS will be sent."
-            : "Or continue with your local demo account"}
-        </Label>
+      {mode !== "reset" && <AuthSocialOptions />}
+      {!!notice && <Label>{notice}</Label>}
+      <View style={{ gap: 10 }}>
+        {mode === "reset" && <Label meta>Recovery is not connected for on-device accounts. No email or SMS will be sent.</Label>}
         {mode === "signup" && (
           <Field
             label="Your name"
@@ -196,6 +161,7 @@ export function Auth() {
         )}
         <Field
           label="Email or phone"
+          placeholder="Enter your contact"
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
@@ -204,7 +170,8 @@ export function Auth() {
         />
         {mode !== "reset" && (
           <Field
-            label="Demo password"
+            label="Password"
+            placeholder="Enter password"
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
@@ -216,48 +183,35 @@ export function Auth() {
           />
         )}
         {mode !== "reset" && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              showPassword ? "Hide password" : "Show password"
-            }
-            onPress={() => setShowPassword(!showPassword)}
-            style={{
-              minHeight: 44,
-              justifyContent: "center",
-              alignSelf: "flex-end",
-            }}
-          >
-            <Text style={{ fontSize: 14, color: t.primary }}>
-              {showPassword ? "Hide password" : "Show password"}
-            </Text>
-          </Pressable>
+          <View style={{ alignItems: "flex-end" }}>
+            <AuthLink title={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(!showPassword)} />
+          </View>
         )}
         {mode === "signup" && (
           <View style={{ gap: 8 }}>
             <Label meta>
-              Use at least 6 characters for your demo password.
+              Use at least 6 characters for your password.
             </Label>
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
             >
               <Switch
-                accessibilityLabel="Agree to local demo terms"
+                accessibilityLabel="Agree to practice-account terms"
                 value={agreed}
                 onValueChange={setAgreed}
               />
               <View style={{ flex: 1 }}>
-                <Label>I agree to the local demo terms.</Label>
+                <Label>I agree to the practice-account terms.</Label>
               </View>
             </View>
             <Button
-              title="Read demo terms & privacy"
+              title="Read practice-account terms"
               variant="secondary"
               onPress={() => setTerms(true)}
             />
           </View>
         )}
-        {error && <Notice message={error} retry={() => void submit()} />}
+        {!!error && <Notice message={error} retry={() => void submit()} />}
         {mode !== "reset" && state.baskets.guest?.length > 0 && (
           <Label meta>
             {mode === "signup"
@@ -270,25 +224,25 @@ export function Auth() {
             busy
               ? "Please wait…"
               : mode === "signup"
-                ? "Create local demo account"
+                ? "Create account"
                 : mode === "reset"
                   ? "Show recovery guidance"
-                  : "Sign in to demo"
+                  : "Sign in"
           }
           disabled={busy}
           onPress={() => void submit()}
         />
-      </Card>
-      <View style={{ gap: 8 }}>
-        <Button
+      </View>
+      <View style={{ gap: 0 }}>
+        <AuthLink
           title={
             mode === "signup"
               ? "Already have an account? Sign in"
               : mode === "reset"
                 ? "Back to sign in"
-                : "New here? Sign Up"
+                : "New here? Sign up"
           }
-          variant="secondary"
+          disabled={busy}
           onPress={() => {
             setMode(mode === "login" ? "signup" : "login");
             setPassword("");
@@ -297,9 +251,9 @@ export function Auth() {
           }}
         />
         {mode === "login" && (
-          <Button
+          <AuthLink
             title="Forgot password?"
-            variant="secondary"
+            disabled={busy}
             onPress={() => {
               setMode("reset");
               setPassword("");
@@ -311,14 +265,15 @@ export function Auth() {
         )}
       </View>
       <Label meta>
-        Local demo identity · use fictional details and a demo-only password.
+        Practice account only. Use fictional details and a unique password.
       </Label>
+      </View>
       <Modal visible={terms} onRequestClose={() => setTerms(false)}>
-        <Screen title="Demo terms & privacy" back={false}>
+        <Screen title="Practice-account terms" back={false}>
           <Card>
-            <Heading>Local demonstration only.</Heading>
+            <Heading>On-device accounts only.</Heading>
             <Label>
-              Use fictional contact details and a demo-only password. Accounts,
+              Use fictional contact details and a unique password. Accounts,
               bags and orders stay on this device. No real payment or delivery
               is arranged.
             </Label>

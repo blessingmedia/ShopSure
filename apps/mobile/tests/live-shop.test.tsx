@@ -24,6 +24,7 @@ import {
   LiveProductDetail,
 } from "../src/live-screens";
 import { Button } from "../src/ui";
+import { CurrencyProvider } from "../src/display-currency";
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
@@ -410,6 +411,112 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
     idempotency_key: "quote",
   });
   expect(confirmationBodies[0]).not.toHaveProperty("total_minor");
+});
+
+it("requires another explicit confirmation after the server replaces a locked ZiG quote", async () => {
+  const pickup_site = { id: "centre", name: "Town Collection" };
+  const item = {
+    variant_id: "tee",
+    name: "Demo tee",
+    size: "M",
+    quantity: 1,
+    unit_minor: 125,
+  };
+  const confirmations: object[] = [];
+  let quoted = 0;
+  let latestQuote: object;
+  jest.mocked(liveRequest).mockImplementation(async (path, _, body) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    if (path === "/api/checkout/preview")
+      return {
+        currency: "USD",
+        subtotal_minor: 125,
+        pickup_site,
+        items: [item],
+      } as never;
+    if (path === "/api/checkout/pilot/quote") {
+      expect(body).toMatchObject({
+        currency: "ZWG",
+        details: { method: "pickup" },
+      });
+      const { details } = body as { details: object };
+      const amount = ++quoted === 1 ? 5000 : 5250;
+      latestQuote = {
+        currency: "ZWG",
+        subtotal_minor: amount,
+        shipping_minor: 0,
+        total_minor: amount,
+        recipient: details,
+        pickup_site,
+        items: [{ ...item, unit_minor: amount, line_minor: amount }],
+        quote_id: "quote-" + quoted,
+        rate_version: "rate-" + quoted,
+        expires_at: 123,
+        quote_signature: "signature-" + quoted,
+      };
+      return latestQuote as never;
+    }
+    if (path === "/api/checkout/pilot/confirm") {
+      confirmations.push(body!);
+      if (confirmations.length === 1)
+        throw new ApiFailure({
+          status: 409,
+          code: "pilot_quote_changed",
+          mutation: true,
+        });
+      return { ...latestQuote, id: "order" } as never;
+    }
+    return [] as never;
+  });
+
+  await render(
+    <CurrencyProvider
+      readRate={async () => ({
+        version: "rate-1",
+        zwgPerUsd: "40.00000000",
+        expiresAt: Date.now() + 60000,
+        allowStaleDisplay: true,
+        quoteAvailable: true,
+      })}
+    >
+      <LiveCustomerGate>
+        <LiveCheckout />
+      </LiveCustomerGate>
+    </CurrencyProvider>,
+  );
+  await fireEvent.changeText(
+    await screen.findByLabelText("Recipient name"),
+    "Fixture customer",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Contact phone"),
+    "+263 771 234 567",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "ZiG" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
+  expect(await screen.findByText("Total ZiG 50.00")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm pilot order" }),
+  );
+  expect(
+    await screen.findByText(/order details or price changed/),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Confirm pilot order" }),
+  ).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
+  expect(await screen.findByText("Total ZiG 52.50")).toBeTruthy();
+  expect(confirmations).toHaveLength(1);
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm pilot order" }),
+  );
+  expect(await screen.findByText("Pilot order confirmed")).toBeTruthy();
+  expect(
+    confirmations.map(
+      (body) => (body as { idempotency_key: string }).idempotency_key,
+    ),
+  ).toEqual(["quote-1", "quote-2"]);
 });
 
 it("offers order history from an empty pilot bag after restart", async () => {
@@ -1015,7 +1122,11 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
     return (
       <>
         <Text>{shop.bag.value?.[0]?.name}</Text>
-        <Button title="Sign out" onPress={() => void shop.signOut()} />
+        {shop.guest ? (
+          <Button title="Open sign in" onPress={() => shop.openSignIn()} />
+        ) : (
+          <Button title="Sign out" onPress={() => void shop.signOut()} />
+        )}
       </>
     );
   }
@@ -1027,6 +1138,7 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
   expect(await screen.findByText("first customer's item")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
   expect(screen.queryByText("first customer's item")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
   await fireEvent.changeText(
     screen.getByLabelText("Email"),
     "test@example.com",
@@ -1038,4 +1150,100 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
   await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText("second customer's item")).toBeTruthy();
   expect(screen.queryByText("first customer's item")).toBeNull();
+});
+
+it("renders the public catalogue for guests without reading or writing the account bag", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path.startsWith("/api/catalogue"))
+      return [
+        {
+          id: "public-product",
+          name: "Published guest style",
+          price_minor: 725,
+          image_key: null,
+          variants: [{ id: "variant", size: "M", inStock: true }],
+        },
+      ] as never;
+    throw Error("Unexpected protected request: " + path);
+  });
+  function GuestProbe() {
+    const shop = useLiveShop()!;
+    return (
+      <>
+        <Text>{shop.catalogue.value?.[0]?.name}</Text>
+        <Button
+          title="Add variant"
+          onPress={() => void shop.changeBag("variant", 1)}
+        />
+        <Button title="Refresh bag" onPress={() => void shop.refreshBag()} />
+        <Button
+          title="Open sign in"
+          onPress={() => shop.openSignIn("Sign in to save your styles.")}
+        />
+      </>
+    );
+  }
+  await render(
+    <LiveCustomerGate>
+      <GuestProbe />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByText("Published guest style")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
+  expect(await screen.findByLabelText("Email")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Keep browsing" }));
+  expect(screen.queryByLabelText("Email")).toBeNull();
+  expect(screen.getByText("Published guest style")).toBeTruthy();
+  expect(
+    request.mock.calls.every(
+      ([path]) => path === "/api/me" || path.startsWith("/api/catalogue"),
+    ),
+  ).toBe(true);
+});
+
+it("retailer preview reads the actual published customer price without changing its base", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/products")
+      return [
+        {
+          id: "published",
+          name: "Published fixture",
+          base_minor: 125,
+          active: true,
+          variants: [],
+          photo_keys: [],
+        },
+      ] as never;
+    if (path === "/api/catalogue/published")
+      return {
+        id: "published",
+        name: "Published fixture",
+        price_minor: 199,
+        image_key: null,
+        variants: [],
+      } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveRetailerStudio />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Manage Published fixture" }),
+  );
+  expect(await screen.findByText("US$1.99")).toBeTruthy();
+  expect(screen.getByText("Retailer base price: US$1.25")).toBeTruthy();
+  expect(
+    request.mock.calls.every(([, method]) => !method || method === "GET"),
+  ).toBe(true);
 });

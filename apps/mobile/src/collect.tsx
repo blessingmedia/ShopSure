@@ -190,7 +190,7 @@ export function CollectWorkspace() {
       {((tab !== "Scan" && tab !== "Profile") || selected || scanMode) && (
         <CollectCentre user={user} onShift={onShift} />
       )}
-      {error && errorSlot === "page" && (
+      {!!error && errorSlot === "page" && (
         <Notice
           message={error}
           retry={() => {
@@ -199,7 +199,7 @@ export function CollectWorkspace() {
           }}
         />
       )}
-      {notice && (
+      {!!notice && (
         <View accessibilityLiveRegion="polite">
           <Label strong>{notice}</Label>
         </View>
@@ -408,7 +408,7 @@ export function CollectWorkspace() {
                         />
                       </>
                     )}
-                    {p.inwardReceiptId && (
+                    {!!p.inwardReceiptId && (
                       <>
                         <Label strong>Receiving receipt</Label>
                         <CopyCode
@@ -418,7 +418,7 @@ export function CollectWorkspace() {
                         />
                       </>
                     )}
-                    {p.releaseReceiptId && (
+                    {!!p.releaseReceiptId && (
                       <>
                         <Label strong>Collection receipt</Label>
                         <CopyCode
@@ -496,7 +496,7 @@ export function CollectWorkspace() {
                             "stored",
                             "Physically placed in the selected storage location",
                           )}
-                          {error && errorSlot === "receiving" && (
+                          {!!error && errorSlot === "receiving" && (
                             <Notice message={error} />
                           )}
                           <CollectAction
@@ -569,7 +569,7 @@ export function CollectWorkspace() {
                             secureTextEntry
                             keyboardType="number-pad"
                           />
-                          {error && errorSlot === "release" && (
+                          {!!error && errorSlot === "release" && (
                             <Notice message={error} />
                           )}
                           <CollectAction
@@ -640,7 +640,7 @@ export function CollectWorkspace() {
                     onChangeText={setReason}
                     multiline
                   />
-                  {error && errorSlot === "issue" && <Notice message={error} />}
+                  {!!error && errorSlot === "issue" && <Notice message={error} />}
                   <CollectAction
                     title="Report issue and hold parcel"
                     variant="secondary"

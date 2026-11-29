@@ -412,13 +412,13 @@ export function Listing() {
           </View>
         ))}
       </View>
-      {error && (
+      {!!error && (
         <Notice
           message={error}
           retry={step === 2 ? () => void save(lastTarget.current) : advance}
         />
       )}
-      {notice && (
+      {!!notice && (
         <View accessibilityLiveRegion="polite">
           <Label strong>{notice}</Label>
         </View>

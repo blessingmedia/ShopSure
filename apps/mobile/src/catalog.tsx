@@ -229,7 +229,7 @@ export function ProductTile({ product: p }: { product: Product }) {
             onPress={() => void saveWish()}
           />
         </View>
-        {(p.originalCents || p.isNew) && (
+        {!!(p.originalCents || p.isNew) && (
           <View
             style={{
               position: "absolute",
@@ -342,7 +342,7 @@ export function ProductTile({ product: p }: { product: Product }) {
           }}
         />
       )}
-      {error && <Notice message={error} retry={() => void saveWish()} />}
+      {!!error && <Notice message={error} retry={() => void saveWish()} />}
     </View>
   );
 }

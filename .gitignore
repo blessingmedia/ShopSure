@@ -29,3 +29,8 @@ apps/web/dist-control/
 **/ios/
 
 **/.vite/
+
+# Local Screen Lab evidence
+apps/mobile/test-results-screen-lab/
+apps/mobile/test-results-guest/
+apps/mobile/test-results-currency/

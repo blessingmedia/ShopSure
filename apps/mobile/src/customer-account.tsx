@@ -46,7 +46,7 @@ export function CustomerAccount() {
               autoCapitalize="none"
               autoComplete="email"
             />
-            {error && <Notice message={error} retry={() => void save()} />}
+            {!!error && <Notice message={error} retry={() => void save()} />}
             <Button
               title={busy ? "Saving…" : "Save details"}
               disabled={busy}
@@ -115,7 +115,7 @@ export function CustomerHelp() {
       </Card>
       {canShop(state) ? (
         <Card>
-          {orderId && <Label meta>Order: {orderId}</Label>}
+          {!!orderId && <Label meta>Order: {orderId}</Label>}
           <Field
             label="Describe your issue"
             value={message}
@@ -125,13 +125,13 @@ export function CustomerHelp() {
             maxLength={500}
           />
           <Label meta>8–500 characters. Use fictional demo information.</Label>
-          {error && <Notice message={error} retry={() => void send()} />}
+          {!!error && <Notice message={error} retry={() => void send()} />}
           <Button
             title={busy ? "Saving…" : "Record local request"}
             disabled={busy}
             onPress={() => void send()}
           />
-          {reference && (
+          {!!reference && (
             <Label>Recorded locally: {reference}. No message was sent.</Label>
           )}
         </Card>

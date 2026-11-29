@@ -19,12 +19,10 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
-import { useDemo, useOptionalDemo } from "./state";
+import { useOptionalDemo } from "./state";
 import { assets } from "./assets";
-import {
-  displayCurrencies,
-  formatCurrency,
-} from "@shopsure/core/domain/currency.js";
+import { usdMoney } from "./display-money";
+import { useDisplayCurrency } from "./display-currency";
 const light = {
   scheme: "light" as const,
   background: "#f7f6f2",
@@ -104,23 +102,9 @@ export function useTokens() {
     preference === "dark" || (preference !== "light" && system === "dark");
   return studio ? (isDark ? studioDark : studioLight) : isDark ? dark : light;
 }
-export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
-export function useMoney() {
-  const { state, mutate } = useDemo();
-  const code = state?.displayCurrency;
-  const currency: keyof typeof displayCurrencies =
-    code === "ZWG" || code === "ZAR" ? code : "USD";
-  return {
-    currency,
-    money: (cents: number) =>
-      currency === "USD" ? money(cents) : formatCurrency(cents, currency),
-    setCurrency: (code: string) => {
-      if (!Object.keys(displayCurrencies).includes(code))
-        return Promise.reject(Error("Choose a supported display currency."));
-      return mutate((s) => ({ ...s, displayCurrency: code }));
-    },
-  };
-}
+// Canonical recorded USD amounts. Current shopping views opt into display estimates.
+export const money = usdMoney;
+export const useMoney = useDisplayCurrency;
 export function BrandLogo(
   props: Omit<React.ComponentProps<typeof Image>, "source">,
 ) {
@@ -519,7 +503,7 @@ export function Screen({
             </View>
           </View>
         )}
-        {storageError && (
+        {!!storageError && (
           <View style={{ padding: 16 }}>
             <Notice message={storageError} retry={() => void reload?.()} />
           </View>

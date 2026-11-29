@@ -327,8 +327,8 @@ export default function CustomerLook() {
           Choose available options for each piece to add the complete look.
         </Label>
       )}
-      {error && <Notice message={error} retry={() => void add()} />}
-      {selected && (
+      {!!error && <Notice message={error} retry={() => void add()} />}
+      {!!selected && (
         <OutfitOptions
           key={selected.id}
           product={selected}

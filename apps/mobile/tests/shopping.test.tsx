@@ -493,27 +493,25 @@ test("retailer save retry uses corrected form values", async () => {
   expect(mockState.stores.boutique.name).toBe("Corrected draft");
 });
 
-test("display currency persists across screens without changing USD product prices", async () => {
+test("only authoritative USD is selectable and historical illustrative currency is ignored", async () => {
+  mockState.displayCurrency = "ZWG";
   await render(<CurrencySwitch />);
   await fireEvent.press(screen.getByLabelText("Display currency"));
-  await fireEvent.press(screen.getByText("ZAR"));
-  await waitFor(() => expect(mockState.displayCurrency).toBe("ZAR"));
+  expect(screen.getByRole("button", { name: "ZiG" })).toBeDisabled();
+  expect(screen.getByText("ZiG pricing is not available yet.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "USD" }));
   await render(<ProductDetail />);
-  expect(screen.getByText("R 810.00")).toBeTruthy();
-  expect(
-    mockState.catalog.find((p: any) => p.id === "tailored-blazer").priceCents,
-  ).toBe(4500);
+  expect(screen.getByText("US$45.00")).toBeTruthy();
+  expect(mockState.catalog.find((p: any) => p.id === "tailored-blazer").priceCents).toBe(4500);
+  expect(mockMutate).not.toHaveBeenCalled();
 });
 
-test("currency save failure retries the requested currency", async () => {
-  mockMutate.mockRejectedValueOnce(Error("Currency could not be saved."));
+test("currency sheet closes without changing price or preference", async () => {
   await render(<CurrencySwitch />);
   await fireEvent.press(screen.getByLabelText("Display currency"));
-  await fireEvent.press(screen.getByText("ZiG"));
-  await screen.findByText("Currency could not be saved.");
-  expect(mockState.displayCurrency).toBeUndefined();
-  await fireEvent.press(screen.getByText("Retry"));
-  await waitFor(() => expect(mockState.displayCurrency).toBe("ZWG"));
+  await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByText("ZiG pricing is not available yet.")).toBeNull();
+  expect(mockMutate).not.toHaveBeenCalled();
 });
 
 test("product card wishlist retry clears the error and never adds to bag", async () => {
@@ -806,10 +804,10 @@ test("customer authentication restores Image Search and adopts the guest bag onc
     "qa@example.test",
   );
   await fireEvent.changeText(
-    screen.getByLabelText("Demo password"),
+    screen.getByLabelText("Password"),
     "demo-only",
   );
-  await fireEvent.press(screen.getByText("Sign in to demo"));
+  await fireEvent.press(screen.getByText("Sign in"));
   await waitFor(() =>
     expect(router.replace).toHaveBeenCalledWith("/visual-search"),
   );
@@ -846,11 +844,11 @@ test("unavailable sizes cannot be selected", async () => {
 });
 test("password visibility is explicitly controlled", async () => {
   await render(<Auth />);
-  expect(screen.getByLabelText("Demo password").props.secureTextEntry).toBe(
+  expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(
     true,
   );
   await fireEvent.press(screen.getByLabelText("Show password"));
-  expect(screen.getByLabelText("Demo password").props.secureTextEntry).toBe(
+  expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(
     false,
   );
 });
@@ -991,35 +989,32 @@ test("editing a bag variant preserves quantity and returns after one save", asyn
     qty: 2,
   });
 });
-test("provider buttons explain unavailable integrations without signing in", async () => {
+test("provider buttons are explicitly unavailable without signing in", async () => {
   await render(<Auth />);
-  await fireEvent.press(screen.getByText("Continue with Google"));
-  await screen.findByText(/Google is not connected yet/);
+  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Continue with Apple" })).toBeDisabled();
+  expect(screen.getByText("Social sign-in is not available in this build.")).toBeTruthy();
   expect(mockMutate).not.toHaveBeenCalled();
   expect(mockState.session).toBeNull();
-  await fireEvent.press(screen.getByText("Continue with Apple"));
-  await screen.findByText(/Apple is not connected yet/);
-  expect(mockMutate).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText("Forgot password?"));
-  expect(screen.queryByText(/Apple is not connected yet/)).toBeNull();
   expect(screen.queryByText("Continue with Google")).toBeNull();
   expect(screen.getByText(/No email or SMS will be sent/)).toBeTruthy();
 });
 test("local signup requires agreement before creating an account", async () => {
   await render(<Auth />);
-  await fireEvent.press(screen.getByText("New here? Sign Up"));
+  await fireEvent.press(screen.getByText("New here? Sign up"));
   await fireEvent.changeText(screen.getByLabelText("Your name"), "Consent QA");
   await fireEvent.changeText(
     screen.getByLabelText("Email or phone"),
     "consent.qa@example.test",
   );
   await fireEvent.changeText(
-    screen.getByLabelText("Demo password"),
+    screen.getByLabelText("Password"),
     "Demo-Style-2026",
   );
-  await fireEvent.press(screen.getByText("Create local demo account"));
+  await fireEvent.press(screen.getByText("Create account"));
   await screen.findByText(
-    "Agree to the local demo terms before creating an account.",
+    "Agree to the practice-account terms before creating an account.",
   );
   expect(mockMutate).not.toHaveBeenCalled();
   expect(mockState.session).toBeNull();

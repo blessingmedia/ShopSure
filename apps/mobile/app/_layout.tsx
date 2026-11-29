@@ -2,25 +2,24 @@ import React, { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { View, AccessibilityInfo, Alert } from "react-native";
+import { View, AccessibilityInfo, Alert, Platform } from "react-native";
 import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
 import { DemoProvider, repository } from "../src/state";
 import { Button, Notice, Screen, Skeleton, useTokens } from "../src/ui";
+import { CurrencyRoot } from "../src/currency-root";
 import { apiOrigin } from "../src/live-api";
 import { LiveCustomerGate } from "../src/live-shop";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { useOptionalDemo } from "../src/state";
 const demoRoutes = [
-  "account",
-  "auth",
+
   "collect",
   "courier",
   "developer",
   "listing",
   "look",
-  "notifications",
-  "preferences",
+
   "store",
   "store-settings",
   "studio",
@@ -28,10 +27,8 @@ const demoRoutes = [
   "studio-collections",
   "studio-order",
   "studio-pickup",
-  "support",
-  "try-on",
-  "visual-search",
-  "wishlist",
+
+
   "workspace",
 ];
 
@@ -121,6 +118,9 @@ function Routes({
             contentStyle: { backgroundColor: t.background },
           }}
         >
+          <Stack.Protected guard={!live && __DEV__ && Platform.OS === "web" && process.env.EXPO_PUBLIC_SHOPSURE_SCREEN_LAB === "1"}>
+            <Stack.Screen name="screen-lab" />
+          </Stack.Protected>
           <Stack.Protected guard={!live}>
             {demoRoutes.map((route) => (
               <Stack.Screen key={route} name={route} />
@@ -148,6 +148,9 @@ export function ErrorBoundary({
   );
 }
 export default function Layout() {
+  return <CurrencyRoot><AppLayout /></CurrencyRoot>;
+}
+function AppLayout() {
   if (apiOrigin) {
     return (
       <SafeAreaProvider>

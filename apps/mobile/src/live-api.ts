@@ -4,8 +4,8 @@ import {
 } from "@shopsure/core/services/api-request.js";
 import { expoClient, storageAdapter } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/client";
-import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
 
 const traceNetwork =
   __DEV__ && process.env.EXPO_PUBLIC_SHOPSURE_HTTP_TRACE === "1";
@@ -44,7 +44,12 @@ export async function liveRequest<T>(
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
-  const cookie = await liveAuth.getCookie();
+  const publicRead = method === "GET" && (path === "/api/exchange-rate" || /^\/api\/catalogue(?:\/[^/?]+)?(?:\?|$)/.test(path));
+  // Only the loopback Playwright lab uses intercepted HTTP without native SecureStore.
+  const browserLab = __DEV__ && Platform.OS === "web" &&
+    process.env.EXPO_PUBLIC_SHOPSURE_SCREEN_LAB === "1" &&
+    apiOrigin === "http://127.0.0.1:8082";
+  const cookie = publicRead || browserLab ? undefined : await liveAuth.getCookie();
   return requestJson<T>(new URL(path, apiOrigin).href, {
     method,
     signal,

@@ -1,0 +1,98 @@
+import { test, expect } from "@playwright/test";
+// Contract fixtures exist ONLY in browser interception, never the application.
+const product = {
+  id: "00000000-0000-4000-8000-000000000001", name: "Cotton tee",
+  price_minor: 725, image_key: null, variants: [
+    { id: "00000000-0000-4000-8000-000000000002", size: "M", colour: "Emerald", inStock: true },
+    { id: "00000000-0000-4000-8000-000000000003", size: "L", colour: "Black", inStock: false },
+  ],
+};
+test("public catalogue, guest boundaries and persisted delivery preference", async ({ page }, info) => {
+  const forbidden = [], errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url()), path = url.pathname;
+    const json = (status, body) => route.fulfill({ status, json: body });
+    if (path === "/api/me") return json(401, { code: "unauthorized" });
+    if (path === "/api/catalogue" && route.request().method() === "GET") {
+      const q = url.searchParams.get("query");
+      return json(200, !q || product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : []);
+    }
+    if (path === "/api/catalogue/" + product.id) return json(200, product);
+    forbidden.push(route.request().method() + " " + path);
+    return json(401, { code: "unauthorized" });
+  });
+  const visible = text => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+  const tab = name => page.getByRole("tab", { name, exact: true }).filter({ visible: true }).first();
+  const snap = async name => {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  };
+  await page.goto("/");
+  await expect(visible("Cotton tee")).toBeVisible();
+  await snap("guest-home");
+  await expect(visible("US$7.25")).toBeVisible();
+  await button("Display currency").click();
+  await expect(button("ZiG")).toBeDisabled();
+  await expect(visible("ZiG pricing is not available yet.")).toBeVisible();
+  await snap("currency");
+  await button("USD").click();
+  await expect(visible("US$7.25")).toBeVisible();
+  await button("Change delivery location").click();
+  await button("Norton").click();
+  await button("Done").click();
+  await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
+  await page.reload();
+  await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
+  await expect(visible("US$7.25")).toBeVisible();
+  await tab("Categories").click();
+  await expect(visible("Shop by style")).toBeVisible();
+  await tab("Trends").click();
+  await expect(visible("Styles to explore")).toBeVisible();
+  await tab("Shop").click();
+  await button("Search products").click();
+  await page.getByLabel("Search products", { exact: true }).fill("Cotton");
+  await expect(visible("Cotton tee")).toBeVisible();
+  await page.getByRole("button", { name: /Cotton tee, US\$7.25/ }).filter({ visible: true }).first().click();
+  await expect(button("M · Emerald")).toBeVisible();
+  await expect(button("L · Black · Out of stock")).toBeDisabled();
+  await snap("product");
+  await button("Save to wishlist").click();
+  await expect(visible("Welcome back.")).toBeVisible();
+  await expect(button("Continue with Google")).toBeDisabled();
+  await expect(button("Continue with Apple")).toBeDisabled();
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toHaveAttribute("type", "password");
+  await button("Show password").click();
+  await expect(password).toHaveAttribute("type", "text");
+  await button("Hide password").click();
+  await expect(password).toHaveAttribute("type", "password");
+  await snap("sign-in");
+  await button("Keep browsing").click();
+  await button("Try it on").click();
+  await expect(visible("Welcome back.")).toBeVisible();
+  await button("Keep browsing").click();
+  await button("M · Emerald").click();
+  await button("Add to bag").click();
+  await expect(visible("Welcome back.")).toBeVisible();
+  await button("Keep browsing").click();
+  await page.goto("/bag");
+  await expect(visible("Your next favorite is waiting.")).toBeVisible();
+  await button("Sign in to view your bag").click();
+  await expect(visible("Welcome back.")).toBeVisible();
+  await button("Keep browsing").click();
+  await page.goto("/checkout");
+  await expect(button("Sign in to continue")).toBeVisible();
+  await page.goto("/notifications");
+  await expect(button("Sign in to continue")).toBeVisible();
+  await page.goto("/orders");
+  await expect(button("Sign in to continue")).toBeVisible();
+  await page.goto("/");
+  await button("Image search").click();
+  await expect(visible("Welcome back.")).toBeVisible();
+  await button("Keep browsing").click();
+  expect(forbidden).toEqual([]);
+  expect(errors).toEqual([]);
+});
