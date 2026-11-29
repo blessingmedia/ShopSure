@@ -8,3 +8,5 @@
 !apps/api/src/**
 !apps/api/migrations/
 !apps/api/migrations/**
+!packages/core/package.json
+!packages/core/domain/exchange-rate.js

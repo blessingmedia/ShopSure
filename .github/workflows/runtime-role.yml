@@ -3,8 +3,11 @@ name: PostgreSQL runtime role rehearsal
 on:
   push:
     paths:
+      - '.dockerignore'
       - '.github/workflows/runtime-role.yml'
       - 'apps/api/**'
+      - 'packages/core/package.json'
+      - 'packages/core/domain/exchange-rate.js'
       - 'package-lock.json'
 
 permissions:
