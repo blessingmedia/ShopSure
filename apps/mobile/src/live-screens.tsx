@@ -257,6 +257,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
         </>}
         <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>
       </View>}
+      {mode === "search" && <Row><CurrencySwitch /><CurrencyNote /></Row>}
       {mode === "search" && (
         <Field
           label="Search products"
@@ -274,7 +275,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
       {!term && !!shop.catalogue.error && (
         <Notice
           message={shop.catalogue.error}
-          retry={() => void shop.catalogue.refresh()}
+          retry={() => void Promise.all([shop.catalogue.refresh(), refreshCurrency()])}
         />
       )}
       {!!term && !!search?.error && (
@@ -410,7 +411,7 @@ export function LiveProductDetail() {
           </View>
           {shop.guest && <Button title="Try it on" variant="outline" onPress={() => shop.openSignIn("Sign in to explore try-on when available.")} />}
           <Label strong>{money(product.price_minor)}</Label>
-          <CurrencyNote />
+          <Row><CurrencySwitch /><CurrencyNote /></Row>
           <Label strong>
             {product.variants.some((option) => option.colour || option.color)
               ? "Choose a size and colour"

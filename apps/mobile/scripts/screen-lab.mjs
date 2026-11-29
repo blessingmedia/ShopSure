@@ -10,8 +10,9 @@ const action = process.argv[2];
 const env = {
   ...process.env,
   EXPO_NO_DOTENV: "1",
-  EXPO_PUBLIC_API_URL: action === "start-live-lab" ? "http://127.0.0.1:8082" : "",
+  EXPO_PUBLIC_API_URL: ["start-live-lab", "start-currency-live-lab"].includes(action) ? "http://127.0.0.1:8082" : "",
   EXPO_PUBLIC_SHOPSURE_SCREEN_LAB: "1",
+  EXPO_PUBLIC_SHOPSURE_CURRENCY_LAB: ["start-currency-lab", "start-currency-live-lab"].includes(action) ? "1" : "",
   EXPO_PUBLIC_SHOPSURE_DEMO: "",
 };
 if (action === "setup") {
@@ -39,7 +40,7 @@ if (action === "setup") {
   if (lockBefore !== readFileSync(resolve(root, "package-lock.json"), "utf8"))
     throw Error("Unexpected lockfile change; inspect before proceeding.");
   console.log("React Native Web resolved:", resolved);
-} else if (action === "start" || action === "start-live-lab") {
+} else if (["start", "start-live-lab", "start-currency-lab", "start-currency-live-lab"].includes(action)) {
   try { require.resolve("react-native-web"); } catch {
     throw Error("Run npm run setup:screen-lab -w @shopsure/mobile first.");
   }
@@ -48,4 +49,4 @@ if (action === "setup") {
   ], { cwd, env, stdio: "inherit" });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
-} else throw Error("Use setup, start or start-live-lab.");
+} else throw Error("Use setup, start, start-live-lab, start-currency-lab or start-currency-live-lab.");

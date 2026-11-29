@@ -46,9 +46,9 @@ const messages: Record<string, string> = {
   invalid_input: "Check the recipient, contact and delivery details.",
   pilot_delivery_unavailable:
     "Delivery is unavailable for that town. Choose collection or check the town.",
-  pilot_quote_expired: "The quote expired. Request a new quote.",
+  pilot_quote_expired: "Your quote expired. Request a new quote and review the updated total.",
   pilot_quote_changed:
-    "Your order details or price changed. Request a new quote.",
+    "Your order details or price changed. Request a new quote and review it before confirming.",
   variant_unavailable:
     "An item is no longer available. Return to your Bag to review it.",
   cart_empty: "Your Bag is empty.",

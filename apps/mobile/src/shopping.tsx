@@ -9,7 +9,7 @@ import {
 } from "@shopsure/core/domain/commerce.js";
 import { towns, centres } from "@shopsure/core/data/config.js";
 import { demoAddressAreas } from "@shopsure/core/domain/delivery.js";
-import { CurrencyNote, CurrencySwitch } from "./currency";
+import { CurrencyNote } from "./currency";
 import { usdMoney } from "./display-money";
 import { useDemo, context } from "./state";
 import {
