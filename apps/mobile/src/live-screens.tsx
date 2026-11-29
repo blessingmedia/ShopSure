@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, Text, View, ScrollView } from "react-native";
+import { Alert, Pressable, Text, View, ScrollView, useWindowDimensions } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
 import { DetailGallery } from "./product-presentation";
 import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
@@ -195,13 +196,14 @@ export function LiveBrowse({ mode }: { mode: string }) {
     <Screen
       title={mode === "search" ? "Search" : mode === "categories" ? "Categories" : mode === "trends" ? "Explore styles" : "Shop"}
       back={mode === "search"}
-      header={mode !== "search" ? <LiveDeliveryHeader /> : undefined}
+      header={mode !== "search" ? <LiveDeliveryHeader /> : <SearchHeader label="Search products" query={query} onChange={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
       density="compact"
       list={{
         data: matches.slice(0, shown),
         renderItem: renderCatalogueTile,
         empty: !!(term ? search?.products : shop.catalogue.value) && (
-          <Empty
+          <ShoppingEmpty
+            description={term?"Try a different product name or browse all styles.":"New styles will appear here as they become available."}
             title={term ? "No matching products" : "No products available"}
             action={term ? "Clear search" : "Refresh catalogue"}
             onPress={() =>
@@ -245,18 +247,8 @@ export function LiveBrowse({ mode }: { mode: string }) {
         </>}
         <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>
       </View>}
-      {mode === "search" && <Row><CurrencySwitch /><CurrencyNote /></Row>}
-      {mode === "search" && (
-        <Field
-          label="Search products"
-          value={query}
-          maxLength={80}
-          onChangeText={(value) => {
-            setQuery(value);
-            setShown(cataloguePageSize);
-          }}
-        />
-      )}
+      {mode==="search"&&!normalized&&<SearchSuggestions onSelect={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
+      {mode==="search"&&!!term&&search?.products&&<Label strong>{search.products.length} {search.products.length===1?"style":"styles"} found</Label>}
       {mode === "search" && !!normalized && !term && (
         <Label meta>Enter at least two letters or numbers to search.</Label>
       )}
@@ -343,6 +335,8 @@ export function LiveProductDetail() {
   const colour = chosenColour && colours.includes(chosenColour === "__unspecified__" ? "" : chosenColour) ? (chosenColour === "__unspecified__" ? "" : chosenColour) : colours.length === 1 ? colours[0] : "";
   const colourChosen = colours.length <= 1 || !!chosenColour;
   const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
+  const {width:viewport}=useWindowDimensions();
+  const stackOptions=colours.length>3 || colours.reduce((sum,v)=>sum+Math.max(64,v.length*8+32)+4,0)+sizes.reduce((sum,v)=>sum+Math.max(48,v.length*8+32)+4,0)>viewport-44;
   const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
     shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
@@ -415,25 +409,25 @@ export function LiveProductDetail() {
           <Heading>{product.name}</Heading>
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
           <CurrencyNote />
-          <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
-            {colours.length > 0 && <View style={{width:"36%",minWidth:0,gap:6}}>
+          <View style={{flexDirection:stackOptions?"column":"row",gap:12,alignItems:stackOptions?"stretch":"flex-start"}}>
+            {colours.length > 0 && <View style={{width:stackOptions?"100%":"36%",minWidth:0,gap:6}}>
               <Label strong>Color</Label>
               <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{colour || (colourChosen ? "Not specified" : "Choose")}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{gap:4}}>
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
                 {colours.map(value=><Button key={value} title={value || "Not specified"} selected={colourChosen && colour===value} variant={colourChosen && colour===value?"primary":"outline"}
                   onPress={()=>{setChosenColour(value || "__unspecified__");if(colour!==value || !colourChosen)setSelected("");}} />)}
-              </ScrollView>
+              </View>
             </View>}
             <View style={{flex:1,minWidth:0,gap:6}}>
               <Label strong>Size</Label>
               <Label meta>{variant?.size ?? (variant ? "One size" : "Required")}</Label>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{gap:4}}>
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
                 {sizes.map(size=>{
                   const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || (colourChosen && colourOf(v)===colour)) && v.inStock);
                   return <Button key={size} title={size} selected={!!match && selected===match.id}
                     variant={match && selected===match.id?"primary":"outline"} disabled={!match || shop.busy} onPress={()=>{if(match)setSelected(match.id);}} />;
                 })}
-              </ScrollView>
+              </View>
             </View>
           </View>
 

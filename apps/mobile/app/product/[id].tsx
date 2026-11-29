@@ -5,6 +5,7 @@ import React, { useState, useRef } from "react";
 import {
   Modal,
   ScrollView,
+  useWindowDimensions,
   View,
   Pressable,
   Text,
@@ -75,12 +76,14 @@ function ProductDetail() {
     [added, setAdded] = useState(false);
   const [galleryRevision, setGalleryRevision] = useState(0);
   const t = useTokens();
+  const {width:viewport}=useWindowDimensions();
   if (!p || !state)
     return (
       <Screen title="Product">
         <Empty title="This listing is unavailable" />
       </Screen>
     );
+  const stackOptions=p.colors.length>3 || Math.max(80,p.colors.length*48)+12+p.sizes.reduce((sum,value)=>sum+Math.max(48,value.length*9+26)+4,0)>viewport-32;
   const selected = p.variants.find((v) => v.size === size && v.color === color);
   const colorPhotos = p.colorImages?.[color];
   const photos: string[] = colorPhotos?.length ? colorPhotos : p.gallery;
@@ -255,10 +258,10 @@ function ProductDetail() {
           )}
         </View>
       </View>
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+      <View style={{ flexDirection: stackOptions?"column":"row", gap: 12, alignItems: stackOptions?"stretch":"flex-start" }}>
         <View
           style={{
-            width: p.colors.length === 1 ? 80 : "36%", minWidth: 0,
+            width: stackOptions?"100%":p.colors.length === 1 ? 80 : Math.max(96,p.colors.length*48), minWidth: 0,
             gap: 8,
           }}
         >
@@ -266,7 +269,7 @@ function ProductDetail() {
             <Label strong>Color</Label>
             <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{color || "Choose"}</Text>
           </View>
-          <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{flexGrow:0}} contentContainerStyle={{gap:4,paddingVertical:2}}>
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:4,paddingVertical:2}}>
             {p.colors.map((value) => (
               <Pressable
                 key={value.name}
@@ -322,7 +325,7 @@ function ProductDetail() {
                 )}
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
           <View
@@ -365,7 +368,7 @@ function ProductDetail() {
               </Text>
             </Pressable>
           </View>
-          <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{flexGrow:0}} contentContainerStyle={{gap:4,paddingVertical:2}}>
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:4,paddingVertical:2}}>
             {p.sizes.map((value) => {
               const available = p.variants.some(
                 (variant) =>
@@ -417,7 +420,7 @@ function ProductDetail() {
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
         </View>
       </View>
       {!!selected && (

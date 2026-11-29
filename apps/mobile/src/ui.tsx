@@ -532,14 +532,14 @@ export function Screen({
             ]}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
-            ListEmptyComponent={<>{list.empty}</>}
-            ListFooterComponent={list.footer ? <>{list.footer}</> : undefined}
-            onRefresh={reload ? async () => {
+            ListEmptyComponent={<View>{list.empty}</View>}
+            ListFooterComponent={list.footer ? <View>{list.footer}</View> : undefined}
+            onRefresh={reload && Platform.OS !== "web" ? async () => {
               setRefreshing(true);
               await reload();
               setRefreshing(false);
             } : undefined}
-            refreshing={refreshing}
+            refreshing={Platform.OS !== "web" && reload ? refreshing : undefined}
           />
         ) : (
           <ScrollView
@@ -553,7 +553,7 @@ export function Screen({
                 paddingBottom: 24,
               },
             ]}
-            refreshControl={reload ? (
+            refreshControl={reload && Platform.OS !== "web" ? (
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={async () => {
