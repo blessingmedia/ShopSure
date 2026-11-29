@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, Text, View, ScrollView, useWindowDimensions } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { AccountHero, OrderShortcuts, ProfileRow, orderGroup, orderGroupTitle } from "./profile-ui";
 import { SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
 import { DetailGallery } from "./product-presentation";
 import { BrandLogo } from "./ui";
@@ -562,17 +563,17 @@ export function LiveCheckout() {
 }
 
 export function LiveProfile() {
-  const shop = useLiveShop()!;
-  if (shop.guest) return <Screen title="Your space" back={false} density="compact">
-    <Card><Heading>Make it yours.</Heading><Label>Save your favourite styles and follow your orders.</Label>
-    <Button title="Sign in" onPress={() => shop.openSignIn()} /></Card>
-    {["Wishlist", "Orders", "Notifications"].map(title => <Button key={title} title={title} variant="outline" onPress={() => shop.openSignIn("Sign in to view your " + title.toLowerCase() + ".")} />)}
-    <Row><Label>Display currency</Label><CurrencySwitch /></Row>
-    <Button title="Delivery location" variant="outline" onPress={() => router.push("/preferences")} />
-  </Screen>;
-  return <SignedInProfile />;
+ const shop=useLiveShop()!;
+ if(shop.guest)return <Screen title="Your space" back={false} density="compact">
+   <AccountHero onSignIn={()=>shop.openSignIn()}/>
+   <OrderShortcuts onOpen={()=>shop.openSignIn("Sign in to track your orders.")}/>
+   <Card spacing="compact"><Label strong>Shopping</Label><ProfileRow title="Wishlist" icon="heart-outline" onPress={()=>shop.openSignIn("Sign in to save your favourite styles.")}/><ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/></Card>
+   <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Notifications" icon="notifications-outline" onPress={()=>shop.openSignIn("Sign in to keep up with orders.")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
+ </Screen>;
+ return <SignedInProfile/>;
 }
-function SignedInProfile() {
+export function LiveAccount(){return <SignedInProfile accountOnly/>;}
+function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
   const shop = useLiveShop()!;
   const tokens = useTokens();
   const { profile } = shop;
@@ -584,6 +585,7 @@ function SignedInProfile() {
   const lock = useRef(false);
   useEffect(() => {
     if (!profile.value) void profile.refresh();
+    if(!accountOnly)void shop.orders.refresh();
   }, []);
 
   async function saveName() {
@@ -624,17 +626,15 @@ function SignedInProfile() {
   }
 
   return (
-    <Screen title="My account" back={false}>
+    <Screen title={accountOnly?"Account details":"Your space"} back={accountOnly} density="compact">
       {!!profile.error && (
         <Notice message={profile.error} retry={() => void profile.refresh()} />
       )}
       {!profile.value && !profile.error && <Skeleton />}
       {profile.value && (
-        <Card>
-          <Heading>Signed in as</Heading>
-          <Label strong>{profile.value.name}</Label>
-          <Label>{profile.value.email}</Label>
-          {shop.profileEdit &&
+        <>
+          <AccountHero name={profile.value.name} email={profile.value.email} onEdit={!accountOnly?()=>router.push("/account"):undefined}/>
+          {accountOnly&&shop.profileEdit&&
             (draft === undefined ? (
               <Button
                 title="Edit display name"
@@ -693,15 +693,14 @@ function SignedInProfile() {
               {message}
             </Text>
           )}
-        </Card>
+        </>
       )}
-      <Row><Label>Display currency</Label><CurrencySwitch /></Row>
-      <Button
-        title="Orders"
-        variant="secondary"
-        onPress={() => router.push("/orders")}
-      />
-      {shop.pilotRetailer && (
+      {!accountOnly&&<>
+      <OrderShortcuts orders={shop.orders.value}/>
+      {!!shop.orders.error&&<Notice message={shop.orders.error} retry={()=>void shop.orders.refresh()}/>}
+      <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Account details" icon="person-outline" onPress={()=>router.push("/account")}/><ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
+      </>}
+      {!accountOnly&&shop.pilotRetailer && (
         <Button
           title="Retailer application"
           variant="secondary"
@@ -715,11 +714,13 @@ function SignedInProfile() {
 
 export function LiveOrders() {
   const shop = useLiveShop()!;
+  const {group}=useLocalSearchParams<{group?:string}>();
+  const orders=shop.orders.value?.filter(o=>!orderGroupTitle(group)||orderGroup(o.status)===group);
   useEffect(() => {
     void shop.orders.refresh();
   }, []);
   return (
-    <Screen title="Orders">
+    <Screen title="My orders" density="compact">
       {!!shop.orders.error && (
         <Notice
           message={shop.orders.error}
@@ -727,14 +728,9 @@ export function LiveOrders() {
         />
       )}
       {!shop.orders.value && !shop.orders.error && <Skeleton />}
-      {shop.orders.value?.length === 0 && (
-        <Empty
-          title="No orders yet"
-          action="Go to Shop"
-          onPress={() => router.navigate("/(tabs)")}
-        />
-      )}
-      {shop.orders.value?.map((order) => (
+      {orderGroupTitle(group)&&<Row><Label strong>{orderGroupTitle(group)}</Label><Button title="All orders" variant="outline" onPress={()=>router.replace("/orders")}/></Row>}
+      {orders?.length===0&&!shop.orders.error&&<ShoppingEmpty kind="orders" title={orderGroupTitle(group)?"No orders in this stage":"Your first order awaits"} description="Track your orders and collection details here." action={orderGroupTitle(group)?"View all orders":"Discover styles"} onPress={()=>router.navigate(orderGroupTitle(group)?"/orders":"/(tabs)")} secondary={orderGroupTitle(group)?undefined:{title:"View my bag",onPress:()=>router.push("/(tabs)/bag")}}/>}
+      {orders?.map((order) => (
         <Card key={order.id}>
           <Label strong>{order.id.slice(0, 8)}</Label>
           <Label>{orderStatus(order.status)}</Label>

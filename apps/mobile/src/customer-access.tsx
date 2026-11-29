@@ -2,6 +2,7 @@ import React from "react";
 import { router, Href } from "expo-router";
 import { toggleWish, owner } from "@shopsure/core/demo/native.js";
 import { DemoState } from "./state";
+import { AccountHero } from "./profile-ui";
 import { Screen, Card, Heading, Label, Button } from "./ui";
 
 export type CustomerIntent = {
@@ -86,8 +87,9 @@ export function completeCustomerIntent(
 }
 export function CustomerAccess({ intent }: { intent: CustomerIntent }) {
   return (
-    <Screen title="Your ShopSure account">
-      <Card>
+    <Screen title="Your ShopSure account" density="compact">
+      <AccountHero/>
+      <Card spacing="compact">
         <Heading>Keep your shopping going.</Heading>
         <Label>
           Sign in to continue. Your bag and selected style stay with you.

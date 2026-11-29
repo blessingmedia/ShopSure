@@ -59,11 +59,14 @@ export function LiveDeliveryHeader() {
   </View>;
 }
 
+function RowCurrency(){return <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Label strong>Display currency</Label><CurrencySwitch/></View>}
+
 export function LiveDeliveryPreferences() {
   const { town, error, choose } = useDeliveryTown();
   return <Screen title="Delivery location" density="compact">
+    <RowCurrency/>
     <Heading>Where are you shopping from?</Heading>
-    <Label>Choose your preferred town. This is not a verified delivery address.</Label>
+    <Label>Choose your town. Confirm your full address at checkout.</Label>
     {towns.map(value => <Button key={value} title={value} selected={town === value}
       variant={town === value ? "primary" : "outline"} onPress={() => void choose(value)} />)}
     {!!error && <Notice message={error} />}

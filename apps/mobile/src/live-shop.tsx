@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { AccountHero } from "./profile-ui";
 import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
@@ -616,8 +617,9 @@ export function LiveProtected({
   if (shop && !shop.guest && children) return <>{children}</>;
   return (
     <Screen title={title} density="compact">
-      <Card>
-        <Heading>{shop?.guest ? "Make it yours." : title + " is currently unavailable"}</Heading>
+      {shop?.guest&&<AccountHero/>}
+      <Card spacing="compact">
+        <Heading>{shop?.guest ? "Keep your shopping going." : title + " is currently unavailable"}</Heading>
         <Label>{shop?.guest ? reason : "This feature is not available yet."}</Label>
         {shop?.guest && <Button title="Sign in to continue" onPress={() => shop.openSignIn(reason)} />}
         <Button title="Keep browsing" variant="secondary" onPress={() => router.navigate("/(tabs)")} />
