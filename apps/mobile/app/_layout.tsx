@@ -7,6 +7,7 @@ import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
 import { DemoProvider, repository } from "../src/state";
 import { Button, Notice, Screen, Skeleton, useTokens } from "../src/ui";
+import { CurrencyRoot } from "../src/currency-root";
 import { apiOrigin } from "../src/live-api";
 import { LiveCustomerGate } from "../src/live-shop";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
@@ -147,6 +148,9 @@ export function ErrorBoundary({
   );
 }
 export default function Layout() {
+  return <CurrencyRoot><AppLayout /></CurrencyRoot>;
+}
+function AppLayout() {
   if (apiOrigin) {
     return (
       <SafeAreaProvider>

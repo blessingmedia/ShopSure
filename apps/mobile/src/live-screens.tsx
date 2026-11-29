@@ -26,9 +26,11 @@ import {
   Screen,
   Skeleton,
   money,
+  useMoney,
   useTokens,
 } from "./ui";
 
+import { CurrencyNote, CurrencySwitch } from "./currency";
 import { LiveDeliveryHeader } from "./live-delivery";
 
 function ProductPhoto({ product }: { product: LiveProduct }) {
@@ -87,6 +89,7 @@ const CatalogueTile = React.memo(function CatalogueTile({
   product: LiveProduct;
 }) {
   const shop = useLiveShop()!;
+  const { money } = useMoney();
   const price = money(product.price_minor);
   const availability = product.variants.some((variant) => variant.inStock)
     ? "In stock"
@@ -116,6 +119,7 @@ function renderCatalogueTile({ item }: { item: LiveProduct }) {
 }
 
 export function LiveBrowse({ mode }: { mode: string }) {
+  const { refresh: refreshCurrency } = useMoney();
   const shop = useLiveShop()!;
   const params = useLocalSearchParams<{ query?: string }>();
   const [query, setQuery] = useState(params.query || "");
@@ -213,7 +217,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
             title={term ? "No matching products" : "No products available"}
             action={term ? "Clear search" : "Refresh catalogue"}
             onPress={() =>
-              term ? setQuery("") : void shop.catalogue.refresh()
+              term ? setQuery("") : void Promise.all([shop.catalogue.refresh(), refreshCurrency()])
             }
           />
         ),
@@ -289,6 +293,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
 }
 
 export function LiveProductDetail() {
+  const { money } = useMoney();
   const { id } = useLocalSearchParams<{ id: string }>();
   const shop = useLiveShop()!;
   const cached = shop.catalogue.value?.find((item) => item.id === id);
@@ -405,6 +410,7 @@ export function LiveProductDetail() {
           </View>
           {shop.guest && <Button title="Try it on" variant="outline" onPress={() => shop.openSignIn("Sign in to explore try-on when available.")} />}
           <Label strong>{money(product.price_minor)}</Label>
+          <CurrencyNote />
           <Label strong>
             {product.variants.some((option) => option.colour || option.color)
               ? "Choose a size and colour"
@@ -459,12 +465,14 @@ export function LiveBag() {
   if (shop.guest) return (
     <Screen title="My bag" back={false} density="compact">
       <EmptyBag live />
+      <CurrencySwitch />
       <Button title="Sign in to view your bag" variant="outline" onPress={() => shop.openSignIn("Sign in to view your bag and complete checkout.")} />
     </Screen>
   );
   return <SignedInBag />;
 }
 function SignedInBag() {
+  const { money, refresh: refreshCurrency } = useMoney();
   const shop = useLiveShop()!;
   const tokens = useTokens();
   const lines = shop.bag.value;
@@ -491,6 +499,7 @@ function SignedInBag() {
                 )}
               </Label>
             </View>
+            <CurrencyNote />
             {shop.pilotCheckout ? (
               <Button
                 title="Pilot checkout"
@@ -504,6 +513,7 @@ function SignedInBag() {
         ) : undefined
       }
     >
+      <Row><CurrencySwitch /><CurrencyNote /></Row>
       <BagNotice />
       {!lines && !shop.bag.error && <Skeleton />}
       {lines && lines.length === 0 && <EmptyBag live />}
@@ -512,7 +522,7 @@ function SignedInBag() {
           title="Refresh bag"
           variant="secondary"
           disabled={shop.bag.loading || shop.busy}
-          onPress={() => void shop.refreshBag()}
+          onPress={() => { void refreshCurrency(); void shop.refreshBag(); }}
         />
       )}
       {lines?.map((line) => (
@@ -631,6 +641,7 @@ export function LiveProfile() {
     <Card><Heading>Make it yours.</Heading><Label>Save your favourite styles and follow your orders.</Label>
     <Button title="Sign in" onPress={() => shop.openSignIn()} /></Card>
     {["Wishlist", "Orders", "Notifications"].map(title => <Button key={title} title={title} variant="outline" onPress={() => shop.openSignIn("Sign in to view your " + title.toLowerCase() + ".")} />)}
+    <Row><Label>Display currency</Label><CurrencySwitch /></Row>
     <Button title="Delivery location" variant="outline" onPress={() => router.push("/preferences")} />
   </Screen>;
   return <SignedInProfile />;
@@ -758,6 +769,7 @@ function SignedInProfile() {
           )}
         </Card>
       )}
+      <Row><Label>Display currency</Label><CurrencySwitch /></Row>
       <Button
         title="Orders"
         variant="secondary"

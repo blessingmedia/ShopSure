@@ -6,7 +6,7 @@ import { towns } from "@shopsure/core/data/config.js";
 import { readDeliveryTown, writeDeliveryTown } from "./delivery-preference";
 import { useLiveShop } from "./live-shop";
 import { IconAction } from "./catalog";
-import { CurrencySwitch } from "./currency";
+import { CurrencyNote, CurrencySwitch } from "./currency";
 import { BrandLogo, Button, Heading, Label, Notice, Screen, useTokens } from "./ui";
 
 function useDeliveryTown() {
@@ -41,6 +41,7 @@ export function LiveDeliveryHeader() {
         <IconAction name="notifications-outline" label="Notifications" onPress={() => router.push("/notifications")} />
       </View>
     </View>
+    <CurrencyNote />
     <Pressable accessibilityRole="button" accessibilityLabel="Change delivery location"
       onPress={() => router.push("/preferences")}
       style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: t.accent }}>

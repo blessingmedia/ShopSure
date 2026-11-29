@@ -21,7 +21,7 @@ import {
   Photo,
   Row,
   Screen,
-  useMoney,
+  money,
   useTokens,
 } from "./ui";
 import { CredentialQR } from "./qr";
@@ -335,7 +335,6 @@ function CollectionDetails({
 
 export function Orders() {
   const { state, mutate, busy } = useDemo(),
-    { money } = useMoney(),
     t = useTokens();
   const { confirmed, id } = useLocalSearchParams<{
     confirmed?: string;

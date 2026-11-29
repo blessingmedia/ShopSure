@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { useMoney } from "./ui";
 import { type CheckoutPreview, useLiveShop } from "./live-shop";
 import {
   Button,
@@ -54,6 +55,7 @@ const messages: Record<string, string> = {
 };
 
 export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
+  const { currency } = useMoney();
   const { sendPilotCheckout, refreshBag } = useLiveShop()!;
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
@@ -148,6 +150,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
               : "Recipient and fulfilment"}
         </Heading>
         <Label>No payment will be taken for a pilot order.</Label>
+        {currency === "ZWG" && <Label meta>ZiG quotation is not available. Review the confirmed USD quote before continuing.</Label>}
         {review ? (
           <>
             {receipt && <Label>Order reference {receipt.id}</Label>}

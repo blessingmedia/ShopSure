@@ -21,6 +21,8 @@ import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { useOptionalDemo } from "./state";
 import { assets } from "./assets";
+import { usdMoney } from "./display-money";
+import { useDisplayCurrency } from "./display-currency";
 const light = {
   scheme: "light" as const,
   background: "#f7f6f2",
@@ -100,12 +102,9 @@ export function useTokens() {
     preference === "dark" || (preference !== "light" && system === "dark");
   return studio ? (isDark ? studioDark : studioLight) : isDark ? dark : light;
 }
-export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
-// The mobile catalogue, cart and checkout contract is USD-only.
-// Ignore historical illustrative display preferences until authoritative rates exist.
-export function useMoney() {
-  return { currency: "USD" as const, money };
-}
+// Canonical recorded USD amounts. Current shopping views opt into display estimates.
+export const money = usdMoney;
+export const useMoney = useDisplayCurrency;
 export function BrandLogo(
   props: Omit<React.ComponentProps<typeof Image>, "source">,
 ) {
