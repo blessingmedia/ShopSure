@@ -15,6 +15,7 @@ type Scenario = {
   product?: boolean;
   tryOn?: boolean;
   emptyCatalogue?: boolean;
+  manyOptions?: boolean;
 };
 const groups: { title: string; scenarios: Scenario[] }[] = [
   { title: "Customer", scenarios: [
@@ -26,6 +27,7 @@ const groups: { title: string; scenarios: Scenario[] }[] = [
     { title: "Search", route: "/search" },
     { title: "Empty catalogue", route: "/search?category=Women", emptyCatalogue: true },
     { title: "Product details", route: "/product/", product: true },
+    { title: "Product details — many options", route: "/product/", product: true, manyOptions: true },
     { title: "Empty bag", route: "/(tabs)/bag" },
     { title: "Populated bag", route: "/(tabs)/bag", filled: true },
     { title: "Checkout", route: "/checkout", profile: "customer-demo", filled: true },
@@ -73,6 +75,13 @@ export default function ScreenLab() {
         let state: DemoState = { ...nativeSeed(), onboarded: scenario.title !== "Welcome" };
         if (scenario.profile) state = switchProfile(state, scenario.profile, true);
         if (scenario.emptyCatalogue) state = { ...state, catalog: [] };
+        if (scenario.manyOptions) {
+          const product = state.catalog.find(p => p.status === "Published" && p.gallery.length > 0);
+          if (!product) throw Error("No gallery fixture.");
+          const colors = [{name:"Emerald",hex:"#075b43"},{name:"Ivory",hex:"#f0e9da"},{name:"Black",hex:"#222222"},{name:"Grey",hex:"#999999"},{name:"Sage",hex:"#a5b69e"},{name:"Navy",hex:"#24364b"},{name:"Ochre",hex:"#b87b28"},{name:"Rose",hex:"#bd7187"}];
+          const sizes = ["XS","S","M","L","XL","XXL","XXXL","4XL","5XL","6XL"];
+          state = {...state,catalog:state.catalog.map(p=>p.id===product.id?{...p,colors,sizes,colorImages:{},gallery:Array.from({length:12},(_,i)=>product.gallery[i%product.gallery.length]),description:"A clean silhouette with a simple shape for layering. Select from the available colours and sizes. Each option is displayed independently, so you can compare the photographs and choose a combination before adding it to your bag. The final detail is visible when expanded.",material:"",care:"",variants:colors.flatMap((c,i)=>sizes.map((size,j)=>({sku:product.id+"-lab-"+i+"-"+j,color:c.name,size,stock:j===4?0:5})))}:p)};
+        }
         if (scenario.filled) {
           const product = state.catalog.find(p =>
             p.status === "Published" && p.variants.some(v => v.stock >= 2 && !v.stockHold)

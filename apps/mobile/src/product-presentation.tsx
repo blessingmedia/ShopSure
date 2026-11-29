@@ -22,8 +22,8 @@ export function DetailGallery({ photos, name, available, onZoom }: {
     main.current?.scrollTo({ x: index * mainWidth, animated: !reduced });
     rail.current?.scrollTo({ y: Math.max(0, index * (tile + gap) - height + tile), animated: !reduced });
   }
-  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", height, gap }}>
-    <View style={{ flex: 1, minWidth: 0, height, borderRadius: 12, overflow: "hidden", backgroundColor: t.accent }}>
+  return <View testID="detail-gallery" onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", height, gap }}>
+    <View testID="gallery-main" style={{ flex: 1, minWidth: 0, height, borderRadius: 12, overflow: "hidden", backgroundColor: t.accent }}>
       {photos.length ? <ScrollView ref={main} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={e => {
           const index = Math.max(0, Math.min(photos.length - 1, Math.round(e.nativeEvent.contentOffset.x / mainWidth)));
@@ -31,7 +31,7 @@ export function DetailGallery({ photos, name, available, onZoom }: {
           rail.current?.scrollTo({y: Math.max(0, index * (tile + gap) - height + tile), animated: !reduced});
         }}>
         {photos.map((photo, i) => <Pressable key={photo + i} accessibilityRole={onZoom ? "button" : undefined}
-          accessibilityLabel={onZoom ? "Zoom product photograph" : undefined} disabled={!onZoom}
+          accessibilityLabel={onZoom ? "Zoom product photograph" : undefined}
           onPress={() => onZoom?.(photo)} style={{ width: mainWidth, height }}>
           <Photo name={photo} height={height} fit="contain" label={name + ", photograph " + (i + 1)} />
         </Pressable>)}
@@ -44,7 +44,7 @@ export function DetailGallery({ photos, name, available, onZoom }: {
         <Label meta>{current + 1} / {photos.length}</Label>
       </View>}
     </View>
-    {photos.length > 1 && <ScrollView ref={rail} nestedScrollEnabled showsVerticalScrollIndicator={false}
+    {photos.length > 1 && <ScrollView ref={rail} testID="gallery-thumbnails" nestedScrollEnabled showsVerticalScrollIndicator={false}
       style={{width:railWidth,height,flexGrow:0,flexShrink:0}} contentContainerStyle={{gap}}>
       {photos.map((photo,index)=><Pressable key={photo+index} accessibilityRole="button"
         accessibilityLabel={"View photograph "+(index+1)} accessibilityState={{selected:current===index}} onPress={()=>select(index)}

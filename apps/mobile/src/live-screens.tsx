@@ -337,8 +337,10 @@ export function LiveProductDetail() {
   const variant = product?.variants.find((option) => option.id === selected);
   const t = useTokens();
   const colourOf = (v: LiveProduct["variants"][number]) => v.colour ?? v.color ?? "";
-  const colours = [...new Set((product?.variants ?? []).map(colourOf).filter(Boolean))];
-  const colour = chosenColour && colours.includes(chosenColour) ? chosenColour : colours.length === 1 ? colours[0] : "";
+  const allColours = [...new Set((product?.variants ?? []).map(colourOf))];
+  const colours = allColours.some(Boolean) ? allColours : [];
+  const colour = chosenColour && colours.includes(chosenColour === "__unspecified__" ? "" : chosenColour) ? (chosenColour === "__unspecified__" ? "" : chosenColour) : colours.length === 1 ? colours[0] : "";
+  const colourChosen = colours.length <= 1 || !!chosenColour;
   const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
   const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
@@ -415,10 +417,10 @@ export function LiveProductDetail() {
           <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
             {colours.length > 0 && <View style={{width:"36%",minWidth:0,gap:6}}>
               <Label strong>Color</Label>
-              <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{colour || "Choose"}</Text>
+              <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{colour || (colourChosen ? "Not specified" : "Choose")}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{gap:4}}>
-                {colours.map(value=><Button key={value} title={value} selected={colour===value} variant={colour===value?"primary":"outline"}
-                  onPress={()=>{setChosenColour(value);setSelected("");}} />)}
+                {colours.map(value=><Button key={value} title={value || "Not specified"} selected={colourChosen && colour===value} variant={colourChosen && colour===value?"primary":"outline"}
+                  onPress={()=>{setChosenColour(value || "__unspecified__");if(colour!==value || !colourChosen)setSelected("");}} />)}
               </ScrollView>
             </View>}
             <View style={{flex:1,minWidth:0,gap:6}}>
@@ -426,7 +428,7 @@ export function LiveProductDetail() {
               <Label meta>{variant?.size ?? (variant ? "One size" : "Required")}</Label>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{gap:4}}>
                 {sizes.map(size=>{
-                  const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || colourOf(v)===colour) && v.inStock);
+                  const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || (colourChosen && colourOf(v)===colour)) && v.inStock);
                   return <Button key={size} title={size} selected={!!match && selected===match.id}
                     variant={match && selected===match.id?"primary":"outline"} disabled={!match || shop.busy} onPress={()=>{if(match)setSelected(match.id);}} />;
                 })}
