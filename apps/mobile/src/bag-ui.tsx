@@ -36,8 +36,8 @@ export function BagLine({name,photo,variant,amount,unit,quantity,unavailable,dis
         <Label strong>{name}</Label>
         {onEdit ? <Pressable accessibilityRole="button" accessibilityLabel="Edit size / color" onPress={onEdit} disabled={disabled}
           style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.primary,fontSize:13,fontFamily:"Inter-Medium"}}>{variant} · Edit</Text></Pressable>:<Label meta>{variant}</Label>}
-        {amount && <Text style={{fontSize:17,lineHeight:22,color:t.foreground,fontFamily:"Inter-SemiBold"}}>{amount}</Text>}
-        {unit && <Label meta>{unit} each</Label>}
+        {!!amount && <Text style={{fontSize:17,lineHeight:22,color:t.foreground,fontFamily:"Inter-SemiBold"}}>{amount}</Text>}
+        {!!unit && <Label meta>{unit} each</Label>}
         {!!unavailable && <Text accessibilityLiveRegion="polite" style={{fontSize:13,lineHeight:19,color:t.danger}}>{unavailable}</Text>}
         <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:2}}>
           {step("Decrease quantity","remove",disabled||quantity<=1,onDecrease)}

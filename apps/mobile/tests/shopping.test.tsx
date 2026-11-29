@@ -819,7 +819,7 @@ test("customer authentication restores Image Search and adopts the guest bag onc
 test("a directly opened guest checkout offers authentication before purchase controls", async () => {
   await render(<Checkout />);
   expect(screen.getByText("Sign in to continue")).toBeTruthy();
-  expect(screen.queryByText(/Place demo order/)).toBeNull();
+  expect(screen.queryByRole("button",{name:"Confirm order"})).toBeNull();
 });
 test("one-size products select their real one-size variant", async () => {
   mockParams = { id: "classic-handbag" };
