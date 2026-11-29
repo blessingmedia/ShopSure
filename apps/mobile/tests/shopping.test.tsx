@@ -989,10 +989,10 @@ test("editing a bag variant preserves quantity and returns after one save", asyn
     qty: 2,
   });
 });
-test("unconfigured providers are hidden without signing in", async () => {
+test("unconfigured providers are visible but disabled without developer copy", async () => {
   await render(<Auth />);
-  expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Continue with Apple" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Continue with Apple" })).toBeDisabled();
   expect(screen.queryByText("Social sign-in is not available in this build.")).toBeNull();
   expect(mockMutate).not.toHaveBeenCalled();
   expect(mockState.session).toBeNull();

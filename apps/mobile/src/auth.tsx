@@ -1,4 +1,4 @@
-import { AuthHeader, AuthLink, PasswordField } from "./auth-ui";
+import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
 import React, { useState, useRef } from "react";
 import { View, Switch, Modal } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -147,6 +147,7 @@ export function Auth() {
         </Heading>
         <Label meta>Your style. Closer to home.</Label>
       </View>
+      {mode !== "reset" && <AuthSocialOptions />}
       {!!notice && <Label>{notice}</Label>}
       <View style={{ gap: 10 }}>
         {mode === "reset" && <Label meta>Recovery is not connected for on-device accounts. No email or SMS will be sent.</Label>}

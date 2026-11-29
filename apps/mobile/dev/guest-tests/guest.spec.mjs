@@ -63,8 +63,9 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await snap("product");
   await button("Save to wishlist").click();
   await expect(visible("Welcome back.")).toBeVisible();
-  await expect(page.getByRole("button",{name:"Continue with Google"})).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Continue with Apple"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Continue with Google"})).toBeDisabled();
+      await expect(page.getByText("Social sign-in is not available in this build.",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Continue with Apple"})).toBeDisabled();
   const password = page.getByLabel("Password", { exact: true });
   await expect(password).toHaveAttribute("type", "password");
   await button("Show password").click();

@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AuthHeader, AuthLink, PasswordField } from "./auth-ui";
+import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -563,6 +563,7 @@ export function LiveCustomerGate({
                   <Heading>Welcome back.</Heading>
                   <Label>{signInReason}</Label>
                 </View>
+                <AuthSocialOptions />
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
                 <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}

@@ -41,7 +41,8 @@ for (const theme of ["light","dark"]) {
       await snap("03-bag");
       await page.goto("/screen-lab");
       await button("Sign in").click();
-      await expect(page.getByRole("button",{name:"Continue with Google"})).toHaveCount(0);
+      await expect(page.getByRole("button",{name:"Continue with Google"})).toBeDisabled();
+      await expect(page.getByText("Social sign-in is not available in this build.",{exact:true})).toHaveCount(0);
       const password=page.getByLabel("Password",{exact:true});
       await expect(password).toHaveAttribute("type","password");
       await button("Show password").click();
