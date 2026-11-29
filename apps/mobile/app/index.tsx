@@ -75,7 +75,6 @@ function Onboarding() {
       />
       <View style={{ alignItems: "center", gap: 8 }}>
         <Label>Discover local fashion. Follow every order.</Label>
-        <Label meta>Harare–Gweru · USD · Shopping preview</Label>
       </View>
     </Screen>
   );

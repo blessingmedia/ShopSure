@@ -33,7 +33,7 @@ export function displayLines(lines: readonly { unit_minor: number; quantity: num
       if (!Number.isSafeInteger(total)) throw new RangeError();
       return total;
     }, 0);
-    return "≈ " + recordedMoney(converted, "ZWG");
+    return recordedMoney(converted, "ZWG");
   } catch { return usdMoney(usd); }
 }
 export function displayMoney(minor: number, currency: DisplayCurrency, rate: DisplayRate | null) {

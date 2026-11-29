@@ -3,6 +3,7 @@ import { router, type Href } from "expo-router";
 import { nativeSeed, setBasket, switchProfile } from "@shopsure/core/demo/native.js";
 import { addLine } from "@shopsure/core/domain/commerce.js";
 import { eligibleForPreview } from "../src/try-on-service";
+import { useDisplayCurrency } from "../src/display-currency";
 import { repository, useDemo, type DemoState } from "../src/state";
 import { Button, Card, Heading, Label, Notice, Screen } from "../src/ui";
 
@@ -56,6 +57,7 @@ const groups: { title: string; scenarios: Scenario[] }[] = [
 
 export default function ScreenLab() {
   const { mutate, busy } = useDemo();
+  const { labControls } = useDisplayCurrency();
   const lock = useRef(false);
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(false);
@@ -104,6 +106,7 @@ export default function ScreenLab() {
     <Screen title="Screen Lab" back={false}>
       <Label meta>Development only · isolated in-memory fixtures · no live API</Label>
       {!!error && <Notice message={error} />}
+      {labControls ? <Card><Heading>Currency testing</Heading>{labControls}</Card> : null}
       {groups.map(group => (
         <Card key={group.title}>
           <Heading>{group.title}</Heading>
