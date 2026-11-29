@@ -12,7 +12,7 @@ const cases = [
   ["Populated bag", /Continue to checkout/],
   ["Checkout", /Checkout/],
   ["Guest profile", /Sign in/i],
-  ["Customer profile", /Tariro Demo/],
+  ["Customer profile", /Tariro Moyo/],
   ["Wishlist", /Save something you love/],
   ["Orders", /My orders/],
   ["Account", /Account details/],

@@ -201,7 +201,7 @@ it("shows the checkout preview returned by the server without placing an order",
   expect(screen.getByText("Subtotal US$2.42")).toBeTruthy();
   expect(screen.getByText("Town Collection")).toBeTruthy();
   expect(
-    screen.getByText("No order is placed and no payment is taken."),
+    screen.getByText("Checkout is currently unavailable."),
   ).toBeTruthy();
   expect(
     screen.queryByRole("button", { name: /place order|pay now/i }),

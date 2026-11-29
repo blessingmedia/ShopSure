@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Linking, View, Pressable, Text } from "react-native";
+import { Alert, Pressable, Text } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";

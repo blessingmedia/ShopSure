@@ -337,7 +337,8 @@ export function LiveProductDetail() {
   const colourChosen = colours.length <= 1 || !!chosenColour;
   const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
   const {width:viewport}=useWindowDimensions();
-  const stackOptions=colours.length>3 || colours.reduce((sum,v)=>sum+Math.max(64,v.length*8+32)+4,0)+sizes.reduce((sum,v)=>sum+Math.max(48,v.length*8+32)+4,0)>viewport-44;
+  const colourWidth=colours.reduce((sum,v)=>sum+Math.max(64,v.length*8+32)+4,0);
+  const stackOptions=colours.length>3 || colourWidth+sizes.reduce((sum,v)=>sum+Math.max(48,v.length*8+32)+4,0)>viewport-44;
   const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
     shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
@@ -411,7 +412,7 @@ export function LiveProductDetail() {
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
           <CurrencyNote />
           <View style={{flexDirection:stackOptions?"column":"row",gap:12,alignItems:stackOptions?"stretch":"flex-start"}}>
-            {colours.length > 0 && <View style={{width:stackOptions?"100%":"36%",minWidth:0,gap:6}}>
+            {colours.length > 0 && <View style={{width:stackOptions?"100%":Math.max(80,colourWidth),minWidth:0,gap:6}}>
               <Label strong>Color</Label>
               <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{colour || (colourChosen ? "Not specified" : "Choose")}</Text>
               <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>

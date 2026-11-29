@@ -136,6 +136,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           (apiFailure.status ?? 0) >= 500);
       setUnknown(outcomeUnknown);
       if (!outcomeUnknown && ["pilot_zwg_unavailable", "pilot_zwg_amount_out_of_range"].includes(apiFailure?.code ?? "")) {
+        if(quote){setPreviousTotal({minor:quote.total_minor,currency:quote.currency});setReconfirm(true);}
         setChosenCurrency("USD");
         setQuote(undefined);
         void refresh(true);
@@ -217,7 +218,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
         <Field label="Street address" placeholder="House number and street" value={street} onChangeText={setStreet} editable={!pending} maxLength={160}/>
       </Card>}
       <Card spacing="compact">
-        <Label strong>Quotation currency</Label>
+        <Label strong>Order currency</Label>
         <Row>
           <Button title="USD" selected={quoteCurrency==="USD"} variant={quoteCurrency==="USD"?"primary":"outline"} disabled={pending} onPress={()=>setChosenCurrency("USD")}/>
           <Button title="ZiG" selected={quoteCurrency==="ZWG"} variant={quoteCurrency==="ZWG"?"primary":"outline"} disabled={pending||!quoteAvailable} onPress={()=>setChosenCurrency("ZWG")}/>

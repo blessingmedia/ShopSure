@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { router, type Href } from "expo-router";
-import { nativeSeed, setBasket, switchProfile } from "@shopsure/core/demo/native.js";
+import { genSaltSync, hashSync } from "bcryptjs";
+import { nativeSeed, setBasket, switchProfile, localSignup } from "@shopsure/core/demo/native.js";
 import { addLine } from "@shopsure/core/domain/commerce.js";
 import { eligibleForPreview } from "../src/try-on-service";
 import { useDisplayCurrency } from "../src/display-currency";
@@ -17,6 +18,7 @@ type Scenario = {
   emptyCatalogue?: boolean;
   manyOptions?: boolean;
   unavailableBag?: boolean;
+  editableAccount?: boolean;
 };
 const groups: { title: string; scenarios: Scenario[] }[] = [
   { title: "Customer", scenarios: [
@@ -34,10 +36,11 @@ const groups: { title: string; scenarios: Scenario[] }[] = [
     { title: "Bag — unavailable item", route: "/(tabs)/bag", filled: true, unavailableBag: true },
     { title: "Checkout", route: "/checkout", profile: "customer-demo", filled: true },
     { title: "Guest profile", route: "/(tabs)/profile" },
-    { title: "Customer profile", route: "/(tabs)/profile", profile: "customer-demo" },
+    { title: "Customer profile", route: "/(tabs)/profile", editableAccount: true },
+    { title: "Read-only customer profile", route: "/(tabs)/profile", profile: "customer-demo" },
     { title: "Orders", route: "/orders", profile: "customer-demo" },
     { title: "Wishlist", route: "/wishlist", profile: "customer-demo" },
-    { title: "Account", route: "/account", profile: "customer-demo" },
+    { title: "Account", route: "/account", editableAccount: true },
     { title: "Preferences", route: "/preferences", profile: "customer-demo" },
     { title: "Notifications", route: "/notifications", profile: "customer-demo" },
     { title: "Support", route: "/support", profile: "customer-demo" },
@@ -76,6 +79,7 @@ export default function ScreenLab() {
       const next = await mutate(() => {
         let state: DemoState = { ...nativeSeed(), onboarded: scenario.title !== "Welcome" };
         if (scenario.profile) state = switchProfile(state, scenario.profile, true);
+        if(scenario.editableAccount){const password="fixture-only-2026";const salt=genSaltSync(4);state=localSignup(state,{id:"local-screen-lab",name:"Tariro Moyo",email:"tariro@example.test",password},{salt,hash:hashSync(password,salt),algorithm:"bcrypt"});}
         if (scenario.emptyCatalogue) state = { ...state, catalog: [] };
         if (scenario.manyOptions) {
           const product = state.catalog.find(p => p.status === "Published" && p.gallery.length > 0);

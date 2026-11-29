@@ -4,7 +4,6 @@ import { BrandLogo } from "../../src/ui";
 import React, { useState, useRef } from "react";
 import {
   Modal,
-  ScrollView,
   useWindowDimensions,
   View,
   Pressable,
