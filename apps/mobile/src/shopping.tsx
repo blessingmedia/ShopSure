@@ -22,11 +22,9 @@ import {
   Empty,
   useMoney,
   useTokens,
-  money as usdMoney,
 } from "./ui";
 import { IconAction } from "./catalog";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
-import { CurrencyNote } from "./currency";
 import { EmptyBag } from "./empty-bag";
 export function Bag() {
   const { money } = useMoney();
@@ -78,7 +76,6 @@ export function Bag() {
               <Label strong>{money(subtotalCents(lines, state.catalog))}</Label>
             </View>
             <Label meta>Delivery calculated at checkout.</Label>
-            <CurrencyNote />
             <Button
               title="Continue to checkout"
               onPress={() => customerAction(state, { next: "checkout" })}
@@ -214,7 +211,7 @@ export function Bag() {
   );
 }
 export function Checkout() {
-  const { money, currency } = useMoney();
+  const { money } = useMoney();
   const { state, mutate, busy } = useDemo(),
     [town, setTown] = useState("Gweru"),
     [method, setMethod] = useState("pickup"),
@@ -252,12 +249,6 @@ export function Checkout() {
           <>
             {!!error && <Notice message={error} />}
             <Label meta>Demo checkout · no payment collected.</Label>
-            <CurrencyNote />
-            {currency !== "USD" && (
-              <Label meta>
-                USD order total: {usdMoney(subtotal + quote.cents)}
-              </Label>
-            )}
             <Button
               title={
                 busy

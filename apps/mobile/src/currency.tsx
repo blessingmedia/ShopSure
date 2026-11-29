@@ -1,117 +1,43 @@
 import React, { useState } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { displayCurrencies } from "@shopsure/core/domain/currency.js";
-import {
-  Button,
-  Card,
-  Heading,
-  Label,
-  Notice,
-  useMoney,
-  useTokens,
-} from "./ui";
+import { Button, Card, Heading, Label, useTokens } from "./ui";
 
-export function CurrencyNote() {
-  const { currency } = useMoney();
-  return currency === "USD" ? null : (
-    <Label meta>Demo conversion · Orders recorded in USD.</Label>
-  );
-}
-
+// Only USD is authoritative in the current catalogue and checkout contract.
+// No synthetic exchange rate, preference mutation or server-price mutation.
 export function CurrencySwitch() {
-  const { currency, setCurrency } = useMoney(),
-    t = useTokens(),
-    { height } = useWindowDimensions();
-  const [open, setOpen] = useState(false),
-    [error, setError] = useState(""),
-    [saving, setSaving] = useState(false),
-    [attempt, setAttempt] = useState("USD");
-  const choose = async (code: string) => {
-    if (saving) return;
-    setSaving(true);
-    setAttempt(code);
-    try {
-      await setCurrency(code);
-      setError("");
-      setOpen(false);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const t = useTokens();
+  const { height } = useWindowDimensions();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   return (
     <>
-      <Button
-        title={`${displayCurrencies[currency].label} ⌄`}
-        accessibilityLabel="Display currency"
-        variant="secondary"
-        shape="pill"
+      <Pressable accessibilityRole="button" accessibilityLabel="Display currency"
+        accessibilityHint="Current currency is US dollars" accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-      />
-      <Modal
-        visible={open}
-        transparent
-        animationType="none"
-        onRequestClose={() => {
-          if (!saving) setOpen(false);
-        }}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: t.overlay,
-            justifyContent: "flex-end",
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close currencies"
-            disabled={saving}
-            onPress={() => setOpen(false)}
-            style={{ flex: 1 }}
-          />
-          <SafeAreaView
-            edges={["bottom", "left", "right"]}
-            style={{ padding: 16, maxHeight: height * 0.8 }}
-          >
-            <ScrollView>
+        style={({ pressed }) => ({
+          minHeight: 44, minWidth: 64, flexDirection: "row", alignItems: "center",
+          justifyContent: "center", gap: 4, paddingHorizontal: 10, borderRadius: 22,
+          backgroundColor: t.card, borderWidth: 1, borderColor: t.border,
+          opacity: pressed ? 0.72 : 1,
+        })}>
+        <Text style={{ color: t.foreground, fontSize: 13, fontFamily: "Inter-SemiBold" }}>USD</Text>
+        <Ionicons name="chevron-down" size={14} color={t.muted} accessible={false} />
+      </Pressable>
+      <Modal visible={open} transparent animationType="none" onRequestClose={close}>
+        <View style={{ flex: 1, backgroundColor: t.overlay, justifyContent: "flex-end" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close currencies"
+            onPress={close} style={{ flex: 1 }} />
+          <SafeAreaView edges={["bottom", "left", "right"]} style={{ padding: 16, maxHeight: height * 0.8 }}>
+            <ScrollView keyboardShouldPersistTaps="handled">
               <Card>
                 <Heading>Display currency</Heading>
-                <Label>Choose how you see prices.</Label>
-                {Object.entries(displayCurrencies).map(
-                  ([code, data]: [string, any]) => (
-                    <Button
-                      key={code}
-                      title={data.label}
-                      selected={currency === code}
-                      disabled={saving}
-                      variant={currency === code ? "primary" : "secondary"}
-                      onPress={() => void choose(code)}
-                    />
-                  ),
-                )}
-                <Label meta>
-                  ZiG and ZAR use the prototype’s illustrative rates: US$1 = ZiG
-                  30 or R18. These are demo conversions, not live exchange
-                  rates. Orders stay in USD.
-                </Label>
-                {error && (
-                  <Notice message={error} retry={() => void choose(attempt)} />
-                )}
-                <Button
-                  title="Done"
-                  variant="secondary"
-                  disabled={saving}
-                  onPress={() => setOpen(false)}
-                />
+                <Label>All prices and orders are currently in US dollars.</Label>
+                <Button title="USD" selected icon="checkmark" onPress={close} />
+                <Button title="ZiG" variant="outline" disabled onPress={() => {}} />
+                <Label meta>ZiG pricing is not available yet.</Label>
+                <Button title="Done" variant="secondary" onPress={close} />
               </Card>
             </ScrollView>
           </SafeAreaView>

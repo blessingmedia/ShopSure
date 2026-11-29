@@ -34,7 +34,7 @@ import {
 } from "./ui";
 import { assets } from "./assets";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
-import { CurrencyNote, CurrencySwitch } from "./currency";
+import { CurrencySwitch } from "./currency";
 import { QuickAdd } from "./quick-add";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -531,7 +531,6 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           />
         </View>
       </View>
-      <CurrencyNote />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Change delivery location"

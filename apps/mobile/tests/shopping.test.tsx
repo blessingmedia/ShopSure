@@ -493,27 +493,25 @@ test("retailer save retry uses corrected form values", async () => {
   expect(mockState.stores.boutique.name).toBe("Corrected draft");
 });
 
-test("display currency persists across screens without changing USD product prices", async () => {
+test("only authoritative USD is selectable and historical illustrative currency is ignored", async () => {
+  mockState.displayCurrency = "ZWG";
   await render(<CurrencySwitch />);
   await fireEvent.press(screen.getByLabelText("Display currency"));
-  await fireEvent.press(screen.getByText("ZAR"));
-  await waitFor(() => expect(mockState.displayCurrency).toBe("ZAR"));
+  expect(screen.getByRole("button", { name: "ZiG" })).toBeDisabled();
+  expect(screen.getByText("ZiG pricing is not available yet.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "USD" }));
   await render(<ProductDetail />);
-  expect(screen.getByText("R 810.00")).toBeTruthy();
-  expect(
-    mockState.catalog.find((p: any) => p.id === "tailored-blazer").priceCents,
-  ).toBe(4500);
+  expect(screen.getByText("US$45.00")).toBeTruthy();
+  expect(mockState.catalog.find((p: any) => p.id === "tailored-blazer").priceCents).toBe(4500);
+  expect(mockMutate).not.toHaveBeenCalled();
 });
 
-test("currency save failure retries the requested currency", async () => {
-  mockMutate.mockRejectedValueOnce(Error("Currency could not be saved."));
+test("currency sheet closes without changing price or preference", async () => {
   await render(<CurrencySwitch />);
   await fireEvent.press(screen.getByLabelText("Display currency"));
-  await fireEvent.press(screen.getByText("ZiG"));
-  await screen.findByText("Currency could not be saved.");
-  expect(mockState.displayCurrency).toBeUndefined();
-  await fireEvent.press(screen.getByText("Retry"));
-  await waitFor(() => expect(mockState.displayCurrency).toBe("ZWG"));
+  await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByText("ZiG pricing is not available yet.")).toBeNull();
+  expect(mockMutate).not.toHaveBeenCalled();
 });
 
 test("product card wishlist retry clears the error and never adds to bag", async () => {

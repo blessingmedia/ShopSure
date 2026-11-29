@@ -19,12 +19,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
-import { useDemo, useOptionalDemo } from "./state";
+import { useOptionalDemo } from "./state";
 import { assets } from "./assets";
-import {
-  displayCurrencies,
-  formatCurrency,
-} from "@shopsure/core/domain/currency.js";
 const light = {
   scheme: "light" as const,
   background: "#f7f6f2",
@@ -105,21 +101,10 @@ export function useTokens() {
   return studio ? (isDark ? studioDark : studioLight) : isDark ? dark : light;
 }
 export const money = (cents: number) => `US$${(cents / 100).toFixed(2)}`;
+// The mobile catalogue, cart and checkout contract is USD-only.
+// Ignore historical illustrative display preferences until authoritative rates exist.
 export function useMoney() {
-  const { state, mutate } = useDemo();
-  const code = state?.displayCurrency;
-  const currency: keyof typeof displayCurrencies =
-    code === "ZWG" || code === "ZAR" ? code : "USD";
-  return {
-    currency,
-    money: (cents: number) =>
-      currency === "USD" ? money(cents) : formatCurrency(cents, currency),
-    setCurrency: (code: string) => {
-      if (!Object.keys(displayCurrencies).includes(code))
-        return Promise.reject(Error("Choose a supported display currency."));
-      return mutate((s) => ({ ...s, displayCurrency: code }));
-    },
-  };
+  return { currency: "USD" as const, money };
 }
 export function BrandLogo(
   props: Omit<React.ComponentProps<typeof Image>, "source">,
