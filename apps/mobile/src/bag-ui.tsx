@@ -1,0 +1,70 @@
+import React, { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Button, Label, Photo, useTokens } from "./ui";
+
+export function PriceRow({ label, value, total = false }: { label: string; value: string; total?: boolean }) {
+  const t = useTokens();
+  return <View style={{flexDirection:"row",alignItems:"baseline",justifyContent:"space-between",gap:8,
+    ...(total ? {borderTopWidth:1,borderColor:t.border,paddingTop:10} : {})}}>
+    <Text style={{flex:1,fontSize:total?16:14,fontFamily:total?"Inter-SemiBold":"Inter-Regular",color:total?t.foreground:t.muted}}>{label}</Text>
+    <Text style={{flexShrink:1,textAlign:"right",fontSize:total?20:14,fontFamily:"Inter-SemiBold",color:t.foreground}}>{value}</Text>
+  </View>;
+}
+
+export function BagLine({name,photo,variant,amount,unit,quantity,unavailable,disabled=false,canIncrease,
+  onDecrease,onIncrease,onRemove,onEdit,onOpen}:{
+  name:string;photo?:string;variant:string;amount?:string;unit?:string;quantity:number;
+  unavailable?:string;disabled?:boolean;canIncrease:boolean;
+  onDecrease:()=>void;onIncrease:()=>void;onRemove:()=>void;onEdit?:()=>void;onOpen?:()=>void;
+}) {
+  const t=useTokens(),[removing,setRemoving]=useState(false);
+  const step=(label:string,icon:"remove"|"add",blocked:boolean,onPress:()=>void)=>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:blocked}} disabled={blocked} onPress={onPress}
+      style={({pressed})=>({width:44,height:44,alignItems:"center",justifyContent:"center",opacity:blocked?0.36:pressed?0.65:1})}>
+      <View style={{width:32,height:32,borderRadius:8,backgroundColor:t.accent,alignItems:"center",justifyContent:"center"}}>
+        <Ionicons name={icon} size={19} color={t.foreground} />
+      </View>
+    </Pressable>;
+  return <View style={{gap:10,paddingBottom:14,borderBottomWidth:1,borderColor:t.border}}>
+    <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
+      <Pressable disabled={!onOpen} accessibilityRole={onOpen?"button":undefined} accessibilityLabel={onOpen?"View "+name:undefined} onPress={onOpen}
+        style={{width:88,height:110,borderRadius:10,overflow:"hidden",backgroundColor:t.accent}}>
+        {photo?<Photo name={photo} height={110} fit="cover" label={name}/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="image-outline" size={24} color={t.muted}/></View>}
+      </Pressable>
+      <View style={{flex:1,minWidth:0,gap:5}}>
+        <Label strong>{name}</Label>
+        {onEdit ? <Pressable accessibilityRole="button" accessibilityLabel="Edit size / color" onPress={onEdit} disabled={disabled}
+          style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.primary,fontSize:13,fontFamily:"Inter-Medium"}}>{variant} · Edit</Text></Pressable>:<Label meta>{variant}</Label>}
+        {amount && <Text style={{fontSize:17,lineHeight:22,color:t.foreground,fontFamily:"Inter-SemiBold"}}>{amount}</Text>}
+        {unit && <Label meta>{unit} each</Label>}
+        {!!unavailable && <Text accessibilityLiveRegion="polite" style={{fontSize:13,lineHeight:19,color:t.danger}}>{unavailable}</Text>}
+        <View style={{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:2}}>
+          {step("Decrease quantity","remove",disabled||quantity<=1,onDecrease)}
+          <Text accessibilityLabel={"Quantity "+quantity} style={{minWidth:18,textAlign:"center",fontSize:14,color:t.foreground,fontFamily:"Inter-SemiBold"}}>{quantity}</Text>
+          {step("Increase quantity","add",disabled||!canIncrease,onIncrease)}
+          <View style={{flex:1}}/>
+          <Pressable accessibilityRole="button" accessibilityLabel={"Remove "+name} disabled={disabled} onPress={()=>setRemoving(true)}
+            style={{width:44,height:44,alignItems:"center",justifyContent:"center",opacity:disabled?0.4:1}}><Ionicons name="trash-outline" size={20} color={t.muted}/></Pressable>
+        </View>
+      </View>
+    </View>
+    {removing && <View style={{gap:8,backgroundColor:t.accent,padding:10,borderRadius:10}}>
+      <Label>Remove this item from your bag?</Label>
+      <View style={{flexDirection:"row",gap:8}}>
+        <View style={{flex:1}}><Button title="Keep" variant="outline" onPress={()=>setRemoving(false)}/></View>
+        <View style={{flex:1}}><Button title="Remove" disabled={disabled} onPress={()=>{setRemoving(false);onRemove();}}/></View>
+      </View>
+    </View>}
+  </View>;
+}
+
+export function CheckoutProgress({step}:{step:1|2|3}) {
+  const t=useTokens();
+  return <View accessibilityLabel={"Checkout step "+step+" of 3"} style={{flexDirection:"row",gap:8}}>
+    {["Details","Review","Confirmed"].map((label,index)=><View key={label} style={{flex:1,gap:6}}>
+      <View style={{height:3,borderRadius:2,backgroundColor:index<step?t.primary:t.border}}/>
+      <Text style={{fontSize:12,color:index+1===step?t.foreground:t.muted,fontFamily:index+1===step?"Inter-SemiBold":"Inter-Regular"}}>{label}</Text>
+    </View>)}
+  </View>;
+}

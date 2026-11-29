@@ -9,7 +9,7 @@ import { IconAction } from "./catalog";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { BrandLogo, Button, Heading, Label, Notice, Screen, useTokens } from "./ui";
 
-function useDeliveryTown() {
+export function useDeliveryTown() {
   const [town, setTown] = useState("Harare");
   const [error, setError] = useState("");
   useFocusEffect(useCallback(() => {

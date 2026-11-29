@@ -4,6 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { DetailGallery } from "./product-presentation";
 import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
+import { BagLine, PriceRow } from "./bag-ui";
 import { EmptyBag } from "./empty-bag";
 import { apiOrigin, liveRequest } from "./live-api";
 import { LivePilotCheckout } from "./live-pilot-checkout";
@@ -34,7 +35,7 @@ import {
 
 import { recordedMoney } from "./display-money";
 import { CurrencyNote, CurrencySwitch } from "./currency";
-import { LiveDeliveryHeader } from "./live-delivery";
+import { LiveDeliveryHeader, useDeliveryTown } from "./live-delivery";
 
 function ProductPhoto({ product }: { product: LiveProduct }) {
   const tokens = useTokens();
@@ -464,122 +465,56 @@ function BagNotice({ showStatus = true }: { showStatus?: boolean }) {
 
 export function LiveBag() {
   const shop = useLiveShop()!;
-  if (shop.guest) return (
-    <Screen title="My bag" back={false} density="compact">
-      <EmptyBag live />
-      <CurrencySwitch />
-      <Button title="Sign in to view your bag" variant="outline" onPress={() => shop.openSignIn("Sign in to view your bag and complete checkout.")} />
-    </Screen>
-  );
-  return <SignedInBag />;
+  if (shop.guest) return <Screen title="My bag" back={false} density="compact">
+    <EmptyBag live/>
+    <Button title="Sign in to view your bag" variant="outline" onPress={()=>shop.openSignIn("Sign in to view your bag and complete checkout.")}/>
+  </Screen>;
+  return <SignedInBag/>;
 }
 function SignedInBag() {
-  const { moneyLines, refresh: refreshCurrency } = useMoney();
-  const shop = useLiveShop()!;
-  const tokens = useTokens();
-  const lines = shop.bag.value;
-  const count = lines?.reduce((total, line) => total + line.quantity, 0);
-  const hasError = Boolean(shop.bagError || shop.bag.error);
-  const blocked = shop.busy || shop.bag.loading || hasError;
-  return (
-    <Screen
-      title={count === undefined ? "My bag" : "My bag (" + count + ")"}
-      back={false}
-      footer={
-        count ? (
-          <>
-            <View
-              style={{ flexDirection: "row", justifyContent: "space-between" }}
-            >
-              <Label>Subtotal</Label>
-              <Label strong>
-                {moneyLines(lines!)}
-              </Label>
-            </View>
-            <CurrencyNote />
-            {shop.pilotCheckout ? (
-              <Button
-                title="Pilot checkout"
-                disabled={blocked}
-                onPress={() => router.push("/checkout")}
-              />
-            ) : (
-              <Label meta>Checkout is currently unavailable.</Label>
-            )}
-          </>
-        ) : undefined
-      }
-    >
-      <Row><CurrencySwitch /><CurrencyNote /></Row>
-      <BagNotice />
-      {!lines && !shop.bag.error && <Skeleton />}
-      {lines && lines.length === 0 && <EmptyBag live />}
-      {lines && !hasError && (
-        <Button
-          title="Refresh bag"
-          variant="secondary"
-          disabled={shop.bag.loading || shop.busy}
-          onPress={() => { void refreshCurrency(); void shop.refreshBag(); }}
-        />
-      )}
-      {lines?.map((line) => (
-        <Card key={line.variant_id}>
-          <Label strong>{line.name}</Label>
-          <Label meta>
-            {line.size ?? "One size"}
-            {line.colour ? ` · ${line.colour}` : ""}
-          </Label>
-          <Label strong>{moneyLines([line])}</Label>
-          <Row>
-            <Button
-              title="−"
-              accessibilityLabel="Decrease quantity"
-              variant="secondary"
-              disabled={blocked || line.quantity <= 1}
-              onPress={() =>
-                void shop.changeBag(line.variant_id, line.quantity - 1)
-              }
-            />
-            <Text
-              accessibilityLabel={"Quantity " + line.quantity}
-              style={{ color: tokens.foreground }}
-            >
-              {line.quantity}
-            </Text>
-            <Button
-              title="+"
-              accessibilityLabel="Increase quantity"
-              variant="secondary"
-              disabled={blocked || line.quantity >= 10}
-              onPress={() =>
-                void shop.changeBag(line.variant_id, line.quantity + 1)
-              }
-            />
-            {!blocked && (
-              <IconAction
-                name="trash-outline"
-                label={"Remove " + line.name}
-                onPress={() =>
-                  Alert.alert(
-                    "Remove item?",
-                    "This removes the selected variant from your bag.",
-                    [
-                      { text: "Keep", style: "cancel" },
-                      {
-                        text: "Remove",
-                        style: "destructive",
-                        onPress: () => void shop.changeBag(line.variant_id, 0),
-                      },
-                    ],
-                  )
-                }
-              />
-            )}
-          </Row>
-        </Card>
-      ))}
-    </Screen>
-  );
+  const { money, moneyLines, refresh:refreshCurrency }=useMoney();
+  const shop=useLiveShop()!,{town}=useDeliveryTown();
+  const lines=shop.bag.value;
+  const count=lines?.reduce((sum,line)=>sum+line.quantity,0);
+  const hasError=!!(shop.bagError||shop.bag.error);
+  const blocked=shop.busy||shop.bag.loading||hasError;
+  const productFor=(id:string)=>shop.catalogue.value?.find(p=>p.variants.some(v=>v.id===id));
+  const unavailable=(line:NonNullable<typeof lines>[number])=>line.withdrawn===true||productFor(line.variant_id)?.variants.find(v=>v.id===line.variant_id)?.inStock===false;
+  const invalid=lines?.some(unavailable)??false;
+  return <Screen title={count===undefined?"My bag":"My bag ("+count+")"} back={false} density="compact"
+    footer={count?<>
+      <PriceRow label="Subtotal" value={moneyLines(lines!)} total/>
+      <Label meta>Shipping calculated at checkout</Label>
+      <CurrencyNote/>
+      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||invalid} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
+    </>:undefined}>
+    <BagNotice showStatus={false}/>
+    {!lines&&!hasError&&<Skeleton/>}
+    {lines?.length===0&&<EmptyBag live/>}
+    {!!lines?.length&&<>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+        <View style={{flex:1,minWidth:0}}><Label meta>Delivery preference</Label><Label strong>{town}, Zimbabwe</Label></View>
+        <Button title="Change" variant="outline" onPress={()=>router.push("/preferences")}/>
+        <CurrencySwitch/>
+      </View>
+      {invalid&&<Notice message="Remove unavailable items before checking out."/>}
+      {lines.map(line=>{
+        const p=productFor(line.variant_id),missing=unavailable(line);
+        const photoKey=p?.image_key;
+        const photo=photoKey&&apiOrigin?new URL("/media/"+encodeURIComponent(photoKey)+"/thumb",apiOrigin).href:undefined;
+        return <BagLine key={line.variant_id} name={line.name} photo={photo}
+          variant={[line.colour,line.size||"One size"].filter(Boolean).join(" · ")}
+          amount={moneyLines([line])} unit={line.quantity>1?money(line.unit_minor):undefined} quantity={line.quantity}
+          unavailable={missing?"This item is no longer available.":undefined}
+          disabled={blocked} canIncrease={!missing&&line.quantity<10}
+          onDecrease={()=>void shop.changeBag(line.variant_id,line.quantity-1)}
+          onIncrease={()=>void shop.changeBag(line.variant_id,line.quantity+1)}
+          onRemove={()=>void shop.changeBag(line.variant_id,0)}
+          onOpen={p&&!line.withdrawn?()=>router.push("/product/"+p.id):undefined}/>;
+      })}
+    </>}
+    {lines&&!hasError&&<Button title="Refresh bag" variant="outline" disabled={blocked} onPress={()=>{void refreshCurrency();void shop.refreshBag();}}/>}
+  </Screen>;
 }
 
 export function LiveCheckout() {

@@ -16,6 +16,7 @@ type Scenario = {
   tryOn?: boolean;
   emptyCatalogue?: boolean;
   manyOptions?: boolean;
+  unavailableBag?: boolean;
 };
 const groups: { title: string; scenarios: Scenario[] }[] = [
   { title: "Customer", scenarios: [
@@ -30,6 +31,7 @@ const groups: { title: string; scenarios: Scenario[] }[] = [
     { title: "Product details — many options", route: "/product/", product: true, manyOptions: true },
     { title: "Empty bag", route: "/(tabs)/bag" },
     { title: "Populated bag", route: "/(tabs)/bag", filled: true },
+    { title: "Bag — unavailable item", route: "/(tabs)/bag", filled: true, unavailableBag: true },
     { title: "Checkout", route: "/checkout", profile: "customer-demo", filled: true },
     { title: "Guest profile", route: "/(tabs)/profile" },
     { title: "Customer profile", route: "/(tabs)/profile", profile: "customer-demo" },
@@ -89,6 +91,7 @@ export default function ScreenLab() {
           const variant = product?.variants.find(v => v.stock >= 2 && !v.stockHold);
           if (!product || !variant) throw Error("No stocked fixture product.");
           state = setBasket(state, addLine([], product, variant, 1));
+          if(scenario.unavailableBag) state={...state,catalog:state.catalog.map(p=>p.id===product.id?{...p,variants:p.variants.map(v=>v.sku===variant.sku?{...v,stock:0}:v)}:p)};
         }
         return state;
       });

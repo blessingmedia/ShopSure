@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { Alert, View, Pressable, Text } from "react-native";
+import { View } from "react-native";
 import { router } from "expo-router";
 import { basket, setBasket, checkout } from "@shopsure/core/demo/native.js";
 import {
   fulfillmentGroups,
   quoteShipping,
   subtotalCents,
+  validateCart,
 } from "@shopsure/core/domain/commerce.js";
 import { towns, centres } from "@shopsure/core/data/config.js";
 import { demoAddressAreas } from "@shopsure/core/domain/delivery.js";
@@ -18,22 +19,21 @@ import {
   Button,
   Field,
   Row,
-  Photo,
   Notice,
   Empty,
   useMoney,
-  useTokens,
 } from "./ui";
-import { IconAction } from "./catalog";
+import { BagLine, PriceRow } from "./bag-ui";
+import { CurrencyNote, CurrencySwitch } from "./currency";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
 import { EmptyBag } from "./empty-bag";
 export function Bag() {
   const { money, moneyLines } = useMoney();
-  const t = useTokens();
   const { state, mutate, busy } = useDemo(),
     [error, setError] = useState("");
   if (!state) return null;
   const lines = basket(state);
+  const invalid = validateCart(lines,state.catalog).length > 0 || lines.some((line: {id:string})=>state.catalog.find(p=>p.id===line.id)?.status!=="Published");
   const change = async (sku: string, qty: number) => {
     try {
       await mutate((s) => {
@@ -59,157 +59,36 @@ export function Bag() {
       setError((e as Error).message);
     }
   };
-  return (
-    <Screen
-      title={`My bag (${lines.reduce((count: number, line: any) => count + line.qty, 0)})`}
-      back={false}
-      footer={
-        lines.length ? (
-          <>
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                gap: 8,
-              }}
-            >
-              <Label>Subtotal</Label>
-              <Label strong>{moneyLines(lines.map((line: { id: string; qty: number }) => ({ unit_minor: state.catalog.find(p => p.id === line.id)?.priceCents || 0, quantity: line.qty })))}</Label>
-            </View>
-            <Label meta>Delivery calculated at checkout.</Label>
-            <Button
-              title="Continue to checkout"
-              onPress={() => customerAction(state, { next: "checkout" })}
-            />
-          </>
-        ) : undefined
-      }
-    >
-      {!!error && <Notice message={error} />}
-      {!lines.length ? (
-        <EmptyBag />
-      ) : (
-        lines.map((line: any) => {
-          const p = state.catalog.find((p) => p.id === line.id);
-          return (
-            <Card key={line.sku}>
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ width: 72 }}>
-                  <Photo
-                    name={p?.image || ""}
-                    height={96}
-                    fit="contain"
-                    label={p?.name || "Unavailable product"}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Label strong>{p?.name || "Unavailable product"}</Label>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Edit size / color"
-                    onPress={() =>
-                      router.push(`/product/${line.id}?edit=${line.sku}`)
-                    }
-                    style={{ minHeight: 44, justifyContent: "center" }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 14,
-                        color: t.primary,
-                        fontWeight: "600",
-                        fontFamily: "Inter-SemiBold",
-                      }}
-                    >
-                      {line.color} · {line.size} · Edit
-                    </Text>
-                  </Pressable>
-                  <Row>
-                    <Label strong>
-                      {moneyLines([{ unit_minor: p?.priceCents || 0, quantity: line.qty }])}
-                    </Label>
-                    <Label meta>
-                      {line.qty > 1
-                        ? `${money(p?.priceCents || 0)} each`
-                        : "each"}
-                    </Label>
-                  </Row>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
-                    }}
-                  >
-                    <Row>
-                      <Button
-                        title="−"
-                        accessibilityLabel="Decrease quantity"
-                        disabled={busy || line.qty <= 1}
-                        variant="secondary"
-                        onPress={() => void change(line.sku, line.qty - 1)}
-                      />
-                      <Text
-                        accessibilityLabel={`Quantity ${line.qty}`}
-                        style={{
-                          fontSize: 14,
-                          color: t.foreground,
-                          fontFamily: "Inter-Medium",
-                        }}
-                      >
-                        {line.qty}
-                      </Text>
-                      <Button
-                        title="+"
-                        accessibilityLabel="Increase quantity"
-                        disabled={
-                          busy ||
-                          !p?.variants.some(
-                            (v) =>
-                              v.sku === line.sku &&
-                              !v.stockHold &&
-                              v.stock > line.qty,
-                          )
-                        }
-                        variant="secondary"
-                        onPress={() => void change(line.sku, line.qty + 1)}
-                      />
-                    </Row>
-                    <IconAction
-                      name="trash-outline"
-                      label="Remove"
-                      onPress={() =>
-                        Alert.alert(
-                          "Remove item?",
-                          "This removes the selected variant from your bag.",
-                          [
-                            { text: "Keep", style: "cancel" },
-                            {
-                              text: "Remove",
-                              style: "destructive",
-                              onPress: () =>
-                                void mutate((s) =>
-                                  setBasket(
-                                    s,
-                                    basket(s).filter(
-                                      (l: any) => l.sku !== line.sku,
-                                    ),
-                                  ),
-                                ).catch((e) => setError(e.message)),
-                            },
-                          ],
-                        )
-                      }
-                    />
-                  </View>
-                </View>
-              </View>
-            </Card>
-          );
-        })
-      )}
-    </Screen>
-  );
+  return <Screen title={`My bag (${lines.reduce((count:number,line:{qty:number})=>count+line.qty,0)})`} back={false} density="compact"
+    footer={lines.length ? <>
+      <PriceRow label="Subtotal" value={moneyLines(lines.map((line:{id:string;qty:number})=>({unit_minor:state.catalog.find(p=>p.id===line.id)?.priceCents||0,quantity:line.qty})))} total/>
+      <Label meta>Shipping calculated at checkout</Label>
+      <CurrencyNote/>
+      <Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={busy||invalid} onPress={()=>customerAction(state,{next:"checkout"})}/>
+    </> : undefined}>
+    {!!error && <Notice message={error}/>}
+    {!lines.length?<EmptyBag/>:<>
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Label strong>Your items</Label><CurrencySwitch/></View>
+      {invalid && <Notice message="Review unavailable items before checking out."/>}
+      {lines.map((line:any)=>{
+        const p=state.catalog.find(p=>p.id===line.id);
+        const v=p?.variants.find(v=>v.sku===line.sku);
+        const available=!!p && p.status==="Published" && !!v && !v.stockHold && v.stock>=line.qty;
+        const canReduce=!!p && p.status==="Published" && !!v && !v.stockHold && v.stock>=line.qty-1;
+        const edit=()=>router.push(`/product/${line.id}?edit=${line.sku}`);
+        return <BagLine key={line.sku} name={p?.name||"Unavailable product"} photo={p?.image}
+          variant={[line.color,line.size].filter(Boolean).join(" · ")}
+          amount={p?moneyLines([{unit_minor:p.priceCents,quantity:line.qty}]):undefined}
+          unit={p&&line.qty>1?money(p.priceCents):undefined} quantity={line.qty}
+          unavailable={!available?"Unavailable quantity. Edit or remove this item.":undefined}
+          disabled={busy} canIncrease={available && !!v && v.stock>line.qty}
+          onDecrease={()=>{if(canReduce)void change(line.sku,line.qty-1);else setError("Edit or remove this unavailable item.");}}
+          onIncrease={()=>void change(line.sku,line.qty+1)}
+          onEdit={p?.status==="Published"?edit:undefined} onOpen={p?.status==="Published"?()=>router.push(`/product/${line.id}`):undefined}
+          onRemove={()=>void mutate(s=>setBasket(s,basket(s).filter((l:any)=>l.sku!==line.sku))).catch(e=>setError(e.message))}/>;
+      })}
+    </>}
+  </Screen>;
 }
 export function Checkout() {
   const money = usdMoney;
