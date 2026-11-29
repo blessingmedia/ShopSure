@@ -3,6 +3,7 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { createApp } from "./app.js";
 import { readConfig } from "./config.js";
 import { openDatabase } from "./db.js";
+import { synchronizeExchangeRate } from "./exchange-rates.js";
 
 try {
   const config = readConfig();
@@ -31,7 +32,22 @@ try {
     process.exit(1);
   });
 
+  const refresh = () =>
+    synchronizeExchangeRate(pool, {
+      interval: config.RBZ_REFRESH_MINUTES,
+      now: () => new Date(),
+    }).catch(() =>
+      console.error(JSON.stringify({ event: "exchange_rate_job_failed" })),
+    );
+  let timer;
+  if (config.EXCHANGE_RATES_ENABLED === "true") {
+    void refresh();
+    timer = setInterval(refresh, 60000);
+    timer.unref();
+  }
+
   function shutdown() {
+    clearInterval(timer);
     const timeout = setTimeout(() => process.exit(1), 15000);
     timeout.unref();
     server.close(async () => {

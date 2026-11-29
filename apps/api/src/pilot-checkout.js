@@ -1,5 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { convertMinor } from "../../../packages/core/domain/exchange-rate.js";
 import {
   audit,
   customerTransaction,
@@ -40,6 +41,10 @@ export const pilotDetails = z.discriminatedUnion("method", [
       town: field(80),
     }),
   }),
+]);
+export const pilotQuoteInput = z.union([
+  pilotDetails,
+  z.strictObject({ currency: z.literal("ZWG"), details: pilotDetails }),
 ]);
 const quoteId = z.uuid();
 const signature = z.string().regex(/^[0-9a-f]{64}$/);
@@ -104,11 +109,83 @@ function sign(secret, customerId, quoteId, expiresAt, data) {
     .digest("hex");
 }
 
-export function quotePilotCheckout(pool, secret, customerId, details) {
+function zigSnapshot(usd, { rateVersion, effectiveRate }) {
+  try {
+    const items = usd.items.map((item) => {
+      const unit_minor = convertMinor(item.unit_minor, effectiveRate);
+      const line_minor = unit_minor * item.quantity;
+      if (!Number.isSafeInteger(line_minor))
+        throw new RangeError("Line amount is too large");
+      return { ...item, unit_minor, line_minor };
+    });
+    const subtotal_minor = items.reduce(
+      (sum, line) => sum + line.line_minor,
+      0,
+    );
+    const shipping_minor = convertMinor(usd.shipping_minor, effectiveRate);
+    const total_minor = subtotal_minor + shipping_minor;
+    if (!Number.isSafeInteger(total_minor))
+      throw new RangeError("Order amount is too large");
+    return {
+      ...usd,
+      currency: "ZWG",
+      rate_version: rateVersion,
+      effective_rate: effectiveRate,
+      items,
+      subtotal_minor,
+      shipping_minor,
+      total_minor,
+      canonical_usd: {
+        currency: "USD",
+        items: usd.items.map(({ variant_id, unit_minor, quantity }) => ({
+          variant_id,
+          unit_minor,
+          quantity,
+          line_minor: unit_minor * quantity,
+        })),
+        subtotal_minor: usd.subtotal_minor,
+        shipping_minor: usd.shipping_minor,
+        total_minor: usd.total_minor,
+      },
+    };
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw new HttpError(409, "pilot_zwg_amount_out_of_range");
+  }
+}
+
+export function quotePilotCheckout(
+  pool,
+  secret,
+  customerId,
+  input,
+  exchangeRate,
+) {
   return customerTransaction(pool, customerId, async (db) => {
-    const quote = await snapshot(db, customerId, details, false);
+    const zwg = input.currency === "ZWG";
+    const usd = await snapshot(
+      db,
+      customerId,
+      zwg ? input.details : input,
+      false,
+    );
+    const rate = zwg ? await exchangeRate(db, "share") : null;
+    if (zwg && rate.availability !== "available")
+      throw new HttpError(409, "pilot_zwg_unavailable");
+    const quote = zwg ? zigSnapshot(usd, rate) : usd;
     const quote_id = randomUUID();
     const expires_at = Date.now() + quoteLifetimeMs;
+    if (zwg) {
+      const { recipient, ...amounts } = quote;
+      await db.query(
+        "delete from shopsure.pilot_zwg_quotes where customer_id=$1 and expires_at <= $2",
+        [customerId, expires_at - quoteLifetimeMs],
+      );
+      await db.query(
+        "insert into shopsure.pilot_zwg_quotes (id,customer_id,rate_version,expires_at,snapshot) values($1,$2,$3,$4,$5)",
+        [quote_id, customerId, rate.rateVersion, expires_at, amounts],
+      );
+    }
     return {
       ...quote,
       quote_id,
@@ -118,7 +195,14 @@ export function quotePilotCheckout(pool, secret, customerId, details) {
   });
 }
 
-export function confirmPilotCheckout(pool, secret, customerId, input) {
+export function confirmPilotCheckout(
+  pool,
+  secret,
+  customerId,
+  input,
+  exchangeRate,
+  exchangeEnabled,
+) {
   return customerTransaction(pool, customerId, async (db) => {
     const { idempotency_key, quote_id, expires_at, quote_signature, details } =
       input;
@@ -155,7 +239,27 @@ export function confirmPilotCheckout(pool, secret, customerId, input) {
     }
     if (expires_at <= Date.now())
       throw new HttpError(409, "pilot_quote_expired");
-    const quote = await snapshot(db, customerId, details, true);
+    const persisted =
+      exchangeEnabled &&
+      (
+        await db.query(
+          "select rate_version,expires_at from shopsure.pilot_zwg_quotes where id=$1 and customer_id=$2",
+          [quote_id, customerId],
+        )
+      ).rows[0];
+    const usd = await snapshot(db, customerId, details, true);
+    let quote = usd;
+    if (persisted) {
+      const rate = await exchangeRate(db, "share");
+      if (
+        rate.availability !== "available" ||
+        rate.rateVersion !== persisted.rate_version ||
+        String(expires_at) !== persisted.expires_at
+      ) {
+        throw new HttpError(409, "pilot_quote_changed");
+      }
+      quote = zigSnapshot(usd, rate);
+    }
     const expected = sign(secret, customerId, quote_id, expires_at, quote);
     if (
       !timingSafeEqual(
@@ -217,7 +321,11 @@ export function pilotOrders(pool, customerId, id = null) {
               p.method, snapshot->'items' as items,
               snapshot->'subtotal_minor' as subtotal_minor,
               snapshot->'shipping_minor' as shipping_minor,
-              snapshot->'total_minor' as total_minor
+              snapshot->'total_minor' as total_minor,
+              coalesce(snapshot->>'currency','USD') as currency,
+              snapshot->>'rate_version' as rate_version,
+              snapshot->>'effective_rate' as effective_rate,
+              snapshot->'canonical_usd' as canonical_usd
        from shopsure.pilot_orders o left join shopsure.pilot_pickups p on p.id=o.id
        where o.customer_id=$1 and ($2::uuid is null or o.id=$2)
        order by o.created_at desc, o.id desc limit 100`,

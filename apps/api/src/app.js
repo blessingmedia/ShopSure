@@ -53,7 +53,7 @@ import {
   cancelPilotOrder,
   confirmPilotCheckout,
   pilotConfirmation,
-  pilotDetails,
+  pilotQuoteInput,
   pilotOrders,
   quotePilotCheckout,
 } from "./pilot-checkout.js";
@@ -71,6 +71,17 @@ import {
 } from "./sample-catalogue.js";
 import { changeStaffAccess, scopedRoles, staffAccess } from "./staff-access.js";
 import { readSystemHealth } from "./system-health.js";
+import {
+  fxPolicy,
+  fxReview,
+  getExchangeRate,
+  getExchangeSettings,
+  previewExchangePolicy,
+  readExchangeHealth,
+  reviewExchangePublication,
+  saveExchangePolicy,
+  synchronizeExchangeRate,
+} from "./exchange-rates.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
 const roles = [
@@ -153,6 +164,8 @@ export function createApp({
   config,
   pool,
   fetcher,
+  exchangeFetcher,
+  exchangeNow = () => new Date(),
   peerIp = () => "127.0.0.1",
   log = console.log,
 }) {
@@ -195,6 +208,10 @@ export function createApp({
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
   const pilotCheckout = pilotCheckoutEnabled(config);
+  const exchangeEnabled = config.EXCHANGE_RATES_ENABLED === "true";
+  const holidays = config.RBZ_PUBLIC_HOLIDAYS;
+  const exchangeRate = (db = pool, lock) =>
+    getExchangeRate(db, exchangeEnabled, exchangeNow, holidays, lock);
   const pilotRetailer =
     config.NODE_ENV === "test" && config.PILOT_RETAILER_ENABLED === "true";
   const pilotCatalogue =
@@ -413,6 +430,8 @@ export function createApp({
     c.header("Cache-Control", "private, no-store");
     return c.json({
       role: actor.role,
+      ...(exchangeEnabled &&
+        actor.role === "superadmin" && { exchange_rates: true }),
       ...(pilotCheckout &&
         (actor.role === "customer" ||
           pilotFulfilmentRoles.includes(actor.role)) && {
@@ -583,7 +602,8 @@ export function createApp({
           pool,
           config.BETTER_AUTH_SECRET,
           actor.userId,
-          await json(c, pilotDetails),
+          await json(c, pilotQuoteInput),
+          exchangeRate,
         ),
       );
     });
@@ -595,6 +615,8 @@ export function createApp({
         config.BETTER_AUTH_SECRET,
         actor.userId,
         await json(c, pilotConfirmation),
+        exchangeRate,
+        exchangeEnabled,
       );
       return c.json(order, created ? 201 : 200);
     });
@@ -745,6 +767,9 @@ export function createApp({
         revision: config.APP_REVISION,
         requests,
         search: search.metrics(),
+        ...(exchangeEnabled && {
+          exchangeRates: () => readExchangeHealth(pool, exchangeRate),
+        }),
       }),
     );
   });
@@ -886,6 +911,49 @@ export function createApp({
     return identity(c, ["superadmin"]);
   }
 
+  app.get("/api/exchange-rate", async (c) => c.json(await exchangeRate()));
+  if (exchangeEnabled) {
+    const path = "/api/admin/exchange-rates";
+    const current = () => getExchangeSettings(pool, exchangeNow, holidays);
+    app.get(path, async (c) => {
+      await controlActor(c);
+      return c.json(await current());
+    });
+    app.post(path + "/preview", async (c) => {
+      await controlActor(c);
+      return c.json(await previewExchangePolicy(pool, await json(c, fxPolicy)));
+    });
+    app.post(path, async (c) => {
+      const actor = await controlActor(c);
+      await saveExchangePolicy(pool, actor.userId, await json(c, fxPolicy));
+      return c.json(await current());
+    });
+    app.post(path + "/refresh", async (c) => {
+      const actor = await controlActor(c);
+      await json(c, emptyObject);
+      if (
+        !(await synchronizeExchangeRate(pool, {
+          actor: actor.userId,
+          fetcher: exchangeFetcher,
+          now: exchangeNow,
+          log,
+        }))
+      ) {
+        c.header("Retry-After", "60");
+        throw new HttpError(429, "exchange_refresh_limited");
+      }
+      return c.json(await current());
+    });
+    app.post(path + "/review", async (c) => {
+      const actor = await controlActor(c);
+      await reviewExchangePublication(
+        pool,
+        actor.userId,
+        await json(c, fxReview),
+      );
+      return c.json(await current());
+    });
+  }
   app.get("/api/admin/staff-access", async (c) => {
     await controlActor(c);
     return c.json(await staffAccess(pool));

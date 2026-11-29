@@ -12,6 +12,7 @@ import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { openDatabase, transaction } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
+import { exerciseExchangeRates } from "./exercise-exchange-rates.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const rehearseRuntimeRole = process.env.SHOPSURE_TEST_RUNTIME_ROLE === "1";
@@ -1022,7 +1023,7 @@ test(
       await request(healthPath, { cookie: superadmin })
     ).json();
     assert.equal(health.ready, true);
-    assert.equal(health.database.migration, "007_demo_collections.sql");
+    assert.equal(health.database.migration, "008_exchange_rates.sql");
     assert.ok(health.database.latencyMs >= 0);
     assert.ok(Number(health.database.bytes) > 0);
     assert.ok(health.requests.clientErrors > 0);
@@ -1732,7 +1733,11 @@ test(
     );
     assert.equal((await request("/health/ready")).status, 200);
     if (rehearseRuntimeRole) {
-      for (const tool of ["pilot-checkout", "pilot-fulfilment"]) {
+      for (const tool of [
+        "pilot-checkout",
+        "pilot-fulfilment",
+        "exchange-rate-grants",
+      ]) {
         await pool.query(
           await readFile(
             new URL(`../tools/${tool}.sql`, import.meta.url),
@@ -3335,6 +3340,28 @@ test(
               assert.equal((await catalogueCall(privateImage)).status, 404);
             },
           );
+        },
+      );
+      await t.test(
+        "central rates and immutable ZiG pilot quotes on the restricted runtime",
+        async () => {
+          const fxCustomer = {
+            ...credentials("customer"),
+            PROVISION_EMAIL: `fx-${suffix}@example.com`,
+          };
+          run("provision", fxCustomer);
+          const { cookie } = await signInCustomer(fxCustomer);
+          await exerciseExchangeRates({
+            request,
+            config: { ...config, ...pilotSettings, UPLOAD_ROOT: uploadRoot },
+            pool,
+            runtimePool,
+            superadmin,
+            admin,
+            cookie,
+            pickupDetails,
+            variantId,
+          });
         },
       );
     }

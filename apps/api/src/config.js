@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isIP } from "node:net";
+import { validDate } from "./rbz-source.js";
 
 const schema = z.object({
   NODE_ENV: z
@@ -24,6 +25,18 @@ const schema = z.object({
   UPLOAD_ROOT: z.string().min(1).default("/app/data/uploads"),
   AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
   AUTH_TRUSTED_PROXIES: z.string().default(""),
+  EXCHANGE_RATES_ENABLED: z.enum(["true", "false"]).default("false"),
+  RBZ_REFRESH_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+  RBZ_PUBLIC_HOLIDAYS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((date) => date.trim())
+        .filter(Boolean),
+    )
+    .refine((dates) => dates.length <= 100 && dates.every(validDate)),
   PAYNOW_MODE: z.enum(["disabled", "sandbox"]).default("disabled"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
