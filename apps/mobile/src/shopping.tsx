@@ -9,7 +9,6 @@ import {
 } from "@shopsure/core/domain/commerce.js";
 import { towns, centres } from "@shopsure/core/data/config.js";
 import { demoAddressAreas } from "@shopsure/core/domain/delivery.js";
-import { CurrencyNote } from "./currency";
 import { usdMoney } from "./display-money";
 import { useDemo, context } from "./state";
 import {
@@ -213,7 +212,7 @@ export function Bag() {
   );
 }
 export function Checkout() {
-  const { money } = useMoney();
+  const money = usdMoney;
   const { state, mutate, busy } = useDemo(),
     [town, setTown] = useState("Gweru"),
     [method, setMethod] = useState("pickup"),
@@ -251,7 +250,6 @@ export function Checkout() {
           <>
             {!!error && <Notice message={error} />}
             <Label meta>Practice checkout · no payment collected. Order currency: USD.</Label>
-            <CurrencyNote />
             <Button
               title={
                 busy

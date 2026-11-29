@@ -1,29 +1,37 @@
-// Internal presentation model, NOT a server response schema or pricing policy.
+import { convertMinor } from "@shopsure/core/domain/exchange-rate.js";
 export type DisplayCurrency = "USD" | "ZWG";
 export type DisplayRate = Readonly<{
   version: string;
   zwgPerUsd: string;
   expiresAt: number;
-  // A source may allow the last confirmed display rate to survive a failed refresh.
   allowStaleDisplay: boolean;
+  quoteAvailable?: boolean;
+  paymentAvailable?: boolean;
 }>;
-export const usdMoney = (minor: number) => `US$${(minor / 100).toFixed(2)}`;
-
+export const recordedMoney = (minor: number, currency: DisplayCurrency = "USD") =>
+  (currency === "ZWG" ? "ZiG " : "US$") + (minor / 100).toFixed(2);
+export const usdMoney = (minor: number) => recordedMoney(minor);
 export function validDisplayRate(rate: DisplayRate | null): rate is DisplayRate {
-  return !!rate && typeof rate.version === "string" && !!rate.version &&
-    typeof rate.zwgPerUsd === "string" && /^\d{1,9}(\.\d{1,9})?$/.test(rate.zwgPerUsd) &&
-    Number(rate.zwgPerUsd) > 0 && Number.isFinite(rate.expiresAt) &&
-    typeof rate.allowStaleDisplay === "boolean";
+  if (!rate || typeof rate.version !== "string" || !rate.version ||
+      typeof rate.zwgPerUsd !== "string" || !Number.isFinite(rate.expiresAt) ||
+      typeof rate.allowStaleDisplay !== "boolean") return false;
+  try { convertMinor(0, rate.zwgPerUsd); return true; } catch { return false; }
 }
-
-// Display estimates only. Integer arithmetic prevents floating-point rounding
-// drift; this is never used to compute a quote, order, settlement or mutation.
+// Round each canonical unit once, then sum lines, as the signed quote does.
+export function displayLines(lines: readonly { unit_minor: number; quantity: number }[],
+  currency: DisplayCurrency, rate: DisplayRate | null) {
+  const usd = lines.reduce((sum, line) => sum + line.unit_minor * line.quantity, 0);
+  if (currency !== "ZWG" || !validDisplayRate(rate)) return usdMoney(usd);
+  try {
+    const converted = lines.reduce((sum, line) => {
+      if (!Number.isSafeInteger(line.quantity) || line.quantity < 0) throw new RangeError();
+      const total = sum + convertMinor(line.unit_minor, rate.zwgPerUsd) * line.quantity;
+      if (!Number.isSafeInteger(total)) throw new RangeError();
+      return total;
+    }, 0);
+    return "≈ " + recordedMoney(converted, "ZWG");
+  } catch { return usdMoney(usd); }
+}
 export function displayMoney(minor: number, currency: DisplayCurrency, rate: DisplayRate | null) {
-  if (currency !== "ZWG" || !validDisplayRate(rate) || !Number.isSafeInteger(minor) || minor < 0)
-    return usdMoney(minor);
-  const [whole, fractional = ""] = rate.zwgPerUsd.split(".");
-  const scale = BigInt("1" + "0".repeat(fractional.length));
-  const numerator = BigInt(minor) * BigInt(whole + fractional);
-  const rounded = (numerator * BigInt(2) + scale) / (scale * BigInt(2));
-  return "≈ ZiG " + (rounded / BigInt(100)).toString() + "." + (rounded % BigInt(100)).toString().padStart(2, "0");
+  return displayLines([{ unit_minor: minor, quantity: 1 }], currency, rate);
 }

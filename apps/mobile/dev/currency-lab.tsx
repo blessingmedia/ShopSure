@@ -30,6 +30,8 @@ function snapshot(scenario: Scenario): DisplayRate | null {
     zwgPerUsd: rate,
     expiresAt: Date.now() + (scenario === "stale" ? -1000 : 60000),
     allowStaleDisplay: true,
+    quoteAvailable: scenario !== "stale" && scenario !== "quote-unavailable",
+    paymentAvailable: false,
   };
 }
 function Controls({ change }: { change: (scenario: Scenario) => void }) {
@@ -39,7 +41,7 @@ function Controls({ change }: { change: (scenario: Scenario) => void }) {
     <Label meta>{rate ? "Fixture version: " + rate.version : "No fixture rate"}</Label>
     {scenarios.map(item => <Button key={item.key} title={item.label} variant="outline"
       onPress={() => { change(item.key); void refresh(true); }} />)}
-    <Label meta>All fixture checkout quotes are USD. A ZiG quote is never generated locally.</Label>
+    <Label meta>Fixture display rates only. Signed quotes require the API.</Label>
   </View>;
 }
 export default function CurrencyLab({ children }: { children: React.ReactNode }) {

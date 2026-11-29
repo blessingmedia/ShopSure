@@ -40,6 +40,7 @@ export type LiveLine = {
 export type LiveOrder = {
   id: string;
   status: string;
+  currency?: "USD" | "ZWG";
   total_minor: number;
   subtotal_minor?: number;
   shipping_minor?: number;
@@ -50,6 +51,7 @@ export type LiveOrder = {
         colour?: string | null;
         quantity: number;
         unit_minor: number;
+        line_minor?: number;
       }[]
     | null;
 };

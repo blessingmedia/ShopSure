@@ -1,15 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { readCurrencyPreference, writeCurrencyPreference } from "./currency-preference";
-import { displayMoney, usdMoney, validDisplayRate, type DisplayCurrency, type DisplayRate } from "./display-money";
+import { displayLines, displayMoney, usdMoney, validDisplayRate, type DisplayCurrency, type DisplayRate } from "./display-money";
 
-// The adapter is deliberately not bound to a guessed endpoint. A future
-// adapter must map the published backend contract into this display-only model.
+// One shared provider for the published API and explicitly isolated fixtures.
 type RateReader = () => Promise<DisplayRate | null>;
 type CurrencyState = {
   currency: DisplayCurrency;
   preference: DisplayCurrency;
   money: (minor: number) => string;
+  moneyLines: (lines: readonly { unit_minor: number; quantity: number }[]) => string;
+  quoteAvailable: boolean;
+  paymentAvailable: boolean;
   rate: DisplayRate | null;
   available: boolean;
   stale: boolean;
@@ -21,6 +23,7 @@ type CurrencyState = {
 };
 const defaults: CurrencyState = {
   currency: "USD", preference: "USD", money: usdMoney, rate: null,
+  moneyLines: lines => displayLines(lines, "USD", null), quoteAvailable: false, paymentAvailable: false,
   available: false, stale: false, loading: false, error: "",
   select: async (code) => { if (code !== "USD") throw Error("ZiG pricing is not available yet."); },
   refresh: async () => {},
@@ -60,7 +63,7 @@ export function CurrencyProvider({ children, readRate, preferenceKey = "shopsure
       needsRefresh.current = false;
       current.current = next;
       setRate(next);
-      setStale(!!next && next.expiresAt <= Date.now());
+      setStale(!!next && (next.quoteAvailable === false || next.expiresAt <= Date.now()));
     }).catch(() => {
       needsRefresh.current = true;
       const retained = current.current?.allowStaleDisplay ? current.current : null;
@@ -104,6 +107,9 @@ export function CurrencyProvider({ children, readRate, preferenceKey = "shopsure
   }
   return <Context.Provider value={{
     currency, preference, money: minor => displayMoney(minor, currency, rate), rate,
+    moneyLines: lines => displayLines(lines, currency, rate),
+    quoteAvailable: !!rate?.quoteAvailable && !stale && !loading,
+    paymentAvailable: !!rate?.paymentAvailable && !stale && !loading,
     available, stale, loading, error, select, refresh, labControls,
   }}>{children}</Context.Provider>;
 }

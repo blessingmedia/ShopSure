@@ -30,6 +30,7 @@ import {
   useTokens,
 } from "./ui";
 
+import { recordedMoney } from "./display-money";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { LiveDeliveryHeader } from "./live-delivery";
 
@@ -473,7 +474,7 @@ export function LiveBag() {
   return <SignedInBag />;
 }
 function SignedInBag() {
-  const { money, refresh: refreshCurrency } = useMoney();
+  const { moneyLines, refresh: refreshCurrency } = useMoney();
   const shop = useLiveShop()!;
   const tokens = useTokens();
   const lines = shop.bag.value;
@@ -492,12 +493,7 @@ function SignedInBag() {
             >
               <Label>Subtotal</Label>
               <Label strong>
-                {money(
-                  lines!.reduce(
-                    (total, line) => total + line.unit_minor * line.quantity,
-                    0,
-                  ),
-                )}
+                {moneyLines(lines!)}
               </Label>
             </View>
             <CurrencyNote />
@@ -533,7 +529,7 @@ function SignedInBag() {
             {line.size ?? "One size"}
             {line.colour ? ` · ${line.colour}` : ""}
           </Label>
-          <Label strong>{money(line.unit_minor * line.quantity)}</Label>
+          <Label strong>{moneyLines([line])}</Label>
           <Row>
             <Button
               title="−"
@@ -813,7 +809,7 @@ export function LiveOrders() {
         <Card key={order.id}>
           <Label strong>{order.id.slice(0, 8)}</Label>
           <Label>{orderStatus(order.status)}</Label>
-          <Label>{money(order.total_minor)}</Label>
+          <Label>{recordedMoney(order.total_minor, order.currency)}</Label>
           <Button
             title="View details"
             accessibilityLabel={"View order " + order.id.slice(0, 8)}
@@ -942,20 +938,20 @@ function OrderDetail({ id }: { id: string }) {
               <>
                 <Label>No payment was taken.</Label>
                 {order.subtotal_minor !== undefined && (
-                  <Label>Items {money(order.subtotal_minor)}</Label>
+                  <Label>Items {recordedMoney(order.subtotal_minor, order.currency)}</Label>
                 )}
                 {order.shipping_minor !== undefined && (
-                  <Label>Shipping {money(order.shipping_minor)}</Label>
+                  <Label>Shipping {recordedMoney(order.shipping_minor, order.currency)}</Label>
                 )}
               </>
             )}
-            <Label strong>{money(order.total_minor)}</Label>
+            <Label strong>{recordedMoney(order.total_minor, order.currency)}</Label>
             {order.items?.map((item, index) => (
               <Label key={index}>
                 {item.quantity} × {item.name}
                 {item.size ? " · Size " + item.size : ""}
                 {item.colour ? " · Colour " + item.colour : ""} ·{" "}
-                {money(item.unit_minor)}
+                {recordedMoney(item.unit_minor, order.currency)}
               </Label>
             ))}
             <Button

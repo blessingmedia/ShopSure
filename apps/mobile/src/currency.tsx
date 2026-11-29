@@ -49,6 +49,7 @@ export function CurrencySwitch() {
               variant={state.currency === "ZWG" ? "primary" : "outline"} disabled={saving || !state.available} onPress={() => void choose("ZWG")} />
             {!state.available && <Label meta>{state.loading ? "Checking ZiG availability…" : "ZiG pricing is not available yet."}</Label>}
             {state.available && <Label meta>{state.stale ? "Last known rate. ZiG prices are estimates." : "ZiG prices are display estimates, not payment quotes."}</Label>}
+            {state.available && !state.quoteAvailable && <Label meta>ZiG estimates only. New ZiG quotes are unavailable.</Label>}
             {!!state.error && <Notice message={state.error} retry={() => void state.refresh(true)} />}
             {!!error && <Notice message={error} />}
             {state.labControls}

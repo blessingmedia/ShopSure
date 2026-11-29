@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { useMoney } from "./ui";
+import { recordedMoney, type DisplayCurrency } from "./display-money";
 import { type CheckoutPreview, useLiveShop } from "./live-shop";
 import {
   Button,
@@ -14,7 +15,6 @@ import {
   Row,
   Screen,
   Skeleton,
-  money,
 } from "./ui";
 
 type Contact = { recipient: string; phone: string; email?: string };
@@ -27,10 +27,12 @@ type Details = Contact &
       }
   );
 type Price = {
-  currency: "USD";
+  currency: DisplayCurrency;
   recipient: Details;
   pickup_site: CheckoutPreview["pickup_site"] | null;
-  items: CheckoutPreview["items"];
+  items: (CheckoutPreview["items"][number] & { line_minor?: number })[];
+  rate_version?: string;
+  effective_rate?: string;
   subtotal_minor: number;
   shipping_minor: number;
   total_minor: number;
@@ -52,10 +54,14 @@ const messages: Record<string, string> = {
   variant_unavailable:
     "An item is no longer available. Return to your Bag to review it.",
   cart_empty: "Your Bag is empty.",
+  pilot_zwg_unavailable: "ZiG quotation is unavailable. Choose USD and request a fresh quote.",
+  pilot_zwg_amount_out_of_range: "This amount cannot be quoted in ZiG. Choose USD and request a fresh quote.",
 };
 
 export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
-  const { currency } = useMoney();
+  const { currency, quoteAvailable, refresh } = useMoney();
+  const [chosenCurrency, setChosenCurrency] = useState<DisplayCurrency | null>(null);
+  const quoteCurrency = chosenCurrency ?? currency;
   const { sendPilotCheckout, refreshBag } = useLiveShop()!;
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
@@ -105,7 +111,9 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           method === "pickup"
             ? { ...contact, method }
             : { ...contact, method, address: { street, area, town } };
-        setQuote(await sendPilotCheckout<Quote>("quote", details));
+        const result = await sendPilotCheckout<Quote>("quote", quoteCurrency === "ZWG" ? { currency: "ZWG", details } : details);
+        if (result.currency !== quoteCurrency) throw Error("Unexpected quote currency");
+        setQuote(result);
       }
     } catch (failure) {
       const apiFailure = failure instanceof ApiFailure ? failure : undefined;
@@ -115,13 +123,18 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           apiFailure.outcomeUnknown ||
           (apiFailure.status ?? 0) >= 500);
       setUnknown(outcomeUnknown);
+      if (!outcomeUnknown && ["pilot_zwg_unavailable", "pilot_zwg_amount_out_of_range"].includes(apiFailure?.code ?? "")) {
+        setChosenCurrency("USD");
+        setQuote(undefined);
+        void refresh(true);
+      }
       if (
         !outcomeUnknown &&
         ["pilot_quote_expired", "pilot_quote_changed"].includes(
           apiFailure?.code ?? "",
         )
       )
-        setQuote(undefined);
+        { setChosenCurrency(quote?.currency ?? quoteCurrency); setQuote(undefined); void refresh(true); }
       setError(
         outcomeUnknown
           ? "Order confirmation could not be checked. Retry to check the same order."
@@ -150,7 +163,16 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
               : "Recipient and fulfilment"}
         </Heading>
         <Label>No payment will be taken for a pilot order.</Label>
-        {currency === "ZWG" && <Label meta>ZiG quotation is not available. Review the confirmed USD quote before continuing.</Label>}
+        {!review && <>
+          <Label strong>Quotation currency</Label>
+          <Row>
+            <Button title="USD" selected={quoteCurrency === "USD"} variant={quoteCurrency === "USD" ? "primary" : "outline"} disabled={pending} onPress={() => setChosenCurrency("USD")} />
+            <Button title="ZiG" selected={quoteCurrency === "ZWG"} variant={quoteCurrency === "ZWG" ? "primary" : "outline"} disabled={pending || !quoteAvailable} onPress={() => setChosenCurrency("ZWG")} />
+          </Row>
+          {!quoteAvailable && <Label meta>ZiG quotation is not available. Choose USD to continue.</Label>}
+          <Label meta>Payment is disabled in both currencies.</Label>
+        </>}
+        {review && <Label meta>Quotation currency: {review.currency === "ZWG" ? "ZiG" : "USD"}</Label>}
         {review ? (
           <>
             {receipt && <Label>Order reference {receipt.id}</Label>}
@@ -170,12 +192,12 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
                 {item.quantity} × {item.name}
                 {item.size ? " · Size " + item.size : ""}
                 {item.colour ? " · Colour " + item.colour : ""}
-                {" · " + money(item.quantity * item.unit_minor)}
+                {" · " + recordedMoney(item.unit_minor, review.currency) + " each · " + recordedMoney(item.line_minor ?? item.quantity * item.unit_minor, review.currency)}
               </Label>
             ))}
-            <Label>Items {money(review.subtotal_minor)}</Label>
-            <Label>Shipping {money(review.shipping_minor)}</Label>
-            <Label strong>Total {money(review.total_minor)}</Label>
+            <Label>Items {recordedMoney(review.subtotal_minor, review.currency)}</Label>
+            <Label>Shipping {recordedMoney(review.shipping_minor, review.currency)}</Label>
+            <Label strong>Total {recordedMoney(review.total_minor, review.currency)}</Label>
           </>
         ) : (
           <>
@@ -269,7 +291,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
                   ? "Confirm pilot order"
                   : "Review quote"
             }
-            disabled={pending || (!quote && !canQuote)}
+            disabled={pending || (!quote && (!canQuote || (quoteCurrency === "ZWG" && !quoteAvailable)))}
             onPress={() => void submit()}
           />
         )}
