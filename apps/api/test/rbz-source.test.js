@@ -30,6 +30,7 @@ test("reads the newest explicitly dated interbank USD/ZWG AVG", () => {
 
 test("rejects invalid, future, inverse, ambiguous and non-HTML data", () => {
   for (const html of [
+    fixture.replace("-11-2026", "-11-0000"),
     fixture.replace(">27</span>", ">31</span>"),
     fixture.replace(">27</span>", ">30</span>"),
     fixture.replace("USD/ZWG", "ZWG/USD"),

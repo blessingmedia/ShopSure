@@ -1,4 +1,4 @@
--- Rehearse on a disposable schema-008 database. Production grants require DR-195 approval.
+-- Rehearse on a disposable schema-009 database. Production grants require DR-195 approval.
 grant select on shopsure.exchange_rate_settings, shopsure.exchange_rate_versions to shopsure_runtime;
 grant update on shopsure.exchange_rate_settings to shopsure_runtime;
 grant insert on shopsure.exchange_rate_versions to shopsure_runtime;

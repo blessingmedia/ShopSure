@@ -1023,7 +1023,7 @@ test(
       await request(healthPath, { cookie: superadmin })
     ).json();
     assert.equal(health.ready, true);
-    assert.equal(health.database.migration, "008_exchange_rates.sql");
+    assert.equal(health.database.migration, "009_exchange_rates.sql");
     assert.ok(health.database.latencyMs >= 0);
     assert.ok(Number(health.database.bytes) > 0);
     assert.ok(health.requests.clientErrors > 0);
