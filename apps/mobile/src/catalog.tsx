@@ -16,7 +16,7 @@ import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { router, useLocalSearchParams } from "expo-router";
 import { categories, lookIds } from "@shopsure/core/data/catalog.js";
 import { filterCatalog } from "@shopsure/core/domain/discovery.js";
-import { owner, toggleWish } from "@shopsure/core/demo/native.js";
+import { basket, owner, toggleWish } from "@shopsure/core/demo/native.js";
 import { useDemo, Product } from "./state";
 import {
   Screen,
@@ -196,6 +196,7 @@ export function ProductTile({ product: p }: { product: Product }) {
   const [quick, setQuick] = useState(false),
     [added, setAdded] = useState(false);
   const saved = !!state?.wishlists[owner(state)]?.includes(p.id);
+  const productBagCount = state ? basket(state).filter((line: {id:string})=>line.id===p.id).reduce((sum:number,line:{qty:number})=>sum+line.qty,0) : 0;
   const available = p.variants.some((v) => v.stock > 0 && !v.stockHold);
   const availableSizeCount = new Set(
     p.variants.filter((v) => v.stock > 0 && !v.stockHold).map((v) => v.size),
@@ -307,6 +308,7 @@ export function ProductTile({ product: p }: { product: Product }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Quick add ${p.name}`}
+          accessibilityHint={productBagCount ? productBagCount + " of this product in bag" : undefined}
           accessibilityState={{ disabled: !available }}
           disabled={!available}
           onPress={() => {
@@ -325,6 +327,7 @@ export function ProductTile({ product: p }: { product: Product }) {
             size={21}
             color={available ? t.primary : t.muted}
           />
+          <BagBadge count={productBagCount} />
         </Pressable>
       </View>
       {added && (

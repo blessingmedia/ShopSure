@@ -311,13 +311,15 @@ export function Button({
 export function Field({
   label,
   hideLabel = false,
+  trailing,
   ...props
-}: TextInputProps & { label: string; hideLabel?: boolean }) {
+}: TextInputProps & { label: string; hideLabel?: boolean; trailing?: React.ReactNode }) {
   const t = useTokens();
   const [focus, setFocus] = useState(false);
   return (
     <View style={{ gap: 6 }}>
       {!hideLabel && <Label strong>{label}</Label>}
+      <View style={{position:"relative"}}>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={t.muted}
@@ -331,9 +333,12 @@ export function Field({
             color: t.foreground,
             borderColor: focus ? t.primary : t.border,
           },
+          trailing ? {paddingRight:52} : undefined,
           props.style,
         ]}
       />
+      {trailing && <View style={{position:"absolute",right:2,top:0,bottom:0,justifyContent:"center"}}>{trailing}</View>}
+      </View>
     </View>
   );
 }

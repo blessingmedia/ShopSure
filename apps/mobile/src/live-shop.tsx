@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AuthHeader, AuthLink, AuthSocialOptions } from "./auth-ui";
+import { AuthHeader, AuthLink, PasswordField } from "./auth-ui";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -563,20 +563,15 @@ export function LiveCustomerGate({
                   <Heading>Welcome back.</Heading>
                   <Label>{signInReason}</Label>
                 </View>
-                <AuthSocialOptions />
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
-                <Field label="Password" value={password} onChangeText={setPassword}
-                  placeholder="Enter password" secureTextEntry={!showPassword} autoComplete="current-password" editable={!busy}
+                <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}
+                  placeholder="Enter password" autoComplete="current-password" editable={!busy}
                   onSubmitEditing={() => void signIn()} />
-                <View style={{ alignItems: "flex-end" }}>
-                  <AuthLink title={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(value => !value)} />
-                </View>
                 {!!error && <Notice message={error} />}
                 <Button title={busy ? "Signing in..." : "Sign in"}
                   disabled={busy || !email.trim() || !password} onPress={() => void signIn()} />
                 <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
-                <Label meta>Account registration and password recovery are not available in this build.</Label>
               </View>
             </Screen>
           </Modal>
