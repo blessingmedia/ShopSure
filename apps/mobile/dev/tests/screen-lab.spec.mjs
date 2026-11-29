@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 const cases = [
   ["Welcome", /Start shopping/],
-  ["Sign in", /Demo password/i],
+  ["Sign in", /^Password$/i],
   ["Shop", /Search products/],
   ["Search", /Try a product or category/],
   ["Categories", /Shop by category/],

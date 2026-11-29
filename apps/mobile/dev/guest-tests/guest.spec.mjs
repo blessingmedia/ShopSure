@@ -53,6 +53,14 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await snap("product");
   await button("Save to wishlist").click();
   await expect(visible("Welcome back.")).toBeVisible();
+  await expect(button("Continue with Google")).toBeDisabled();
+  await expect(button("Continue with Apple")).toBeDisabled();
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toHaveAttribute("type", "password");
+  await button("Show password").click();
+  await expect(password).toHaveAttribute("type", "text");
+  await button("Hide password").click();
+  await expect(password).toHaveAttribute("type", "password");
   await snap("sign-in");
   await button("Keep browsing").click();
   await button("Try it on").click();

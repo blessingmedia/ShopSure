@@ -5,12 +5,13 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { AuthHeader, AuthLink, AuthSocialOptions } from "./auth-ui";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { liveAuth, liveRequest } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
-import { BrandLogo, Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
+import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
 export const cataloguePageSize = 12;
 
@@ -554,22 +555,27 @@ export function LiveCustomerGate({
         </CustomerStore>
         {guest && (
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
-            <Screen title="Sign in" back={false} density="compact">
-              <View style={{ alignItems: "center", gap: 8 }}>
-                <BrandLogo style={{ width: 148, height: 48 }} />
-                <Heading>Welcome back.</Heading>
-                <Label>{signInReason}</Label>
+            <Screen title="Sign in" back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
+              <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
+                <View style={{ gap: 4 }}>
+                  <Heading>Welcome back.</Heading>
+                  <Label>{signInReason}</Label>
+                </View>
+                <AuthSocialOptions />
+                <Field label="Email" value={email} onChangeText={setEmail}
+                  placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
+                <Field label="Password" value={password} onChangeText={setPassword}
+                  placeholder="Enter password" secureTextEntry={!showPassword} autoComplete="current-password" editable={!busy}
+                  onSubmitEditing={() => void signIn()} />
+                <View style={{ alignItems: "flex-end" }}>
+                  <AuthLink title={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(value => !value)} />
+                </View>
+                {!!error && <Notice message={error} />}
+                <Button title={busy ? "Signing in..." : "Sign in"}
+                  disabled={busy || !email.trim() || !password} onPress={() => void signIn()} />
+                <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
+                <Label meta>Account registration and password recovery are not available in this build.</Label>
               </View>
-              <Field label="Email" value={email} onChangeText={setEmail}
-                keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-              <Field label="Password" value={password} onChangeText={setPassword}
-                secureTextEntry={!showPassword} autoComplete="current-password" />
-              <Button title={showPassword ? "Hide password" : "Show password"}
-                variant="outline" onPress={() => setShowPassword(value => !value)} />
-              {!!error && <Notice message={error} />}
-              <Button title={busy ? "Signing in..." : "Sign in"}
-                disabled={busy || !email.trim() || !password} onPress={() => void signIn()} />
-              <Button title="Keep browsing" variant="secondary" disabled={busy} onPress={closeSignIn} />
             </Screen>
           </Modal>
         )}
