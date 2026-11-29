@@ -3,7 +3,8 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { useMoney } from "./ui";
-import { CheckoutProgress, PriceRow } from "./bag-ui";
+import { CheckoutProgress, PriceRow, ReviewItem } from "./bag-ui";
+import { apiOrigin } from "./live-api";
 import { readDeliveryTown } from "./delivery-preference";
 import { recordedMoney, type DisplayCurrency } from "./display-money";
 import { type CheckoutPreview, useLiveShop } from "./live-shop";
@@ -64,7 +65,8 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const { currency, quoteAvailable, refresh } = useMoney();
   const [chosenCurrency, setChosenCurrency] = useState<DisplayCurrency | null>(null);
   const quoteCurrency = chosenCurrency ?? (quoteAvailable ? currency : "USD");
-  const { sendPilotCheckout, refreshBag } = useLiveShop()!;
+  const { sendPilotCheckout, refreshBag, catalogue } = useLiveShop()!;
+  function photoFor(variantId:string){const key=catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
   const [phone, setPhone] = useState("");
@@ -76,6 +78,8 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const [receipt, setReceipt] = useState<Receipt>();
   const [pending, setPending] = useState(false);
   const [unknown, setUnknown] = useState(false);
+  const [previousTotal,setPreviousTotal]=useState<{minor:number;currency:DisplayCurrency}>();
+  const [reconfirm,setReconfirm]=useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
   const townEdited = useRef(false);
@@ -142,7 +146,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           apiFailure?.code ?? "",
         )
       )
-        { setChosenCurrency(quote?.currency ?? quoteCurrency); setQuote(undefined); void refresh(true); }
+        { if(quote){setPreviousTotal({minor:quote.total_minor,currency:quote.currency});setReconfirm(true);} setChosenCurrency(quote?.currency ?? quoteCurrency); setQuote(undefined); void refresh(true); }
       setError(
         outcomeUnknown
           ? "Order confirmation could not be checked. Retry to check the same order."
@@ -176,6 +180,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
     {receipt&&<Card><Heading>Order confirmed</Heading><Label>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}
     {review?<>
       {!receipt&&<Heading>Review your order</Heading>}
+      {!receipt&&reconfirm&&<Notice message={previousTotal&&previousTotal.currency===review.currency&&previousTotal.minor!==review.total_minor?"Your total has changed from "+recordedMoney(previousTotal.minor,previousTotal.currency)+". Review the new total before confirming.":"Your quote has been refreshed. Please review and confirm again."}/>}
       <Card spacing="compact">
         <Label strong>{review.recipient.method==="delivery"?"Delivery address":"Collection"}</Label>
         <Label strong>{review.recipient.recipient}</Label><Label>{review.recipient.phone}</Label>
@@ -184,11 +189,9 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
       </Card>
       <Card spacing="compact">
         <Label strong>Order summary</Label>
-        {review.items.map(item=><View key={item.variant_id} style={{gap:4}}>
-          <Label strong>{item.name}</Label>
-          <Label meta>{[item.colour,item.size,item.quantity+" × "+recordedMoney(item.unit_minor,review.currency)].filter(Boolean).join(" · ")}</Label>
-          <PriceRow label="Item total" value={recordedMoney(item.line_minor??item.quantity*item.unit_minor,review.currency)}/>
-        </View>)}
+        {review.items.map(item=><ReviewItem key={item.variant_id} name={item.name} photo={photoFor(item.variant_id)}
+          variant={[item.colour,item.size,item.quantity+" × "+recordedMoney(item.unit_minor,review.currency)].filter(Boolean).join(" · ")}
+          amount={recordedMoney(item.line_minor??item.quantity*item.unit_minor,review.currency)}/>)}
         <PriceRow label="Items" value={recordedMoney(review.subtotal_minor,review.currency)}/>
         <PriceRow label="Shipping" value={recordedMoney(review.shipping_minor,review.currency)}/>
       </Card>
@@ -223,7 +226,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
       </Card>
       <Card spacing="compact">
         <Label strong>Order summary</Label>
-        {preview.items.map(item=><View key={item.variant_id} style={{gap:3}}><Label>{item.name}</Label><Label meta>{[item.size,item.colour,item.quantity+" × "+recordedMoney(item.unit_minor)].filter(Boolean).join(" · ")}</Label></View>)}
+        {preview.items.map(item=><ReviewItem key={item.variant_id} name={item.name} photo={photoFor(item.variant_id)} variant={[item.size,item.colour,item.quantity+" × "+recordedMoney(item.unit_minor)].filter(Boolean).join(" · ")} amount={recordedMoney(item.quantity*item.unit_minor)}/>)}
         <PriceRow label="Shipping" value="Calculated in quote"/>
       </Card>
     </>}

@@ -44,6 +44,7 @@ for(const theme of ["light","dark"]){
       await button("Collection").click();
       await button("Review quote").click();
       await expect(button("Confirm order")).toBeEnabled();
+      await expect(page.getByTestId("checkout-review-item").first()).toBeVisible();
       await expect(page.getByTestId("price-shipping")).toBeVisible();
       await expect(page.getByTestId("price-total")).toBeVisible();
       await snap("06-order-review");

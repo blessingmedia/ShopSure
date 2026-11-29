@@ -23,7 +23,7 @@ import {
   Empty,
   useMoney,
 } from "./ui";
-import { BagLine, CheckoutProgress, PriceRow } from "./bag-ui";
+import { BagLine, CheckoutProgress, PriceRow, ReviewItem } from "./bag-ui";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
 import { EmptyBag } from "./empty-bag";
@@ -130,10 +130,10 @@ export function Checkout() {
         {method==="home"&&<Card spacing="compact"><Label strong>Shipping address</Label><Label meta>Area or suburb</Label><Row>{(demoAddressAreas[town]||[]).map(zone=><Button key={zone.id} title={zone.label} variant={area===zone.id?"primary":"outline"} onPress={()=>setArea(zone.id)}/>)}</Row><Field label="Street address" value={address} onChangeText={setAddress} multiline/></Card>}
       </>}
       <Card spacing="compact"><Label strong>Order summary</Label>
-        {lines.map((line:any)=><View key={line.sku} style={{gap:3}}><Label>{state.catalog.find(p=>p.id===line.id)?.name||"Unavailable item"}</Label><Label meta>{line.size} · {line.color} × {line.qty}</Label></View>)}
+        {lines.map((line:any)=>{const product=state.catalog.find(p=>p.id===line.id);return <ReviewItem key={line.sku} name={product?.name||"Unavailable item"} photo={product?.image} variant={[line.size,line.color,"Qty "+line.qty].filter(Boolean).join(" · ")} amount={product?usdMoney(product.priceCents*line.qty):"Unavailable"}/>;})}
         {quote.error?<Notice message="Shipping is unavailable for this destination."/>:<><PriceRow label="Items" value={usdMoney(subtotal)}/><PriceRow label="Shipping" value={usdMoney(quote.cents)}/>{!review&&<PriceRow label="Total" value={usdMoney(subtotal+quote.cents)} total/>}</>}
       </Card>
-      <Label meta>Practice order. No money is collected.</Label>
+      <Label meta>No payment will be taken.</Label>
     </>}
   </Screen>;
 }

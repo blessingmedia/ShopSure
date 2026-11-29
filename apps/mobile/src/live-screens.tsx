@@ -750,7 +750,7 @@ export function LiveOrders() {
 }
 
 function orderStatus(status: string) {
-  return pilotStatus[status] ?? status.replaceAll("_", " ");
+  return status==="pilot_confirmed"?"Order confirmed":status==="pilot_canceled"?"Order cancelled":pilotStatus[status] ?? status.replaceAll("_", " ");
 }
 
 export function LiveOrderDetail() {

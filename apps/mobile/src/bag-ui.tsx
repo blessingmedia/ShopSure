@@ -61,10 +61,27 @@ export function BagLine({name,photo,variant,amount,unit,quantity,unavailable,dis
 
 export function CheckoutProgress({step}:{step:1|2|3}) {
   const t=useTokens();
-  return <View accessibilityLabel={"Checkout step "+step+" of 3"} style={{flexDirection:"row",gap:8}}>
-    {["Details","Review","Confirmed"].map((label,index)=><View key={label} style={{flex:1,gap:6}}>
-      <View style={{height:3,borderRadius:2,backgroundColor:index<step?t.primary:t.border}}/>
+  return <View accessibilityLabel={"Checkout step "+step+" of 3"} style={{flexDirection:"row",gap:6,paddingVertical:4}}>
+    {["Details","Review","Confirmed"].map((label,index)=><View key={label} style={{flex:1,alignItems:"center",gap:6}}>
+      <View style={{width:"100%",flexDirection:"row",alignItems:"center",gap:4}}>
+        <View style={{flex:1,height:2,backgroundColor:index===0?"transparent":index<step?t.primary:t.border}}/>
+        <View style={{width:30,height:30,borderRadius:15,alignItems:"center",justifyContent:"center",backgroundColor:index<step?t.primary:t.card,borderWidth:1,borderColor:index<step?t.primary:t.border}}>
+          {index+1<step?<Ionicons name="checkmark" size={17} color={t.onPrimary}/>:<Text style={{fontFamily:"Inter-SemiBold",fontSize:13,color:index<step?t.onPrimary:t.muted}}>{index+1}</Text>}
+        </View>
+        <View style={{flex:1,height:2,backgroundColor:index===2?"transparent":index+1<step?t.primary:t.border}}/>
+      </View>
       <Text style={{fontSize:12,color:index+1===step?t.foreground:t.muted,fontFamily:index+1===step?"Inter-SemiBold":"Inter-Regular"}}>{label}</Text>
     </View>)}
   </View>;
+}
+export function ReviewItem({name,photo,variant,amount}:{name:string;photo?:string;variant:string;amount:string}){
+ const t=useTokens();
+ return <View testID="checkout-review-item" style={{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:6}}>
+  <View style={{width:54,height:66,borderRadius:8,overflow:"hidden",backgroundColor:t.accent}}>
+    {photo?<Photo name={photo} height={66} fit="cover" label={name}/>:<View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="image-outline" size={20} color={t.muted}/></View>}
+  </View>
+  <View style={{flex:1,minWidth:0,gap:3}}>
+    <Label strong>{name}</Label><Label meta>{variant}</Label><Label strong>{amount}</Label>
+  </View>
+ </View>;
 }

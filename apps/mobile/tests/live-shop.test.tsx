@@ -21,6 +21,7 @@ import {
   LiveOrderDetail,
   LiveOrders,
   LiveProfile,
+  LiveAccount,
   LiveProductDetail,
 } from "../src/live-screens";
 import { Button } from "../src/ui";
@@ -146,7 +147,7 @@ it("retries the profile read and shows the signed-in customer's details", async 
       <LiveProfile />
     </LiveCustomerGate>,
   );
-  expect(await screen.findByRole("button", { name: "Orders" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Orders & collection codes" })).toBeTruthy();
   await fireEvent.press(await screen.findByRole("button", { name: "Retry" }));
   expect(await screen.findByText("Demo Buyer")).toBeTruthy();
   expect(screen.getByText("buyer@example.test")).toBeTruthy();
@@ -167,7 +168,7 @@ it("returns to sign-in when Better Auth no longer has a customer session", async
       <LiveProfile />
     </LiveCustomerGate>,
   );
-  expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Sign in / Sign Up" })).toBeTruthy();
   expect(screen.queryByText("My account")).toBeNull();
 });
 
@@ -281,7 +282,7 @@ it("checks the persisted display name before retrying an unconfirmed profile edi
   });
   await render(
     <LiveCustomerGate>
-      <LiveProfile />
+      <LiveAccount />
     </LiveCustomerGate>,
   );
   await fireEvent.press(

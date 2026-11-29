@@ -24,6 +24,7 @@ import {
   money,
   useTokens,
 } from "./ui";
+import { CheckoutProgress } from "./bag-ui";
 import { ShoppingEmpty } from "./discovery-ui";
 import { orderGroup, orderGroupTitle } from "./profile-ui";
 import { CredentialQR } from "./qr";
@@ -359,6 +360,7 @@ export function Orders() {
       {!!error && <Notice message={error} />}
       {!!confirmed && orders.length > 0 && (
         <Card>
+          <CheckoutProgress step={3}/>
           <Heading>Order placed</Heading>
           <Label>Your items are reserved. No money was collected.</Label>
         </Card>
@@ -460,7 +462,7 @@ export function Orders() {
                     <Label>{orderStage(group.status).label}</Label>
                   </View>
                 ))}
-              <Label meta>Demo order · No payment collected.</Label>
+              <Label meta>No payment was collected.</Label>
             </Card>
             {order.method === "pickup" &&
               parcels.map((parcel: any) => (

@@ -3,7 +3,7 @@ const cases = [
   ["Welcome", /Start shopping/],
   ["Sign in", /^Password$/i],
   ["Shop", /Search products/],
-  ["Search", /Try a product or category/],
+  ["Search", /Find your next look/],
   ["Categories", /Shop by category/],
   ["Trends", /Trending styles/],
   ["Empty catalogue", /No styles found/],
@@ -37,7 +37,7 @@ for (const [scenario, expected] of cases) {
     const externalApi = [];
     const textNodeErrors = [];
     page.on("console", message => {
-      if (message.type() === "error" && /Unexpected text node/i.test(message.text()))
+      if (message.type() === "error" && /Unexpected text node|Invalid prop.*onLayout|non-boolean attribute/i.test(message.text()))
         textNodeErrors.push(message.text());
     });
     page.on("pageerror", error => crashes.push(error.message));
