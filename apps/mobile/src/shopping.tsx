@@ -8,7 +8,7 @@ import {
   subtotalCents,
   validateCart,
 } from "@shopsure/core/domain/commerce.js";
-import { towns, centres } from "@shopsure/core/data/config.js";
+import { towns } from "@shopsure/core/data/config.js";
 import { demoAddressAreas } from "@shopsure/core/domain/delivery.js";
 import { usdMoney } from "./display-money";
 import { useDemo, context } from "./state";
@@ -23,7 +23,7 @@ import {
   Empty,
   useMoney,
 } from "./ui";
-import { BagLine, PriceRow } from "./bag-ui";
+import { BagLine, CheckoutProgress, PriceRow } from "./bag-ui";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
 import { EmptyBag } from "./empty-bag";
@@ -91,199 +91,50 @@ export function Bag() {
   </Screen>;
 }
 export function Checkout() {
-  const money = usdMoney;
-  const { state, mutate, busy } = useDemo(),
-    [town, setTown] = useState("Gweru"),
-    [method, setMethod] = useState("pickup"),
-    [address, setAddress] = useState(""),
-    [recipient, setRecipient] = useState(state?.session?.name || ""),
-    [phone, setPhone] = useState(""),
-    [area, setArea] = useState(""),
-    [error, setError] = useState("");
-  if (!state) return null;
-  if (!canShop(state)) return <CustomerAccess intent={{ next: "checkout" }} />;
-  const lines = basket(state),
-    quote = quoteShipping(fulfillmentGroups(lines, state.catalog), town),
-    subtotal = subtotalCents(lines, state.catalog);
-  const place = async () => {
-    try {
-      const next = await mutate((s) =>
-        checkout(
-          s,
-          town,
-          method,
-          { name: recipient, phone, street: address, area },
-          context(),
-        ),
-      );
+  const {state,mutate,busy}=useDemo();
+  const [town,setTown]=useState(()=>state?.preferences[state.session?.id||"guest"]?.town||"Gweru");
+  const [method,setMethod]=useState("pickup"),[address,setAddress]=useState(""),[recipient,setRecipient]=useState(state?.session?.name||""),
+    [phone,setPhone]=useState(""),[area,setArea]=useState(""),[error,setError]=useState(""),[review,setReview]=useState(false);
+  if(!state)return null;
+  if(!canShop(state))return <CustomerAccess intent={{next:"checkout"}}/>;
+  const lines=basket(state),quote=quoteShipping(fulfillmentGroups(lines,state.catalog),town),subtotal=subtotalCents(lines,state.catalog);
+  const invalid=validateCart(lines,state.catalog.filter(p=>p.status==="Published")).length>0;
+  const ready=!!lines.length&&!invalid&&!quote.error&&!!recipient.trim()&&!!phone.trim()&&(method==="pickup"||!!area&&!!address.trim());
+  async function place(){
+    if(!ready||!review||busy)return;
+    try{
+      const next=await mutate(s=>checkout(s,town,method,{name:recipient,phone,street:address,area},context()));
       router.replace(`/orders?confirmed=${next.orders[0].id}`);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  return (
-    <Screen
-      title="Checkout"
-      footer={
-        lines.length ? (
-          <>
-            {!!error && <Notice message={error} />}
-            <Label meta>Practice checkout · no payment collected. Order currency: USD.</Label>
-            <Button
-              title={
-                busy
-                  ? "Saving demo order…"
-                  : "Place demo order · " + usdMoney(subtotal + quote.cents)
-              }
-              disabled={busy}
-              onPress={() => void place()}
-            />
-          </>
-        ) : undefined
-      }
-    >
-      {!lines.length ? (
-        <Empty title="Your shopping bag is empty" />
-      ) : (
-        <>
-          <Label meta>Shopping as {state.session?.name || "Guest"}</Label>
-          {!state.session && (
-            <Button
-              title="Sign in"
-              onPress={() => router.push("/auth?next=checkout")}
-            />
-          )}
-          <Card>
-            <Label strong>1 · Delivery destination</Label>
-            <Row>
-              {towns.map((v: string) => (
-                <Button
-                  key={v}
-                  title={v}
-                  variant={v === town ? "primary" : "secondary"}
-                  onPress={() => {
-                    setTown(v);
-                    setArea("");
-                  }}
-                />
-              ))}
-            </Row>
-          </Card>
-          <Card>
-            <Label strong>2 · Receive your order</Label>
-            <Row>
-              <Button
-                title="Collection"
-                variant={method === "pickup" ? "primary" : "secondary"}
-                onPress={() => setMethod("pickup")}
-              />
-              <Button
-                title="Home delivery"
-                variant={method === "home" ? "primary" : "secondary"}
-                onPress={() => setMethod("home")}
-              />
-            </Row>
-            {method === "pickup" ? (
-              <>
-                <Label>{centres.find((c) => c.town === town)?.name}</Label>
-                <Label meta>
-                  {centres.find((c) => c.town === town)?.address}
-                </Label>
-                <Label meta>
-                  Bring your collection code and separate PIN when your order is
-                  ready.
-                </Label>
-              </>
-            ) : (
-              <>
-                <Field
-                  label="Recipient name"
-                  value={recipient}
-                  onChangeText={setRecipient}
-                />
-                <Field
-                  label="Demo phone number"
-                  value={phone}
-                  onChangeText={setPhone}
-                  keyboardType="phone-pad"
-                />
-                <Label strong>Supported demo service area</Label>
-                {demoAddressAreas[town].map((zone) => (
-                  <Button
-                    key={zone.id}
-                    title={zone.label}
-                    variant={area === zone.id ? "primary" : "secondary"}
-                    onPress={() => setArea(zone.id)}
-                  />
-                ))}
-                <Field
-                  label="Full demo address"
-                  value={address}
-                  onChangeText={setAddress}
-                  multiline
-                />
-              </>
-            )}
-          </Card>
-          <Card>
-            <Label strong>3 · Review your order</Label>
-            {lines.map((l: any) => (
-              <Label key={l.sku}>
-                {state.catalog.find((p) => p.id === l.id)?.name} · {l.size} /
-                {l.color} × {l.qty}
-              </Label>
-            ))}
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                gap: 8,
-              }}
-            >
-              <Label>Items</Label>
-              <Label>{money(subtotal)}</Label>
-            </View>
-            {quote.error ? (
-              <Notice message={quote.error} />
-            ) : (
-              <>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  }}
-                >
-                  <Label>Demo shipping quote</Label>
-                  <Label>{money(quote.cents)}</Label>
-                </View>
-                {quote.groups.map((g: any) => (
-                  <Label meta key={g.key}>
-                    {g.origin} → {town}: {g.distanceKm} configured km
-                  </Label>
-                ))}
-              </>
-            )}
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                gap: 8,
-              }}
-            >
-              <Label strong>Total</Label>
-              <Label strong>{money(subtotal + quote.cents)}</Label>
-            </View>
-          </Card>
-          <Label meta>
-            Pilot estimate: approximately US$0.029/km per fulfillment group. No
-            real payment is collected. Home delivery coverage remains
-            illustrative.
-          </Label>
-          {!!error && <Notice message={error} retry={() => void place()} />}
-        </>
-      )}
-    </Screen>
-  );
+    }catch(e){setError((e as Error).message);}
+  }
+  return <Screen title="Checkout" density="compact" footer={lines.length?<>
+    {review?<PriceRow label="Total" value={usdMoney(subtotal+quote.cents)} total/>:<PriceRow label="Subtotal" value={usdMoney(subtotal)}/>}
+    {!!error&&<Notice message={error}/>}
+    <Button title={busy?"Confirming…":review?"Confirm order":"Review quote"} shape="pill" disabled={busy||!ready}
+      onPress={()=>{if(review)void place();else{setError("");setReview(true);}}}/>
+    {review&&<Button title="Edit details" variant="outline" disabled={busy} onPress={()=>{setReview(false);setError("");}}/>}
+  </>:undefined}>
+    {!lines.length?<Empty title="Your shopping bag is empty"/>:<>
+      <CheckoutProgress step={review?2:1}/>
+      {invalid&&<Notice message="Review unavailable items in your bag before continuing."/>}
+      {review?<Card spacing="compact">
+        <Label strong>Delivery details</Label><Label>{recipient}</Label><Label>{phone}</Label>
+        <Label>{method==="pickup"?"Collection in "+town:address+", "+(demoAddressAreas[town]?.find(zone=>zone.id===area)?.label||area)+", "+town}</Label>
+      </Card>:<>
+        <Card spacing="compact"><Label strong>Delivery destination</Label><Row>{towns.map((value:string)=><Button key={value} title={value} selected={value===town} variant={value===town?"primary":"outline"} onPress={()=>{setTown(value);setArea("");}}/>)}</Row></Card>
+        <Card spacing="compact"><Label strong>Receive your order</Label><View style={{flexDirection:"row",gap:8}}>
+          <View style={{flex:1}}><Button title="Collection" selected={method==="pickup"} variant={method==="pickup"?"primary":"outline"} onPress={()=>setMethod("pickup")}/></View>
+          <View style={{flex:1}}><Button title="Home delivery" selected={method==="home"} variant={method==="home"?"primary":"outline"} onPress={()=>setMethod("home")}/></View>
+        </View>{method==="pickup"&&<Label>Collection in {town}</Label>}</Card>
+        <Card spacing="compact"><Label strong>Contact details</Label><Field label="Recipient name" value={recipient} onChangeText={setRecipient}/><Field label="Contact phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad"/></Card>
+        {method==="home"&&<Card spacing="compact"><Label strong>Shipping address</Label><Label meta>Area or suburb</Label><Row>{(demoAddressAreas[town]||[]).map(zone=><Button key={zone.id} title={zone.label} variant={area===zone.id?"primary":"outline"} onPress={()=>setArea(zone.id)}/>)}</Row><Field label="Street address" value={address} onChangeText={setAddress} multiline/></Card>}
+      </>}
+      <Card spacing="compact"><Label strong>Order summary</Label>
+        {lines.map((line:any)=><View key={line.sku} style={{gap:3}}><Label>{state.catalog.find(p=>p.id===line.id)?.name||"Unavailable item"}</Label><Label meta>{line.size} · {line.color} × {line.qty}</Label></View>)}
+        {quote.error?<Notice message="Shipping is unavailable for this destination."/>:<><PriceRow label="Items" value={usdMoney(subtotal)}/><PriceRow label="Shipping" value={usdMoney(quote.cents)}/>{!review&&<PriceRow label="Total" value={usdMoney(subtotal+quote.cents)} total/>}</>}
+      </Card>
+      <Label meta>Practice order. No money is collected.</Label>
+    </>}
+  </Screen>;
 }
 export { Orders } from "./customer-orders";

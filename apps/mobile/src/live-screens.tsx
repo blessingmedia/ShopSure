@@ -530,7 +530,7 @@ export function LiveCheckout() {
   if (pilotCheckout && preview) return <LivePilotCheckout preview={preview} />;
 
   return (
-    <Screen title="Checkout">
+    <Screen title="Checkout" density="compact">
       {pending && <Skeleton />}
       {!pending && !!checkout.error && (
         <Notice
@@ -555,7 +555,7 @@ export function LiveCheckout() {
             <Heading>Collection centre</Heading>
             <Label>{preview.pickup_site.name}</Label>
           </Card>
-          <Label>No order is placed and no payment is taken.</Label>
+          <Notice message="Checkout is currently unavailable."/>
         </>
       )}
       <Button

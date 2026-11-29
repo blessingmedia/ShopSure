@@ -383,10 +383,10 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
   );
   await fireEvent.changeText(screen.getByLabelText("Town"), "Gweru");
   await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
-  expect(await screen.findByText("Total US$4.50")).toBeTruthy();
-  expect(screen.getByText("Shipping US$3.25")).toBeTruthy();
+  expect(await screen.findByTestId("price-total")).toHaveTextContent("US$4.50");
+  expect(screen.getByTestId("price-shipping")).toHaveTextContent("US$3.25");
   await fireEvent.press(
-    screen.getByRole("button", { name: "Confirm pilot order" }),
+    screen.getByRole("button", { name: "Confirm order" }),
   );
   expect(
     await screen.findByText(/Order confirmation could not be checked/),
@@ -395,7 +395,7 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
   await fireEvent.press(
     screen.getByRole("button", { name: "Retry confirmation" }),
   );
-  expect(await screen.findByText("Pilot order confirmed")).toBeTruthy();
+  expect(await screen.findByText("Order confirmed")).toBeTruthy();
   expect(confirmationBodies).toHaveLength(2);
   expect(confirmationBodies[0]).toEqual(confirmationBodies[1]);
   expect(confirmationBodies[0]).toMatchObject({

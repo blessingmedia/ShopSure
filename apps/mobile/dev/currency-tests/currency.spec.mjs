@@ -148,9 +148,9 @@ test("authenticated bag, immutable ZiG history, signed expiry, uncertain retry a
   await page.getByLabel("Recipient name", { exact: true }).fill("Fixture customer");
   await page.getByLabel("Contact phone", { exact: true }).fill("+263771234567");
   await button("Review quote").click();
-  await expect(visible("Total ZiG 659.60")).toBeVisible();
+  await expect(page.getByTestId("price-total")).toContainText("ZiG 659.60");
   await snap("03-original-quote");
-  await button("Confirm pilot order").click();
+  await button("Confirm order").click();
   await expect(visible("Your quote expired. Request a new quote and review the updated total.")).toBeVisible();
   await expect(button("ZiG")).toBeEnabled();
   // Server refuses the now unavailable ZWG request, even if the client cached availability.
@@ -159,13 +159,13 @@ test("authenticated bag, immutable ZiG history, signed expiry, uncertain retry a
   await expect(visible("ZiG quotation is unavailable. Choose USD and request a fresh quote.")).toBeVisible();
   await button("USD").click();
   await button("Review quote").click();
-  await expect(visible("Total US$15.50")).toBeVisible();
+  await expect(page.getByTestId("price-total")).toContainText("US$15.50");
   await snap("04-requoted-usd");
   expect(api.calls.filter(call => call.path === "/api/checkout/pilot/confirm")).toHaveLength(1);
-  await button("Confirm pilot order").click();
+  await button("Confirm order").click();
   await expect(button("Retry confirmation")).toBeVisible();
   await button("Retry confirmation").click();
-  await expect(visible("Pilot order confirmed")).toBeVisible();
+  await expect(visible("Order confirmed")).toBeVisible();
   const confirms = api.calls.filter(call => call.path === "/api/checkout/pilot/confirm");
   expect(confirms).toHaveLength(3);
   expect(confirms[1].body).toEqual(confirms[2].body);

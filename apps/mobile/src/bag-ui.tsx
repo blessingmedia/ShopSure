@@ -5,7 +5,7 @@ import { Button, Label, Photo, useTokens } from "./ui";
 
 export function PriceRow({ label, value, total = false }: { label: string; value: string; total?: boolean }) {
   const t = useTokens();
-  return <View style={{flexDirection:"row",alignItems:"baseline",justifyContent:"space-between",gap:8,
+  return <View testID={"price-"+label.toLowerCase().replace(/[^a-z0-9]+/g,"-")} style={{flexDirection:"row",alignItems:"baseline",justifyContent:"space-between",gap:8,
     ...(total ? {borderTopWidth:1,borderColor:t.border,paddingTop:10} : {})}}>
     <Text style={{flex:1,fontSize:total?16:14,fontFamily:total?"Inter-SemiBold":"Inter-Regular",color:total?t.foreground:t.muted}}>{label}</Text>
     <Text style={{flexShrink:1,textAlign:"right",fontSize:total?20:14,fontFamily:"Inter-SemiBold",color:t.foreground}}>{value}</Text>
