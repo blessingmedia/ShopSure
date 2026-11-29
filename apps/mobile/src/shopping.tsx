@@ -28,7 +28,7 @@ import { IconAction } from "./catalog";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
 import { EmptyBag } from "./empty-bag";
 export function Bag() {
-  const { money } = useMoney();
+  const { money, moneyLines } = useMoney();
   const t = useTokens();
   const { state, mutate, busy } = useDemo(),
     [error, setError] = useState("");
@@ -74,7 +74,7 @@ export function Bag() {
               }}
             >
               <Label>Subtotal</Label>
-              <Label strong>{money(subtotalCents(lines, state.catalog))}</Label>
+              <Label strong>{moneyLines(lines.map(line => ({ unit_minor: state.catalog.find(p => p.id === line.id)?.priceCents || 0, quantity: line.qty })))}</Label>
             </View>
             <Label meta>Delivery calculated at checkout.</Label>
             <Button
@@ -125,7 +125,7 @@ export function Bag() {
                   </Pressable>
                   <Row>
                     <Label strong>
-                      {money((p?.priceCents || 0) * line.qty)}
+                      {moneyLines([{ unit_minor: p?.priceCents || 0, quantity: line.qty }])}
                     </Label>
                     <Label meta>
                       {line.qty > 1

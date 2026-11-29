@@ -50,7 +50,8 @@ export function CurrencySwitch() {
             {!state.available && <Label meta>{state.loading ? "Checking ZiG availability…" : "ZiG pricing is not available yet."}</Label>}
             {state.available && <Label meta>{state.stale ? "Last known rate. ZiG prices are estimates." : "ZiG prices are display estimates, not payment quotes."}</Label>}
             {state.available && !state.quoteAvailable && <Label meta>ZiG estimates only. New ZiG quotes are unavailable.</Label>}
-            {!!state.error && <Notice message={state.error} retry={() => void state.refresh(true)} />}
+            {!!state.error && <Notice message={state.error} />}
+            <Button title="Refresh rates" variant="outline" disabled={saving || state.loading} onPress={() => void state.refresh(true)} />
             {!!error && <Notice message={error} />}
             {state.labControls}
             <Button title="Done" variant="secondary" disabled={saving} onPress={close} />

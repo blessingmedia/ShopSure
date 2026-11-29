@@ -13,6 +13,7 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (status, body) => route.fulfill({ status, json: body });
+    if (path === "/api/exchange-rate") return json(200, { baseCurrency: "USD", displayCurrency: "ZWG", effectiveRate: null, rateVersion: null, effectiveAt: null, availability: "unavailable", sourceFresh: false, paymentAvailable: false });
     if (path === "/api/me") return json(401, { code: "unauthorized" });
     if (path === "/api/catalogue" && route.request().method() === "GET") {
       const q = url.searchParams.get("query");
