@@ -8,7 +8,7 @@ export function parseExchangeRate(value: unknown, now = Date.now()): DisplayRate
   if (!value || typeof value !== "object") throw Error("Invalid exchange rate");
   const r = value as Record<string, unknown>;
   if (r.baseCurrency !== "USD" || r.displayCurrency !== "ZWG" ||
-      !["available", "stale", "unavailable"].includes(String(r.availability)) ||
+      (typeof r.availability !== "string" || !["available", "stale", "unavailable"].includes(r.availability)) ||
       typeof r.sourceFresh !== "boolean" || typeof r.paymentAvailable !== "boolean")
     throw Error("Invalid exchange rate");
   if (r.availability === "unavailable") return null;

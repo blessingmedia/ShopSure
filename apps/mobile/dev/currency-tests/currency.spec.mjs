@@ -65,7 +65,8 @@ async function intercept(page, guest) {
       const amount = { ...preview, currency: zig ? "ZWG" : "USD", recipient: zig ? body.details : body,
         items: [{ ...line, unit_minor: unit, line_minor: unit * line.quantity }],
         subtotal_minor: unit * line.quantity, shipping_minor: shipping, total_minor: unit * line.quantity + shipping,
-        ...(zig && { rate_version: rate.rateVersion, effective_rate: rate.effectiveRate }),
+        ...(zig && { rate_version: rate.rateVersion, effective_rate: rate.effectiveRate,
+          canonical_usd: {currency:"USD", items:[{variant_id:variant,unit_minor:725,quantity:2,line_minor:1450}], subtotal_minor:1450, shipping_minor:quotes === 1 ? 0 : 100, total_minor:quotes === 1 ? 1450 : 1550} }),
         quote_id: version(100 + quotes), expires_at: Date.now() + 300000, quote_signature: String(quotes).padStart(64, "0") };
       saved.set(amount.quote_id, amount);
       return json(200, amount);
@@ -129,10 +130,19 @@ test("authenticated bag, immutable ZiG history, signed expiry, uncertain retry a
   await page.goto("/bag");
   await expect(visible("≈ ZiG 580.00")).toBeVisible();
   await snap("01-bag");
+  await page.goto("/pilot-studio");
+  await button("Manage Cotton tee").click();
+  await expect(visible("Retailer base price: US$5.00")).toBeVisible();
+  await expect(visible("US$7.25")).toBeVisible();
+  await expect(visible("≈ ZiG 290.00")).toBeVisible();
+  await snap("01b-retailer-preview");
   api.setRate(rateBody("45.48900000", 45));
   await page.goto("/orders");
   await expect(visible("ZiG 580.00")).toBeVisible();
   await snap("02-history");
+  await button("View order " + orderId.slice(0, 8)).click();
+  await expect(visible("Items ZiG 580.00")).toBeVisible();
+  await snap("02b-history-detail");
   await page.goto("/checkout");
   await expect(button("ZiG")).toBeEnabled();
   await page.getByLabel("Recipient name", { exact: true }).fill("Fixture customer");

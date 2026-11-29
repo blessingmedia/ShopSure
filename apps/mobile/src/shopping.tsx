@@ -74,7 +74,7 @@ export function Bag() {
               }}
             >
               <Label>Subtotal</Label>
-              <Label strong>{moneyLines(lines.map(line => ({ unit_minor: state.catalog.find(p => p.id === line.id)?.priceCents || 0, quantity: line.qty })))}</Label>
+              <Label strong>{moneyLines(lines.map((line: { id: string; qty: number }) => ({ unit_minor: state.catalog.find(p => p.id === line.id)?.priceCents || 0, quantity: line.qty })))}</Label>
             </View>
             <Label meta>Delivery calculated at checkout.</Label>
             <Button

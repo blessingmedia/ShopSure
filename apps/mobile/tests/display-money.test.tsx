@@ -18,4 +18,5 @@ test("invalid rates cannot cause speculative conversion", () => {
 test("bag rounds unit first and history uses recorded currency", () => {
   expect(displayLines([{unit_minor: 1, quantity: 3}], "ZWG", rate("45.489"))).toBe("≈ ZiG 1.35");
   expect(recordedMoney(12345, "ZWG")).toBe("ZiG 123.45");
+  expect(recordedMoney(Number.MAX_SAFE_INTEGER, "ZWG")).toBe("ZiG 90071992547409.91");
 });

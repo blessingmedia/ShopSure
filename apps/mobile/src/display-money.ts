@@ -8,8 +8,12 @@ export type DisplayRate = Readonly<{
   quoteAvailable?: boolean;
   paymentAvailable?: boolean;
 }>;
-export const recordedMoney = (minor: number, currency: DisplayCurrency = "USD") =>
-  (currency === "ZWG" ? "ZiG " : "US$") + (minor / 100).toFixed(2);
+export function recordedMoney(minor: number, currency: DisplayCurrency = "USD") {
+  if (!Number.isSafeInteger(minor)) return "Amount unavailable";
+  const cents = BigInt(Math.abs(minor));
+  return (currency === "ZWG" ? "ZiG " : "US$") + (minor < 0 ? "-" : "") +
+    String(cents / BigInt(100)) + "." + String(cents % BigInt(100)).padStart(2, "0");
+}
 export const usdMoney = (minor: number) => recordedMoney(minor);
 export function validDisplayRate(rate: DisplayRate | null): rate is DisplayRate {
   if (!rate || typeof rate.version !== "string" || !rate.version ||
