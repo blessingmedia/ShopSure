@@ -33,7 +33,9 @@ test("pilot checkout stays off by default in production and on in test", () => {
 test("explicit production investor config permits no-money pilot checkout", () => {
   assert.equal(pilotCheckoutEnabled(readConfig(investor)), true);
   assert.equal(
-    pilotCheckoutEnabled(readConfig({ ...investor, PILOT_CHECKOUT_ENABLED: "false" })),
+    pilotCheckoutEnabled(
+      readConfig({ ...investor, PILOT_CHECKOUT_ENABLED: "false" }),
+    ),
     false,
   );
 });
@@ -41,7 +43,10 @@ test("explicit production investor config permits no-money pilot checkout", () =
 test("investor mode rejects incomplete or unsafe production config", () => {
   const overrides = [
     ["non-production environment", { NODE_ENV: "test" }],
-    ["cleartext API origin", { BETTER_AUTH_URL: "http://api.investor.example" }],
+    [
+      "cleartext API origin",
+      { BETTER_AUTH_URL: "http://api.investor.example" },
+    ],
     ["missing staff origin", { STAFF_CONTROL_ORIGIN: undefined }],
     [
       "API origin reused for staff",

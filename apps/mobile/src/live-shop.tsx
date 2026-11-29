@@ -38,7 +38,6 @@ export type LiveLine = {
   quantity: number;
   withdrawn?: true;
   unit_minor: number;
-  withdrawn?: boolean;
 };
 export type LiveOrder = {
   id: string;

@@ -97,8 +97,9 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   expect(screen.queryByText("Bag updated.")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
   expect(await screen.findByText("Bag updated.")).toBeTruthy();
-  const footer = screen.getByRole("button", { name: "Add to bag" }).parent;
-  expect(footer).not.toBeNull();
+  const footer = screen.getByRole("button", { name: "Add to bag" }).parent
+    ?.parent?.parent;
+  expect(footer).toBeTruthy();
   expect(within(footer!).getByText("Bag updated.")).toBeTruthy();
   expect(
     within(footer!).getByRole("button", { name: "View bag" }),
@@ -390,8 +391,12 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
   );
   await fireEvent.changeText(screen.getByLabelText("Town"), "Gweru");
   await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
-  expect(await screen.findByTestId("price-total")).toHaveTextContent("US$4.50");
-  expect(screen.getByTestId("price-shipping")).toHaveTextContent("US$3.25");
+  expect(
+    within(await screen.findByTestId("price-total")).getByText("US$4.50"),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByTestId("price-shipping")).getByText("US$3.25"),
+  ).toBeTruthy();
   await fireEvent.press(
     screen.getByRole("button", { name: "Confirm order" }),
   );
@@ -404,12 +409,14 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
   await fireEvent.press(
     screen.getByRole("button", { name: "Retry confirmation" }),
   );
-  expect(await screen.findByText("Order confirmed")).toBeTruthy();
+  expect(await screen.findByText("Order reference order")).toBeTruthy();
   expect(confirmationBodies).toHaveLength(2);
   expect(confirmationBodies[0]).toEqual(confirmationBodies[1]);
   expect(confirmationBodies[0]).toMatchObject({
     quote_id: "quote",
     idempotency_key: "quote",
+    expires_at: 1,
+    quote_signature: "signature",
   });
   expect(confirmationBodies[0]).not.toHaveProperty("total_minor");
 });
@@ -453,7 +460,7 @@ it("requires another explicit confirmation after the server replaces a locked Zi
         items: [{ ...item, unit_minor: amount, line_minor: amount }],
         quote_id: "quote-" + quoted,
         rate_version: "rate-" + quoted,
-        expires_at: 123,
+        expires_at: 123 + quoted,
         quote_signature: "signature-" + quoted,
       };
       return latestQuote as never;
@@ -496,7 +503,9 @@ it("requires another explicit confirmation after the server replaces a locked Zi
   );
   await fireEvent.press(screen.getByRole("button", { name: "ZiG" }));
   await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
-  expect(await screen.findByText("ZiG 50.00")).toBeTruthy();
+  expect(
+    within(await screen.findByTestId("price-total")).getByText("ZiG 50.00"),
+  ).toBeTruthy();
   await fireEvent.press(
     screen.getByRole("button", { name: "Confirm order" }),
   );
@@ -507,17 +516,28 @@ it("requires another explicit confirmation after the server replaces a locked Zi
     screen.queryByRole("button", { name: "Confirm order" }),
   ).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
-  expect(await screen.findByText("ZiG 52.50")).toBeTruthy();
+  expect(
+    within(await screen.findByTestId("price-total")).getByText("ZiG 52.50"),
+  ).toBeTruthy();
   expect(confirmations).toHaveLength(1);
   await fireEvent.press(
     screen.getByRole("button", { name: "Confirm order" }),
   );
-  expect(await screen.findByText("Order confirmed")).toBeTruthy();
-  expect(
-    confirmations.map(
-      (body) => (body as { idempotency_key: string }).idempotency_key,
-    ),
-  ).toEqual(["quote-1", "quote-2"]);
+  expect(await screen.findByText("Order reference order")).toBeTruthy();
+  expect(confirmations).toMatchObject([
+    {
+      quote_id: "quote-1",
+      idempotency_key: "quote-1",
+      expires_at: 124,
+      quote_signature: "signature-1",
+    },
+    {
+      quote_id: "quote-2",
+      idempotency_key: "quote-2",
+      expires_at: 125,
+      quote_signature: "signature-2",
+    },
+  ]);
 });
 
 it("offers order history from an empty pilot bag after restart", async () => {
@@ -655,7 +675,7 @@ it("confirms pilot cancellation and keeps the order in history state", async () 
         ?.find(({ text }) => text === "Cancel order")
         ?.onPress?.(),
     );
-    expect(await screen.findByText("Pilot order canceled")).toBeTruthy();
+    expect(await screen.findByText("Order cancelled")).toBeTruthy();
     expect(screen.getByText("No payment was taken.")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Cancel pilot order" }),
@@ -1046,8 +1066,9 @@ it("keeps a withdrawn item removable and disables pilot checkout", async () => {
     </LiveCustomerGate>,
   );
   expect(
-    await screen.findByText("Unavailable. Remove this item to continue."),
+    await screen.findByText("This item is no longer available."),
   ).toBeTruthy();
+  expect(screen.getByText("Remove unavailable items before checking out.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Continue to checkout" })).toBeDisabled();
   expect(
     screen.getByRole("button", { name: "Increase quantity" }),

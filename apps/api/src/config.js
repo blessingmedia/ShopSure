@@ -56,7 +56,8 @@ const schema = z.object({
 export function pilotEnvironmentEnabled(config) {
   return (
     config.NODE_ENV === "test" ||
-    (config.NODE_ENV === "production" && config.INVESTOR_DEMO_ENABLED === "true")
+    (config.NODE_ENV === "production" &&
+      config.INVESTOR_DEMO_ENABLED === "true")
   );
 }
 
@@ -107,7 +108,8 @@ export function readConfig(env = process.env) {
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
   if (config.INVESTOR_DEMO_ENABLED === "true") {
-    if (!httpsOnly) throw new Error("Investor demo requires NODE_ENV=production");
+    if (!httpsOnly)
+      throw new Error("Investor demo requires NODE_ENV=production");
     const { control, operator } = config.staffOrigins;
     if (
       !env.STAFF_CONTROL_ORIGIN ||
