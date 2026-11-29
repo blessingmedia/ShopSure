@@ -730,6 +730,7 @@ function Workspace() {
           return (
             <WorkspaceSettings
               api={api}
+              exchangeRates={control && account.exchange_rates === true}
               version={version}
               roleLabel={staffRoleLabels[account.role]}
               onSignOut={signOut}

@@ -96,6 +96,7 @@ async function mockApi(page, state) {
         return account
           ? reply(200, {
               role: account,
+              ...(state.exchange && { exchange_rates: true }),
               ...(state.pilotRetailer && { pilot_retailer: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
@@ -148,6 +149,37 @@ async function mockApi(page, state) {
       if (path === "/api/staff/account/sign-out-others") {
         state.revocations = (state.revocations ?? 0) + 1;
         return reply(200, { ok: true });
+      }
+      if (path.startsWith("/api/admin/exchange-rates") && state.exchange) {
+        const exchange = state.exchange;
+        if (request.method() === "GET")
+          return state.exchangeUnavailable
+            ? reply(503, {})
+            : reply(200, exchange);
+        const input = request.postDataJSON();
+        if (path.endsWith("/refresh")) return reply(200, exchange);
+        if (input.expectedRevision !== exchange.settings.revision)
+          return reply(409, { code: "exchange_revision_changed" });
+        const effectiveRate =
+          input.mode === "manual"
+            ? input.manualRate + ".00000000"
+            : "40.00090378";
+        if (path.endsWith("/preview"))
+          return reply(200, {
+            effectiveRate,
+            exampleZwgMinor: Math.round(Number(effectiveRate) * 100),
+          });
+        state.exchangeWrites = (state.exchangeWrites ?? 0) + 1;
+        exchange.settings.mode = input.mode;
+        exchange.settings.revision = String(
+          Number(exchange.settings.revision) + 1,
+        );
+        exchange.settings.manual_rate = input.manualRate;
+        exchange.settings.override_reason = input.overrideReason;
+        exchange.rate.effectiveRate = effectiveRate;
+        if (state.loseExchangeResponse)
+          return route.abort("internetdisconnected");
+        return reply(200, exchange);
       }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
       if (path === "/api/admin/pilot-products" && state.pilotListings)
@@ -579,6 +611,110 @@ test("restores a slow authenticated deep link and navigates without mounting sig
       document: window.workspaceDocument,
     })),
   ).toEqual({ login: false, document: "original" });
+});
+
+test("Control previews exchange policy and reconciles a lost save response", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "control");
+  const state = {
+    account: "superadmin",
+    exchangeUnavailable: true,
+    profile: {
+      name: "Control Staff",
+      email: "control@example.test",
+      session: {
+        startedAt: "2026-11-19T08:00:00Z",
+        expiresAt: "2026-11-26T08:00:00Z",
+      },
+    },
+    exchange: {
+      settings: {
+        revision: "1",
+        mode: "automatic",
+        premium_percent: "51.63",
+        freshness_days: 1,
+        anomaly_percent: "20.00",
+        rbz_mid: "26.3806",
+        publication_date: "2026-11-27",
+        sync_status: "ok",
+        last_success_at: "2026-11-27T12:00:00Z",
+      },
+      rate: { effectiveRate: "40.00090378", availability: "available" },
+      history: [
+        {
+          id: "fixture",
+          effective_rate: "40.00090378",
+          mode: "automatic",
+          effective_at: "2026-11-27T12:00:00Z",
+          publication_date: "2026-11-27",
+        },
+      ],
+    },
+  };
+  await mockApi(page, state);
+  await page.goto("/settings");
+  const rates = page.getByRole("region", {
+    name: "Exchange rates",
+    exact: true,
+  });
+  await expect(rates.getByRole("alert")).toBeVisible();
+  state.exchangeUnavailable = false;
+  await rates.getByRole("button", { name: "Retry" }).click();
+  await expect(rates.getByText("USD 1.00 = ZiG 40.00")).toBeVisible();
+  const auto = rates.getByRole("switch", {
+    name: "Set exchange rate automatically",
+  });
+  await expect(auto).toBeChecked();
+  await auto.click();
+  await rates.getByLabel("Manual ZiG per USD").fill("42");
+  await rates.getByLabel("Override reason").fill("Isolated commercial review");
+  await rates.getByRole("button", { name: "Save changes" }).click();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation.getByText(/USD 1.00 = ZiG 42.00/)).toBeVisible();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  expect(state.exchangeWrites).toBeUndefined();
+  await rates.getByRole("button", { name: "Save changes" }).click();
+  state.loseExchangeResponse = true;
+  await confirmation.getByRole("button", { name: "Confirm changes" }).click();
+  await expect(rates.getByRole("alert")).toContainText("outcome is unknown");
+  await expect(
+    rates.getByRole("button", { name: "Save changes" }),
+  ).toBeDisabled();
+  await rates.getByRole("button", { name: "Reload current values" }).click();
+  await expect(rates.getByText("USD 1.00 = ZiG 42.00")).toBeVisible();
+  await expect(auto).not.toBeChecked();
+  expect(state.exchangeWrites).toBe(1);
+  state.loseExchangeResponse = false;
+  await auto.click();
+  await rates.getByRole("button", { name: "Save changes" }).click();
+  await expect(confirmation.getByText(/USD 1.00 = ZiG 40.00/)).toBeVisible();
+  await confirmation.getByRole("button", { name: "Confirm changes" }).click();
+  await expect(
+    rates.getByText("Exchange-rate settings updated."),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    rates.getByRole("heading", { name: "Exchange-rate history" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(audit.violations.map(({ id }) => id)).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await rates
+      .getByRole("heading", { name: "Exchange rates", exact: true })
+      .scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: ".local-demo/control-exchange-rates-mobile.png",
+      animations: "disabled",
+    });
+  }
 });
 
 test("settings saves a profile, controls real session actions and keeps appearance after reload", async ({

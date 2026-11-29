@@ -8,7 +8,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
 const missing = "Not instrumented";
 
 export function SystemHealth({ data }) {
-  const { database, pool, requests, search } = data;
+  const { database, pool, requests, search, exchangeRates } = data;
   return (
     <div className="grid gap-4">
       <HealthGroup
@@ -69,6 +69,17 @@ export function SystemHealth({ data }) {
           ],
         ]}
       />
+      {exchangeRates && (
+        <HealthGroup
+          title="Exchange rates"
+          items={[
+            ["RBZ synchronization", exchangeRates.sync_status],
+            ["Source issue", exchangeRates.sync_error ?? "None"],
+            ["ZiG rate availability", exchangeRates.availability],
+            ["Official publication", exchangeRates.publication_date],
+          ]}
+        />
+      )}
       <HealthGroup
         title="Catalogue search"
         items={[
