@@ -8,7 +8,6 @@ import {
   View,
   Pressable,
   Text,
-  useWindowDimensions,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -26,9 +25,7 @@ import {
   Screen,
   Label,
   Button,
-  Field,
   Row,
-  Photo,
   Notice,
   Empty,
   useMoney,
@@ -38,13 +35,12 @@ import { ZoomPhoto } from "../../src/zoom";
 import { IconAction } from "../../src/catalog";
 import { canShop, customerAction } from "../../src/customer-access";
 import { eligibleForPreview } from "../../src/try-on-service";
-import { useReducedMotion } from "../../src/motion";
+import { DetailGallery, ProductDescription } from "../../src/product-presentation";
 export default function Page() {
   return apiOrigin ? <LiveProductDetail /> : <ProductDetail />;
 }
 function ProductDetail() {
   const { money } = useMoney();
-  const gallery = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const saving = useRef(false);
   const retry = useRef<(() => void) | undefined>(undefined);
   const [unit, setUnit] = useState<"cm" | "in">("cm");
@@ -77,9 +73,7 @@ function ProductDetail() {
     [guide, setGuide] = useState(false),
     [zoom, setZoom] = useState<string | null>(null),
     [added, setAdded] = useState(false);
-  const [page, setPage] = useState(0);
-  const { width: windowWidth } = useWindowDimensions();
-  const reduced = useReducedMotion();
+  const [galleryRevision, setGalleryRevision] = useState(0);
   const t = useTokens();
   if (!p || !state)
     return (
@@ -88,12 +82,11 @@ function ProductDetail() {
       </Screen>
     );
   const selected = p.variants.find((v) => v.size === size && v.color === color);
-  const retailerName =
-    state.stores[p.sellerId]?.name || p.seller || "ShopSure retailer";
   const colorPhotos = p.colorImages?.[color];
   const photos: string[] = colorPhotos?.length ? colorPhotos : p.gallery;
-  const galleryWidth = windowWidth - 32 - (photos.length > 1 ? 64 : 0);
-  const imageHeight = Math.min(280, galleryWidth * 1.05);
+  const count = basket(state).reduce((sum: number, line: {qty:number}) => sum + line.qty, 0);
+  const available = p.variants.some(v => v.stock > 0 && !v.stockHold);
+  const description = [p.description, p.material, p.care].filter(value => value && !/\bdemo\b|\billustrative\b/i.test(value)).join("\n\n");
   const saved = (state.wishlists[owner(state)] || []).includes(p.id);
   const measurement = (value: string) =>
     unit === "in" && /\b(cm|mm)\b/.test(value)
@@ -179,6 +172,7 @@ function ProductDetail() {
           <IconAction
             name="bag-handle-outline"
             label="Open bag"
+            badgeCount={count}
             onPress={() => router.push("/(tabs)/bag")}
           />
         </View>
@@ -203,84 +197,7 @@ function ProductDetail() {
         </View>
       }
     >
-      <View style={{ flexDirection: "row", height: imageHeight, gap: 8 }}>
-        <View style={{ width: galleryWidth, height: imageHeight }}>
-          <ScrollView
-            ref={gallery}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={(e) =>
-              setPage(Math.round(e.nativeEvent.contentOffset.x / galleryWidth))
-            }
-          >
-            {photos.map((name: string, i: number) => (
-              <Pressable
-                key={`${name}-${i}`}
-                accessibilityRole="button"
-                accessibilityLabel="Zoom product photograph"
-                onPress={() => setZoom(name)}
-                style={{ width: galleryWidth }}
-              >
-                <Photo
-                  name={name}
-                  height={imageHeight}
-                  fit="contain"
-                  label={`${p.name}, photograph ${i + 1}`}
-                />
-              </Pressable>
-            ))}
-          </ScrollView>
-          <View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              right: 8,
-              bottom: 8,
-              borderRadius: 12,
-              paddingHorizontal: 8,
-              paddingVertical: 4,
-              backgroundColor: t.card,
-            }}
-          >
-            <Label meta>
-              {page + 1} / {photos.length}
-            </Label>
-          </View>
-        </View>
-        {photos.length > 1 && (
-          <ScrollView
-            style={{ width: 56, flexGrow: 0 }}
-            contentContainerStyle={{ gap: 8 }}
-            showsVerticalScrollIndicator={false}
-          >
-            {photos.map((name, index) => (
-              <Pressable
-                key={`${name}-${index}`}
-                accessibilityRole="button"
-                accessibilityLabel={`View photograph ${index + 1}`}
-                accessibilityState={{ selected: page === index }}
-                onPress={() => {
-                  setPage(index);
-                  gallery.current?.scrollTo({
-                    x: index * galleryWidth,
-                    animated: !reduced,
-                  });
-                }}
-                style={{
-                  width: 56,
-                  padding: 2,
-                  borderWidth: 2,
-                  borderRadius: 12,
-                  borderColor: page === index ? t.primary : t.border,
-                }}
-              >
-                <Photo name={name} height={56} fit="contain" />
-              </Pressable>
-            ))}
-          </ScrollView>
-        )}
-      </View>
+      <DetailGallery key={p.id + "-" + galleryRevision} photos={photos} name={p.name} available={selected ? selected.stock > 0 && !selected.stockHold : available} onZoom={setZoom} />
       <View style={{ gap: 8 }}>
         <Text
           accessibilityRole="header"
@@ -293,20 +210,7 @@ function ProductDetail() {
         >
           {p.name}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Visit ${retailerName}`}
-          onPress={() =>
-            router.push({
-              pathname: "/store",
-              params: { sellerId: p.sellerId },
-            })
-          }
-          style={{ minHeight: 44, justifyContent: "center" }}
-        >
-          <Label meta>{retailerName} →</Label>
-        </Pressable>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <Text
             style={{
               fontSize: 22,
@@ -351,21 +255,18 @@ function ProductDetail() {
           )}
         </View>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
         <View
           style={{
-            width: Math.min(
-              140,
-              Math.max(90, p.colors.length * 44 + (p.colors.length - 1) * 4),
-            ),
+            width: p.colors.length === 1 ? 80 : "36%", minWidth: 0,
             gap: 8,
           }}
         >
           <View style={{ minHeight: 44, gap: 2 }}>
             <Label strong>Color</Label>
-            <Label meta>{color || "Choose"}</Label>
+            <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{color || "Choose"}</Text>
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{flexGrow:0}} contentContainerStyle={{gap:4,paddingVertical:2}}>
             {p.colors.map((value) => (
               <Pressable
                 key={value.name}
@@ -374,8 +275,8 @@ function ProductDetail() {
                 accessibilityState={{ selected: value.name === color }}
                 onPress={() => {
                   setColor(value.name);
-                  setPage(0);
-                  gallery.current?.scrollTo({ x: 0, animated: false });
+                  setGalleryRevision(value => value + 1);
+                  if (!p.variants.some(v => v.color === value.name && v.size === size && v.stock > 0 && !v.stockHold)) setSize("");
                   setAdded(false);
                   setError("");
                 }}
@@ -421,9 +322,9 @@ function ProductDetail() {
                 )}
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         </View>
-        <View style={{ flex: 1, minWidth: 180, gap: 8 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
           <View
             style={{
               flexDirection: "row",
@@ -432,9 +333,9 @@ function ProductDetail() {
               gap: 8,
             }}
           >
-            <View style={{ minHeight: 44, gap: 2 }}>
+            <View style={{ minHeight: 44, gap: 2, flex: 1, minWidth: 0 }}>
               <Label strong>Size</Label>
-              <Label meta>{size || "Required"}</Label>
+              <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{size || "Required"}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -464,7 +365,7 @@ function ProductDetail() {
               </Text>
             </Pressable>
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{flexGrow:0}} contentContainerStyle={{gap:4,paddingVertical:2}}>
             {p.sizes.map((value) => {
               const available = p.variants.some(
                 (variant) =>
@@ -516,7 +417,7 @@ function ProductDetail() {
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         </View>
       </View>
       {!!selected && (
@@ -556,36 +457,13 @@ function ProductDetail() {
           </Text>
         </Pressable>
       )}
+      <ProductDescription key={p.id} text={description || (p.origin ? "Ships from " + p.origin + "." : "")} />
       {eligibleForPreview(p) && (
-        <View style={{ gap: 8, alignItems: "flex-start" }}>
-          <Button
-            title="Try It On Me"
-            variant="secondary"
-            shape="pill"
-            icon="body-outline"
-            onPress={() =>
-              customerAction(state, {
-                next: "try-on",
-                productId: p.id,
-                size,
-                color,
-                edit,
-              })
-            }
-          />
-          <Label meta>Local demo style-board preview · no AI fitting.</Label>
+        <View style={{ alignItems: "flex-start" }}>
+          <Button title="Try It On Me" variant="secondary" shape="pill" icon="body-outline"
+            onPress={() => customerAction(state, {next:"try-on",productId:p.id,size,color,edit})} />
         </View>
       )}
-      <View style={{ gap: 12 }}>
-        <Label strong>Product details</Label>
-        <Label>{p.description}</Label>
-        {!!p.material && <Label meta>{p.material}</Label>}
-        {!!p.care && <Label meta>{p.care}</Label>}
-        <Label meta>
-          Ships from {p.origin}. Delivery is quoted at checkout using configured
-          pilot road distances. Demo purchase only.
-        </Label>
-      </View>
       <Modal
         visible={guide}
         animationType="none"
@@ -616,8 +494,7 @@ function ProductDetail() {
           {p.measurements && <Label>{measurement(p.measurements)}</Label>}
           {!p.sizeChart?.length && !p.measurements && (
             <Label>
-              No product measurements have been supplied. Ask the retailer
-              before choosing.
+              No product measurements have been supplied.
             </Label>
           )}
           <Button title="Done" onPress={() => setGuide(false)} />

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, Text, View, ScrollView } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { DetailGallery } from "./product-presentation";
+import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
 import { EmptyBag } from "./empty-bag";
 import { apiOrigin, liveRequest } from "./live-api";
@@ -62,26 +64,10 @@ function ProductPhoto({ product }: { product: LiveProduct }) {
   );
 }
 
-function ProductGallery({ product }: { product: LiveProduct }) {
-  const [index, setIndex] = useState(0);
-  const keys = product.photo_keys;
-  if (!keys || keys.length < 2) return <ProductPhoto product={product} />;
-  const current = index % keys.length;
-  return (
-    <>
-      <ProductPhoto product={{ ...product, image_key: keys[current] }} />
-      <Row>
-        <Label meta>
-          Photo {current + 1} of {keys.length}
-        </Label>
-        <Button
-          title="Next photo"
-          variant="secondary"
-          onPress={() => setIndex((value) => (value + 1) % keys.length)}
-        />
-      </Row>
-    </>
-  );
+function ProductGallery({ product, available }: { product: LiveProduct; available: boolean }) {
+  const keys = product.photo_keys?.length ? product.photo_keys : product.image_key ? [product.image_key] : [];
+  const photos = apiOrigin ? keys.map(key => new URL("/media/" + encodeURIComponent(key) + "/thumb", apiOrigin).href) : [];
+  return <DetailGallery photos={photos} name={product.name} available={available} />;
 }
 
 const CatalogueTile = React.memo(function CatalogueTile({
@@ -306,6 +292,7 @@ export function LiveProductDetail() {
   }>();
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState("");
+  const [chosenColour, setChosenColour] = useState("");
   const [submittedProduct, setSubmittedProduct] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
@@ -348,6 +335,12 @@ export function LiveProductDetail() {
   const read = result?.id === id ? result : undefined;
   const product = read && !read.error ? read.product : cached;
   const variant = product?.variants.find((option) => option.id === selected);
+  const t = useTokens();
+  const colourOf = (v: LiveProduct["variants"][number]) => v.colour ?? v.color ?? "";
+  const colours = [...new Set((product?.variants ?? []).map(colourOf).filter(Boolean))];
+  const colour = chosenColour && colours.includes(chosenColour) ? chosenColour : colours.length === 1 ? colours[0] : "";
+  const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
+  const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
     shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
   const showBagConfirmation =
@@ -355,11 +348,20 @@ export function LiveProductDetail() {
   return (
     <Screen
       title={product?.name ?? "Product details"}
+      density="compact"
+      header={<View style={{flexDirection:"row",alignItems:"center",paddingHorizontal:12,gap:8}}>
+        <IconAction name="arrow-back" label="Go back" onPress={()=>router.canGoBack()?router.back():router.replace("/(tabs)")} />
+        <BrandLogo contentFit="contain" style={{width:112,height:36}} />
+        <View style={{flex:1}} />
+        <IconAction name="bag-handle-outline" label="Open bag" badgeCount={count} onPress={()=>router.push("/(tabs)/bag")} />
+      </View>}
       footer={
         product && (
           <>
             {!shop.guest && <BagNotice showStatus={showBagConfirmation} />}
+            <View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{flex:1}}>
             <Button
+              shape="pill" icon="bag-handle-outline"
               title={shop.busy ? "Updating bag..." : "Add to bag"}
               disabled={
                 !read?.product ||
@@ -378,6 +380,7 @@ export function LiveProductDetail() {
                 void shop.changeBag(selected, quantity + 1);
               }}
             />
+            </View>{shop.guest && <IconAction name="heart-outline" label="Save to wishlist" onPress={()=>shop.openSignIn("Sign in to save your favourite styles.")} />}</View>
             {showBagConfirmation && (
               <Button
                 title="View bag"
@@ -405,37 +408,32 @@ export function LiveProductDetail() {
       )}
       {product && (
         <>
-          <ProductGallery key={product.id} product={product} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={{ flex: 1 }}><Heading>{product.name}</Heading></View>
-            {shop.guest && <IconAction name="heart-outline" label="Save to wishlist" onPress={() => shop.openSignIn("Sign in to save your favourite styles.")} />}
+          <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} />
+          <Heading>{product.name}</Heading>
+          <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
+          <CurrencyNote />
+          <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
+            {colours.length > 0 && <View style={{width:"36%",minWidth:0,gap:6}}>
+              <Label strong>Color</Label>
+              <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{colour || "Choose"}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{gap:4}}>
+                {colours.map(value=><Button key={value} title={value} selected={colour===value} variant={colour===value?"primary":"outline"}
+                  onPress={()=>{setChosenColour(value);setSelected("");}} />)}
+              </ScrollView>
+            </View>}
+            <View style={{flex:1,minWidth:0,gap:6}}>
+              <Label strong>Size</Label>
+              <Label meta>{variant?.size ?? (variant ? "One size" : "Required")}</Label>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{gap:4}}>
+                {sizes.map(size=>{
+                  const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || colourOf(v)===colour) && v.inStock);
+                  return <Button key={size} title={size} selected={!!match && selected===match.id}
+                    variant={match && selected===match.id?"primary":"outline"} disabled={!match || shop.busy} onPress={()=>{if(match)setSelected(match.id);}} />;
+                })}
+              </ScrollView>
+            </View>
           </View>
-          {shop.guest && <Button title="Try it on" variant="outline" onPress={() => shop.openSignIn("Sign in to explore try-on when available.")} />}
-          <Label strong>{money(product.price_minor)}</Label>
-          <Row><CurrencySwitch /><CurrencyNote /></Row>
-          <Label strong>
-            {product.variants.some((option) => option.colour || option.color)
-              ? "Choose a size and colour"
-              : "Choose a size"}
-          </Label>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {product.variants.map((option) => (
-              <Button
-                key={option.id}
-                title={[
-                  option.size ?? "One size",
-                  option.colour ?? option.color,
-                  !option.inStock && "Out of stock",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                selected={selected === option.id}
-                variant={selected === option.id ? "primary" : "secondary"}
-                disabled={!option.inStock || shop.busy}
-                onPress={() => setSelected(option.id)}
-              />
-            ))}
-          </View>
+
         </>
       )}
     </Screen>

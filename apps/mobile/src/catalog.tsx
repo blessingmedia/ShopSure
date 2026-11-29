@@ -35,6 +35,7 @@ import {
 import { assets } from "./assets";
 import { canShop, customerAction, CustomerAccess } from "./customer-access";
 import { CurrencyNote, CurrencySwitch } from "./currency";
+import { BagBadge } from "./bag-badge";
 import { QuickAdd } from "./quick-add";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -82,17 +83,20 @@ export function IconAction({
   label,
   onPress,
   selected = false,
+  badgeCount = 0,
 }: {
   name: IconName;
   label: string;
   onPress: () => void;
   selected?: boolean;
+  badgeCount?: number;
 }) {
   const t = useTokens();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={badgeCount > 0 ? badgeCount + " items in bag" : undefined}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -112,6 +116,7 @@ export function IconAction({
           selected ? (name === "heart" ? t.wishlist : t.primary) : t.foreground
         }
       />
+      <BagBadge count={badgeCount} />
     </Pressable>
   );
 }
