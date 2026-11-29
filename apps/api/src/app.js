@@ -34,7 +34,7 @@ import {
 } from "./identity.js";
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
-import { pilotCheckoutEnabled } from "./config.js";
+import { pilotCheckoutEnabled, pilotEnvironmentEnabled } from "./config.js";
 import {
   advancePilotFulfilment,
   listPilotCentres,
@@ -196,7 +196,7 @@ export function createApp({
     Boolean(fetcher);
   const pilotCheckout = pilotCheckoutEnabled(config);
   const pilotRetailer =
-    config.NODE_ENV === "test" && config.PILOT_RETAILER_ENABLED === "true";
+    pilotEnvironmentEnabled(config) && config.PILOT_RETAILER_ENABLED === "true";
   const pilotCatalogue =
     pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
   const sandbox = () => {

@@ -25,6 +25,7 @@ const schema = z.object({
   AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
   AUTH_TRUSTED_PROXIES: z.string().default(""),
   PAYNOW_MODE: z.enum(["disabled", "sandbox"]).default("disabled"),
+  INVESTOR_DEMO_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -39,9 +40,17 @@ const schema = z.object({
   APPLE_CLIENT_SECRET: z.string().min(1).optional(),
 });
 
+export function pilotEnvironmentEnabled(config) {
+  return (
+    config.NODE_ENV === "test" ||
+    (config.NODE_ENV === "production" &&
+      config.INVESTOR_DEMO_ENABLED === "true")
+  );
+}
+
 export function pilotCheckoutEnabled(config) {
   return (
-    config.NODE_ENV === "test" &&
+    pilotEnvironmentEnabled(config) &&
     config.PAYNOW_MODE === "disabled" &&
     config.PILOT_CHECKOUT_ENABLED === "true"
   );
@@ -85,6 +94,40 @@ export function readConfig(env = process.env) {
   };
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
+  if (config.INVESTOR_DEMO_ENABLED === "true") {
+    if (!httpsOnly)
+      throw new Error("Investor demo requires NODE_ENV=production");
+    const { control, operator } = config.staffOrigins;
+    if (
+      !env.STAFF_CONTROL_ORIGIN ||
+      !env.STAFF_OPERATOR_ORIGIN ||
+      control === config.BETTER_AUTH_URL ||
+      operator === config.BETTER_AUTH_URL ||
+      ![control, operator, "shopsure://"].every((origin) =>
+        config.origins.includes(origin),
+      )
+    ) {
+      throw new Error(
+        "Investor demo requires explicit, distinct API and staff origins and allows both staff origins and shopsure:// in TRUSTED_ORIGINS",
+      );
+    }
+    if (
+      !config.TURNSTILE_SECRET_KEY ||
+      /^[123]x0{31}AA$/.test(config.TURNSTILE_SECRET_KEY)
+    ) {
+      throw new Error("Investor demo requires a production Turnstile secret");
+    }
+    if (
+      config.PAYNOW_MODE !== "disabled" ||
+      config.AUTH_ALLOW_SIGNUP !== "false" ||
+      config.AUTH_GOOGLE_ENABLED !== "false" ||
+      config.AUTH_APPLE_ENABLED !== "false"
+    ) {
+      throw new Error(
+        "Investor demo requires payments, signup and social login disabled",
+      );
+    }
+  }
   config.proxyIps = config.AUTH_TRUSTED_PROXIES.split(",")
     .map((ip) => ip.trim())
     .filter(Boolean);

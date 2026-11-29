@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { pilotCheckoutEnabled, readConfig } from "../src/config.js";
+
+const base = {
+  NODE_ENV: "production",
+  DATABASE_URL: "postgres://fixture:fixture@localhost/fixture",
+  BETTER_AUTH_URL: "https://api.investor.example",
+  BETTER_AUTH_SECRET: "synthetic-config-secret-for-testing-only",
+  PILOT_CHECKOUT_ENABLED: "true",
+};
+
+const investor = {
+  ...base,
+  INVESTOR_DEMO_ENABLED: "true",
+  STAFF_CONTROL_ORIGIN: "https://control.investor.example",
+  STAFF_OPERATOR_ORIGIN: "https://operator.investor.example",
+  TRUSTED_ORIGINS:
+    "https://control.investor.example,https://operator.investor.example,shopsure://",
+  TURNSTILE_SECRET_KEY: "synthetic-non-dummy-turnstile-key",
+};
+
+test("pilot checkout stays off by default in production and on in test", () => {
+  const production = readConfig(base);
+  assert.equal(production.INVESTOR_DEMO_ENABLED, "false");
+  assert.equal(pilotCheckoutEnabled(production), false);
+  assert.equal(
+    pilotCheckoutEnabled(readConfig({ ...base, NODE_ENV: "test" })),
+    true,
+  );
+});
+
+test("explicit production investor config permits no-money pilot checkout", () => {
+  assert.equal(pilotCheckoutEnabled(readConfig(investor)), true);
+  assert.equal(
+    pilotCheckoutEnabled(
+      readConfig({ ...investor, PILOT_CHECKOUT_ENABLED: "false" }),
+    ),
+    false,
+  );
+});
+
+test("investor mode rejects incomplete or unsafe production config", () => {
+  const overrides = [
+    ["non-production environment", { NODE_ENV: "test" }],
+    [
+      "cleartext API origin",
+      { BETTER_AUTH_URL: "http://api.investor.example" },
+    ],
+    ["missing staff origin", { STAFF_CONTROL_ORIGIN: undefined }],
+    [
+      "API origin reused for staff",
+      { BETTER_AUTH_URL: investor.STAFF_CONTROL_ORIGIN },
+    ],
+    ["staff origin missing from allowlist", { TRUSTED_ORIGINS: "shopsure://" }],
+    [
+      "native origin missing from allowlist",
+      {
+        TRUSTED_ORIGINS: `${investor.STAFF_OPERATOR_ORIGIN},${investor.STAFF_CONTROL_ORIGIN}`,
+      },
+    ],
+    ["missing Turnstile secret", { TURNSTILE_SECRET_KEY: undefined }],
+    [
+      "dummy Turnstile secret",
+      { TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA" },
+    ],
+    [
+      "payment sandbox enabled",
+      {
+        PAYNOW_MODE: "sandbox",
+        PAYNOW_INTEGRATION_ID: "1",
+        PAYNOW_INTEGRATION_KEY: "fixture",
+        PAYNOW_TEST_EMAIL: "fixture@example.com",
+      },
+    ],
+    ["signup enabled", { AUTH_ALLOW_SIGNUP: "true" }],
+    [
+      "Google sign-in enabled",
+      {
+        AUTH_GOOGLE_ENABLED: "true",
+        GOOGLE_CLIENT_ID: "fixture",
+        GOOGLE_CLIENT_SECRET: "fixture",
+      },
+    ],
+    [
+      "Apple sign-in enabled",
+      {
+        AUTH_APPLE_ENABLED: "true",
+        APPLE_CLIENT_ID: "fixture",
+        APPLE_CLIENT_SECRET: "fixture",
+      },
+    ],
+  ];
+
+  for (const [reason, values] of overrides) {
+    assert.throws(() => readConfig({ ...investor, ...values }), Error, reason);
+  }
+});
