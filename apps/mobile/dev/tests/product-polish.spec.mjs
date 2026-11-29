@@ -46,11 +46,11 @@ for (const theme of ["light","dark"]) {
       await expect(page.getByRole("button",{name:"Continue with Google"})).toBeDisabled();
       await expect(page.getByText("Social sign-in is not available in this build.",{exact:true})).toHaveCount(0);
       const password=page.getByLabel("Password",{exact:true});
-      await expect(password).toHaveAttribute("type","password");
+      await expect(password).toHaveJSProperty("type","password");
       await button("Show password").click();
-      await expect(password).toHaveAttribute("type","text");
+      await expect(password).toHaveJSProperty("type","text");
       await button("Hide password").click();
-      await expect(password).toHaveAttribute("type","password");
+      await expect(password).toHaveJSProperty("type","password");
       await snap("04-auth");
       expect(errors).toEqual([]);
     });
