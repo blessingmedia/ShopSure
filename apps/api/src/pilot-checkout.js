@@ -217,7 +217,11 @@ export function pilotOrders(pool, customerId, id = null) {
               p.method, snapshot->'items' as items,
               snapshot->'subtotal_minor' as subtotal_minor,
               snapshot->'shipping_minor' as shipping_minor,
-              snapshot->'total_minor' as total_minor
+              snapshot->'total_minor' as total_minor,
+              coalesce(snapshot->>'currency','USD') as currency,
+              snapshot->>'rate_version' as rate_version,
+              snapshot->>'effective_rate' as effective_rate,
+              snapshot->'canonical_usd' as canonical_usd
        from shopsure.pilot_orders o left join shopsure.pilot_pickups p on p.id=o.id
        where o.customer_id=$1 and ($2::uuid is null or o.id=$2)
        order by o.created_at desc, o.id desc limit 100`,

@@ -575,15 +575,22 @@ export function createApp({
         ),
       );
     });
+    const fallbackQuoteInput = z.union([
+      pilotDetails,
+      z.strictObject({ currency: z.literal("ZWG"), details: pilotDetails }),
+    ]);
     app.post("/api/checkout/pilot/quote", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer"]);
+      const input = await json(c, fallbackQuoteInput);
+      if ("currency" in input)
+        throw new HttpError(409, "pilot_zwg_unavailable");
       return c.json(
         await quotePilotCheckout(
           pool,
           config.BETTER_AUTH_SECRET,
           actor.userId,
-          await json(c, pilotDetails),
+          input,
         ),
       );
     });
