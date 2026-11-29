@@ -56,7 +56,7 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await expect(tab("Trends")).toHaveCount(0);
   await expect(tab("Shop")).toBeVisible();
   await button("Search products").click();
-  await page.getByLabel("Search products", { exact: true }).fill("Cotton");
+  await page.getByRole("textbox", { name: "Search products", exact: true }).fill("Cotton");
   await expect(visible("Cotton tee")).toBeVisible();
   await page.getByRole("button", { name: /Cotton tee, US\$7.25/ }).filter({ visible: true }).first().click();
   await button("Emerald").click();
@@ -69,11 +69,11 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
       await expect(page.getByText("Social sign-in is not available in this build.",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Continue with Apple"})).toBeDisabled();
   const password = page.getByLabel("Password", { exact: true });
-  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toHaveJSProperty("type", "password");
   await button("Show password").click();
-  await expect(password).toHaveAttribute("type", "text");
+  await expect(password).toHaveJSProperty("type", "text");
   await button("Hide password").click();
-  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toHaveJSProperty("type", "password");
   await snap("sign-in");
   await button("Keep browsing").click();
   await button("M").click();
