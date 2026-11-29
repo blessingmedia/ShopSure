@@ -26,7 +26,7 @@ const cases = [
   ["Try on", /Demo style board/],
   ["Studio", /Your store, at a glance/],
   ["Listing", /Create product/],
-  ["Store settings", /Store settings/],
+  ["Store settings", /Storefront details/],
   ["Collections", /Collections/],
   ["Courier workspace", /Courier|On duty/],
   ["Collect workspace", /Collect/],

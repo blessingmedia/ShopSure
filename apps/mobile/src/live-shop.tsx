@@ -457,7 +457,7 @@ export function LiveCustomerGate({
       setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
       setProfileEdit(profile_edit === true);
-      if (role === "customer") setPhase("customer");
+      if (role === "customer") { setSignInReason(null); setPhase("customer"); }
       else if (
         pilot_fulfilment === true &&
         staffWorkspace &&

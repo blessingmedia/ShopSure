@@ -445,7 +445,7 @@ export function StoreSettings() {
         ) : undefined
       }
     >
-      {error && (
+      {!!error && (
         <Notice
           message={error}
           retry={() =>
@@ -453,7 +453,7 @@ export function StoreSettings() {
           }
         />
       )}
-      {notice && (
+      {!!notice && (
         <View accessibilityLiveRegion="polite">
           <Label strong>{notice}</Label>
         </View>
@@ -811,8 +811,8 @@ export function StudioCollectionEditor() {
         Select your products. Draft and archived items stay hidden from
         shoppers.
       </Label>
-      {error && <Notice message={error} retry={() => void save()} />}
-      {notice && (
+      {!!error && <Notice message={error} retry={() => void save()} />}
+      {!!notice && (
         <View accessibilityLiveRegion="polite">
           <Label strong>{notice}</Label>
         </View>

@@ -153,7 +153,7 @@ export function CourierWorkspace() {
       footerVariant="navigation"
       footer={<CourierNavigation tab={tab} onSelect={selectTab} />}
     >
-      {error && (
+      {!!error && (
         <Notice
           message={error}
           retry={() => {
@@ -345,7 +345,7 @@ export function CourierWorkspace() {
             <>
               {task.currentStatus === "IN_TRANSIT" && (
                 <Card>
-                  {task.parcelId &&
+                  {!!task.parcelId &&
                     check("seal", "Parcel identifier and seal match")}
                   {check(
                     "count",
@@ -451,7 +451,7 @@ export function CourierWorkspace() {
               Describe the problem. It is saved locally for this assignment; no
               support message is sent.
             </Label>
-            {notice && (
+            {!!notice && (
               <View accessibilityLiveRegion="polite">
                 <Label strong>{notice}</Label>
               </View>

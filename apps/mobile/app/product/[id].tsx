@@ -317,7 +317,7 @@ function ProductDetail() {
           >
             {money(p.priceCents)}
           </Text>
-          {p.originalCents && (
+          {!!p.originalCents && (
             <Text
               style={{
                 fontSize: 14,
@@ -519,14 +519,14 @@ function ProductDetail() {
           </View>
         </View>
       </View>
-      {selected && (
+      {!!selected && (
         <Label meta>
           {selected.stockHold || selected.stock < 1
             ? "This option is unavailable"
             : `${selected.stock} available in this variant`}
         </Label>
       )}
-      {error && <Notice message={error} retry={retry.current} />}
+      {!!error && <Notice message={error} retry={retry.current} />}
       {added && (
         <Pressable
           accessibilityRole="button"
@@ -579,8 +579,8 @@ function ProductDetail() {
       <View style={{ gap: 12 }}>
         <Label strong>Product details</Label>
         <Label>{p.description}</Label>
-        {p.material && <Label meta>{p.material}</Label>}
-        {p.care && <Label meta>{p.care}</Label>}
+        {!!p.material && <Label meta>{p.material}</Label>}
+        {!!p.care && <Label meta>{p.care}</Label>}
         <Label meta>
           Ships from {p.origin}. Delivery is quoted at checkout using configured
           pilot road distances. Demo purchase only.
@@ -639,7 +639,7 @@ function ProductDetail() {
                 onPress={() => setZoom(null)}
               />
             </View>
-            {zoom && <ZoomPhoto name={zoom} />}
+            {!!zoom && <ZoomPhoto name={zoom} />}
           </SafeAreaView>
         </GestureHandlerRootView>
       </Modal>

@@ -901,7 +901,7 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
     return (
       <>
         <Text>{shop.bag.value?.[0]?.name}</Text>
-        <Button title="Sign out" onPress={() => void shop.signOut()} />
+        {shop.guest ? <Button title="Open sign in" onPress={() => shop.openSignIn()} /> : <Button title="Sign out" onPress={() => void shop.signOut()} />}
       </>
     );
   }
@@ -913,6 +913,7 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
   expect(await screen.findByText("first customer's item")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
   expect(screen.queryByText("first customer's item")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
   await fireEvent.changeText(
     screen.getByLabelText("Email"),
     "test@example.com",
@@ -924,4 +925,36 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
   await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText("second customer's item")).toBeTruthy();
   expect(screen.queryByText("first customer's item")).toBeNull();
+});
+
+it("renders the public catalogue for guests without reading or writing the account bag", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path.startsWith("/api/catalogue")) return [{
+      id: "public-product", name: "Published guest style", price_minor: 725,
+      image_key: null, variants: [{ id: "variant", size: "M", inStock: true }],
+    }] as never;
+    throw Error("Unexpected protected request: " + path);
+  });
+  function GuestProbe() {
+    const shop = useLiveShop()!;
+    return <>
+      <Text>{shop.catalogue.value?.[0]?.name}</Text>
+      <Button title="Add variant" onPress={() => void shop.changeBag("variant", 1)} />
+      <Button title="Refresh bag" onPress={() => void shop.refreshBag()} />
+      <Button title="Open sign in" onPress={() => shop.openSignIn("Sign in to save your styles.")} />
+    </>;
+  }
+  await render(<LiveCustomerGate><GuestProbe /></LiveCustomerGate>);
+  expect(await screen.findByText("Published guest style")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
+  expect(await screen.findByLabelText("Email")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Keep browsing" }));
+  expect(screen.queryByLabelText("Email")).toBeNull();
+  expect(screen.getByText("Published guest style")).toBeTruthy();
+  expect(request.mock.calls.every(([path]) => path === "/api/me" || path.startsWith("/api/catalogue"))).toBe(true);
 });
