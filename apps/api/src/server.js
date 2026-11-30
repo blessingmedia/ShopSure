@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { createApp } from "./app.js";
-import { readConfig } from "./config.js";
+import { pilotStaffInvitationsEnabled, readConfig } from "./config.js";
 import { openDatabase } from "./db.js";
 import { synchronizeExchangeRate } from "./exchange-rates.js";
 
@@ -19,7 +19,11 @@ try {
   const server = serve(
     {
       fetch: app.fetch,
-      hostname: config.AUTH_ALLOW_SIGNUP === "true" ? "127.0.0.1" : "0.0.0.0",
+      hostname:
+        config.AUTH_ALLOW_SIGNUP === "true" ||
+        pilotStaffInvitationsEnabled(config)
+          ? "127.0.0.1"
+          : "0.0.0.0",
       port: config.PORT,
     },
     () =>

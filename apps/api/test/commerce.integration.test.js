@@ -2092,6 +2092,7 @@ test(
         "pilot-checkout",
         "pilot-fulfilment",
         "pilot-fulfilment-search",
+        "pilot-staff-invitations",
         "exchange-rate-grants",
       ]) {
         await pool.query(
@@ -4624,6 +4625,413 @@ test(
             cookie,
             pickupDetails,
             variantId,
+          });
+        },
+      );
+      await t.test(
+        "staff invitation rotates and grants scoped access exactly once",
+        async () => {
+          const startCandidate = () =>
+            createApp({
+              config: readConfig({
+                ...config,
+                ...pilotSettings,
+                RBZ_PUBLIC_HOLIDAYS: "",
+                PILOT_STAFF_INVITATIONS_ENABLED: "true",
+                UPLOAD_ROOT: uploadRoot,
+              }),
+              pool: runtimePool,
+              log: () => {},
+              peerIp: () => `10.${subnet[0]}.${subnet[1]}.${peer}`,
+            });
+          const invitations = startCandidate();
+          const issuePath = "/api/admin/staff-invitations";
+          const redeemPath = "/api/staff/invitations/redeem";
+          const email = `invited-courier-${suffix}@example.invalid`;
+          const password = randomBytes(24).toString("hex");
+          const role = "deliverer";
+          const issue = (body, options) =>
+            request(issuePath, {
+              method: "POST",
+              cookie: superadmin,
+              origin: controlOrigin,
+              body,
+              targetApp: invitations,
+              ...options,
+            });
+          const redeem = (code, fields, options) =>
+            request(redeemPath, {
+              method: "POST",
+              origin: operatorWorkspace,
+              body: {
+                email,
+                code,
+                name: "Invited fixture courier",
+                password,
+                ...fields,
+              },
+              targetApp: invitations,
+              ...options,
+            });
+          const assertUnavailable = async (response) => {
+            assert.equal(response.status, 409);
+            assert.equal(
+              (await response.json()).code,
+              "invitation_unavailable",
+            );
+            assert.equal(response.headers.get("set-cookie"), null);
+          };
+          const invite = async (body) => {
+            const response = await issue(body);
+            assert.equal(response.status, 201);
+            assert.equal(
+              response.headers.get("cache-control"),
+              "private, no-store",
+            );
+            const result = await response.json();
+            assert.deepEqual(Object.keys(result).sort(), [
+              "code",
+              "expires_at",
+              "id",
+            ]);
+            assert.match(result.id, /^[0-9a-f-]{36}$/);
+            assert.ok(Date.parse(result.expires_at) > Date.now());
+            assert.match(result.code, /^[A-Za-z0-9_-]{43}$/);
+            return result;
+          };
+          const codeForTesting = randomBytes(32).toString("base64url");
+          const native = { origin: undefined, expoOrigin: "shopsure://" };
+          const seedInput = { email, role };
+          for (const [cookie, enabled] of [
+            [superadmin, true],
+            [admin, undefined],
+          ]) {
+            const response = await request("/api/me", {
+              cookie,
+              origin: controlOrigin,
+              targetApp: invitations,
+            });
+            assert.equal(response.status, 200);
+            assert.equal((await response.json()).staff_invitations, enabled);
+          }
+          assert.equal(
+            (await issue(seedInput, { targetApp: pilotApp })).status,
+            404,
+          );
+          assert.equal(
+            (await redeem(codeForTesting, {}, { targetApp: pilotApp })).status,
+            404,
+          );
+          assert.equal(
+            (await issue(seedInput, { cookie: undefined })).status,
+            401,
+          );
+          assert.equal((await issue(seedInput, { cookie: admin })).status, 403);
+          assert.equal(
+            (await issue(seedInput, { cookie: courier.cookie })).status,
+            403,
+          );
+          assert.equal(
+            (await issue(seedInput, { origin: operatorWorkspace })).status,
+            403,
+          );
+          for (const body of [
+            { email, role: "customer" },
+            { email, role: "superadmin" },
+            { email, role: "retailer" },
+            { ...seedInput, retailer_id: sampleRetailer },
+            { ...seedInput, pickup_site_id: pickup.id },
+            { email, role: "pickup_operator" },
+          ]) {
+            const invalid = await issue(body);
+            assert.equal(invalid.status, 400, body.role);
+            assert.equal((await invalid.json()).code, "invalid_input");
+          }
+          const conflict = await issue({
+            email: accounts.admin.PROVISION_EMAIL,
+            role,
+          });
+          assert.equal(conflict.status, 409);
+          assert.equal(
+            (await conflict.json()).code,
+            "invitation_account_exists",
+          );
+          const missingCentre = await issue({
+            email,
+            role: "pickup_operator",
+            pickup_site_id: randomUUID(),
+          });
+          assert.equal(missingCentre.status, 422);
+          assert.equal(
+            (await missingCentre.json()).code,
+            "staff_scope_not_found",
+          );
+
+          const expiredEmail = `expired-invite-${suffix}@example.invalid`;
+          const expired = await invite({ email: expiredEmail, role: "admin" });
+          const aged = await pool.query(
+            "update shopsure.staff_invitations set expires_at=statement_timestamp()-interval '1 second' where id=$1",
+            [expired.id],
+          );
+          assert.equal(aged.rowCount, 1);
+          await assertUnavailable(
+            await redeem(expired.code, { email: expiredEmail }),
+          );
+          const expiredUser = await pool.query(
+            'select id from shopsure_auth."user" where email=$1',
+            [expiredEmail],
+          );
+          assert.equal(expiredUser.rowCount, 0);
+
+          const scopedEmail = `invited-collection-${suffix}@example.invalid`;
+          const scoped = await invite({
+            email: scopedEmail,
+            role: "pickup_operator",
+            pickup_site_id: wrongCentreId,
+          });
+          await pool.query(
+            "update shopsure.pickup_sites set pilot_open=false where id=$1",
+            [wrongCentreId],
+          );
+          try {
+            await assertUnavailable(
+              await redeem(scoped.code, { email: scopedEmail }),
+            );
+          } finally {
+            await pool.query(
+              "update shopsure.pickup_sites set pilot_open=true where id=$1",
+              [wrongCentreId],
+            );
+          }
+          // Use an isolated, fixed-name guard that only refuses this pickup scope.
+          await pool.query(
+            `alter table shopsure.memberships add constraint invitation_fixture_refuse_pickup
+             check (role <> 'pickup_operator' or pickup_site_id <> '${wrongCentreId}') not valid`,
+          );
+          try {
+            const interrupted = await redeem(scoped.code, {
+              email: scopedEmail,
+            });
+            assert.equal(interrupted.status, 500);
+            assert.equal((await interrupted.json()).code, "internal_error");
+            assert.equal(interrupted.headers.get("set-cookie"), null);
+            const rollback = await pool.query(
+              `select
+                (select count(*)::int from shopsure_auth."user" where email=$1) as users,
+                (select count(*)::int from shopsure.staff_invitations where id=$2) as invitations,
+                (select count(*)::int from shopsure.audit where subject_id=$2
+                  and action='staff_invitation_redeemed') as redeemed`,
+              [scopedEmail, scoped.id],
+            );
+            assert.deepEqual(rollback.rows, [
+              { users: 0, invitations: 1, redeemed: 0 },
+            ]);
+          } finally {
+            await pool.query(
+              "alter table shopsure.memberships drop constraint invitation_fixture_refuse_pickup",
+            );
+          }
+          const scopedRedemption = await redeem(scoped.code, {
+            email: scopedEmail,
+          });
+          assert.equal(scopedRedemption.status, 200);
+          assert.equal(scopedRedemption.headers.get("set-cookie"), null);
+          const scopedMembership = await pool.query(
+            `select m.role,m.pickup_site_id
+             from shopsure.memberships m join shopsure_auth."user" u on m.user_id=u.id
+             where u.email=$1`,
+            [scopedEmail],
+          );
+          assert.deepEqual(scopedMembership.rows, [
+            { role: "pickup_operator", pickup_site_id: wrongCentreId },
+          ]);
+
+          const first = await invite(seedInput);
+          const latest = await invite({
+            ...seedInput,
+            email: email.toUpperCase(),
+          });
+          assert.notEqual(first.id, latest.id);
+          assert.notEqual(first.code, latest.code);
+          const persisted = await pool.query(
+            `select i.id,i.code_digest,i.role,i.pickup_site_id,to_jsonb(i) as stored,
+                    u.email as issuer_email
+             from shopsure.staff_invitations i join shopsure_auth."user" u on i.issued_by=u.id
+             where i.email=$1`,
+            [email],
+          );
+          assert.equal(persisted.rowCount, 1);
+          const [{ stored: storedInvitation, ...persistedInvitation }] =
+            persisted.rows;
+          assert.equal(
+            JSON.stringify(storedInvitation).includes(latest.code),
+            false,
+          );
+          assert.deepEqual(persistedInvitation, {
+            id: latest.id,
+            code_digest: createHash("sha256").update(latest.code).digest(),
+            role,
+            pickup_site_id: null,
+            issuer_email: accounts.superadmin.PROVISION_EMAIL,
+          });
+          const privileges = await runtimePool.query(
+            `select
+              has_table_privilege('shopsure.staff_invitations','TRUNCATE') as can_truncate,
+              has_table_privilege('shopsure.staff_invitations','TRIGGER') as can_add_triggers,
+              has_column_privilege('shopsure.staff_invitations','email','UPDATE') as can_change_email`,
+          );
+          assert.deepEqual(privileges.rows, [
+            {
+              can_truncate: false,
+              can_add_triggers: false,
+              can_change_email: false,
+            },
+          ]);
+          assert.equal(
+            (await redeem(latest.code, {}, { origin: controlOrigin })).status,
+            403,
+          );
+          assert.equal(
+            (await redeem(latest.code, { role: "superadmin" })).status,
+            400,
+          );
+          await assertUnavailable(await redeem(first.code));
+          await assertUnavailable(
+            await redeem(latest.code, {
+              email: `uninvited-${suffix}@example.invalid`,
+            }),
+          );
+
+          peer++;
+          const limited = await Promise.all(
+            Array.from({ length: 11 }, () =>
+              redeem(codeForTesting, {}, native),
+            ),
+          );
+          assert.deepEqual(
+            limited.map(({ status }) => status).sort((a, b) => a - b),
+            [...Array(10).fill(409), 429],
+          );
+          const blocked = await redeem(
+            latest.code,
+            {},
+            {
+              ...native,
+              targetApp: startCandidate(),
+            },
+          );
+          assert.equal(blocked.status, 429);
+          assert.equal((await blocked.json()).code, "invitation_limited");
+          assert.equal(blocked.headers.get("set-cookie"), null);
+          const retryAfter = Number(blocked.headers.get("retry-after"));
+          assert.ok(retryAfter > 0 && retryAfter <= 60);
+
+          peer++;
+          const race = await Promise.all([
+            redeem(latest.code, {}, native),
+            redeem(latest.code),
+          ]);
+          assert.deepEqual(race.map(({ status }) => status).sort(), [200, 409]);
+          const accepted = race.find(({ status }) => status === 200);
+          assert.deepEqual(await accepted.json(), { ok: true });
+          assert.equal(accepted.headers.get("set-cookie"), null);
+          await assertUnavailable(race.find(({ status }) => status === 409));
+          await assertUnavailable(await redeem(latest.code));
+          const consumed = await pool.query(
+            "select id from shopsure.staff_invitations where email=$1",
+            [email],
+          );
+          assert.equal(consumed.rowCount, 0);
+          const proof = await pool.query(
+            `select u.id,m.role,m.pickup_site_id,
+                    (select count(*)::int from shopsure_auth.account a where a."userId"=u.id
+                      and a."providerId"='credential' and a.password<>$2) as credentials,
+                    (select count(*)::int from shopsure_auth.session s where s."userId"=u.id) as sessions,
+                    (select count(*)::int from shopsure.audit a where a.subject_id=u.id
+                      and a.action='account_provisioned_deliverer' and a.actor_id=issuer.id) as created,
+                    (select count(*)::int from shopsure.audit a where a.subject_id=$3
+                      and a.action='staff_invitation_issued' and a.actor_id=issuer.id) as issued,
+                    (select count(*)::int from shopsure.audit a where a.subject_id=$3
+                      and a.action='staff_invitation_redeemed' and a.actor_id=u.id) as redeemed
+             from shopsure_auth."user" u join shopsure.memberships m on u.id=m.user_id
+             cross join shopsure_auth."user" issuer
+             where u.email=$1 and issuer.email=$4`,
+            [email, password, latest.id, accounts.superadmin.PROVISION_EMAIL],
+          );
+          assert.equal(proof.rowCount, 1);
+          const [{ id, ...stored }] = proof.rows;
+          assert.deepEqual(stored, {
+            role,
+            pickup_site_id: null,
+            credentials: 1,
+            sessions: 0,
+            created: 1,
+            issued: 1,
+            redeemed: 1,
+          });
+
+          const signedIn = await login(
+            authPath,
+            { PROVISION_EMAIL: email, PROVISION_PASSWORD: password },
+            { expoOrigin: "shopsure://", targetApp: invitations },
+          );
+          assert.equal(signedIn.status, 200);
+          const { user } = await signedIn.json();
+          assert.equal(user.id, id);
+          const cookie = signedIn.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; ");
+          assert.match(cookie, /shopsure\.session_token=/);
+          const identity = await request("/api/me", {
+            cookie,
+            targetApp: invitations,
+          });
+          assert.equal(identity.status, 200);
+          assert.deepEqual(await identity.json(), {
+            role,
+            pilot_fulfilment: true,
+          });
+          assert.equal(user.email, email);
+
+          peer++;
+          const adminEmail = `invited-admin-${suffix}@example.invalid`;
+          const adminInvite = await invite({
+            email: adminEmail,
+            role: "admin",
+          });
+          const activated = await redeem(adminInvite.code, {
+            email: adminEmail,
+          });
+          assert.equal(activated.status, 200);
+          assert.deepEqual(await activated.json(), { ok: true });
+          assert.equal(activated.headers.get("set-cookie"), null);
+          unusedTokens.add("invitation-admin-login");
+          const adminLogin = await login(
+            staffPath,
+            { PROVISION_EMAIL: adminEmail, PROVISION_PASSWORD: password },
+            {
+              origin: operatorWorkspace,
+              captchaToken: "invitation-admin-login",
+              targetApp: invitations,
+            },
+          );
+          assert.equal(adminLogin.status, 200);
+          const adminCookie = adminLogin.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; ");
+          assert.match(adminCookie, /shopsure\.session_token=/);
+          const adminIdentity = await request("/api/me", {
+            cookie: adminCookie,
+            origin: operatorWorkspace,
+            targetApp: invitations,
+          });
+          assert.equal(adminIdentity.status, 200);
+          assert.deepEqual(await adminIdentity.json(), {
+            role: "admin",
+            pilot_fulfilment: true,
+            pilot_fulfilment_search: true,
           });
         },
       );

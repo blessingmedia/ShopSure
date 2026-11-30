@@ -2,6 +2,12 @@ import { PostgresDialect } from "kysely";
 import { audit } from "./commerce.js";
 import { createAuth } from "./identity.js";
 
+export function lockProvisioningEmail(db, email) {
+  return db.query("select pg_advisory_xact_lock(hashtextextended($1, 205))", [
+    email,
+  ]);
+}
+
 export function transactionProvisioningAuth(db, config) {
   // Better Auth must reuse the caller's connection and leave commit to the caller.
   return createAuth(
@@ -35,4 +41,5 @@ export async function insertProvisionedAccount(
     [created.user.id, role, retailerId ?? null, pickupSiteId ?? null],
   );
   await audit(db, actor, `account_provisioned_${role}`, created.user.id);
+  return created.user.id;
 }

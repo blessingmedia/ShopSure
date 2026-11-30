@@ -45,6 +45,7 @@ const schema = z.object({
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CUSTOMER_STATE_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_STAFF_INVITATIONS_ENABLED: z.enum(["true", "false"]).default("false"),
   PAYNOW_INTEGRATION_ID: z.string().regex(/^\d+$/).optional(),
   PAYNOW_INTEGRATION_KEY: z.string().min(1).optional(),
   PAYNOW_TEST_EMAIL: z.email().optional(),
@@ -69,6 +70,14 @@ export function pilotCheckoutEnabled(config) {
     pilotEnvironmentEnabled(config) &&
     config.PAYNOW_MODE === "disabled" &&
     config.PILOT_CHECKOUT_ENABLED === "true"
+  );
+}
+
+export function pilotStaffInvitationsEnabled(config) {
+  return (
+    config.NODE_ENV === "test" &&
+    pilotCheckoutEnabled(config) &&
+    config.PILOT_STAFF_INVITATIONS_ENABLED === "true"
   );
 }
 
@@ -110,6 +119,13 @@ export function readConfig(env = process.env) {
   };
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
+  if (
+    config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
+    !pilotStaffInvitationsEnabled(config)
+  )
+    throw new Error(
+      "Staff invitations require the isolated no-money checkout pilot",
+    );
   if (
     config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
     (config.NODE_ENV !== "test" || config.PAYNOW_MODE !== "disabled")

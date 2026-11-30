@@ -42,7 +42,11 @@ import {
 } from "./identity.js";
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
-import { pilotCheckoutEnabled, pilotEnvironmentEnabled } from "./config.js";
+import {
+  pilotCheckoutEnabled,
+  pilotEnvironmentEnabled,
+  pilotStaffInvitationsEnabled,
+} from "./config.js";
 import {
   advancePilotFulfilment,
   listPilotCentres,
@@ -70,7 +74,10 @@ import {
   registerPilotRetailer,
   requirePilotRetailer,
 } from "./pilot-retailer.js";
-import { insertProvisionedAccount } from "./provision-account.js";
+import {
+  insertProvisionedAccount,
+  lockProvisioningEmail,
+} from "./provision-account.js";
 import {
   adjustSampleStock,
   listSampleCatalogue,
@@ -79,6 +86,12 @@ import {
   stockReasons,
 } from "./sample-catalogue.js";
 import { changeStaffAccess, scopedRoles, staffAccess } from "./staff-access.js";
+import {
+  issueStaffInvitation,
+  redeemStaffInvitation,
+  staffInvitationInput,
+  staffRedemptionInput,
+} from "./staff-invitations.js";
 import { readSystemHealth } from "./system-health.js";
 import {
   fxPolicy,
@@ -225,6 +238,7 @@ export function createApp({
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
   const pilotCheckout = pilotCheckoutEnabled(config);
+  const staffInvitations = pilotStaffInvitationsEnabled(config);
   const exchangeEnabled = config.EXCHANGE_RATES_ENABLED === "true";
   const holidays = config.RBZ_PUBLIC_HOLIDAYS;
   const exchangeRate = (db = pool, lock) =>
@@ -315,6 +329,8 @@ export function createApp({
     try {
       await pool.query("select poll_url from shopsure.orders limit 0");
       await pool.query("select id from shopsure_auth.session limit 0");
+      if (staffInvitations)
+        await pool.query("select id from shopsure.staff_invitations limit 0");
       if (customerState) {
         await pool.query(
           "select customer_id from shopsure.customer_wishlist limit 0",
@@ -432,6 +448,40 @@ export function createApp({
     return c.json({ ok: true });
   });
 
+  if (staffInvitations) {
+    app.post("/api/staff/invitations/redeem", async (c) => {
+      const origin = c.req.header("origin");
+      const native =
+        config.origins.includes("shopsure://") &&
+        (origin === "shopsure://" ||
+          (origin === undefined &&
+            c.req.header("expo-origin") === "shopsure://"));
+      if (origin !== config.STAFF_OPERATOR_ORIGIN && !native)
+        throw new HttpError(403, "access_denied");
+      if (
+        !(await consumeRegistrationAttempt(
+          pool,
+          peerIp(c) || "unknown",
+          "staff-invitation",
+        ))
+      ) {
+        c.header("Retry-After", "60");
+        throw new HttpError(429, "invitation_limited");
+      }
+      await redeemStaffInvitation(
+        pool,
+        config,
+        await json(c, staffRedemptionInput),
+      );
+      return c.json({ ok: true });
+    });
+    app.post("/api/admin/staff-invitations", async (c) => {
+      const actor = await controlActor(c);
+      const input = await json(c, staffInvitationInput);
+      return c.json(await issueStaffInvitation(pool, actor.userId, input), 201);
+    });
+  }
+
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
     // Only the supported interactive auth endpoints are public.
     const endpoint = c.req.path.slice("/api/auth/".length);
@@ -514,6 +564,8 @@ export function createApp({
         admins.includes(actor.role) && {
           pilot_fulfilment_search: true,
         }),
+      ...(staffInvitations &&
+        actor.role === "superadmin" && { staff_invitations: true }),
       ...(actor.role === "customer" && { profile_edit: true }),
       ...(customerState &&
         actor.role === "customer" && {
@@ -1100,6 +1152,7 @@ export function createApp({
       );
       if (!lock.acquired)
         throw new HttpError(409, "staff_provisioning_in_progress");
+      await lockProvisioningEmail(db, demoOperatorEmail);
       const current = await db.query(
         "select 1 from shopsure.memberships where user_id=$1 and role='superadmin' for share",
         [actor.userId],

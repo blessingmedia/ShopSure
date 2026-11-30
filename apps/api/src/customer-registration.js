@@ -2,9 +2,16 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
-import { transactionProvisioningAuth } from "./provision-account.js";
+import {
+  lockProvisioningEmail,
+  transactionProvisioningAuth,
+} from "./provision-account.js";
 
-export async function consumeRegistrationAttempt(pool, peer) {
+export async function consumeRegistrationAttempt(
+  pool,
+  peer,
+  purpose = "registration",
+) {
   const { rowCount } = await pool.query(
     `insert into shopsure_auth."rateLimit" as attempts (id, key, count, "lastRequest")
      values ($1, $2, 1, floor(extract(epoch from statement_timestamp()) * 1000)::bigint)
@@ -13,7 +20,7 @@ export async function consumeRegistrationAttempt(pool, peer) {
          then 1 else attempts.count + 1 end,
        "lastRequest" = greatest(attempts."lastRequest", excluded."lastRequest")
      where attempts."lastRequest" <= excluded."lastRequest" - 60000 or attempts.count < 10`,
-    [randomUUID(), `shopsure-registration:${peer}`],
+    [randomUUID(), `shopsure-${purpose}:${peer}`],
   );
   return rowCount === 1;
 }
@@ -30,9 +37,7 @@ export async function registerCustomer(
     throw new HttpError(403, "registration_denied");
 
   await transaction(pool, async (db) => {
-    await db.query("select pg_advisory_xact_lock(hashtextextended($1, 205))", [
-      email,
-    ]);
+    await lockProvisioningEmail(db, email);
     const existing = await db.query(
       'select 1 from shopsure_auth."user" where email = $1',
       [email],
