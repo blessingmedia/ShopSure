@@ -1,8 +1,8 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { PostgresDialect } from "kysely";
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
-import { createAuth, HttpError } from "./identity.js";
+import { HttpError } from "./identity.js";
+import { transactionProvisioningAuth } from "./provision-account.js";
 
 export async function consumeRegistrationAttempt(pool, peer) {
   const { rowCount } = await pool.query(
@@ -39,20 +39,7 @@ export async function registerCustomer(
     );
     if (existing.rowCount) return;
 
-    // Keep Better Auth's user and credential writes inside the membership transaction.
-    const auth = createAuth(
-      {
-        dialect: new PostgresDialect({
-          pool: {
-            connect: async () => ({ query: db.query.bind(db), release() {} }),
-          },
-        }),
-        type: "postgres",
-        transaction: false,
-      },
-      config,
-      { provisioning: true },
-    );
+    const auth = transactionProvisioningAuth(db, config);
     const { user } = await auth.api.signUpEmail({
       body: { name, email, password },
     });

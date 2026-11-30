@@ -1118,8 +1118,8 @@ export function createApp({
       );
       if (existing.rowCount) throw new HttpError(409, "demo_operator_exists");
       await insertProvisionedAccount(
-        createAuth(pool, config, { provisioning: true }),
         db,
+        config,
         {
           name: "ShopSure Demo Pickup Operator",
           email: demoOperatorEmail,

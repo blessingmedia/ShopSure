@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { pilotCheckoutEnabled, readConfig } from "./config.js";
 import { openDatabase, transaction } from "./db.js";
-import { createAuth } from "./identity.js";
 import { insertProvisionedAccount } from "./provision-account.js";
 
 const inputs = z.object({
@@ -45,7 +44,6 @@ try {
   if ((role === "pickup_operator") !== Boolean(pickupSiteId))
     throw new Error("Pickup operator requires a site ID");
   pool = openDatabase(config);
-  const auth = createAuth(pool, config);
   const result = await transaction(pool, async (db) => {
     await db.query("select pg_advisory_xact_lock(291437813)");
     const existing = await db.query(
@@ -85,7 +83,7 @@ try {
       );
       if (!result.rowCount) throw new Error("Pickup site does not exist");
     }
-    await insertProvisionedAccount(auth, db, {
+    await insertProvisionedAccount(db, config, {
       name,
       email,
       password,
@@ -101,7 +99,7 @@ try {
     JSON.stringify({
       event: "provision_failed",
       detail:
-        "Verify protected input, account uniqueness and applicable retailer. Review partial accounts manually.",
+        "Verify protected input, account uniqueness and the applicable scope.",
     }),
   );
   process.exitCode = 1;

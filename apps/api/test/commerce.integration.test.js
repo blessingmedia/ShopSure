@@ -1014,9 +1014,49 @@ test(
       ).status,
       400,
     );
+    const demoPickupEmail = "shopsure-demo-collection@example.invalid";
+    if (rehearseRuntimeRole) {
+      await t.test(
+        "a failed pickup staff membership write rolls back Better Auth provisioning",
+        async () => {
+          const persistedCounts = async () =>
+            (
+              await pool.query(
+                `select
+                  (select count(*)::int from shopsure_auth."user" where email=$1) as identities,
+                  (select count(*)::int from shopsure_auth.account) as credentials,
+                  (select count(*)::int from shopsure_auth.session) as sessions,
+                  (select count(*)::int from shopsure.memberships
+                    where role='pickup_operator' and pickup_site_id=$2) as memberships,
+                  (select count(*)::int from shopsure.audit
+                    where action='account_provisioned_pickup_operator') as events`,
+                [demoPickupEmail, demoSite],
+              )
+            ).rows[0];
+          const before = await persistedCounts();
+          assert.equal(before.identities, 0);
+          await pool.query(
+            `alter table shopsure.memberships add constraint pickup_provision_fixture_refuse_membership
+             check (role <> 'pickup_operator' or pickup_site_id <> '${demoSite}') not valid`,
+          );
+          try {
+            const failed = await provisionPickup(superadmin, controlOrigin);
+            assert.equal(failed.status, 500);
+            assert.equal((await failed.json()).code, "internal_error");
+            assert.equal(failed.headers.get("set-cookie"), null);
+            assert.deepEqual(await persistedCounts(), before);
+          } finally {
+            await pool.query(
+              "alter table shopsure.memberships drop constraint pickup_provision_fixture_refuse_membership",
+            );
+          }
+        },
+      );
+    }
     const provisioned = await provisionPickup(superadmin, controlOrigin);
     assert.equal(provisioned.status, 201);
     const { email, role: pickupRole } = await provisioned.json();
+    assert.equal(email, demoPickupEmail);
     assert.equal(pickupRole, "pickup_operator");
     assert.equal(
       (await provisionPickup(superadmin, controlOrigin)).status,
