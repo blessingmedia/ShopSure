@@ -117,6 +117,90 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   ).toBeTruthy();
 });
 
+it("reconciles an interrupted wishlist save before showing a saved heart", async () => {
+  const path = "/api/account/wishlist";
+  const product = {
+    id: "product",
+    name: "Published tee",
+    price_minor: 125,
+    image_key: null,
+    variants: [{ id: "variant", size: "M", inStock: true }],
+  };
+  const saved = [{ ...product, active: true }];
+  let signedIn = false;
+  let savedOnServer = false;
+  let resolveRefresh!: (products: typeof saved) => void;
+  const refresh = new Promise<typeof saved>((resolve) => {
+    resolveRefresh = resolve;
+  });
+  jest.mocked(liveAuth!.signIn.email).mockImplementation(async () => {
+    signedIn = true;
+    return { data: {}, error: null } as never;
+  });
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (url, method) => {
+    if (url === "/api/me") {
+      if (!signedIn) throw new ApiFailure({ status: 401 } as never);
+      return { role: "customer", wishlist: true } as never;
+    }
+    if (url === "/api/catalogue/product") return product as never;
+    if (url === "/api/catalogue") return [product] as never;
+    if (url === path) return (savedOnServer ? await refresh : []) as never;
+    if (url === `${path}/product` && method === "PUT") {
+      savedOnServer = true;
+      throw new ApiFailure({ status: 0, mutation: true } as never);
+    }
+    return [] as never;
+  });
+  const wishlistCalls = () =>
+    request.mock.calls.filter(([url]) => url.startsWith(path));
+  await render(
+    <LiveCustomerGate>
+      <LiveProductDetail />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Save to wishlist" }),
+  );
+  expect(await screen.findByLabelText("Email")).toBeTruthy();
+  expect(wishlistCalls()).toEqual([]);
+  expect(
+    screen.queryByRole("button", {
+      name: "Remove Published tee from wishlist",
+    }),
+  ).toBeNull();
+  await fireEvent.changeText(
+    screen.getByLabelText("Email"),
+    "customer@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Password"),
+    "fixture password",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+
+  const save = () =>
+    screen.getByRole("button", { name: "Save Published tee to wishlist" });
+  const remove = { name: "Remove Published tee from wishlist" };
+  expect(save()).toBeEnabled();
+  await fireEvent.press(save());
+  expect(
+    wishlistCalls().map(([url, method, body]) => [url, method, body]),
+  ).toEqual([
+    [path, undefined, undefined],
+    [`${path}/product`, "PUT", { saved: true }],
+    [path, undefined, undefined],
+  ]);
+  expect(save()).toBeDisabled();
+  expect(screen.queryByRole("button", remove)).toBeNull();
+  await act(() => resolveRefresh(saved));
+  expect(await screen.findByRole("button", remove)).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: "Save Published tee to wishlist" }),
+  ).toBeNull();
+});
+
 it("refreshes live order history and opens the selected order", async () => {
   const id = "d0000000-0000-4000-8000-000000000002";
   let status = "pilot_ready_for_pickup";

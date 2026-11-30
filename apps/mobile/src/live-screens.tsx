@@ -97,8 +97,8 @@ const CatalogueTile = React.memo(function CatalogueTile({
       <Label strong>{price}</Label>
       <Label meta>{availability}</Label>
     </Pressable>
-    {shop.guest && <View style={{ position: "absolute", right: 6, top: 6 }}>
-      <IconAction name="heart-outline" label={"Save " + product.name} onPress={() => shop.openSignIn("Sign in to save your favourite styles.")} />
+    {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, top: 6 }}>
+      <WishlistAction product={product} />
     </View>}
     </View>
   );
@@ -106,6 +106,46 @@ const CatalogueTile = React.memo(function CatalogueTile({
 
 function renderCatalogueTile({ item }: { item: LiveProduct }) {
   return <CatalogueTile product={item} />;
+}
+
+function WishlistAction({ product, detail = false }: { product: LiveProduct; detail?: boolean }) {
+  const shop = useLiveShop()!;
+  if (shop.guest) return <IconAction name="heart-outline" label={detail ? "Save to wishlist" : "Save " + product.name}
+    onPress={() => shop.openSignIn("Sign in to save your favourite styles.")} />;
+  if (!shop.wishlistEnabled) return null;
+  const saved = shop.wishlist.value?.some(({ id }) => id === product.id) ?? false;
+  return <IconAction name={saved ? "heart" : "heart-outline"} selected={saved}
+    label={saved ? "Remove " + product.name + " from wishlist" : "Save " + product.name + " to wishlist"}
+    disabled={shop.wishlistBusy || shop.wishlist.loading || !shop.wishlist.value || Boolean(shop.wishlist.error)}
+    onPress={() => void shop.changeWishlist(product.id, !saved)} />;
+}
+
+function WishlistNotice() {
+  const shop = useLiveShop()!;
+  const error = shop.wishlist.error || shop.wishlistError;
+  return error ? <Notice message={error} retry={() => void shop.refreshWishlist()} retryLabel="Refresh wishlist" /> : null;
+}
+
+export function LiveWishlist() {
+  const shop = useLiveShop()!;
+  const display = useMoney();
+  if (!shop.wishlistEnabled) return <Screen title="Wishlist"><Empty title="Wishlist is currently unavailable" /></Screen>;
+  return <Screen title="Wishlist">
+    <WishlistNotice />
+    {!shop.wishlist.value && !shop.wishlist.error && <Skeleton />}
+    {shop.wishlist.value?.length === 0 && <Empty title="Your wishlist is empty" />}
+    {shop.wishlist.value?.map((product) => <Card key={product.id} spacing="compact">
+      <Heading>{product.name}</Heading>
+      {product.price_minor !== null && <Label>{display.money(product.price_minor)}</Label>}
+      <Row>
+        {product.active && <Button title="View product" variant="secondary" onPress={() => router.push("/product/" + product.id)} />}
+        <Button title="Remove" variant="outline" disabled={shop.wishlistBusy || shop.wishlist.loading || Boolean(shop.wishlist.error)}
+          onPress={() => void shop.changeWishlist(product.id, false)} />
+      </Row>
+    </Card>)}
+    {!!shop.wishlist.value?.length && !shop.wishlist.error && !shop.wishlistError && <Button title="Refresh wishlist" variant="secondary"
+      disabled={shop.wishlistBusy || shop.wishlist.loading} onPress={() => void shop.refreshWishlist()} />}
+  </Screen>;
 }
 
 export function LiveBrowse({ mode }: { mode: string }) {
@@ -305,6 +345,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
         <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>
       </View>}
       {mode === "search" && !!category && <Label strong>{category}</Label>}
+      <WishlistNotice />
       {mode==="search"&&!normalized&&!category&&<SearchSuggestions onSelect={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
       {mode==="search"&&filtered&&search?.products&&<Label strong>{search.products.length} {search.products.length===1?"style":"styles"} {search.after ? "shown" : "found"}</Label>}
       {mode === "search" && !!normalized && !term && (
@@ -437,7 +478,8 @@ export function LiveProductDetail() {
                 void shop.changeBag(selected, quantity + 1);
               }}
             />
-            </View>{shop.guest && <IconAction name="heart-outline" label="Save to wishlist" onPress={()=>shop.openSignIn("Sign in to save your favourite styles.")} />}</View>
+            </View><WishlistAction product={product} detail /></View>
+            <WishlistNotice />
             {showBagConfirmation && (
               <Button
                 title="View bag"
@@ -760,7 +802,7 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
       {!accountOnly&&<>
       <OrderShortcuts orders={shop.orders.value}/>
       {!!shop.orders.error&&<Notice message={shop.orders.error} retry={()=>void shop.orders.refresh()}/>}
-      <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Account details" icon="person-outline" onPress={()=>router.push("/account")}/><ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
+      <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Account details" icon="person-outline" onPress={()=>router.push("/account")}/>{shop.wishlistEnabled && <ProfileRow title="Wishlist" icon="heart-outline" onPress={()=>router.push("/wishlist")}/>}<ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
       </>}
       {!accountOnly&&shop.pilotRetailer && (
         <Button

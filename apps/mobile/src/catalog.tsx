@@ -85,12 +85,14 @@ export function IconAction({
   onPress,
   selected = false,
   badgeCount = 0,
+  disabled = false,
 }: {
   name: IconName;
   label: string;
   onPress: () => void;
   selected?: boolean;
   badgeCount?: number;
+  disabled?: boolean;
 }) {
   const t = useTokens();
   return (
@@ -98,7 +100,8 @@ export function IconAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={badgeCount > 0 ? badgeCount + " items in bag" : undefined}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
         width: 44,
@@ -107,7 +110,7 @@ export function IconAction({
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: t.card,
-        opacity: pressed ? 0.65 : 1,
+        opacity: disabled ? 0.5 : pressed ? 0.65 : 1,
       })}
     >
       <Ionicons
