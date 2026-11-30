@@ -12,6 +12,7 @@ import { router } from "expo-router";
 import { chooseImageUpload } from "../src/customer-photo";
 import { liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
+import { LiveDeliveryPreferences } from "../src/live-delivery";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
@@ -199,6 +200,48 @@ it("reconciles an interrupted wishlist save before showing a saved heart", async
   expect(
     screen.queryByRole("button", { name: "Save Published tee to wishlist" }),
   ).toBeNull();
+});
+
+it("keeps the last confirmed delivery town until a conflicted save is reconciled", async () => {
+  const path = "/api/account/preferences";
+  let conflicted = false;
+  let resolveRefresh!: (result: { delivery_town: string }) => void;
+  const reconciliation = new Promise<{ delivery_town: string }>((resolve) => {
+    resolveRefresh = resolve;
+  });
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (url, method) => {
+    if (url === "/api/me") {
+      return { role: "customer", delivery_preferences: true } as never;
+    }
+    if (url !== path) return [] as never;
+    if (method === "PUT") {
+      conflicted = true;
+      throw new ApiFailure({ status: 409, code: "preferences_changed", mutation: true } as never);
+    }
+    return (conflicted ? await reconciliation : { delivery_town: "Harare" }) as never;
+  });
+  const town = (name: string) => screen.getByRole("button", { name });
+  await render(
+    <LiveCustomerGate>
+      <LiveDeliveryPreferences />
+    </LiveCustomerGate>,
+  );
+  expect(await screen.findByRole("button", { name: "Harare", selected: true })).toBeEnabled();
+  await fireEvent.press(town("Norton"));
+  expect(request.mock.calls.filter(([url]) => url === path)).toEqual([
+    [path],
+    [path, "PUT", { delivery_town: "Norton", expected_town: "Harare" }],
+    [path],
+  ]);
+  expect(screen.getByRole("button", { name: "Harare", selected: true })).toBeDisabled();
+  expect(town("Norton")).toBeDisabled();
+  expect(town("Gweru")).toBeDisabled();
+  await act(() => resolveRefresh({ delivery_town: "Gweru" }));
+  expect(await screen.findByRole("button", { name: "Gweru", selected: true })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Norton", selected: true })).toBeNull();
+  expect(screen.getByText("Check the refreshed delivery preference before changing it again.")).toBeTruthy();
 });
 
 it("refreshes live order history and opens the selected order", async () => {

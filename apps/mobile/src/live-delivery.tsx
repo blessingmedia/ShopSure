@@ -7,18 +7,21 @@ import { readDeliveryTown, writeDeliveryTown } from "./delivery-preference";
 import { useLiveShop } from "./live-shop";
 import { IconAction } from "./catalog";
 import { CurrencyNote, CurrencySwitch } from "./currency";
-import { BrandLogo, Button, Heading, Label, Notice, Screen, useTokens } from "./ui";
+import { BrandLogo, Button, Field, Heading, Label, Notice, Screen, Skeleton, useTokens } from "./ui";
 
 export function useDeliveryTown() {
+  const shop = useLiveShop();
+  const enabled = shop?.deliveryPreferencesEnabled === true;
   const [town, setTown] = useState("Harare");
   const [error, setError] = useState("");
   useFocusEffect(useCallback(() => {
+    if (enabled) return;
     let active = true;
     void readDeliveryTown().then(value => {
       if (active && value && towns.includes(value)) setTown(value);
     }).catch(() => { if (active) setError("Delivery preference could not be loaded."); });
     return () => { active = false; };
-  }, []));
+  }, [enabled]));
   async function choose(value: string) {
     try {
       await writeDeliveryTown(value);
@@ -26,7 +29,16 @@ export function useDeliveryTown() {
       setError("");
     } catch { setError("Delivery preference could not be saved. Try again."); }
   }
-  return { town, error, choose };
+  if (enabled && shop) return {
+    town: shop.deliveryPreferences.value?.delivery_town ?? null,
+    error: shop.deliveryPreferences.error || shop.deliveryError,
+    busy: shop.deliveryPreferences.loading || shop.deliveryBusy,
+    blocked: !shop.deliveryPreferences.value || Boolean(shop.deliveryPreferences.error),
+    choose: (value: string) => shop.saveDeliveryTown(value),
+    clear: () => shop.saveDeliveryTown(null),
+    refresh: shop.refreshDelivery,
+  };
+  return { town, error, choose, busy: false, blocked: false };
 }
 
 export function LiveDeliveryHeader() {
@@ -46,7 +58,7 @@ export function LiveDeliveryHeader() {
       onPress={() => router.push("/preferences")}
       style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: t.accent }}>
       <Ionicons name="location-outline" size={18} color={t.primary} />
-      <View style={{ flex: 1 }}><Label meta>Delivering to {town}, Zimbabwe</Label></View>
+      <View style={{ flex: 1 }}><Label meta>{town ? (shop.deliveryPreferencesEnabled ? `Preferred town: ${town}` : `Delivering to ${town}, Zimbabwe`) : "Choose a delivery location"}</Label></View>
       <Ionicons name="chevron-down" size={16} color={t.muted} />
     </Pressable>
     <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
@@ -62,14 +74,22 @@ export function LiveDeliveryHeader() {
 function RowCurrency(){return <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Label strong>Display currency</Label><CurrencySwitch/></View>}
 
 export function LiveDeliveryPreferences() {
-  const { town, error, choose } = useDeliveryTown();
+  const { town, error, choose, busy, blocked, clear, refresh } = useDeliveryTown();
+  const [otherTown, setOtherTown] = useState("");
   return <Screen title="Delivery location" density="compact">
     <RowCurrency/>
     <Heading>Where are you shopping from?</Heading>
     <Label>Choose your town. Confirm your full address at checkout.</Label>
+    {busy && blocked && <Skeleton />}
     {towns.map(value => <Button key={value} title={value} selected={town === value}
-      variant={town === value ? "primary" : "outline"} onPress={() => void choose(value)} />)}
-    {!!error && <Notice message={error} />}
-    <Button title="Done" onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} />
+      disabled={busy || blocked} variant={town === value ? "primary" : "outline"} onPress={() => void choose(value)} />)}
+    {clear && <>
+      <Field label="Another town" value={otherTown} onChangeText={setOtherTown} maxLength={80} editable={!busy && !blocked} />
+      <Button title="Save town" variant="outline" disabled={busy || blocked || !otherTown.trim()}
+        onPress={() => void choose(otherTown.trim())} />
+    </>}
+    {clear && town && <Button title="Clear saved town" variant="secondary" disabled={busy || blocked} onPress={() => void clear()} />}
+    {!!error && <Notice message={error} retry={refresh ? () => void refresh() : undefined} />}
+    <Button title="Done" disabled={busy} onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")} />
   </Screen>;
 }

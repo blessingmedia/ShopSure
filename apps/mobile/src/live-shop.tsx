@@ -111,7 +111,7 @@ function useRead<T>(
   return { value, setValue, loading, error, refresh, reading: inFlight };
 }
 
-function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: boolean) {
+function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: boolean, deliveryPreferencesEnabled: boolean) {
   function revoke(failure: unknown) {
     if (!guest && failure instanceof ApiFailure && [401, 403].includes(failure.status))
       onExpired();
@@ -166,6 +166,35 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
     }
   }
   const bag = useRead(() => liveRequest<LiveLine[]>("/api/cart"), revoke);
+  const deliveryPreferences = useRead(() => liveRequest<{ delivery_town: string | null }>("/api/account/preferences"), revoke);
+  const deliveryLock = useRef(false);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const [deliveryError, setDeliveryError] = useState("");
+  async function refreshDelivery() {
+    if (!deliveryPreferencesEnabled || deliveryLock.current) return;
+    setDeliveryError("");
+    await deliveryPreferences.refresh();
+  }
+  async function saveDeliveryTown(town: string | null) {
+    if (!deliveryPreferencesEnabled || !deliveryPreferences.value || deliveryPreferences.error || deliveryPreferences.reading.current || deliveryLock.current) return;
+    deliveryLock.current = true;
+    setDeliveryBusy(true);
+    setDeliveryError("");
+    try {
+      const result = await liveRequest<{ delivery_town: string | null }>("/api/account/preferences", "PUT", {
+        delivery_town: town, expected_town: deliveryPreferences.value.delivery_town,
+      });
+      deliveryPreferences.setValue(result);
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) revoke(failure);
+      else if (failure instanceof ApiFailure && (failure.outcomeUnknown || failure.status === 409)) {
+        if (await deliveryPreferences.refresh()) setDeliveryError("Check the refreshed delivery preference before changing it again.");
+      } else setDeliveryError((failure as Error).message);
+    } finally {
+      deliveryLock.current = false;
+      setDeliveryBusy(false);
+    }
+  }
   const wishlist = useRead(() => liveRequest<SavedProduct[]>("/api/account/wishlist"), revoke);
   const wishlistLock = useRef(false);
   const [wishlistBusy, setWishlistBusy] = useState(false);
@@ -372,6 +401,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
     if (!guest) void refreshBag();
   }, [guest]);
   useEffect(() => { if (wishlistEnabled) void refreshWishlist(); }, [wishlistEnabled]);
+  useEffect(() => { if (deliveryPreferencesEnabled) void refreshDelivery(); }, [deliveryPreferencesEnabled]);
   return {
     catalogue: { ...catalogue, refresh: refreshCatalogue },
     loadMoreCatalogue,
@@ -381,6 +411,12 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
       !endOfCatalogue && (catalogue.value?.length ?? 0) >= cataloguePageSize,
     bag,
     wishlistEnabled,
+    deliveryPreferencesEnabled,
+    deliveryPreferences,
+    deliveryBusy,
+    deliveryError,
+    refreshDelivery,
+    saveDeliveryTown,
     wishlist,
     wishlistBusy,
     wishlistError,
@@ -427,6 +463,7 @@ function CustomerStore({
   pilotRetailer,
   studioDetails,
   wishlistEnabled,
+  deliveryPreferencesEnabled,
   profileEdit,
 }: {
   children: React.ReactNode;
@@ -439,6 +476,7 @@ function CustomerStore({
   pilotRetailer: boolean;
   studioDetails: boolean;
   wishlistEnabled: boolean;
+  deliveryPreferencesEnabled: boolean;
   profileEdit: boolean;
 }) {
   const active = useRef(true);
@@ -446,7 +484,7 @@ function CustomerStore({
     active.current = true;
     return () => { active.current = false; };
   }, []);
-  const state = useLiveStore(() => { if (active.current) onExpired(); }, guest, wishlistEnabled);
+  const state = useLiveStore(() => { if (active.current) onExpired(); }, guest, wishlistEnabled, deliveryPreferencesEnabled);
   return (
     <LiveStore.Provider
       value={{
@@ -500,6 +538,7 @@ export function LiveCustomerGate({
   const [pilotRetailer, setPilotRetailer] = useState(false);
   const [studioDetails, setStudioDetails] = useState(false);
   const [wishlistEnabled, setWishlistEnabled] = useState(false);
+  const [deliveryPreferencesEnabled, setDeliveryPreferencesEnabled] = useState(false);
   const [profileEdit, setProfileEdit] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -516,6 +555,7 @@ export function LiveCustomerGate({
         pilot_retailer,
         pilot_catalogue_details,
         wishlist,
+        delivery_preferences,
         profile_edit,
       } = await liveRequest<{
         role: string;
@@ -524,6 +564,7 @@ export function LiveCustomerGate({
         pilot_retailer?: boolean;
         pilot_catalogue_details?: boolean;
         wishlist?: boolean;
+        delivery_preferences?: boolean;
         profile_edit?: boolean;
       }>("/api/me");
       setPilotCheckout(pilot_checkout === true);
@@ -531,6 +572,7 @@ export function LiveCustomerGate({
       setPilotRetailer(pilot_retailer === true);
       setStudioDetails(pilot_catalogue_details === true);
       setWishlistEnabled(wishlist === true);
+      setDeliveryPreferencesEnabled(delivery_preferences === true);
       setProfileEdit(profile_edit === true);
       if (role === "customer") { setSignInReason(null); setPhase("customer"); }
       else if (
@@ -682,6 +724,7 @@ export function LiveCustomerGate({
           pilotRetailer={!guest && pilotRetailer}
           studioDetails={!guest && studioDetails}
           wishlistEnabled={!guest && wishlistEnabled}
+          deliveryPreferencesEnabled={!guest && deliveryPreferencesEnabled}
           profileEdit={!guest && profileEdit}
         >
           {children}

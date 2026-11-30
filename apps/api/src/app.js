@@ -19,6 +19,7 @@ import {
 } from "./commerce.js";
 import { transaction } from "./db.js";
 import { registerCustomerWishlist } from "./customer-wishlist.js";
+import { registerCustomerPreferences } from "./customer-preferences.js";
 import {
   consumeRegistrationAttempt,
   registerCustomer,
@@ -311,10 +312,14 @@ export function createApp({
     try {
       await pool.query("select poll_url from shopsure.orders limit 0");
       await pool.query("select id from shopsure_auth.session limit 0");
-      if (customerState)
+      if (customerState) {
         await pool.query(
           "select customer_id from shopsure.customer_wishlist limit 0",
         );
+        await pool.query(
+          "select delivery_town from shopsure.customer_preferences limit 0",
+        );
+      }
       if (studioDetails) {
         await pool.query(
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
@@ -499,7 +504,11 @@ export function createApp({
           pilot_fulfilment: true,
         }),
       ...(actor.role === "customer" && { profile_edit: true }),
-      ...(customerState && actor.role === "customer" && { wishlist: true }),
+      ...(customerState &&
+        actor.role === "customer" && {
+          wishlist: true,
+          delivery_preferences: true,
+        }),
       ...(pilotCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
       ...(pilotRetailer &&
@@ -512,8 +521,10 @@ export function createApp({
         actor.role === "customer" && { pilot_catalogue_details: true }),
     });
   });
-  if (customerState)
+  if (customerState) {
     registerCustomerWishlist(app, { pool, identity, json, validated });
+    registerCustomerPreferences(app, { pool, identity, json });
+  }
   app.post("/api/account/profile", async (c) => {
     const headers = authHeaders(c);
     await requireIdentity(auth, pool, headers, ["customer"]);

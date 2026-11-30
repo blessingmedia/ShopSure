@@ -65,7 +65,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const { currency, quoteAvailable, refresh } = useMoney();
   const [chosenCurrency, setChosenCurrency] = useState<DisplayCurrency | null>(null);
   const quoteCurrency = chosenCurrency ?? (quoteAvailable ? currency : "USD");
-  const { sendPilotCheckout, refreshBag, catalogue } = useLiveShop()!;
+  const { sendPilotCheckout, refreshBag, catalogue, deliveryPreferencesEnabled, deliveryPreferences } = useLiveShop()!;
   function photoFor(variantId:string){const key=catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
@@ -84,10 +84,14 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const lock = useRef(false);
   const townEdited = useRef(false);
   useEffect(() => {
+    if (deliveryPreferencesEnabled) {
+      if (!townEdited.current && deliveryPreferences.value) setTown(deliveryPreferences.value.delivery_town ?? "");
+      return;
+    }
     let active = true;
     void readDeliveryTown().then(value=>{if(active&&!townEdited.current&&value)setTown(value);}).catch(()=>{});
     return ()=>{active=false;};
-  }, []);
+  }, [deliveryPreferencesEnabled, deliveryPreferences.value]);
 
   async function submit() {
     if (lock.current || receipt) return;

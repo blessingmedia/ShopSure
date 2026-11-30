@@ -592,7 +592,7 @@ function SignedInBag() {
     {shop.pilotCheckout && lines?.length === 0 && !hasError && <Button title="View orders" variant="outline" onPress={() => router.push("/orders")}/>}
     {!!lines?.length&&<>
       <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-        <View style={{flex:1,minWidth:0}}><Label meta>Delivery preference</Label><Label strong>{town}, Zimbabwe</Label></View>
+        <View style={{flex:1,minWidth:0}}><Label meta>Delivery preference</Label><Label strong>{town ? `${town}, Zimbabwe` : "No town selected"}</Label></View>
         <Button title="Change" variant="outline" onPress={()=>router.push("/preferences")}/>
         <CurrencySwitch/>
       </View>

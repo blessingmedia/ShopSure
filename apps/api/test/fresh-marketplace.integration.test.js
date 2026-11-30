@@ -96,6 +96,7 @@ test(
       "pilot-catalogue",
       "pilot-product-details",
       "pilot-customer-state",
+      "pilot-customer-preferences",
     ]) {
       await owner.query(
         await readFile(
@@ -509,6 +510,109 @@ test(
       await request(`${cataloguePath}?${invalid}`, { status: 400 });
     }
 
+    await t.test(
+      "delivery preferences persist by account and reject stale writes",
+      async () => {
+        const path = "/api/account/preferences";
+        const read = (session) => json(path, { session });
+        const write = (session, delivery_town, expected_town, status) =>
+          json(path, {
+            method: "PUT",
+            session,
+            body: { delivery_town, expected_town },
+            status,
+          });
+        app = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_CUSTOMER_STATE_ENABLED: "false" },
+        });
+        await request(path, { session: buyer, status: 404 });
+        await write(buyer, "Harare", null, 404);
+        app = createApp(appOptions);
+        await request(path, { status: 401 });
+        await request(path, { session: staff, status: 403 });
+        await write(undefined, "Harare", null, 401);
+        await write(staff, "Harare", null, 403);
+        assert.deepEqual(await read(buyer), { delivery_town: null });
+        assert.deepEqual(await read(seller), { delivery_town: null });
+        for (const town of ["  ", "x".repeat(81), "East\u0085West"]) {
+          const invalid = await write(buyer, town, null, 400);
+          assert.equal(invalid.code, "invalid_input");
+        }
+        for (const body of [
+          { delivery_town: "Harare" },
+          {
+            delivery_town: "Harare",
+            expected_town: null,
+            customer_id: seller.id,
+          },
+        ]) {
+          await request(path, {
+            method: "PUT",
+            session: buyer,
+            body,
+            status: 400,
+          });
+        }
+        assert.deepEqual(await write(buyer, "  Harare  ", null), {
+          delivery_town: "Harare",
+        });
+        assert.deepEqual(await write(buyer, "Harare", null), {
+          delivery_town: "Harare",
+        });
+        assert.deepEqual(await write(seller, "Mutare", null), {
+          delivery_town: "Mutare",
+        });
+
+        const outcomes = await Promise.all(
+          ["Bulawayo", "Gweru"].map((delivery_town) =>
+            app.request(path, {
+              method: "PUT",
+              headers: {
+                cookie: buyer.cookie,
+                ...buyer.headers,
+                "content-type": "application/json",
+                "x-shopsure-request": "1",
+              },
+              body: JSON.stringify({ delivery_town, expected_town: "Harare" }),
+            }),
+          ),
+        );
+        assert.deepEqual(
+          outcomes.map(({ status }) => status).sort(),
+          [200, 409],
+        );
+        const winner = (
+          await outcomes.find(({ status }) => status === 200).json()
+        ).delivery_town;
+        assert.equal(winner, outcomes[0].status === 200 ? "Bulawayo" : "Gweru");
+        assert.equal(
+          (await outcomes.find(({ status }) => status === 409).json()).code,
+          "preferences_changed",
+        );
+        const stale = await write(buyer, "Kwekwe", "Harare", 409);
+        assert.equal(stale.code, "preferences_changed");
+        app = createApp(appOptions);
+        assert.deepEqual(await read(buyer), { delivery_town: winner });
+        assert.deepEqual(await read(seller), { delivery_town: "Mutare" });
+        const persisted = await owner.query(
+          "select customer_id, delivery_town from shopsure.customer_preferences order by delivery_town",
+        );
+        assert.deepEqual(persisted.rows, [
+          { customer_id: buyer.id, delivery_town: winner },
+          { customer_id: seller.id, delivery_town: "Mutare" },
+        ]);
+        assert.deepEqual(await write(buyer, null, winner), {
+          delivery_town: null,
+        });
+        assert.deepEqual(await write(buyer, null, winner), {
+          delivery_town: null,
+        });
+        assert.deepEqual(await read(buyer), { delivery_town: null });
+        assert.deepEqual(await read(seller), { delivery_town: "Mutare" });
+      },
+    );
+
     const variantId = shoe.variants[0].id;
     const recipient = {
       method: "pickup",
@@ -559,6 +663,7 @@ test(
       session: buyer,
     });
     await request(wishlistPath, { session: buyer, status: 401 });
+    await request("/api/account/preferences", { session: buyer, status: 401 });
     await setSaved(bag.id, { saved: true }, buyer, 401);
     assert.deepEqual(itemIds(await readWishlist(seller)), [bag.id]);
     const remainingSaved = await owner.query(
