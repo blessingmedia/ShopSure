@@ -8,12 +8,14 @@ on:
         type: string
         required: false
   push:
-    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration]
+    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle]
     paths:
       [
         .github/workflows/android-pilot.yml,
         .github/scripts/android-pilot-smoke.sh,
+        .github/scripts/android-studio-fixtures.mjs,
         apps/mobile/src/live-shop.tsx,
+        apps/mobile/src/live-retailer-studio.tsx,
         packages/core/services/api-request.js,
       ]
 
@@ -146,6 +148,7 @@ jobs:
         env:
           PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
+          PILOT_STUDIO_SMOKE: ${{ github.ref_name == 'feat/dr-208-studio-product-lifecycle' && '1' || '0' }}
         run: bash .github/scripts/android-pilot-smoke.sh --prepare
       - name: Verify the imported app artifact's run
         if: ${{ inputs.apk_run_id }}
@@ -179,4 +182,5 @@ jobs:
           PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
           PILOT_REGISTRATION_SMOKE: ${{ github.ref_name == 'feat/dr-205-pilot-registration' && '1' || '0' }}
+          PILOT_STUDIO_SMOKE: ${{ github.ref_name == 'feat/dr-208-studio-product-lifecycle' && '1' || '0' }}
         run: bash .github/scripts/android-pilot-smoke.sh "$RUNNER_TEMP/pilot-apk/app-release.apk"

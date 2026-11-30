@@ -11,6 +11,7 @@ psql() {
 }
 
 export NODE_ENV=test PAYNOW_MODE=disabled AUTH_ALLOW_SIGNUP=false
+studio=${PILOT_STUDIO_SMOKE:-0}
 export PILOT_CHECKOUT_ENABLED=true PILOT_RETAILER_ENABLED=true PILOT_CATALOGUE_ENABLED=true
 export BETTER_AUTH_URL=http://127.0.0.1:38417 UPLOAD_ROOT="$scratch"
 if [[ "$1" == "--prepare" ]]; then
@@ -23,10 +24,15 @@ if [[ "$1" == "--prepare" ]]; then
   for schema in runtime-role pilot-checkout pilot-fulfilment pilot-retailer pilot-catalogue; do
     psql -q -f - < "apps/api/tools/$schema.sql"
   done
+  if [[ "$studio" == 1 ]]; then
+    psql -q -f - < apps/api/tools/pilot-product-details.sql
+  fi
   psql -qc "create role shopsure_pilot_ci login in role shopsure_runtime password 'fixture-only'"
   centre="$(psql -Atc 'select id from shopsure.pickup_sites order by id limit 1')"
   export PROVISION_PASSWORD="$(openssl rand -hex 20)"
-  for role in customer deliverer pickup_operator; do
+  roles=(customer deliverer pickup_operator)
+  if [[ "$studio" == 1 ]]; then roles+=(admin); fi
+  for role in "${roles[@]}"; do
     (
       unset PROVISION_PICKUP_SITE_ID
       if [[ "$role" == pickup_operator ]]; then export PROVISION_PICKUP_SITE_ID="$centre"; fi
@@ -52,10 +58,15 @@ apk=$1
   read -r BETTER_AUTH_SECRET
   read -r PROVISION_PASSWORD
 } < "$scratch/credentials"
-export BETTER_AUTH_SECRET
+export BETTER_AUTH_SECRET PROVISION_PASSWORD
 export DATABASE_URL="postgres://shopsure_pilot_ci:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
-if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
+if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 || "$studio" == 1 ]]; then
   export AUTH_ALLOW_SIGNUP=true AUTH_SIGNUP_PILOT_SECRET="$(openssl rand -hex 48)"
+fi
+if [[ "$studio" == 1 ]]; then
+  export PILOT_CATALOGUE_DETAILS_ENABLED=true
+  export TRUSTED_ORIGINS=shopsure://,https://operator.example
+  export TURNSTILE_SECRET_KEY=isolated-studio-fixture
 fi
 node --input-type=module - > "$scratch/api.log" 2>&1 <<'JS' &
 import { serve } from "@hono/node-server";
@@ -63,6 +74,14 @@ import { createApp } from "./apps/api/src/app.js";
 import { readConfig } from "./apps/api/src/config.js";
 import { openDatabase } from "./apps/api/src/db.js";
 const config = readConfig();
+if (process.env.PILOT_STUDIO_SMOKE === "1") {
+  const fetch = globalThis.fetch;
+  globalThis.fetch = (url, options) => {
+    if (String(url) !== "https://challenges.cloudflare.com/turnstile/v0/siteverify") return fetch(url, options);
+    const { secret, response } = JSON.parse(options.body);
+    return Response.json({ success: secret === config.TURNSTILE_SECRET_KEY && response === "studio-fixture-token", hostname: "operator.example", action: "staff-login" });
+  };
+}
 const app = createApp({ config, pool: openDatabase(config), log: (line) => {
   const { method, route, status } = JSON.parse(line);
   if (method && route && status) console.log(new Date().toISOString(), method, route, status);
@@ -105,7 +124,7 @@ fi
 "$adb" shell am force-stop com.google.android.googlesdksetup
 "$adb" reverse tcp:38417 tcp:38417
 "$adb" install "$apk"
-if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
+if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 || "$studio" == 1 ]]; then
   # The disposable emulator does not need its launcher running under load.
   "$adb" shell am force-stop com.google.android.apps.nexuslauncher
 else
@@ -162,6 +181,9 @@ PY
         fi
       fi
     fi
+    if [[ "${3:-}" == down ]]; then
+      "$adb" shell input swipe "$((screen_width/2))" "$((screen_height*3/4))" "$((screen_width/2))" "$((screen_height/3))" 400
+    fi
     sleep 2
   done
   echo "Android screen did not show expected label: $1" >&2
@@ -198,6 +220,10 @@ tap() {
   read -r x y <<< "$position"
   "$adb" shell input tap "$x" "$y"
 }
+open_customer_screen() {
+  "$adb" shell am start -W -a android.intent.action.VIEW -d "shopsure://$1" "$package" >/dev/null
+}
+
 sign_in() {
   echo "Signing in as fixture role $1."
   tap Email android.widget.EditText
@@ -227,9 +253,6 @@ SQL
 
 if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
   email=registration@example.invalid
-  open_customer_screen() {
-    "$adb" shell am start -W -a android.intent.action.VIEW -d "shopsure://$1" "$package" >/dev/null
-  }
   identity_count() {
     psql -At -v email="$email" <<'SQL'
 select count(*) from shopsure_auth."user" where email=:'email';
@@ -301,6 +324,65 @@ SQL
   [[ "$(sessions_for customer@example.invalid)" == 1 ]]
   [[ "$(sessions_for "$email")" == 0 ]]
   echo "Android registration verified shopping continuation, restart, revocation and account switching on PostgreSQL 18.7."
+  exit 0
+fi
+
+if [[ "$studio" == 1 ]]; then
+  centre=$(psql -Atc 'select id from shopsure.pickup_sites order by id limit 1')
+  node .github/scripts/android-studio-fixtures.mjs approve "$centre"
+  dimensions=$("$adb" shell wm size | tr -d '\r' | tail -n 1)
+  [[ "$dimensions" =~ ([0-9]+)x([0-9]+)$ ]]
+  screen_width=${BASH_REMATCH[1]}
+  screen_height=${BASH_REMATCH[2]}
+  field() {
+    tap "$1" android.widget.EditText "${3:-}"
+    "$adb" shell input text "$2"
+    "$adb" shell input keyevent KEYCODE_BACK
+  }
+  open_customer_screen pilot-studio
+  tap "Sign in to continue" android.widget.Button down
+  field Email stage3-retailer@example.invalid
+  field Password "$PROVISION_PASSWORD"
+  tap "Sign in" android.widget.Button
+  tap "Create product draft" android.widget.Button
+  field "Product name" 'CI%smarket%stote'
+  field "Base price in US cents" 630
+  tap Bags android.widget.Button down
+  field "Product description" 'Synthetic%smarket%stote.' down
+  field "Size (optional for one size)" M down
+  field "Colour (optional)" Sand down
+  field "Stock for option 1" 3 down
+  tap "Save draft" android.widget.Button down
+  locate "Customer-facing price" >/dev/null
+  product=$(psql -At <<'SQL'
+select p.id from shopsure.products p
+join shopsure.retailer_applications a on a.retailer_id=p.retailer_id and a.status='approved'
+join shopsure_auth."user" u on u.id=a.user_id
+join shopsure.variants v on v.product_id=p.id
+where u.email='stage3-retailer@example.invalid' and not p.active and p.name='CI market tote'
+  and p.base_minor=630 and p.pilot_category='Bags' and p.pilot_description='Synthetic market tote.'
+  and v.size='M' and v.colour='Sand' and v.stock=3;
+SQL
+  )
+  [[ "$product" =~ ^[a-f0-9-]{36}$ ]]
+  echo "Android Studio saved a new draft with a category, description and stock."
+  node .github/scripts/android-studio-fixtures.mjs photos "$product"
+  cover=$(psql -Atc "select key from shopsure.pilot_product_photos where product_id='$product' and position=2")
+  [[ "$cover" =~ ^[a-f0-9-]{36}$ ]]
+  "$adb" shell am force-stop "$package"
+  open_customer_screen pilot-studio
+  tap "Manage CI market tote" android.widget.Button
+  tap "Move later" android.widget.Button down
+  tap "Publish product" android.widget.Button down
+  locate Unpublish android.widget.Button >/dev/null
+  curl -fsS "http://127.0.0.1:38417/api/catalogue/$product" | python -c '
+import json, sys
+listing = json.load(sys.stdin)
+assert listing["name"] == "CI market tote" and listing["price_minor"] == 630
+assert listing["category"] == "Bags" and listing["description"] == "Synthetic market tote."
+assert len(listing["photo_keys"]) == 2 and listing["image_key"] == listing["photo_keys"][0] == sys.argv[1]
+' "$cover"
+  echo "Android Studio reordered and published the new product. The public catalogue returned it."
   exit 0
 fi
 
