@@ -4819,7 +4819,7 @@ test(
               `select
                 (select count(*)::int from shopsure_auth."user" where email=$1) as users,
                 (select count(*)::int from shopsure.staff_invitations where id=$2) as invitations,
-                (select count(*)::int from shopsure.audit where subject_id=$2
+                (select count(*)::int from shopsure.audit where subject_id=$2::uuid::text
                   and action='staff_invitation_redeemed') as redeemed`,
               [scopedEmail, scoped.id],
             );
