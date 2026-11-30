@@ -21,7 +21,7 @@ export function transactionProvisioningAuth(db, config) {
       transaction: false,
     },
     config,
-    { provisioning: true },
+    { provisioning: true, membershipDatabase: db },
   );
 }
 

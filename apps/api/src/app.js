@@ -79,6 +79,7 @@ import {
 import {
   insertProvisionedAccount,
   lockProvisioningEmail,
+  transactionProvisioningAuth,
 } from "./provision-account.js";
 import {
   adjustSampleStock,
@@ -464,12 +465,12 @@ export function createApp({
         c,
         z.strictObject({
           email: registrationInput.shape.email,
-          action: z.enum(["issue", "revoke"]),
+          action: z.enum(["issue", "revoke", "recover"]),
         }),
       );
       return c.json(
         await changeCustomerEnrollment(pool, actor.userId, input),
-        input.action === "issue" ? 201 : 200,
+        input.action === "revoke" ? 200 : 201,
       );
     });
   }
@@ -509,7 +510,7 @@ export function createApp({
     });
   }
 
-  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     // Only the supported interactive auth endpoints are public.
     const endpoint = c.req.path.slice("/api/auth/".length);
     const allowed =
@@ -521,6 +522,20 @@ export function createApp({
         allowed.push(...providers.map((provider) => `callback/${provider}`));
     }
     if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
+    if (internal && endpoint === "sign-in/email") {
+      const body = await c.req.raw
+        .clone()
+        .json()
+        .catch(() => null);
+      const email = registrationInput.shape.email.safeParse(body?.email);
+      if (!email.success) throw new HttpError(400, "invalid_input");
+      return transaction(pool, async (db) => {
+        await lockProvisioningEmail(db, email.data);
+        return transactionProvisioningAuth(db, config).handler(
+          new Request(c.req.raw, { headers: authHeaders(c) }),
+        );
+      });
+    }
     // Forward the existing body without attempting to consume it.
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
   });

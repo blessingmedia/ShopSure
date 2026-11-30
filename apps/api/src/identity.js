@@ -28,7 +28,7 @@ export async function membership(database, userId, explicit = false) {
 export function createAuth(
   database,
   config,
-  { staff = false, provisioning = false } = {},
+  { staff = false, provisioning = false, membershipDatabase = database } = {},
 ) {
   const production = config.NODE_ENV === "production";
   const explicitMembership =
@@ -87,7 +87,7 @@ export function createAuth(
           create: {
             before: async (session) => {
               const { role } = await membership(
-                database,
+                membershipDatabase,
                 session.userId,
                 explicitMembership,
               );
@@ -113,9 +113,10 @@ export function createAuth(
       defaultCookieAttributes: production
         ? { sameSite: "none", partitioned: true }
         : {},
-      ipAddress: config.proxyIps.length
-        ? { trustedProxies: config.proxyIps }
-        : { ipAddressHeaders: ["x-shopsure-peer-ip"] },
+      ipAddress:
+        !internalRelease(config) && config.proxyIps.length
+          ? { trustedProxies: config.proxyIps }
+          : { ipAddressHeaders: ["x-shopsure-peer-ip"] },
     },
     rateLimit: {
       enabled: true,

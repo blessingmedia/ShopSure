@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { isIP } from "node:net";
 import { createApp } from "./app.js";
 import {
   internalRelease,
@@ -32,7 +33,19 @@ try {
   const app = createApp({
     config,
     pool,
-    peerIp: (c) => getConnInfo(c).remote.address,
+    peerIp: (c) => {
+      const remote = getConnInfo(c).remote.address;
+      if (!internalRelease(config) || !remote) return remote;
+      const peer = remote.replace(/^::ffff:/, "");
+      if (!config.proxyIps.includes(peer)) return peer;
+      // Traefik appends the client IP in the rightmost position.
+      const forwarded = c.req
+        .header("x-forwarded-for")
+        ?.split(",")
+        .at(-1)
+        ?.trim();
+      return forwarded && isIP(forwarded) ? forwarded : peer;
+    },
   });
   const server = serve(
     {

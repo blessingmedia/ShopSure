@@ -996,7 +996,7 @@ test(
             method: "POST",
             body: { email: customer.email, action },
             session: superadmin,
-            status: action === "issue" ? 201 : 200,
+            status: action === "revoke" ? 200 : 201,
             ...options,
           });
         const redeem = (code, status, fields = {}) =>
@@ -1083,7 +1083,7 @@ test(
           rows: [account],
         } = await owner.query(
           `
-        select u."emailVerified", m.role, a.password from shopsure_auth."user" u
+          select u.id, u.name, u."emailVerified", m.role, a.password from shopsure_auth."user" u
         join shopsure.memberships m on m.user_id=u.id
         join shopsure_auth.account a on a."userId"=u.id and a."providerId"='credential'
         where u.email=$1`,
@@ -1110,6 +1110,64 @@ test(
           session: { ...buyerSession, headers: superadmin.headers },
           status: 403,
         });
+
+        const staffRecovery = await changeEnrollment("recover", {
+          body: { action: "recover", email: administrator.email },
+          status: 404,
+        });
+        assert.equal(staffRecovery.code, "customer_not_found");
+        const recovery = await changeEnrollment("recover");
+        const newPassword = secureFixtureValue();
+        fixturePeer++;
+        const recoveryResponse = await redeem(recovery.code, 200, {
+          name: "Ignored recovery name",
+          password: newPassword,
+        });
+        assert.deepEqual(await recoveryResponse.json(), { ok: true });
+        assert.deepEqual(recoveryResponse.headers.getSetCookie(), []);
+        await redeem(recovery.code, 403, { password: secureFixtureValue() });
+        await call("/api/me", { session: buyerSession, status: 401 });
+        fixturePeer++;
+        await call(signInPath, {
+          method: "POST",
+          body: customer,
+          headers: nativeHeaders,
+          status: 401,
+        });
+        fixturePeer++;
+        const recoveredLogin = await call(signInPath, {
+          method: "POST",
+          body: { ...customer, password: newPassword },
+          headers: nativeHeaders,
+        });
+        const recoveredSession = sessionFrom(recoveredLogin, nativeHeaders);
+        assert.equal((await recoveredLogin.json()).user.id, account.id);
+        const {
+          rows: [recovered],
+        } = await owner.query(
+          `
+          select u.id, u.name, u."emailVerified", m.role, a.password
+          from shopsure_auth."user" u
+          join shopsure.memberships m on m.user_id=u.id
+          join shopsure_auth.account a on a."userId"=u.id and a."providerId"='credential'
+          where u.email=$1`,
+          [customer.email],
+        );
+        assert.equal(recovered.id, account.id);
+        assert.equal(recovered.name, account.name);
+        assert.equal(recovered.emailVerified, false);
+        assert.equal(recovered.role, "customer");
+        assert.ok(recovered.password);
+        assert.notEqual(recovered.password, newPassword);
+        assert.notEqual(recovered.password, account.password);
+        const { rows: recoveryAudit } = await owner.query(
+          "select action, subject_id from shopsure.audit where (action='customer_recovery_issued' and subject_id=$1) or (action='customer_account_recovered' and subject_id=$2) order by id",
+          [recovery.id, account.id],
+        );
+        assert.deepEqual(recoveryAudit, [
+          { action: "customer_recovery_issued", subject_id: recovery.id },
+          { action: "customer_account_recovered", subject_id: account.id },
+        ]);
 
         const roster = await body("/api/admin/staff-access", {
           session: superadmin,
@@ -1142,7 +1200,7 @@ test(
         assert.equal(
           (
             await body("/api/me", {
-              session: buyerSession,
+              session: recoveredSession,
               targetApp: rollbackApp,
             })
           ).role,

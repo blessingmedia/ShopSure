@@ -5,6 +5,7 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
 import { internalRelease } from "./config.js";
@@ -48,13 +49,31 @@ export async function registerCustomer(
 
   await transaction(pool, async (db) => {
     await lockProvisioningEmail(db, email);
+    let purpose = "registration";
     if (internal) {
       const consumed = await db.query(
         `delete from shopsure.customer_enrollments where email=$1 and
-            code_digest=$2 and expires_at > statement_timestamp()`,
+            code_digest=$2 and expires_at > statement_timestamp() returning purpose`,
         [email, digest(code)],
       );
       if (!consumed.rowCount) throw new HttpError(403, "registration_denied");
+      purpose = consumed.rows[0].purpose;
+    }
+    if (purpose === "recovery") {
+      const userId = await currentCustomer(db, email);
+      if (!userId) throw new HttpError(403, "registration_denied");
+      const changed = await db.query(
+        `update shopsure_auth.account set password=$1, "updatedAt"=statement_timestamp()
+         where "userId"=$2 and "providerId"='credential'`,
+        [await hashPassword(password), userId],
+      );
+      if (changed.rowCount !== 1)
+        throw new HttpError(403, "registration_denied");
+      await db.query('delete from shopsure_auth.session where "userId"=$1', [
+        userId,
+      ]);
+      await audit(db, userId, "customer_account_recovered", userId);
+      return;
     }
     const existing = await db.query(
       'select 1 from shopsure_auth."user" where email = $1',
@@ -79,6 +98,16 @@ export async function registerCustomer(
 
 const digest = (code) => createHash("sha256").update(code).digest();
 
+async function currentCustomer(db, email) {
+  const { rows } = await db.query(
+    `select u.id from shopsure_auth."user" u
+     join shopsure.memberships m on m.user_id=u.id
+     where u.email=$1 and m.role='customer' for share of m`,
+    [email],
+  );
+  return rows[0]?.id;
+}
+
 export function changeCustomerEnrollment(pool, actor, { email, action }) {
   return transaction(pool, async (db) => {
     await lockProvisioningEmail(db, email);
@@ -98,24 +127,38 @@ export function changeCustomerEnrollment(pool, actor, { email, action }) {
         await audit(db, actor, "customer_enrollment_revoked", revoked.id);
       return { ok: true };
     }
-    const existing = await db.query(
-      'select 1 from shopsure_auth."user" where email=$1',
-      [email],
-    );
-    if (existing.rowCount)
-      throw new HttpError(409, "enrollment_account_exists");
+    const purpose = action === "recover" ? "recovery" : "registration";
+    if (purpose === "recovery") {
+      if (!(await currentCustomer(db, email)))
+        throw new HttpError(404, "customer_not_found");
+    } else {
+      const existing = await db.query(
+        'select 1 from shopsure_auth."user" where email=$1',
+        [email],
+      );
+      if (existing.rowCount)
+        throw new HttpError(409, "enrollment_account_exists");
+    }
     const id = randomUUID();
     const code = randomBytes(32).toString("base64url");
     const {
       rows: [{ expires_at }],
     } = await db.query(
-      `insert into shopsure.customer_enrollments(email,id,code_digest,expires_at)
-       values($1,$2,$3,statement_timestamp() + interval '24 hours')
+      `insert into shopsure.customer_enrollments(email,id,code_digest,purpose,expires_at)
+       values($1,$2,$3,$4,statement_timestamp() + interval '24 hours')
        on conflict(email) do update set id=excluded.id,code_digest=excluded.code_digest,
+         purpose=excluded.purpose,
          expires_at=excluded.expires_at returning expires_at`,
-      [email, id, digest(code)],
+      [email, id, digest(code), purpose],
     );
-    await audit(db, actor, "customer_enrollment_issued", id);
+    await audit(
+      db,
+      actor,
+      purpose === "recovery"
+        ? "customer_recovery_issued"
+        : "customer_enrollment_issued",
+      id,
+    );
     return { id, code, expires_at };
   });
 }
