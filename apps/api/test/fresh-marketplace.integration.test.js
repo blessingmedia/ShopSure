@@ -1,0 +1,462 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import { createApp } from "../src/app.js";
+import { readConfig } from "../src/config.js";
+import { openDatabase } from "../src/db.js";
+import { migrate } from "../src/migrate.js";
+
+const databaseUrl = process.env.TEST_FRESH_MARKETPLACE_DATABASE_URL;
+const secureFixtureValue = () => randomBytes(32).toString("hex");
+const staffOrigin = "https://operator.example";
+const nativeHeaders = { "expo-origin": "shopsure://" };
+const cataloguePath = "/api/catalogue";
+const studioPath = "/api/retailer/products";
+const applicationPath = "/api/retailer/application";
+const png = (background) =>
+  sharp({
+    create: { width: 7, height: 5, channels: 3, background },
+  })
+    .png()
+    .toBuffer();
+
+test(
+  "an empty PostgreSQL marketplace grows through authorized user flows",
+  { skip: !databaseUrl },
+  async (t) => {
+    const target = new URL(databaseUrl);
+    assert.equal(target.hostname, "127.0.0.1");
+    assert.equal(target.pathname, "/shopsure_marketplace_test");
+    assert.equal(target.search, "");
+    const uploadRoot = await mkdtemp(
+      join(tmpdir(), "shopsure-marketplace-test-"),
+    );
+    t.after(() => rm(uploadRoot, { recursive: true, force: true }));
+    const env = {
+      NODE_ENV: "test",
+      DATABASE_URL: databaseUrl,
+      BETTER_AUTH_URL: "http://127.0.0.1:3000",
+      BETTER_AUTH_SECRET: secureFixtureValue(),
+      TRUSTED_ORIGINS: `${staffOrigin},shopsure://`,
+      STAFF_OPERATOR_ORIGIN: staffOrigin,
+      TURNSTILE_SECRET_KEY: secureFixtureValue(),
+      UPLOAD_ROOT: uploadRoot,
+    };
+    const owner = openDatabase(readConfig(env));
+    t.after(() => owner.end());
+    const {
+      rows: [database],
+    } = await owner.query(
+      "select current_database() as name, current_setting('server_version_num') as version",
+    );
+    assert.deepEqual(database, {
+      name: "shopsure_marketplace_test",
+      version: "180007",
+    });
+    await migrate(owner);
+
+    const nodeArgs = (name) => [
+      fileURLToPath(new URL(`../src/${name}.js`, import.meta.url)),
+    ];
+    for (const seed of ["seed", "seed-demo-orders"]) {
+      const refused = spawnSync(process.execPath, nodeArgs(seed), {
+        encoding: "utf8",
+        timeout: 10_000,
+        env: {
+          ...env,
+          NODE_ENV: "production",
+          BETTER_AUTH_URL: "https://api.example.test",
+          SHOPSURE_DEMO_SEED: "true",
+        },
+      });
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /production/i);
+    }
+    const stockCounts = () =>
+      owner.query(`select
+    (select count(*)::int from shopsure.products) as products,
+    (select count(*)::int from shopsure.variants) as variants,
+    (select count(*)::int from shopsure.orders) as orders,
+    (select count(*)::int from shopsure.demo_orders) as demo_orders`);
+    assert.deepEqual((await stockCounts()).rows, [
+      { products: 0, variants: 0, orders: 0, demo_orders: 0 },
+    ]);
+    for (const tool of [
+      "runtime-role",
+      "pilot-checkout",
+      "pilot-fulfilment",
+      "pilot-retailer",
+      "pilot-retailer-queue",
+      "pilot-catalogue",
+      "pilot-product-details",
+    ]) {
+      await owner.query(
+        await readFile(
+          new URL(`../tools/${tool}.sql`, import.meta.url),
+          "utf8",
+        ),
+      );
+    }
+    const runtimePassword = secureFixtureValue();
+    await owner.query(
+      `create role shopsure_marketplace_fixture login in role shopsure_runtime password '${runtimePassword}'`,
+    );
+    target.username = "shopsure_marketplace_fixture";
+    target.password = runtimePassword;
+    const runtime = openDatabase({ DATABASE_URL: target.href });
+    t.after(() => runtime.end());
+    const {
+      rows: [permissions],
+    } = await runtime.query(`select
+    rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+    pg_has_role(current_user,'shopsure_runtime','MEMBER') as runtime_member
+    from pg_roles where rolname=current_user`);
+    assert.deepEqual(permissions, {
+      rolsuper: false,
+      rolcreaterole: false,
+      rolcreatedb: false,
+      rolbypassrls: false,
+      runtime_member: true,
+    });
+
+    const administrator = {
+      email: "fresh-admin@example.invalid",
+      password: secureFixtureValue(),
+    };
+    const provisioned = execFileSync(process.execPath, nodeArgs("provision"), {
+      encoding: "utf8",
+      timeout: 10_000,
+      env: {
+        ...env,
+        AUTH_ALLOW_SIGNUP: "false",
+        PROVISION_ROLE: "admin",
+        PROVISION_NAME: "Fresh fixture staff",
+        PROVISION_EMAIL: administrator.email,
+        PROVISION_PASSWORD: administrator.password,
+      },
+    });
+    assert.match(provisioned, /account_provisioned/);
+
+    const enrollmentSecret = secureFixtureValue();
+    const config = readConfig({
+      ...env,
+      DATABASE_URL: target.href,
+      AUTH_ALLOW_SIGNUP: "true",
+      AUTH_SIGNUP_PILOT_SECRET: enrollmentSecret,
+      PAYNOW_MODE: "disabled",
+      PILOT_CHECKOUT_ENABLED: "true",
+      PILOT_RETAILER_ENABLED: "true",
+      PILOT_CATALOGUE_ENABLED: "true",
+      PILOT_CATALOGUE_DETAILS_ENABLED: "true",
+    });
+    let verificationCalls = 0;
+    t.mock.method(globalThis, "fetch", async (input, options) => {
+      assert.equal(
+        String(input),
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      );
+      verificationCalls++;
+      const { secret, response } = JSON.parse(options.body);
+      return Response.json({
+        success:
+          secret === env.TURNSTILE_SECRET_KEY &&
+          response === "fresh-marketplace-staff",
+        hostname: "operator.example",
+        action: "staff-login",
+      });
+    });
+    const app = createApp({
+      config,
+      pool: runtime,
+      log: () => {},
+      fetcher: () => {
+        throw new Error(
+          "The fresh marketplace must not call a payment provider.",
+        );
+      },
+    });
+
+    async function request(
+      path,
+      { method = "GET", session, body, image, headers, status = 200 } = {},
+    ) {
+      const response = await app.request(path, {
+        method,
+        headers: {
+          ...headers,
+          ...(session && { cookie: session.cookie, ...session.headers }),
+          ...((body !== undefined || image) && {
+            "content-type": image ? "image/png" : "application/json",
+            "x-shopsure-request": "1",
+          }),
+        },
+        body: image ?? (body === undefined ? undefined : JSON.stringify(body)),
+      });
+      assert.equal(response.status, status, `${method} ${path}`);
+      return response;
+    }
+    const json = async (path, options) => (await request(path, options)).json();
+    async function signIn(fields, staff = false) {
+      const headers = staff ? { origin: staffOrigin } : nativeHeaders;
+      const response = await request(
+        staff ? "/api/auth/staff/sign-in/email" : "/api/auth/sign-in/email",
+        {
+          method: "POST",
+          body: fields,
+          headers: {
+            ...headers,
+            ...(staff && { "x-captcha-response": "fresh-marketplace-staff" }),
+          },
+        },
+      );
+      const cookie = response.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+      assert.match(cookie, /shopsure\.session_token=/);
+      return { cookie, headers, id: (await response.json()).user.id };
+    }
+    async function enroll(label) {
+      const email = `fresh-${label}@example.invalid`;
+      const password = secureFixtureValue();
+      const code = createHmac("sha256", enrollmentSecret)
+        .update(email)
+        .digest("base64url");
+      assert.deepEqual(
+        await json("/api/auth/sign-up/email", {
+          method: "POST",
+          headers: nativeHeaders,
+          body: { name: `Fresh fixture ${label}`, email, password, code },
+        }),
+        { ok: true },
+      );
+      return signIn({ email, password });
+    }
+
+    assert.deepEqual(await json(cataloguePath), []);
+    assert.deepEqual(await json(`${cataloguePath}/categories`), []);
+    assert.deepEqual(
+      await json(`${cataloguePath}?query=market&category=Bags&limit=1`),
+      [],
+    );
+    const staff = await signIn(administrator, true);
+    assert.equal(verificationCalls, 1);
+    const centreInput = {
+      name: "Fresh fixture pickup centre",
+      key: randomUUID(),
+    };
+    const centre = await json("/api/pilot/centres", {
+      method: "POST",
+      session: staff,
+      body: centreInput,
+      status: 201,
+    });
+    assert.deepEqual(centre, {
+      id: centreInput.key,
+      name: centreInput.name,
+      active: true,
+    });
+    const seller = await enroll("seller");
+    const buyer = await enroll("buyer");
+    assert.notEqual(seller.id, buyer.id);
+    assert.equal((await json("/api/me", { session: buyer })).role, "customer");
+    assert.equal(await json(applicationPath, { session: seller }), null);
+    await request("/api/retailer/studio/access", {
+      session: seller,
+      status: 403,
+    });
+    const application = await json(applicationPath, {
+      method: "PUT",
+      session: seller,
+      body: {
+        shop_name: "Fresh fixture seller",
+        legal_name: "Synthetic retailer",
+        adult: true,
+        consent: true,
+      },
+    });
+    const attached = await json(
+      `${applicationPath}/document/${application.revision}`,
+      {
+        method: "PUT",
+        session: seller,
+        image: await png("gray"),
+      },
+    );
+    const submitted = await json(`${applicationPath}/submit`, {
+      method: "POST",
+      session: seller,
+      body: { revision: attached.revision },
+    });
+    const reviewPath = `/api/admin/retailer-applications/${submitted.id}`;
+    const reviewed = await request(`${reviewPath}/document`, {
+      session: staff,
+    });
+    assert.equal(reviewed.headers.get("content-type"), "image/webp");
+    const approved = await json(`${reviewPath}/decision`, {
+      method: "POST",
+      session: staff,
+      body: {
+        status: "approved",
+        revision: submitted.revision,
+        pickup_site_id: centre.id,
+      },
+    });
+    assert.equal(approved.status, "approved");
+    assert.deepEqual(
+      await json("/api/retailer/studio/access", { session: seller }),
+      {
+        retailer_id: approved.retailer_id,
+        catalogue: true,
+      },
+    );
+    await request("/api/retailer/studio/access", {
+      session: buyer,
+      status: 403,
+    });
+
+    const photos = [await png("navy"), await png("olive")];
+    const publish = (id, active, session = seller, status) =>
+      json(`${studioPath}/${id}/publication`, {
+        method: "PUT",
+        session,
+        body: { active },
+        status,
+      });
+    async function createProduct(name, category) {
+      const description = `Synthetic ${name} for the isolated catalogue.`;
+      const draft = await json(studioPath, {
+        method: "POST",
+        session: seller,
+        status: 201,
+        body: {
+          name,
+          category,
+          description,
+          base_minor: 125,
+          variants: [{ size: null, stock: 2 }],
+        },
+      });
+      assert.equal(draft.active, false);
+      await request(`${cataloguePath}/${draft.id}`, { status: 404 });
+      for (const image of photos)
+        await request(`${studioPath}/${draft.id}/photo`, {
+          method: "PUT",
+          session: seller,
+          image,
+          status: 201,
+        });
+      const published = await publish(draft.id, true);
+      assert.equal(published.active, true);
+      assert.equal(new Set(published.photo_keys).size, 2);
+      return { ...draft, category, description };
+    }
+    const bag = await createProduct("Market tote", "Bags");
+    const secondBag = await createProduct("Market satchel", "Bags");
+    const shoe = await createProduct("Market trainer", "Shoes");
+    const names = (rows) => rows.map(({ name }) => name);
+    const itemIds = (rows) => rows.map(({ id }) => id);
+    const browse = (query) =>
+      json(`${cataloguePath}?${query}`, { session: buyer });
+    const categories = () =>
+      json(`${cataloguePath}/categories`, { session: buyer });
+    assert.deepEqual((await categories()).sort(), ["Bags", "Shoes"]);
+    const detail = await json(`${cataloguePath}/${bag.id}`, { session: buyer });
+    assert.equal(detail.description, bag.description);
+    assert.equal(detail.category, "Bags");
+    assert.equal(detail.price_minor, 125);
+    assert.deepEqual(names(await browse("query=trainer")), [shoe.name]);
+
+    const bagIds = [bag.id, secondBag.id].sort();
+    assert.deepEqual(itemIds(await browse("limit=1&category=Bags")), [
+      bagIds[0],
+    ]);
+    assert.deepEqual(itemIds(await browse("limit=1&category=Shoes")), [
+      shoe.id,
+    ]);
+    assert.deepEqual(
+      itemIds(await browse(`limit=1&category=Bags&after=${bagIds[0]}`)),
+      [bagIds[1]],
+    );
+    assert.deepEqual(
+      await browse(`limit=1&category=Bags&after=${bagIds[1]}`),
+      [],
+    );
+    assert.deepEqual(
+      itemIds(await browse("query=market&category=Bags&limit=1")),
+      [bagIds[0]],
+    );
+    assert.deepEqual(
+      itemIds(await browse("query=market&category=Shoes&limit=1")),
+      [shoe.id],
+    );
+    assert.deepEqual(
+      itemIds(
+        await browse(`query=market&category=Bags&limit=1&after=${bagIds[0]}`),
+      ),
+      [bagIds[1]],
+    );
+    assert.deepEqual(await browse("category=Accessories"), []);
+    for (const invalid of [
+      "category=unknown",
+      "limit=101",
+      "query=market&limit=25",
+      "after=invalid",
+    ]) {
+      await request(`${cataloguePath}?${invalid}`, { status: 400 });
+    }
+
+    const variantId = shoe.variants[0].id;
+    const recipient = {
+      method: "pickup",
+      recipient: "Synthetic buyer",
+      phone: "+263 771 234 567",
+    };
+    await json("/api/cart", {
+      method: "PUT",
+      session: buyer,
+      body: { variantId, quantity: 1 },
+      headers: { "x-shopsure-cart-quantity": "0" },
+    });
+    const quote = () => ({ method: "POST", session: buyer, body: recipient });
+    const offer = await json("/api/checkout/pilot/quote", quote());
+    assert.equal(offer.mode, "no_money_pilot");
+    assert.equal(offer.total_minor, 125);
+    assert.equal(offer.items[0].variant_id, variantId);
+    await publish(shoe.id, false, buyer, 403);
+    assert.equal((await publish(shoe.id, false)).active, false);
+    await request(`${cataloguePath}/${shoe.id}`, {
+      session: buyer,
+      status: 404,
+    });
+    assert.deepEqual(await browse("query=market&category=Shoes&limit=1"), []);
+    assert.deepEqual(await categories(), ["Bags"]);
+    await request("/api/checkout/pilot/quote", { ...quote(), status: 409 });
+    const heldListing = await owner.query(
+      `select p.active, v.id, v.stock from shopsure.products p
+    join shopsure.variants v on v.product_id=p.id where p.id=$1`,
+      [shoe.id],
+    );
+    assert.deepEqual(heldListing.rows, [
+      { active: false, id: variantId, stock: 2 },
+    ]);
+    const withdrawal = await owner.query(
+      "select actor_id from shopsure.audit where action='pilot_product_unpublished' and subject_id=$1",
+      [shoe.id],
+    );
+    assert.deepEqual(withdrawal.rows, [{ actor_id: seller.id }]);
+    assert.deepEqual((await stockCounts()).rows, [
+      { products: 3, variants: 3, orders: 0, demo_orders: 0 },
+    ]);
+    assert.equal(
+      (await owner.query("select id from shopsure.pilot_orders")).rowCount,
+      0,
+    );
+  },
+);

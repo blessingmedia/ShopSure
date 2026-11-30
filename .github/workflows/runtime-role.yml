@@ -73,3 +73,6 @@ jobs:
             SHOPSURE_TEST_RUNTIME_ROLE=1 \
             TEST_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_test \
             node --test apps/api/test/commerce.integration.test.js
+          docker exec shopsure-db createdb -U postgres shopsure_marketplace_test
+          run_api TEST_FRESH_MARKETPLACE_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_marketplace_test \
+            node --test apps/api/test/fresh-marketplace.integration.test.js

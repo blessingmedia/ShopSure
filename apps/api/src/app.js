@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import { listingCategories } from "../../../packages/core/studio/domain.js";
 import { createCatalogueSearch } from "./catalogue-search.js";
 import {
   audit,
@@ -435,15 +436,31 @@ export function createApp({
         limit: z.coerce.number().int().min(1).max(100).optional(),
         after: z.uuid().optional(),
         query: z.string().max(80).trim().optional(),
+        category: z.enum(listingCategories).optional(),
       }),
       c.req.query(),
     );
+    if (options.category && !studioDetails)
+      throw new HttpError(404, "category_unavailable");
     if (options.query) {
       return c.body(await search.read(options), 200, {
         "Content-Type": "application/json; charset=UTF-8",
       });
     }
     return c.json(await search.readCatalogue(options));
+  });
+
+  app.get("/api/catalogue/categories", async (c) => {
+    if (!studioDetails) throw new HttpError(404, "category_unavailable");
+    const { rows } = await pool.query(
+      `select distinct pilot_category from shopsure.products
+       where active and pilot_category is not null and exists (
+         select 1 from shopsure.variants v where v.product_id=products.id
+           and (not products.requires_size or nullif(trim(v.size),'') is not null)
+       )`,
+    );
+    const active = new Set(rows.map(({ pilot_category }) => pilot_category));
+    return c.json(listingCategories.filter((category) => active.has(category)));
   });
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));

@@ -15,18 +15,21 @@ export async function catalogue(
     id = null,
     variantLimit = null,
     includeDetails = false,
+    category = null,
   } = {},
 ) {
   const { rows } = await pool.query(
     `
     with page as materialized (
       select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor
-        ${includeDetails ? ", p.pilot_category as category, p.pilot_description as description" : ""}
+        ${includeDetails || category ? ", p.pilot_category as category" : ""}
+        ${includeDetails ? ", p.pilot_description as description" : ""}
       from shopsure.products p
       where p.active
         and ($1::uuid is null or p.id > $1)
         and ($2::text = '' or strpos(lower(p.name), lower($2)) > 0)
         and ($3::uuid is null or p.id = $3)
+        ${category ? "and p.pilot_category = $6" : ""}
         and exists (
           select 1 from shopsure.variants v where v.product_id = p.id
             and (not p.requires_size or nullif(trim(v.size),'') is not null)
@@ -47,7 +50,7 @@ export async function catalogue(
       ) v
     ) options
     order by p.id`,
-    [after, query, id, limit, variantLimit],
+    [after, query, id, limit, variantLimit, ...(category ? [category] : [])],
   );
   return rows;
 }

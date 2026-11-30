@@ -3,7 +3,10 @@ import { openDatabase, transaction } from "./db.js";
 
 if (process.env.SHOPSURE_DEMO_SEED !== "true")
   throw new Error("Explicit demo seed approval is required");
-const pool = openDatabase(readConfig());
+const config = readConfig();
+if (config.NODE_ENV === "production")
+  throw new Error("Demo seeds are disabled in production");
+const pool = openDatabase(config);
 try {
   await transaction(pool, async (db) => {
     await db.query(`insert into shopsure.pickup_sites(id,name)
