@@ -6,7 +6,7 @@ import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
 import { RetailerApplicationReview } from "./RetailerApplicationReview";
-import { PilotFulfilment } from "./PilotFulfilment";
+import { PilotFulfilment, PilotFulfilmentFilters } from "./PilotFulfilment";
 import { PilotPickupCentres } from "./PilotPickupCentres";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
@@ -131,7 +131,7 @@ async function api(path, body, captchaToken) {
   }
 }
 
-function Region({ heading, path, children, version, summary }) {
+function Region({ heading, path, children, version, summary, toolbar }) {
   const [request, setRequest] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -162,6 +162,7 @@ function Region({ heading, path, children, version, summary }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="staff-record-content">
+          {toolbar}
           {request.loading && (
             <div role="status">
               <span className="sr-only">Loading {heading}</span>
@@ -706,7 +707,11 @@ function Workspace() {
         if (section === "orders" || (!control && section === "shipments"))
           return (
             <div className="grid gap-6">
-              {pilotOrders}
+              {pilotFulfilment && account.pilot_fulfilment_search ? (
+                <PilotFulfilmentQueue role={account.role} version={version} />
+              ) : (
+                pilotOrders
+              )}
               {orderRegion(section, navigate)}
             </div>
           );
@@ -1471,6 +1476,93 @@ const demoOrderColumns = [
     ),
   },
 ];
+
+function PilotFulfilmentQueue({ role, version }) {
+  const [reference, setReference] = useState("");
+  const [status, setStatus] = useState("all");
+  const [filters, setFilters] = useState(null);
+  const [searchVersion, setSearchVersion] = useState(0);
+  const [cursors, setCursors] = useState([null]);
+  const after = cursors.at(-1);
+  const query = new URLSearchParams({ paged: "1", ...filters });
+  if (after) query.set("after", after);
+  const path = filters
+    ? `/api/pilot/fulfilment?${query}`
+    : "/api/pilot/fulfilment";
+
+  function clearFilters() {
+    setReference("");
+    setStatus("all");
+    setFilters(null);
+    setCursors([null]);
+  }
+
+  return (
+    <Region
+      key={`${path}:${searchVersion}`}
+      heading="Pilot fulfilment"
+      path={path}
+      version={version}
+      toolbar={
+        <PilotFulfilmentFilters
+          reference={reference}
+          setReference={setReference}
+          status={status}
+          setStatus={setStatus}
+          onSearch={(event) => {
+            event.preventDefault();
+            setFilters({
+              ...(reference && { reference }),
+              ...(status !== "all" && { status }),
+            });
+            setCursors([null]);
+            setSearchVersion((value) => value + 1);
+          }}
+        />
+      }
+    >
+      {({ orders, couriers, next_cursor }, refresh) => (
+        <div className="grid gap-3">
+          <PilotFulfilment
+            orders={orders}
+            couriers={couriers}
+            role={role}
+            save={api}
+            refresh={refresh}
+            clearFilters={
+              filters && Object.keys(filters).length ? clearFilters : undefined
+            }
+          />
+          {(after || next_cursor) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!after}
+                onClick={() => setCursors((pages) => pages.slice(0, -1))}
+              >
+                Previous page
+              </Button>
+              <span role="status" className="text-sm">
+                Page {cursors.length}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!next_cursor}
+                onClick={() => setCursors((pages) => [...pages, next_cursor])}
+              >
+                Next page
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Region>
+  );
+}
 
 function RetailerApplicationQueue({
   heading,

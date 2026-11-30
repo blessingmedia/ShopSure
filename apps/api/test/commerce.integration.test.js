@@ -2051,6 +2051,7 @@ test(
       for (const tool of [
         "pilot-checkout",
         "pilot-fulfilment",
+        "pilot-fulfilment-search",
         "exchange-rate-grants",
       ]) {
         await pool.query(
@@ -2790,6 +2791,73 @@ test(
               assert.equal(await listedOrder(otherCourier.cookie), undefined);
               assert.equal(await listedOrder(centre.cookie), undefined);
               assert.equal((await listedOrder(admin)).destination, undefined);
+              const staffPage = `${fulfilment}?paged=1`;
+              for (const cookie of [
+                pilotCustomer,
+                courier.cookie,
+                centre.cookie,
+              ]) {
+                assert.equal(
+                  (await pilotCall(staffPage, { cookie })).status,
+                  403,
+                );
+              }
+              assert.equal((await pilotCall(staffPage)).status, 401);
+              for (const cookie of [admin, superadmin]) {
+                const session = await pilotCall("/api/me", { cookie });
+                assert.equal(session.status, 200);
+                assert.equal(
+                  (await session.json()).pilot_fulfilment_search,
+                  true,
+                );
+                const response = await pilotCall(
+                  `${staffPage}&status=pilot_in_transit&reference=${order.id.toUpperCase()}`,
+                  { cookie },
+                );
+                assert.equal(response.status, 200);
+                assert.equal(
+                  response.headers.get("cache-control"),
+                  "private, no-store",
+                );
+                assert.deepEqual(await response.json(), {
+                  orders: [
+                    {
+                      id: order.id,
+                      status: "pilot_in_transit",
+                      method: "delivery",
+                      items: order.items,
+                      centre_id: null,
+                      centre_name: null,
+                      courier_id: courier.id,
+                    },
+                  ],
+                  couriers: [
+                    { id: courier.id, name: "courier" },
+                    { id: otherCourier.id, name: "other-courier" },
+                  ],
+                  next_cursor: null,
+                });
+              }
+              const wrongStatus = await pilotCall(
+                `${staffPage}&status=pilot_packed&reference=${order.id}`,
+                { cookie: admin },
+              );
+              assert.equal(wrongStatus.status, 200);
+              assert.deepEqual((await wrongStatus.json()).orders, []);
+              for (const path of [
+                `${staffPage}&status=in_transit`,
+                `${staffPage}&reference=1234567`,
+                `${staffPage}&reference=1234567g`,
+                `${staffPage}&reference=123456789`,
+                `${staffPage}&after=12345678`,
+                `${staffPage}&unknown=1`,
+                `${staffPage}&status=pilot_in_transit&status=pilot_packed`,
+                `${fulfilment}?status=pilot_in_transit`,
+              ]) {
+                const invalid = await pilotCall(path, { cookie: admin });
+                assert.equal(invalid.status, 400, path);
+                assert.equal((await invalid.json()).code, "invalid_input");
+              }
               assert.equal(
                 (await pickupCode(otherCustomer.cookie)).status,
                 404,
@@ -2836,6 +2904,96 @@ test(
               assert.deepEqual(rows, [{ count: 1 }]);
             },
           );
+        },
+      );
+      await t.test(
+        "staff fulfilment search returns stable bounded UUID pages",
+        async () => {
+          const ids = Array.from(
+            { length: 27 },
+            (_, index) =>
+              "a1840000-0000-4000-8000-" + String(index + 1).padStart(12, "0"),
+          );
+          const fixtureIds = [...ids, "b1840000-0000-4000-8000-000000000026"];
+          // Clone one synthetic pickup's customer and items to exercise page
+          // boundaries independently from stock and fulfilment transitions.
+          const inserted = await pool.query(
+            `with template as (
+              select o.customer_id,o.snapshot,p.centre_id,p.items
+              from shopsure.pilot_orders o join shopsure.pilot_pickups p using (id)
+              where p.method='pickup' and p.status='pilot_released'
+              order by o.id limit 1
+            ), fixture_orders as (
+              insert into shopsure.pilot_orders
+                (id,customer_id,checkout_key,quote_id,quote_expires_at,quote_signature,snapshot)
+              select id,customer_id,id,id,0,'fulfilment page fixture',snapshot
+              from unnest($1::uuid[]) as ids(id) cross join template
+              returning id,customer_id
+            )
+            insert into shopsure.pilot_pickups
+              (id,customer_id,centre_id,items,status)
+            select id,customer_id,centre_id,items,'pilot_packed'
+            from fixture_orders cross join (
+              select centre_id,items from template
+            ) as pickup`,
+            [fixtureIds],
+          );
+          try {
+            assert.equal(inserted.rowCount, fixtureIds.length);
+            const path = `${fulfilment}?paged=1&status=pilot_packed&reference=A1840000`;
+            const page = async (after) => {
+              const response = await pilotCall(
+                after ? `${path}&after=${after}` : path,
+                { cookie: admin },
+              );
+              assert.equal(response.status, 200);
+              const result = await response.json();
+              assert.ok(
+                result.orders.every((order) => order.status === "pilot_packed"),
+              );
+              return {
+                ids: result.orders.map((order) => order.id),
+                cursor: result.next_cursor,
+              };
+            };
+            const first = await page();
+            assert.deepEqual(first, { ids: ids.slice(0, 25), cursor: ids[24] });
+            const moved = await pool.query(
+              "update shopsure.pilot_pickups set status='pilot_confirmed' where id=$1",
+              [first.cursor],
+            );
+            assert.equal(moved.rowCount, 1);
+            assert.deepEqual(await page(first.cursor), {
+              ids: ids.slice(25),
+              cursor: null,
+            });
+            assert.deepEqual(await page(ids.at(-1)), {
+              ids: [],
+              cursor: null,
+            });
+            const exact = await pilotCall(
+              `${fulfilment}?paged=1&reference=${ids[26].toUpperCase()}`,
+              { cookie: admin },
+            );
+            assert.equal(exact.status, 200);
+            const result = await exact.json();
+            assert.deepEqual(
+              result.orders.map(({ id }) => id),
+              [ids[26]],
+            );
+            assert.equal(result.next_cursor, null);
+          } finally {
+            await transaction(pool, async (db) => {
+              await db.query(
+                "delete from shopsure.pilot_pickups where id=any($1::uuid[])",
+                [fixtureIds],
+              );
+              await db.query(
+                "delete from shopsure.pilot_orders where id=any($1::uuid[])",
+                [fixtureIds],
+              );
+            });
+          }
         },
       );
       await t.test(

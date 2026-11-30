@@ -99,6 +99,7 @@ async function mockApi(page, state) {
               ...(state.exchange && { exchange_rates: true }),
               ...(state.pilotRetailer && { pilot_retailer: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
+              ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
             })
           : reply(401, { error: "unauthenticated" });
@@ -213,11 +214,16 @@ async function mockApi(page, state) {
         Object.assign(centre, { name, active });
         return reply(200, centre);
       }
-      if (path === "/api/pilot/fulfilment" && state.pilotFulfilment)
+      if (path === "/api/pilot/fulfilment" && state.pilotFulfilment) {
+        const query = Object.fromEntries(url.searchParams);
+        state.fulfilmentQueries?.push(query);
         return reply(200, {
-          orders: [state.pilotOrder],
           couriers: [{ id: "fixture-courier", name: "Fixture courier" }],
+          ...(query.paged === "1"
+            ? state.pilotOrderSearch(query)
+            : { orders: [state.pilotOrder] }),
         });
+      }
       if (
         path === "/api/pilot/fulfilment/fixture-order" &&
         state.pilotFulfilment
@@ -1741,6 +1747,85 @@ test("staff withdraws a pilot listing and restores it as draft", async ({
 });
 
 test.describe("pilot fulfilment workspace", () => {
+  test("staff applies search filters, follows order cursors and clears an empty result", async ({
+    page,
+  }, info) => {
+    const control = info.project.name === "control";
+    const firstId = "a1840000-0000-4000-8000-000000000025";
+    const lastId = "a1840000-0000-4000-8000-000000000026";
+    const packed = (id, name) => ({
+      id,
+      method: "pickup",
+      status: "pilot_packed",
+      items: [{ name, quantity: 1 }],
+    });
+    const state = {
+      account: control ? "superadmin" : "admin",
+      pilotFulfilment: true,
+      pilotOrder: {
+        id: "fixture-order",
+        method: "pickup",
+        status: "pilot_confirmed",
+        items: [{ name: "Priority fixture order", quantity: 1 }],
+      },
+      fulfilmentQueries: [],
+      pilotOrderSearch: ({ reference, status, after }) => {
+        if (reference !== "A1840000" || status !== "pilot_packed")
+          return { orders: [], next_cursor: null };
+        return after === firstId
+          ? {
+              orders: [packed(lastId, "Later search order")],
+              next_cursor: null,
+            }
+          : {
+              orders: [packed(firstId, "First search order")],
+              next_cursor: firstId,
+            };
+      },
+    };
+    await mockApi(page, state);
+    await page.goto(control ? "/orders" : "/shipments");
+    await expect(page.getByText(/Priority fixture order/)).toBeVisible();
+    expect(state.fulfilmentQueries).toEqual([{}]);
+
+    const reference = page.getByRole("textbox", { name: "Order reference" });
+    const status = page.getByRole("combobox", { name: "Order status" });
+    const apply = page.getByRole("button", { name: "Search orders" });
+    await reference.fill("A1840000");
+    await status.click();
+    await page.getByRole("option", { name: "Packed", exact: true }).click();
+    expect(state.fulfilmentQueries).toEqual([{}]);
+    await apply.click();
+    await expect(page.getByText(/First search order/)).toBeVisible();
+    await expect(page.getByText(/Priority fixture order/)).toHaveCount(0);
+    const previous = page.getByRole("button", { name: "Previous page" });
+    const next = page.getByRole("button", { name: "Next page" });
+    await expect(previous).toBeDisabled();
+    await next.click();
+    await expect(page.getByText(/Later search order/)).toBeVisible();
+    await expect(page.getByText(/First search order/)).toHaveCount(0);
+    await expect(next).toBeDisabled();
+    await previous.click();
+    await expect(page.getByText(/First search order/)).toBeVisible();
+    await reference.fill("DEADBEEF");
+    await apply.click();
+    await expect(page.getByText("No matching pilot orders")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.getByText(/Priority fixture order/)).toBeVisible();
+    await expect(reference).toHaveValue("");
+    await expect(status).toContainText("All statuses");
+
+    const query = { paged: "1", reference: "A1840000", status: "pilot_packed" };
+    expect(state.fulfilmentQueries).toEqual([
+      {},
+      query,
+      { ...query, after: firstId },
+      query,
+      { ...query, reference: "DEADBEEF" },
+      {},
+    ]);
+  });
+
   for (const pickup of [false, true]) {
     test(
       pickup
@@ -1770,6 +1855,9 @@ test.describe("pilot fulfilment workspace", () => {
         await expect(
           page.getByRole("heading", { name: "Pilot fulfilment" }),
         ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Search orders" }),
+        ).toHaveCount(0);
         await expect(page.getByText(/Fixture tee/)).toBeVisible();
         if (pickup) {
           await page.getByRole("button", { name: "Receive at centre" }).click();

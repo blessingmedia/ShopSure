@@ -48,6 +48,7 @@ import {
   listPilotCentres,
   listPilotFulfilment,
   pilotFulfilmentAction,
+  pilotFulfilmentQuery,
   pilotFulfilmentRoles,
   readPilotPickupCode,
   savePilotCentre,
@@ -509,6 +510,10 @@ export function createApp({
           pilotFulfilmentRoles.includes(actor.role)) && {
           pilot_fulfilment: true,
         }),
+      ...(pilotCheckout &&
+        admins.includes(actor.role) && {
+          pilot_fulfilment_search: true,
+        }),
       ...(actor.role === "customer" && { profile_edit: true }),
       ...(customerState &&
         actor.role === "customer" && {
@@ -654,7 +659,13 @@ export function createApp({
     });
     app.get("/api/pilot/fulfilment", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);
-      return c.json(await listPilotFulfilment(pool, actor));
+      const query = c.req.query();
+      if (Object.values(c.req.queries()).some((values) => values.length !== 1))
+        throw new HttpError(400, "invalid_input");
+      const filters = Object.keys(query).length
+        ? validated(pilotFulfilmentQuery, query)
+        : undefined;
+      return c.json(await listPilotFulfilment(pool, actor, filters));
     });
     app.post("/api/pilot/fulfilment/:id", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);

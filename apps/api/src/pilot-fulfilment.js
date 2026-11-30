@@ -6,6 +6,28 @@ import { HttpError } from "./identity.js";
 
 const staff = ["admin", "superadmin"];
 export const pilotFulfilmentRoles = [...staff, "deliverer", "pickup_operator"];
+const orderReference = /^[a-f0-9]{8}$/i;
+const fullReference = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+export const pilotFulfilmentQuery = z.strictObject({
+  paged: z.literal("1"),
+  status: z
+    .enum([
+      "pilot_confirmed",
+      "pilot_packed",
+      "pilot_assigned",
+      "pilot_in_transit",
+      "pilot_ready_for_pickup",
+      "pilot_released",
+      "pilot_delivered",
+      "pilot_canceled",
+    ])
+    .optional(),
+  reference: z
+    .string()
+    .regex(/^[a-f0-9]{8}(?:(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?$/i)
+    .optional(),
+  after: z.string().regex(fullReference).optional(),
+});
 export const pilotFulfilmentAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pack") }),
   z.strictObject({
@@ -50,15 +72,22 @@ function staffTransaction(pool, actor, run) {
   });
 }
 
-export function listPilotFulfilment(pool, actor) {
+export function listPilotFulfilment(pool, actor, filters) {
+  if (filters && !staff.includes(actor.role))
+    throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
-    const { rows: orders } = await db.query(
-      `select ${fields}, case when method='delivery' and status='pilot_in_transit'
-        and courier_id=$1 then delivery_address end as destination
-       from shopsure.pilot_pickups
-       order by (status in ('pilot_released','pilot_delivered','pilot_canceled')), id limit 100`,
-      [actor.role === "deliverer" ? actor.userId : null],
-    );
+    const pageSize = 25;
+    const orders = filters
+      ? await searchOrders(db, filters, pageSize)
+      : (
+          await db.query(
+            `select ${fields}, case when method='delivery' and status='pilot_in_transit'
+              and courier_id=$1 then delivery_address end as destination
+             from shopsure.pilot_pickups
+             order by (status in ('pilot_released','pilot_delivered','pilot_canceled')), id limit 100`,
+            [actor.role === "deliverer" ? actor.userId : null],
+          )
+        ).rows;
     const couriers = staff.includes(actor.role)
       ? (
           await db.query(
@@ -69,12 +98,37 @@ export function listPilotFulfilment(pool, actor) {
         ).rows
       : [];
     return {
-      orders: orders.map(({ destination, ...order }) =>
-        destination ? { ...order, destination } : order,
+      orders: (filters ? orders.slice(0, pageSize) : orders).map(
+        ({ destination, ...order }) =>
+          destination ? { ...order, destination } : order,
       ),
       couriers,
+      ...(filters && {
+        next_cursor: orders[pageSize] ? orders[pageSize - 1].id : null,
+      }),
     };
   });
+}
+
+async function searchOrders(db, { status, reference, after }, pageSize) {
+  const conditions = [];
+  const parameters = [];
+  if (status) conditions.push(`status=$${parameters.push(status)}`);
+  if (after) conditions.push(`id>$${parameters.push(after)}::uuid`);
+  if (reference && orderReference.test(reference)) {
+    const lower = parameters.push(`${reference}-0000-0000-0000-000000000000`);
+    const upper = parameters.push(`${reference}-ffff-ffff-ffff-ffffffffffff`);
+    conditions.push(`id between $${lower}::uuid and $${upper}::uuid`);
+  } else if (reference) {
+    conditions.push(`id=$${parameters.push(reference)}::uuid`);
+  }
+  const { rows } = await db.query(
+    `select ${fields} from shopsure.pilot_pickups
+     ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
+     order by id limit $${parameters.push(pageSize + 1)}`,
+    parameters,
+  );
+  return rows;
 }
 
 export function lockPilotOrder(db, id) {
