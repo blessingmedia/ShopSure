@@ -113,10 +113,11 @@ else
 fi
 
 locate() {
+  local result x y
   for attempt in {1..12}; do
     if "$adb" shell uiautomator dump /sdcard/shopsure-pilot-ci.xml > "$scratch/ui-dump.log" 2>&1 &&
        "$adb" exec-out cat /sdcard/shopsure-pilot-ci.xml > "$scratch/ui.xml"; then
-      if python - "$scratch/ui.xml" "$1" "${2:-}" <<'PY'
+      if result=$(python - "$scratch/ui.xml" "$1" "${2:-}" <<'PY'
 import re
 import sys
 from xml.etree import ElementTree
@@ -124,18 +125,42 @@ try:
     tree = ElementTree.parse(sys.argv[1])
 except ElementTree.ParseError:
     sys.exit(1)
-for node in tree.iter("node"):
+nodes = list(tree.iter("node"))
+
+def center(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+dialogs = {
+    "Viewing full screen": "Got it",
+    "Pixel Launcher isn't responding": "Close app",
+}
+for title, button in dialogs.items():
+    if any(node.get("text") == title for node in nodes):
+        for node in nodes:
+            if node.get("text") == button and node.get("class") == "android.widget.Button":
+                print("dismiss", *center(node))
+                sys.exit(0)
+
+for node in nodes:
     if sys.argv[3] and node.get("class") != sys.argv[3]:
         continue
     if node.get("enabled") == "false":
         continue
     if sys.argv[2] in (node.get("text"), node.get("content-desc")):
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
-        print((x1+x2)//2, (y1+y2)//2)
+        print(*center(node))
         sys.exit(0)
 sys.exit(1)
 PY
-      then return 0; fi
+      ); then
+        if [[ "$result" == dismiss\ * ]]; then
+          read -r x y <<< "${result#dismiss }"
+          "$adb" shell input tap "$x" "$y"
+        else
+          printf '%s\n' "$result"
+          return 0
+        fi
+      fi
     fi
     sleep 2
   done
