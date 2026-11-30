@@ -235,13 +235,18 @@ async function mockApi(page, state) {
         return reply(200, state.pilotOrder);
       }
       if (path === "/api/admin/retailer-applications") {
-        const filter = new URL(request.url()).searchParams.get("status");
-        return reply(
-          200,
+        const filter = url.searchParams.get("status");
+        const rows =
           (filter
             ? state.accessRows?.filter(({ status }) => status === filter)
-            : state.applications) ?? [],
-        );
+            : state.applications) ?? [];
+        if (url.searchParams.get("paged") !== "1") return reply(200, rows);
+        const start =
+          url.searchParams.get("after") === "fixture-page-two" ? 10 : 0;
+        return reply(200, {
+          items: rows.slice(start, start + 10),
+          next_cursor: rows.length > start + 10 ? "fixture-page-two" : null,
+        });
       }
       if (path === "/api/admin/retailer-applications/fixture-access/access") {
         const body = request.postDataJSON();
@@ -1602,6 +1607,52 @@ test("staff can suspend retailer access and reinstate a suspended retailer", asy
     },
     { action: "reinstate", revision: "suspended-revision" },
   ]);
+});
+
+test("staff can reach a newer approved retailer and return to the previous page", async ({
+  page,
+}, info) => {
+  await mockApi(page, {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    pilotRetailer: true,
+    accessRows: Array.from({ length: 11 }, (_, index) => ({
+      id: `queue-${index}`,
+      shop_name: `Queue shop ${index}`,
+      legal_name: "Fixture applicant",
+      revision: "approved-revision",
+      status: "approved",
+    })),
+  });
+  await page.goto("/retailers");
+  const next = page.getByRole("button", {
+    name: "Next page of approved retailers",
+  });
+  const previous = page.getByRole("button", {
+    name: "Previous page of approved retailers",
+  });
+  const earliest = page.getByRole("button", {
+    name: "Queue shop 0",
+    exact: true,
+  });
+  const latest = page.getByRole("button", {
+    name: "Queue shop 10",
+    exact: true,
+  });
+  await expect(earliest).toBeVisible();
+  await expect(latest).toHaveCount(0);
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(earliest).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await latest.click();
+  await expect(
+    page.getByRole("button", { name: "Suspend access" }),
+  ).toBeVisible();
+  await previous.click();
+  await expect(earliest).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Suspend access" }),
+  ).toHaveCount(0);
 });
 
 test("staff can create and edit a centre and sees why an assigned centre stays open", async ({

@@ -48,6 +48,7 @@ export function RetailerApplicationReview({
         selected={selected}
         onSelect={setSelected}
         label={label}
+        paginate={false}
       />
       {application &&
         (accessState ? (

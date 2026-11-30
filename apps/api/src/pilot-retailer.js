@@ -31,9 +31,25 @@ const accessChange = z.discriminatedUnion("action", [
   revision.extend({ action: z.literal("suspend"), reason: text(400) }),
   revision.extend({ action: z.literal("reinstate") }),
 ]);
-const reviewQueue = z.strictObject({
-  status: z.enum(["submitted", "approved", "suspended"]).default("submitted"),
-});
+const reviewQueue = z
+  .strictObject({
+    status: z.enum(["submitted", "approved", "suspended"]).default("submitted"),
+    paged: z.literal("1").optional(),
+    after: z
+      .string()
+      .max(80)
+      .transform((value) => value.split("~"))
+      .pipe(
+        z.tuple([
+          z.iso
+            .datetime({ precision: 6 })
+            .refine((value) => !value.startsWith("0000")),
+          z.uuid(),
+        ]),
+      )
+      .optional(),
+  })
+  .refine(({ paged, after }) => paged || !after);
 const editable = "status in ('draft','changes_requested')";
 const detail =
   "id, shop_name, legal_name, status, reason, retailer_id, revision, updated_at, verification_image is not null as has_document";
@@ -172,15 +188,35 @@ export function registerPilotRetailer(
 
   app.get(staffPath, async (c) => {
     const actor = await reviewer(c);
-    const { status } = validated(reviewQueue, c.req.query());
+    const { status, paged, after } = validated(reviewQueue, c.req.query());
+    const pageSize = 10;
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const { rows } = await db.query(
-          `select ${detail} from shopsure.retailer_applications
-         where status=$2 and user_id<>$1 order by updated_at,id limit 50`,
-          [actor.userId, status],
+          `select ${detail},
+            to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_time
+           from shopsure.retailer_applications
+           where status=$2 and user_id<>$1
+             and ($3::timestamptz is null or (updated_at,id) > ($3::timestamptz,$4::uuid))
+           order by updated_at,id limit $5`,
+          [
+            actor.userId,
+            status,
+            after?.[0] ?? null,
+            after?.[1] ?? null,
+            paged ? pageSize + 1 : 50,
+          ],
         );
-        return rows;
+        const items = (paged ? rows.slice(0, pageSize) : rows).map(
+          ({ cursor_time, ...row }) => row,
+        );
+        if (!paged) return items;
+        const last = rows[pageSize - 1];
+        return {
+          items,
+          next_cursor:
+            rows.length > pageSize ? `${last.cursor_time}~${last.id}` : null,
+        };
       }),
     );
   });

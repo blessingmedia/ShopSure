@@ -581,27 +581,13 @@ function Workspace() {
                   ["approved", "Approved retailers"],
                   ["suspended", "Suspended retailers"],
                 ].map(([accessState, heading]) => (
-                  <Region
+                  <RetailerApplicationQueue
                     key={heading}
                     heading={heading}
-                    path={
-                      "/api/admin/retailer-applications" +
-                      (accessState ? `?status=${accessState}` : "")
-                    }
+                    accessState={accessState}
                     version={version}
-                  >
-                    {(rows, refreshQueue) => (
-                      <RetailerApplicationReview
-                        rows={rows}
-                        apiOrigin={apiOrigin}
-                        decide={api}
-                        onReviewed={() => setVersion((value) => value + 1)}
-                        refresh={refreshQueue}
-                        accessState={accessState}
-                        label={heading}
-                      />
-                    )}
-                  </Region>
+                    onReviewed={() => setVersion((value) => value + 1)}
+                  />
                 ))}
               <RetailerDirectory version={version} />
             </div>
@@ -1485,6 +1471,88 @@ const demoOrderColumns = [
     ),
   },
 ];
+
+function RetailerApplicationQueue({
+  heading,
+  accessState,
+  version,
+  onReviewed,
+}) {
+  const [cursors, setCursors] = useState([null]);
+  const after = cursors.at(-1);
+  const query = new URLSearchParams({ paged: "1" });
+  if (accessState) query.set("status", accessState);
+  if (after) query.set("after", after);
+  const path = `/api/admin/retailer-applications?${query}`;
+
+  return (
+    <Region key={path} heading={heading} path={path} version={version}>
+      {({ items, next_cursor }, refresh) => (
+        <div className="grid gap-3">
+          {items.length ? (
+            <RetailerApplicationReview
+              rows={items}
+              apiOrigin={apiOrigin}
+              decide={api}
+              onReviewed={() => {
+                setCursors([null]);
+                onReviewed();
+              }}
+              refresh={refresh}
+              accessState={accessState}
+              label={heading}
+            />
+          ) : (
+            <div className="staff-record-message">
+              <Empty
+                title={`No ${heading.toLowerCase()} to display`}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={refresh}
+                  >
+                    Refresh
+                  </Button>
+                }
+              >
+                New records will appear here as they are recorded.
+              </Empty>
+            </div>
+          )}
+          {(after || next_cursor) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!after}
+                aria-label={`Previous page of ${heading.toLowerCase()}`}
+                onClick={() => setCursors((pages) => pages.slice(0, -1))}
+              >
+                Previous page
+              </Button>
+              <span role="status" className="text-sm">
+                Page {cursors.length}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!next_cursor}
+                aria-label={`Next page of ${heading.toLowerCase()}`}
+                onClick={() => setCursors((pages) => [...pages, next_cursor])}
+              >
+                Next page
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Region>
+  );
+}
 
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
