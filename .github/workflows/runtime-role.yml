@@ -34,7 +34,7 @@ jobs:
             --tmpfs /tmp:size=8m \
             -e POSTGRES_DB=shopsure_test -e POSTGRES_PASSWORD=fixture-only postgres:18.7
           dump="$RUNNER_TEMP/shopsure-fixture.pgdump"
-          trap 'rm -f "$dump"; docker rm -f shopsure-db >/dev/null' EXIT
+          trap 'rm -f "$dump"; docker rm -f shopsure-db shopsure-marketplace-db >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
             if docker exec shopsure-db pg_isready -h 127.0.0.1 -U postgres -d shopsure_test; then
               break
@@ -42,7 +42,7 @@ jobs:
             sleep 1
           done
           run_api() {
-            docker run --rm --network container:shopsure-db --read-only \
+            docker run --rm --network "container:${database_container:-shopsure-db}" --read-only \
               --cpus 1 --memory 512m --pids-limit 64 --ulimit fsize=33554432 \
               --cap-drop ALL --security-opt no-new-privileges \
               --tmpfs /scratch:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
@@ -73,6 +73,18 @@ jobs:
             SHOPSURE_TEST_RUNTIME_ROLE=1 \
             TEST_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_test \
             node --test apps/api/test/commerce.integration.test.js
-          docker exec shopsure-db createdb -U postgres shopsure_marketplace_test
+          docker run --detach --name shopsure-marketplace-db --network none --read-only \
+            --cpus 1 --memory 512m --pids-limit 64 --ulimit fsize=67108864 \
+            --security-opt no-new-privileges \
+            --tmpfs /var/lib/postgresql:size=256m --tmpfs /var/run/postgresql:size=8m \
+            --tmpfs /tmp:size=8m \
+            -e POSTGRES_DB=shopsure_marketplace_test -e POSTGRES_PASSWORD=fixture-only postgres:18.7
+          for attempt in {1..30}; do
+            if docker exec shopsure-marketplace-db pg_isready -h 127.0.0.1 -U postgres -d shopsure_marketplace_test; then
+              break
+            fi
+            sleep 1
+          done
+          database_container=shopsure-marketplace-db \
           run_api TEST_FRESH_MARKETPLACE_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_marketplace_test \
             node --test apps/api/test/fresh-marketplace.integration.test.js

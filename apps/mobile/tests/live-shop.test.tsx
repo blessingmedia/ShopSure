@@ -28,9 +28,10 @@ import {
 import { Button } from "../src/ui";
 import { CurrencyProvider } from "../src/display-currency";
 
+let mockCatalogueCategory: string | undefined;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
-  useLocalSearchParams: () => ({ id: "product" }),
+  useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory }),
   useFocusEffect: (callback: () => void) =>
     require("react").useEffect(callback, [callback]),
 }));
@@ -1503,6 +1504,36 @@ it("renders the public catalogue for guests without reading or writing the accou
         path.startsWith("/api/catalogue"),
     ),
   ).toBe(true);
+});
+
+it("offers live guest categories and continues filtered results with the server cursor", async () => {
+  const request = jest.mocked(liveRequest);
+  const products = Array.from({ length: 13 }, (_, index) => ({
+    id: `bag-${index}`, name: `Market Bag ${index}`, price_minor: 725,
+    image_key: null, variants: [{ id: `option-${index}`, size: null, inStock: true }],
+  }));
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path === "/api/catalogue/categories") return ["Bags"] as never;
+    if (path === "/api/catalogue?limit=12&category=Bags") return products.slice(0, 12) as never;
+    if (path === "/api/catalogue?limit=12&category=Bags&after=bag-11") return products.slice(12) as never;
+    return [] as never;
+  });
+  const home = await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Bags" }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/search", params: { category: "Bags" } });
+  await home.unmount();
+  mockCatalogueCategory = "Bags";
+  try {
+    await render(<LiveCustomerGate><LiveBrowse mode="search" /></LiveCustomerGate>);
+    await fireEvent.press(await screen.findByRole("button", { name: "Show more products" }));
+    expect(await screen.findByText("13 styles found")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show more products" })).toBeNull();
+    expect(request.mock.calls.filter(([path]) => path === "/api/catalogue?limit=12&category=Bags&after=bag-11")).toHaveLength(1);
+  } finally {
+    mockCatalogueCategory = undefined;
+  }
 });
 
 it("retailer preview reads the actual published customer price without changing its base", async () => {

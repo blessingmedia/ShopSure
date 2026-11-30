@@ -20,6 +20,7 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
     if (path === "/api/exchange-rate") return json(200, { baseCurrency: "USD", displayCurrency: "ZWG", effectiveRate: null, rateVersion: null, effectiveAt: null, availability: "unavailable", sourceFresh: false, paymentAvailable: false });
     if (path === "/api/me") return json(401, { code: "unauthorized" });
     if (path === "/api/auth/registration") return json(200, { enabled: false });
+    if (path === "/api/catalogue/categories") return json(200, []);
     if (path === "/api/catalogue" && route.request().method() === "GET") {
       const q = url.searchParams.get("query");
       return json(200, !q || product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : []);
