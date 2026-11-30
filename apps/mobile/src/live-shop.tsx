@@ -756,7 +756,7 @@ export function LiveCustomerGate({
                 <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}
                   placeholder="Enter password" autoComplete={registering ? "new-password" : "current-password"} editable={!busy}
                   onSubmitEditing={() => { if (canSubmit) void signIn(); }} />
-                {registering && <Label meta>Use 12 to 128 characters. Email verification and password recovery are unavailable in this pilot.</Label>}
+                {registering && <Label meta>Use 12 to 128 characters. Email verification and automated password reset are unavailable in this pilot.</Label>}
                 {!!error && <Notice message={error} />}
                 <Button title={busy ? (registering ? "Creating account..." : "Signing in...") : title}
                   disabled={busy || !canSubmit} onPress={() => void signIn()} />
