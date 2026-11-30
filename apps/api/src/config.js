@@ -44,6 +44,7 @@ const schema = z.object({
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_CUSTOMER_STATE_ENABLED: z.enum(["true", "false"]).default("false"),
   PAYNOW_INTEGRATION_ID: z.string().regex(/^\d+$/).optional(),
   PAYNOW_INTEGRATION_KEY: z.string().min(1).optional(),
   PAYNOW_TEST_EMAIL: z.email().optional(),
@@ -109,6 +110,11 @@ export function readConfig(env = process.env) {
   };
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
+  if (
+    config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
+    (config.NODE_ENV !== "test" || config.PAYNOW_MODE !== "disabled")
+  )
+    throw new Error("Customer state requires the isolated no-money pilot");
   if (
     config.PILOT_CATALOGUE_DETAILS_ENABLED === "true" &&
     (config.NODE_ENV !== "test" ||

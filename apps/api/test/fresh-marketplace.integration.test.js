@@ -95,6 +95,7 @@ test(
       "pilot-retailer-queue",
       "pilot-catalogue",
       "pilot-product-details",
+      "pilot-customer-state",
     ]) {
       await owner.query(
         await readFile(
@@ -154,6 +155,7 @@ test(
       PILOT_RETAILER_ENABLED: "true",
       PILOT_CATALOGUE_ENABLED: "true",
       PILOT_CATALOGUE_DETAILS_ENABLED: "true",
+      PILOT_CUSTOMER_STATE_ENABLED: "true",
     });
     let verificationCalls = 0;
     t.mock.method(globalThis, "fetch", async (input, options) => {
@@ -171,7 +173,7 @@ test(
         action: "staff-login",
       });
     });
-    const app = createApp({
+    const appOptions = {
       config,
       pool: runtime,
       log: () => {},
@@ -180,7 +182,8 @@ test(
           "The fresh marketplace must not call a payment provider.",
         );
       },
-    });
+    };
+    let app = createApp(appOptions);
 
     async function request(
       path,
@@ -373,6 +376,100 @@ test(
     assert.equal(detail.price_minor, 125);
     assert.deepEqual(names(await browse("query=trainer")), [shoe.name]);
 
+    const wishlistPath = "/api/account/wishlist";
+    const readWishlist = (session) => json(wishlistPath, { session });
+    const setSaved = (id, body, session, status) =>
+      json(`${wishlistPath}/${id}`, { method: "PUT", body, session, status });
+    app = createApp({
+      ...appOptions,
+      config: { ...config, PILOT_CUSTOMER_STATE_ENABLED: "false" },
+    });
+    await request(wishlistPath, { session: buyer, status: 404 });
+    await setSaved(shoe.id, { saved: true }, buyer, 404);
+    app = createApp(appOptions);
+    await request(wishlistPath, { status: 401 });
+    await request(wishlistPath, { session: staff, status: 403 });
+    assert.deepEqual(await readWishlist(buyer), []);
+    assert.deepEqual(await readWishlist(seller), []);
+    await setSaved(
+      shoe.id,
+      { saved: true, customer_id: seller.id },
+      buyer,
+      400,
+    );
+    await setSaved(shoe.id, { saved: "true" }, buyer, 400);
+    const missingProduct = await setSaved(
+      randomUUID(),
+      { saved: true },
+      buyer,
+      404,
+    );
+    assert.equal(missingProduct.code, "product_not_found");
+    assert.deepEqual(
+      await Promise.all([
+        setSaved(shoe.id, { saved: true }, buyer),
+        setSaved(shoe.id, { saved: true }, buyer),
+      ]),
+      [{ saved: true }, { saved: true }],
+    );
+    const savedRecord = () =>
+      owner.query(
+        "select saved_at from shopsure.customer_wishlist where customer_id=$1 and product_id=$2",
+        [buyer.id, shoe.id],
+      );
+    const originalSave = (await savedRecord()).rows;
+    assert.equal(originalSave.length, 1);
+    assert.deepEqual(await setSaved(shoe.id, { saved: true }, buyer), {
+      saved: true,
+    });
+    assert.deepEqual(await setSaved(shoe.id, { saved: false }, seller), {
+      saved: false,
+    });
+    assert.deepEqual(await setSaved(bag.id, { saved: true }, seller), {
+      saved: true,
+    });
+    assert.deepEqual((await savedRecord()).rows, originalSave);
+    const reusedBackend = await runtime.connect();
+    const readScopedProducts = async () =>
+      (
+        await reusedBackend.query(
+          "select product_id from shopsure.customer_wishlist",
+        )
+      ).rows;
+    try {
+      assert.deepEqual(await readScopedProducts(), []);
+      await reusedBackend.query("begin");
+      await reusedBackend.query(
+        "select set_config('shopsure.customer_id', $1, true)",
+        [buyer.id],
+      );
+      assert.deepEqual(await readScopedProducts(), [{ product_id: shoe.id }]);
+      await reusedBackend.query("commit");
+      assert.deepEqual(await readScopedProducts(), []);
+      await reusedBackend.query("begin");
+      await reusedBackend.query(
+        "select set_config('shopsure.customer_id', $1, true)",
+        [seller.id],
+      );
+      assert.deepEqual(await readScopedProducts(), [{ product_id: bag.id }]);
+      await reusedBackend.query("rollback");
+      assert.deepEqual(await readScopedProducts(), []);
+    } finally {
+      reusedBackend.release(true);
+    }
+    const shoeDetail = await json(`${cataloguePath}/${shoe.id}`);
+    app = createApp(appOptions);
+    assert.deepEqual(await readWishlist(buyer), [
+      {
+        id: shoe.id,
+        name: shoe.name,
+        price_minor: 125,
+        image_key: shoeDetail.image_key,
+        active: true,
+      },
+    ]);
+    assert.deepEqual(itemIds(await readWishlist(seller)), [bag.id]);
+
     const bagIds = [bag.id, secondBag.id].sort();
     assert.deepEqual(itemIds(await browse("limit=1&category=Bags")), [
       bagIds[0],
@@ -438,6 +535,38 @@ test(
     assert.deepEqual(await browse("query=market&category=Shoes&limit=1"), []);
     assert.deepEqual(await categories(), ["Bags"]);
     await request("/api/checkout/pilot/quote", { ...quote(), status: 409 });
+    assert.deepEqual(await readWishlist(buyer), [
+      {
+        id: shoe.id,
+        name: "Unavailable product",
+        price_minor: null,
+        image_key: null,
+        active: false,
+      },
+    ]);
+    const withdrawn = await setSaved(shoe.id, { saved: true }, seller, 404);
+    assert.equal(withdrawn.code, "product_not_found");
+    assert.deepEqual(await setSaved(shoe.id, { saved: false }, buyer), {
+      saved: false,
+    });
+    assert.deepEqual(await setSaved(shoe.id, { saved: false }, buyer), {
+      saved: false,
+    });
+    assert.deepEqual(await readWishlist(buyer), []);
+    await request("/api/auth/sign-out", {
+      method: "POST",
+      body: {},
+      session: buyer,
+    });
+    await request(wishlistPath, { session: buyer, status: 401 });
+    await setSaved(bag.id, { saved: true }, buyer, 401);
+    assert.deepEqual(itemIds(await readWishlist(seller)), [bag.id]);
+    const remainingSaved = await owner.query(
+      "select customer_id, product_id from shopsure.customer_wishlist",
+    );
+    assert.deepEqual(remainingSaved.rows, [
+      { customer_id: seller.id, product_id: bag.id },
+    ]);
     const heldListing = await owner.query(
       `select p.active, v.id, v.stock from shopsure.products p
     join shopsure.variants v on v.product_id=p.id where p.id=$1`,
