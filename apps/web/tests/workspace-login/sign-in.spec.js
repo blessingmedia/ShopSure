@@ -101,6 +101,7 @@ async function mockApi(page, state) {
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
               ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
+              ...(state.staffInvitations && { staff_invitations: true }),
             })
           : reply(401, { error: "unauthenticated" });
       }
@@ -525,6 +526,7 @@ async function mockApi(page, state) {
                   scopeName: "First centre",
                   scopeId: "first",
                   version: "1",
+                  ...state.staffAssignment,
                 },
               ],
           centres: [
@@ -537,6 +539,8 @@ async function mockApi(page, state) {
         const input = request.postDataJSON();
         state.staffChange = input;
         if (input.role === "revoke") {
+          if (state.staffRevokeError)
+            return reply(409, { code: state.staffRevokeError });
           state.staffRevoked = true;
           return reply(200, { id: "fixture-staff", revoked: true });
         }
@@ -1697,6 +1701,47 @@ test("staff can create and edit a centre and sees why an assigned centre stays o
   await expect(page.getByRole("alert")).toContainText(
     "active assignment or order",
   );
+});
+
+test("Control offers only revocation for a courier and explains an active assignment", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "control", "Control manages staff access");
+  const state = {
+    account: "superadmin",
+    staffInvitations: true,
+    staffAssignment: {
+      name: "Fixture courier",
+      role: "deliverer",
+      scopeName: null,
+      scopeId: null,
+      version: "42",
+    },
+    staffRevokeError: "staff_courier_in_use",
+  };
+  await mockApi(page, state);
+  await page.goto("/roles");
+  const courier = page.getByRole("button", { name: "Fixture courier" });
+  await courier.click();
+  await expect(page.getByRole("combobox", { name: "Staff role" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("combobox", { name: "Staff scope" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "Save assignment" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Revoke staff access" }).click();
+  const confirmation = page.getByRole("alertdialog");
+  await confirmation.getByRole("button", { name: "Revoke access" }).click();
+  await expect(confirmation.getByRole("alert")).toContainText(
+    "This courier has active deliveries.",
+  );
+  expect(state.staffChange).toEqual({ role: "revoke", expectedVersion: "42" });
+  expect(state.staffRevoked).toBeUndefined();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(courier).toBeVisible();
 });
 
 test("staff withdraws a pilot listing and restores it as draft", async ({
