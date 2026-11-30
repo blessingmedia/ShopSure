@@ -127,6 +127,8 @@ except ElementTree.ParseError:
 for node in tree.iter("node"):
     if sys.argv[3] and node.get("class") != sys.argv[3]:
         continue
+    if node.get("enabled") == "false":
+        continue
     if sys.argv[2] in (node.get("text"), node.get("content-desc")):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
         print((x1+x2)//2, (y1+y2)//2)
@@ -247,17 +249,29 @@ where u.email=:'email' and u.name='CI Registration' and not u."emailVerified"
   and m.role='customer' and m.retailer_id is null and m.pickup_site_id is null;
 SQL
   )" == 1 ]]
+  echo "Android created one new customer identity with a credential and an authenticated Bag."
 
   "$adb" shell am force-stop "$package"
   open_customer_screen profile
   locate "CI Registration" >/dev/null
   [[ "$(sessions_for "$email")" == 1 ]]
+  echo "Android restored the new customer session after a cold start."
   tap "Account details" android.widget.Button
   tap "Sign out" android.widget.Button
   open_customer_screen bag
-  tap "Sign in to view your bag" android.widget.Button
+  locate "Sign in to view your bag" android.widget.Button >/dev/null
   [[ "$(sessions_for "$email")" == 0 ]]
-  sign_in customer
+  echo "Android signed out and PostgreSQL confirmed revocation."
+  "$adb" shell am force-stop "$package"
+  open_customer_screen bag
+  tap "Sign in to view your bag" android.widget.Button
+  tap Email android.widget.EditText
+  "$adb" shell input text 'customer@example.invalid'
+  "$adb" shell input keyevent KEYCODE_BACK
+  tap Password android.widget.EditText
+  "$adb" shell input text "$PROVISION_PASSWORD"
+  "$adb" shell input keyevent KEYCODE_BACK
+  tap "Sign in" android.widget.Button
   locate "View orders" android.widget.Button >/dev/null
   [[ "$(sessions_for customer@example.invalid)" == 1 ]]
   [[ "$(sessions_for "$email")" == 0 ]]
