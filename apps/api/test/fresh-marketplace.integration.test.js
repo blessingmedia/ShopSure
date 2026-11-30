@@ -175,10 +175,12 @@ test(
         action: "staff-login",
       });
     });
+    let fixturePeer = 1;
     const appOptions = {
       config,
       pool: runtime,
       log: () => {},
+      peerIp: () => `127.0.0.${fixturePeer}`,
       fetcher: () => {
         throw new Error(
           "The fresh marketplace must not call a payment provider.",
@@ -228,6 +230,7 @@ test(
       return { cookie, headers, id: (await response.json()).user.id };
     }
     async function enroll(label) {
+      fixturePeer += 1;
       const email = `fresh-${label}@example.invalid`;
       const password = secureFixtureValue();
       const code = createHmac("sha256", enrollmentSecret)
