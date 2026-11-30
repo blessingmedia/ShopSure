@@ -1174,11 +1174,143 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
   expect(screen.queryByText("first customer's item")).toBeNull();
 });
 
+it.each([
+  { status: 200, committed: true, outcome: "succeeds" },
+  { status: 0, committed: true, outcome: "commits and loses its response" },
+  {
+    status: 503,
+    committed: true,
+    outcome: "commits and receives a server error",
+  },
+  {
+    status: 0,
+    committed: false,
+    outcome: "loses its connection before commit",
+  },
+])(
+  "keeps the chosen product when account enrollment $outcome",
+  async ({ status, committed }) => {
+    const input = {
+      name: "New Pilot Customer",
+      email: "pilot-customer@example.test",
+      password: "fixture-password",
+      code: "fixture-enrollment-code",
+    };
+    const product = {
+      id: "product",
+      name: "Published pilot tee",
+      price_minor: 125,
+      image_key: null,
+      variants: [{ id: "variant", size: "M", inStock: true }],
+    };
+    let registered = false;
+    let signedIn = false;
+    const signIn = jest.mocked(liveAuth!.signIn.email);
+    signIn.mockClear();
+    signIn.mockImplementation(async ({ email, password }) => {
+      expect({ email, password }).toEqual({
+        email: input.email,
+        password: input.password,
+      });
+      if (!registered) return { data: null, error: { status: 401 } } as never;
+      signedIn = true;
+      return { data: {}, error: null } as never;
+    });
+    const request = jest.mocked(liveRequest);
+    request.mockClear();
+    request.mockImplementation(async (path, method, body) => {
+      if (path === "/api/me") {
+        if (!signedIn) throw new ApiFailure({ status: 401 } as never);
+        return { role: "customer" } as never;
+      }
+      if (path === "/api/auth/registration") return { enabled: true } as never;
+      if (path === "/api/auth/sign-up/email") {
+        expect(method).toBe("POST");
+        expect(body).toEqual(input);
+        registered = committed;
+        if (status !== 200) {
+          throw new ApiFailure({ status, mutation: true } as never);
+        }
+        return { ok: true } as never;
+      }
+      if (path === "/api/catalogue/product") return product as never;
+      if (path === "/api/catalogue") return [product] as never;
+      if (path === "/api/cart" && method === "PUT") {
+        return [{ variant_id: "variant", quantity: 1 }] as never;
+      }
+      return [] as never;
+    });
+
+    await render(
+      <LiveCustomerGate>
+        <LiveProductDetail />
+      </LiveCustomerGate>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Create a pilot account" }),
+    );
+    await fireEvent.changeText(screen.getByLabelText("Name"), input.name);
+    await fireEvent.changeText(screen.getByLabelText("Email"), input.email);
+    await fireEvent.changeText(
+      screen.getByLabelText("Password"),
+      input.password,
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Enrollment code"),
+      input.code,
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Create account" }),
+    );
+
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(
+      request.mock.calls.filter(([path]) => path === "/api/auth/sign-up/email"),
+    ).toHaveLength(1);
+    expect(
+      request.mock.calls.some(
+        ([path, method]) => path === "/api/cart" && method === "PUT",
+      ),
+    ).toBe(false);
+    if (!committed) {
+      expect(
+        await screen.findByText(/Account creation could not be confirmed/),
+      ).toBeTruthy();
+      expect(screen.getByLabelText("Enrollment code")).toBeTruthy();
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Keep browsing" }),
+      );
+      expect(screen.getByText("Published pilot tee")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Add to bag" })).toBeEnabled();
+      return;
+    }
+
+    expect(screen.queryByLabelText("Enrollment code")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Save to wishlist" }),
+    ).toBeNull();
+    expect(screen.getByText("Published pilot tee")).toBeTruthy();
+    const addToBag = screen.getByRole("button", { name: "Add to bag" });
+    expect(addToBag).toBeEnabled();
+    await fireEvent.press(addToBag);
+    expect(await screen.findByText("Bag updated.")).toBeTruthy();
+    expect(request).toHaveBeenCalledWith(
+      "/api/cart",
+      "PUT",
+      { variantId: "variant", quantity: 1 },
+      { headers: { "X-ShopSure-Cart-Quantity": "0" } },
+    );
+  },
+);
+
 it("renders the public catalogue for guests without reading or writing the account bag", async () => {
   const request = jest.mocked(liveRequest);
   request.mockClear();
   request.mockImplementation(async (path) => {
     if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path === "/api/auth/registration") return { enabled: false } as never;
     if (path.startsWith("/api/catalogue"))
       return [
         {
@@ -1218,12 +1350,18 @@ it("renders the public catalogue for guests without reading or writing the accou
   await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
   await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
   expect(await screen.findByLabelText("Email")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Create a pilot account" }),
+  ).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Keep browsing" }));
   expect(screen.queryByLabelText("Email")).toBeNull();
   expect(screen.getByText("Published guest style")).toBeTruthy();
   expect(
     request.mock.calls.every(
-      ([path]) => path === "/api/me" || path.startsWith("/api/catalogue"),
+      ([path]) =>
+        path === "/api/me" ||
+        path === "/api/auth/registration" ||
+        path.startsWith("/api/catalogue"),
     ),
   ).toBe(true);
 });

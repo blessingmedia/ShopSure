@@ -2,6 +2,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -333,8 +334,10 @@ function useLiveStore(onExpired: () => void, guest: boolean) {
 
   useEffect(() => {
     void refreshCatalogue();
-    if (!guest) void refreshBag();
   }, []);
+  useEffect(() => {
+    if (!guest) void refreshBag();
+  }, [guest]);
   return {
     catalogue: { ...catalogue, refresh: refreshCatalogue },
     loadMoreCatalogue,
@@ -393,7 +396,12 @@ function CustomerStore({
   pilotRetailer: boolean;
   profileEdit: boolean;
 }) {
-  const state = useLiveStore(onExpired, guest);
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const state = useLiveStore(() => { if (active.current) onExpired(); }, guest);
   return (
     <LiveStore.Provider
       value={{
@@ -433,6 +441,13 @@ export function LiveCustomerGate({
   >("loading");
   const [email, setEmail] = useState("");
   const [signInReason, setSignInReason] = useState<string | null>(null);
+  const [storeEpoch, setStoreEpoch] = useState(0);
+  const [registrationAvailable, setRegistrationAvailable] = useState(false);
+  const [checkingRegistration, setCheckingRegistration] = useState(false);
+  const [registrationCheckFailed, setRegistrationCheckFailed] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [name, setName] = useState("");
+  const [enrollmentCode, setEnrollmentCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [pilotCheckout, setPilotCheckout] = useState(false);
   const [pilotFulfilment, setPilotFulfilment] = useState(false);
@@ -443,7 +458,7 @@ export function LiveCustomerGate({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
-  async function restore() {
+  async function restore(interactive = false) {
     setError("");
     try {
       const {
@@ -472,6 +487,7 @@ export function LiveCustomerGate({
         setPhase(role);
       else setPhase("denied");
     } catch (failure) {
+      if (interactive) throw failure;
       if (failure instanceof ApiFailure && failure.status === 401)
         setPhase("signed-out");
       else if (failure instanceof ApiFailure && failure.status === 403)
@@ -486,26 +502,76 @@ export function LiveCustomerGate({
     void restore();
   }, []);
 
+  async function checkRegistration() {
+    setRegistrationAvailable(false);
+    setRegistrationCheckFailed(false);
+    setCheckingRegistration(true);
+    try {
+      const capability = await liveRequest<{ enabled: boolean }>("/api/auth/registration");
+      setRegistrationAvailable(capability?.enabled === true);
+    } catch (failure) {
+      setRegistrationCheckFailed(!(failure instanceof ApiFailure && failure.status === 404));
+    } finally {
+      setCheckingRegistration(false);
+    }
+  }
+
+  function setRegistrationMode(value: boolean) {
+    setRegistering(value);
+    setError("");
+    setName("");
+    setEnrollmentCode("");
+    setPassword("");
+    setShowPassword(false);
+  }
+
   async function signIn() {
     if (lock.current || !liveAuth || !email.trim() || !password) return;
     lock.current = true;
     setBusy(true);
     setError("");
     try {
+      let uncertain = false;
+      if (registering) {
+        try {
+          const result = await liveRequest<{ ok: boolean }>(
+            "/api/auth/sign-up/email",
+            "POST",
+            { name: name.trim(), email: email.trim(), password, code: enrollmentCode.trim() },
+          );
+          uncertain = result?.ok !== true;
+        } catch (failure) {
+          if (!(failure instanceof ApiFailure) || !failure.outcomeUnknown) throw failure;
+          uncertain = true;
+        }
+      }
       const result = await liveAuth.signIn.email({
         email: email.trim(),
         password,
+        fetchOptions: { timeout: 12000 },
       });
-      if (result.error)
-        throw new Error(
-          "Sign-in could not be confirmed. Check your details and connection.",
-        );
-      setPassword("");
-      await restore();
-    } catch {
-      setError(
-        "Sign-in could not be confirmed. Check your details and connection.",
-      );
+      if (result.error) {
+        setError(registering
+          ? uncertain
+            ? "Account creation could not be confirmed. Retry or sign in with the same details."
+            : "Sign-in could not be confirmed. Check your password or try signing in again."
+          : "Sign-in could not be confirmed. Check your details and connection.");
+        return;
+      }
+      await restore(true);
+      setRegistrationMode(false);
+    } catch (failure) {
+      const code = failure instanceof ApiFailure ? failure.code : undefined;
+      if (registering && code === "registration_denied")
+        setError("Check the enrollment code issued for this email address.");
+      else if (registering && code === "invalid_input")
+        setError("Check your name, email, enrollment code and password length.");
+      else if (registering && code === "registration_limited")
+        setError("Too many registration attempts. Wait a minute before retrying.");
+      else if (registering)
+        setError("Account creation could not be confirmed. Retry or sign in with the same details.");
+      else
+        setError("Sign-in could not be confirmed. Check your details and connection.");
     } finally {
       lock.current = false;
       setBusy(false);
@@ -535,20 +601,26 @@ export function LiveCustomerGate({
     const closeSignIn = () => {
       if (busy) return;
       setSignInReason(null);
-      setPassword("");
-      setError("");
-      setShowPassword(false);
+      setRegistrationMode(false);
     };
+    const title = registering ? "Create account" : "Sign in";
+    const canSubmit = Boolean(email.trim() && password &&
+      (!registering || (name.trim() && enrollmentCode.trim() && password.length >= 12)));
     return (
       <>
         <CustomerStore
-          key={phase}
+          key={storeEpoch}
           guest={guest}
           openSignIn={(reason = "Sign in to save your style and follow your orders.") => {
             setError("");
             setSignInReason(reason);
+            void checkRegistration();
           }}
-          onExpired={() => { setSignInReason(null); setPhase("signed-out"); }}
+          onExpired={() => {
+            setSignInReason(null);
+            setStoreEpoch((epoch) => epoch + 1);
+            setPhase("signed-out");
+          }}
           signOut={signOut}
           pilotCheckout={!guest && pilotCheckout}
           pilotFulfilment={!guest && pilotFulfilment}
@@ -559,21 +631,31 @@ export function LiveCustomerGate({
         </CustomerStore>
         {guest && (
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
-            <Screen title="Sign in" back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
+            <Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
               <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
                 <View style={{ gap: 4 }}>
-                  <Heading>Welcome back.</Heading>
-                  <Label>{signInReason}</Label>
+                  <Heading>{registering ? "Create your ShopSure account" : "Welcome back."}</Heading>
+                  <Label>{registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
                 </View>
-                <AuthSocialOptions />
+                {registering ? <Field label="Name" value={name} onChangeText={setName}
+                  autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions />}
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
+                {registering && <Field label="Enrollment code" value={enrollmentCode}
+                  onChangeText={setEnrollmentCode} autoCapitalize="none" autoCorrect={false}
+                  secureTextEntry editable={!busy} />}
                 <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}
-                  placeholder="Enter password" autoComplete="current-password" editable={!busy}
-                  onSubmitEditing={() => void signIn()} />
+                  placeholder="Enter password" autoComplete={registering ? "new-password" : "current-password"} editable={!busy}
+                  onSubmitEditing={() => { if (canSubmit) void signIn(); }} />
+                {registering && <Label meta>Use 12 to 128 characters. Email verification and password recovery are unavailable in this pilot.</Label>}
                 {!!error && <Notice message={error} />}
-                <Button title={busy ? "Signing in..." : "Sign in"}
-                  disabled={busy || !email.trim() || !password} onPress={() => void signIn()} />
+                <Button title={busy ? (registering ? "Creating account..." : "Signing in...") : title}
+                  disabled={busy || !canSubmit} onPress={() => void signIn()} />
+                {checkingRegistration && <Skeleton />}
+                {!registering && registrationCheckFailed && <Notice message="Account enrollment status is unavailable." retry={() => void checkRegistration()} />}
+                {(registering || registrationAvailable) && <AuthLink
+                  title={registering ? "Back to sign in" : "Create a pilot account"}
+                  disabled={busy} onPress={() => setRegistrationMode(!registering)} />}
                 <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
               </View>
             </Screen>

@@ -8,11 +8,12 @@ on:
         type: string
         required: false
   push:
-    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release]
+    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration]
     paths:
       [
         .github/workflows/android-pilot.yml,
         .github/scripts/android-pilot-smoke.sh,
+        apps/mobile/src/live-shop.tsx,
         packages/core/services/api-request.js,
       ]
 
@@ -173,8 +174,9 @@ jobs:
           "$manager" --sdk_root="$ANDROID_HOME" emulator platform-tools "system-images;android-35;google_apis;x86_64"
           echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
           df -h .
-      - name: Verify Android role switching against PostgreSQL 18.7
+      - name: Verify the Android pilot flow against PostgreSQL 18.7
         env:
           PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
+          PILOT_REGISTRATION_SMOKE: ${{ github.ref_name == 'feat/dr-205-pilot-registration' && '1' || '0' }}
         run: bash .github/scripts/android-pilot-smoke.sh "$RUNNER_TEMP/pilot-apk/app-release.apk"

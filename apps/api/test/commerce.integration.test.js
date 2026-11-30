@@ -500,8 +500,10 @@ test(
           const burst = await Promise.all(
             Array.from({ length: 11 }, () => signup(denied)),
           );
-          assert.equal(burst.filter(({ status }) => status === 403).length, 10);
-          assert.equal(burst.filter(({ status }) => status === 429).length, 1);
+          assert.deepEqual(
+            burst.map(({ status }) => status).sort((a, b) => a - b),
+            [...Array(10).fill(403), 429],
+          );
           candidate = startCandidate();
           const limited = await signup(input);
           assert.equal(limited.status, 429);

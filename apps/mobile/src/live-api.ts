@@ -44,7 +44,7 @@ export async function liveRequest<T>(
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
-  const publicRead = method === "GET" && (path === "/api/exchange-rate" || /^\/api\/catalogue(?:\/[^/?]+)?(?:\?|$)/.test(path));
+  const publicRead = method === "GET" && (path === "/api/exchange-rate" || path === "/api/auth/registration" || /^\/api\/catalogue(?:\/[^/?]+)?(?:\?|$)/.test(path));
   // Only the loopback Playwright lab uses intercepted HTTP without native SecureStore.
   const browserLab = __DEV__ && Platform.OS === "web" &&
     process.env.EXPO_PUBLIC_SHOPSURE_SCREEN_LAB === "1" &&

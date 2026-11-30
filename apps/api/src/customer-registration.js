@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { PostgresDialect } from "kysely";
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
@@ -7,13 +7,13 @@ import { createAuth, HttpError } from "./identity.js";
 export async function consumeRegistrationAttempt(pool, peer) {
   const { rowCount } = await pool.query(
     `insert into shopsure_auth."rateLimit" as attempts (id, key, count, "lastRequest")
-     values ($1, $1, 1, floor(extract(epoch from statement_timestamp()) * 1000)::bigint)
+     values ($1, $2, 1, floor(extract(epoch from statement_timestamp()) * 1000)::bigint)
      on conflict (key) do update set
        count = case when attempts."lastRequest" <= excluded."lastRequest" - 60000
          then 1 else attempts.count + 1 end,
        "lastRequest" = greatest(attempts."lastRequest", excluded."lastRequest")
      where attempts."lastRequest" <= excluded."lastRequest" - 60000 or attempts.count < 10`,
-    [`shopsure-registration:${peer}`],
+    [randomUUID(), `shopsure-registration:${peer}`],
   );
   return rowCount === 1;
 }

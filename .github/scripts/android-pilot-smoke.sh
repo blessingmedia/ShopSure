@@ -54,6 +54,9 @@ apk=$1
 } < "$scratch/credentials"
 export BETTER_AUTH_SECRET
 export DATABASE_URL="postgres://shopsure_pilot_ci:fixture-only@127.0.0.1:$PILOT_PG_PORT/shopsure_test"
+if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
+  export AUTH_ALLOW_SIGNUP=true AUTH_SIGNUP_PILOT_SECRET="$(openssl rand -hex 48)"
+fi
 node --input-type=module - > "$scratch/api.log" 2>&1 <<'JS' &
 import { serve } from "@hono/node-server";
 import { createApp } from "./apps/api/src/app.js";
@@ -151,7 +154,7 @@ for node in list(tree.iter("node"))[:45]:
     else:
         label = node.get("content-desc") or node.get("text")
         if label:
-            label = re.sub(r"\b[0-9a-f]{40}\b|\S+@example\.invalid", "[fixture credential]", label)
+            label = re.sub(r"\b[0-9a-f]{40}\b|\S+@example\.invalid|(?<![\w-])[A-Za-z0-9_-]{43}(?![\w-])", "[fixture credential]", label)
             print(kind, label[:100])
 PY
   fi
@@ -189,6 +192,71 @@ SQL
   [[ "$sessions" == 0 ]]
   echo "Verified the fixture session was revoked for $1."
 }
+
+if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
+  email=registration@example.invalid
+  identity_count() {
+    psql -At -v email="$email" <<'SQL'
+select count(*) from shopsure_auth."user" where email=:'email';
+SQL
+  }
+  sessions_for() {
+    psql -At -v email="$1" <<'SQL'
+select count(*) from shopsure_auth.session s
+join shopsure_auth."user" u on u.id=s."userId"
+where u.email=:'email';
+SQL
+  }
+  [[ "$(identity_count)" == 0 ]]
+  code=$(node --input-type=module -e '
+    import { createHmac } from "node:crypto";
+    process.stdout.write(createHmac("sha256", process.env.AUTH_SIGNUP_PILOT_SECRET).update(process.argv[1]).digest("base64url"));
+  ' "$email")
+  tap Bag
+  tap "Sign in to view your bag" android.widget.Button
+  tap "Create a pilot account" android.widget.Button
+  tap Name android.widget.EditText
+  "$adb" shell input text 'CI%sRegistration'
+  "$adb" shell input keyevent KEYCODE_BACK
+  tap Email android.widget.EditText
+  "$adb" shell input text "$email"
+  "$adb" shell input keyevent KEYCODE_BACK
+  tap "Enrollment code" android.widget.EditText
+  "$adb" shell input text "$code"
+  "$adb" shell input keyevent KEYCODE_BACK
+  tap Password android.widget.EditText
+  "$adb" shell input text "$PROVISION_PASSWORD"
+  "$adb" shell input keyevent KEYCODE_BACK
+  tap "Create account" android.widget.Button
+  locate "View orders" android.widget.Button >/dev/null
+  [[ "$(identity_count)" == 1 ]]
+  [[ "$(sessions_for "$email")" == 1 ]]
+  [[ "$(psql -At -v email="$email" <<'SQL'
+select count(*) from shopsure_auth."user" u
+join shopsure_auth.account a on a."userId"=u.id and a."providerId"='credential'
+join shopsure.memberships m on m.user_id=u.id
+where u.email=:'email' and u.name='CI Registration' and not u."emailVerified"
+  and m.role='customer' and m.retailer_id is null and m.pickup_site_id is null;
+SQL
+  )" == 1 ]]
+
+  "$adb" shell am force-stop "$package"
+  "$adb" shell am start -W -n "$component" >/dev/null
+  tap Me
+  locate "CI Registration" >/dev/null
+  [[ "$(sessions_for "$email")" == 1 ]]
+  tap "Account details" android.widget.Button
+  tap "Sign out" android.widget.Button
+  tap Bag
+  tap "Sign in to view your bag" android.widget.Button
+  [[ "$(sessions_for "$email")" == 0 ]]
+  sign_in customer
+  locate "View orders" android.widget.Button >/dev/null
+  [[ "$(sessions_for customer@example.invalid)" == 1 ]]
+  [[ "$(sessions_for "$email")" == 0 ]]
+  echo "Android registration verified shopping continuation, restart, revocation and account switching on PostgreSQL 18.7."
+  exit 0
+fi
 
 sign_in deliverer
 locate "ShopSure Courier" >/dev/null
