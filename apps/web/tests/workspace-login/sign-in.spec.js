@@ -551,6 +551,30 @@ async function mockApi(page, state) {
           version: "2",
         });
       }
+      if (
+        path === "/api/admin/staff-invitations" &&
+        request.method() === "POST" &&
+        state.issuedInvitation
+      ) {
+        state.invitationIssues.push(request.postDataJSON());
+        return reply(201, state.issuedInvitation);
+      }
+      if (
+        path === "/api/staff/invitations" &&
+        request.method() === "GET" &&
+        state.invitationRedemptions
+      )
+        return state.invitationsUnavailable
+          ? reply(404, { code: "not_found" })
+          : reply(200, { enabled: true });
+      if (
+        path === "/api/staff/invitations/redeem" &&
+        request.method() === "POST" &&
+        state.invitationRedemptions
+      ) {
+        state.invitationRedemptions.push(request.postDataJSON());
+        return reply(200, { ok: true });
+      }
       if (path === "/api/admin/access-summary")
         return reply(200, [{ id: "superadmin", assignments: 3 }]);
       if (path.endsWith("/fulfillment")) {
@@ -1742,6 +1766,104 @@ test("Control offers only revocation for a courier and explains an active assign
   expect(state.staffRevoked).toBeUndefined();
   await confirmation.getByRole("button", { name: "Cancel" }).click();
   await expect(courier).toBeVisible();
+});
+
+test("Control creates a staff invitation and displays its code for manual sharing", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "control", "Control issues invitations");
+  const email = "new-staff@example.invalid";
+  const code = "A".repeat(43);
+  const state = {
+    account: "superadmin",
+    staffInvitations: true,
+    invitationIssues: [],
+    issuedInvitation: {
+      id: "a1880000-0000-4000-8000-000000000001",
+      code,
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+  };
+  const requestUrls = [];
+  page.on("request", (request) => requestUrls.push(request.url()));
+  await mockApi(page, state);
+  await page.goto("/roles");
+  await expect(
+    page.getByText("Create staff invitation", { exact: true }),
+  ).toBeVisible();
+  const role = page.getByRole("combobox", { name: "Invitation role" });
+  await expect(role).toContainText("Choose a role");
+  await page.getByRole("textbox", { name: "Staff email" }).fill(email);
+  await role.click();
+  await page
+    .getByRole("option", { name: "Administrator", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  const codeField = page.getByRole("textbox", { name: "Invitation code" });
+  await expect(codeField).toHaveValue(code);
+  await expect(codeField).not.toBeEditable();
+  expect(state.invitationIssues).toEqual([{ email, role: "admin" }]);
+  await expect(
+    page.getByRole("link", { name: "Open the invitation page" }),
+  ).toHaveAttribute("href", /\/staff-invitation$/);
+  expect(requestUrls.some((url) => url.includes(code))).toBe(false);
+  expect(page.url()).not.toContain(code);
+  await expect(page.getByText(/invitation (?:was )?sent/i)).toHaveCount(0);
+});
+
+test("signed-out Operations accepts an invitation and returns to staff sign-in", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Operations accepts invitations",
+  );
+  const fields = {
+    email: "invited-person@example.invalid",
+    code: "A".repeat(43),
+    name: "Invited fixture operator",
+    password: "Fixture password for invitation 42!",
+  };
+  const state = { invitationRedemptions: [], calls: [] };
+  await mockApi(page, state);
+  await page.goto("/staff-invitation");
+  await page.getByLabel("Staff email", { exact: true }).fill(fields.email);
+  await page.getByLabel("Invitation code", { exact: true }).fill(fields.code);
+  await page.getByLabel("Full name", { exact: true }).fill(fields.name);
+  await page.getByLabel("New password", { exact: true }).fill(fields.password);
+  await page.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(page.getByText(/Invitation accepted/)).toBeVisible();
+  expect(state.invitationRedemptions).toEqual([fields]);
+  expect(state.calls).toEqual([]);
+  expect(page.url()).not.toContain(fields.code);
+  await page.getByRole("link", { name: "Back to Operations sign-in" }).click();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  expect(state.calls).toEqual([]);
+});
+
+test("Operations leaves invitation fields unavailable when the API returns 404", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Operations accepts invitations",
+  );
+  const state = { invitationRedemptions: [], invitationsUnavailable: true };
+  await mockApi(page, state);
+  await page.goto("/staff-invitation");
+  await expect(
+    page.getByText("Staff invitations are unavailable in this workspace."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Accept invitation" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Invitation code")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Back to Operations sign-in" }),
+  ).toBeVisible();
+  expect(state.invitationRedemptions).toEqual([]);
 });
 
 test("staff withdraws a pilot listing and restores it as draft", async ({

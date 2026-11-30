@@ -449,6 +449,7 @@ export function createApp({
   });
 
   if (staffInvitations) {
+    app.get("/api/staff/invitations", (c) => c.json({ enabled: true }));
     app.post("/api/staff/invitations/redeem", async (c) => {
       const origin = c.req.header("origin");
       const native =

@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { requestJson } from "@shopsure/core/services/api-request.js";
 import { toast, Toaster } from "sonner";
 import { StaffAssignments } from "./StaffAssignments";
+import {
+  StaffInvitationIssue,
+  StaffInvitationRedeem,
+} from "./StaffInvitations";
 import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
@@ -397,7 +401,11 @@ function Workspace() {
       <WorkspaceStartup title={title} error={sessionError} onRetry={refresh} />
     );
 
-  if (!account) return <WorkspaceLogin variant={variant} onSignIn={signIn} />;
+  if (!account) {
+    if (!control && window.location.pathname === "/staff-invitation")
+      return <StaffInvitationRedeem request={api} />;
+    return <WorkspaceLogin variant={variant} onSignIn={signIn} />;
+  }
 
   if (!accepted.includes(account.role)) {
     return (
@@ -643,30 +651,38 @@ function Workspace() {
                 version={version}
               >
                 {(data, refresh, updateData) => (
-                  <StaffAssignments
-                    data={data}
-                    governance={account.staff_invitations === true}
-                    refresh={refresh}
-                    save={(id, body) =>
-                      api(
-                        "/api/admin/staff-access/" + encodeURIComponent(id),
-                        body,
-                      )
-                    }
-                    read={() => api("/api/admin/staff-access")}
-                    update={(assignment) =>
-                      updateData((current) => ({
-                        ...current,
-                        assignments: assignment.revoked
-                          ? current.assignments.filter(
-                              ({ id }) => id !== assignment.id,
-                            )
-                          : current.assignments.map((row) =>
-                              row.id === assignment.id ? assignment : row,
-                            ),
-                      }))
-                    }
-                  />
+                  <div className="grid gap-6">
+                    <StaffAssignments
+                      data={data}
+                      governance={account.staff_invitations === true}
+                      refresh={refresh}
+                      save={(id, body) =>
+                        api(
+                          "/api/admin/staff-access/" + encodeURIComponent(id),
+                          body,
+                        )
+                      }
+                      read={() => api("/api/admin/staff-access")}
+                      update={(assignment) =>
+                        updateData((current) => ({
+                          ...current,
+                          assignments: assignment.revoked
+                            ? current.assignments.filter(
+                                ({ id }) => id !== assignment.id,
+                              )
+                            : current.assignments.map((row) =>
+                                row.id === assignment.id ? assignment : row,
+                              ),
+                        }))
+                      }
+                    />
+                    {account.staff_invitations === true && (
+                      <StaffInvitationIssue
+                        request={api}
+                        centres={data.centres}
+                      />
+                    )}
+                  </div>
                 )}
               </Region>
               <DemoOperatorForm />
