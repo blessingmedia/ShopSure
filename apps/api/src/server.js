@@ -19,7 +19,7 @@ try {
   const server = serve(
     {
       fetch: app.fetch,
-      hostname: "0.0.0.0",
+      hostname: config.AUTH_ALLOW_SIGNUP === "true" ? "127.0.0.1" : "0.0.0.0",
       port: config.PORT,
     },
     () =>

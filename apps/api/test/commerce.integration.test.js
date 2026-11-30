@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { demoCollectionCode } from "../src/demo-orders.js";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -210,6 +210,308 @@ test(
               ? JSON.stringify(body)
               : body,
       });
+    await t.test("controlled customer registration", async (registration) => {
+      const capabilityPath = "/api/auth/registration";
+      const signupPath = "/api/auth/sign-up/email";
+      const secret = randomBytes(32).toString("hex");
+      const registrationConfig = readConfig({
+        ...config,
+        PAYNOW_MODE: "disabled",
+        RBZ_PUBLIC_HOLIDAYS: "",
+        UPLOAD_ROOT: uploadRoot,
+        AUTH_ALLOW_SIGNUP: "true",
+        AUTH_SIGNUP_PILOT_SECRET: secret,
+      });
+      let registrationPeer = 200;
+      const startCandidate = () =>
+        createApp({
+          config: registrationConfig,
+          pool: runtimePool,
+          log: () => {},
+          peerIp: () => `10.${subnet[0]}.${subnet[1]}.${registrationPeer}`,
+        });
+      let candidate = startCandidate();
+      const call = (path, options) =>
+        request(path, {
+          expoOrigin: "shopsure://",
+          targetApp: candidate,
+          ...options,
+        });
+      const account = (label) => {
+        const email = `${label}-${suffix}@example.com`;
+        return {
+          name: "  Registration fixture  ",
+          email,
+          password: randomBytes(24).toString("hex"),
+          code: createHmac("sha256", secret).update(email).digest("base64url"),
+        };
+      };
+      const signup = (body) => call(signupPath, { method: "POST", body });
+      const signIn = ({ email, password }) =>
+        call("/api/auth/sign-in/email", {
+          method: "POST",
+          body: { email, password },
+        });
+      const cookiesFrom = (response) =>
+        response.headers
+          .getSetCookie()
+          .map((value) => value.split(";")[0])
+          .join("; ");
+      const assertRegistered = async (response) => {
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { ok: true });
+        assert.equal(response.headers.get("set-cookie"), null);
+      };
+      const assertRejected = async (response, status, code) => {
+        assert.equal(response.status, status);
+        assert.equal((await response.json()).code, code);
+        assert.equal(response.headers.get("set-cookie"), null);
+      };
+      const usersWithEmail = (email) =>
+        pool.query(
+          'select id from shopsure_auth."user" where lower(email)=$1',
+          [email],
+        );
+
+      await registration.test(
+        "registration is off by default and inputs are strict",
+        async () => {
+          const input = account("rejected-signup");
+          const disabled = await request(capabilityPath);
+          assert.equal(disabled.status, 200);
+          assert.deepEqual(await disabled.json(), { enabled: false });
+          await assertRejected(
+            await request(signupPath, { method: "POST", body: input }),
+            404,
+            "not_found",
+          );
+          const enabled = await call(capabilityPath);
+          assert.equal(enabled.status, 200);
+          assert.deepEqual(await enabled.json(), { enabled: true });
+          for (const path of [
+            "request-password-reset",
+            "send-verification-email",
+          ]) {
+            await assertRejected(
+              await call(`/api/auth/${path}`, {
+                method: "POST",
+                body: { email: input.email },
+              }),
+              404,
+              "not_found",
+            );
+          }
+          const missingRequestHeader = await candidate.request(signupPath, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(input),
+          });
+          await assertRejected(missingRequestHeader, 415, "json_required");
+          const malformedJson = await candidate.request(signupPath, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-shopsure-request": "1",
+            },
+            body: "{",
+          });
+          await assertRejected(malformedJson, 400, "invalid_input");
+          for (const invalid of [
+            { ...input, name: "  " },
+            { ...input, email: "invalid" },
+            { ...input, password: "short" },
+            { ...input, password: "x".repeat(129) },
+            { ...input, role: "admin" },
+          ]) {
+            await assertRejected(await signup(invalid), 400, "invalid_input");
+          }
+          await assertRejected(
+            await signup({ ...input, code: account("different-email").code }),
+            403,
+            "registration_denied",
+          );
+          assert.equal((await usersWithEmail(input.email)).rowCount, 0);
+        },
+      );
+
+      await registration.test(
+        "one credential survives concurrent registration, API recreation and sign-out",
+        async () => {
+          registrationPeer++;
+          const input = account("new-customer");
+          const [first, second] = await Promise.all([
+            signup({ ...input, email: input.email.toUpperCase() }),
+            signup(input),
+          ]);
+          assert.equal(first.status, 200);
+          assert.equal(first.headers.get("set-cookie"), null);
+          await first.body.cancel();
+          await assertRegistered(second);
+          assert.equal((await usersWithEmail(input.email)).rowCount, 1);
+          const { rows } = await pool.query(
+            `select u.id, u.name, u.email, u."emailVerified", m.role, m.retailer_id,
+                  m.pickup_site_id, a."providerId", a.password,
+                  (select count(*)::int from shopsure_auth.session s where s."userId"=u.id) as sessions
+             from shopsure_auth."user" u
+             join shopsure.memberships m on m.user_id=u.id
+             join shopsure_auth.account a on a."userId"=u.id
+            where u.email=$1`,
+            [input.email],
+          );
+          assert.equal(rows.length, 1);
+          const { id, password, ...stored } = rows[0];
+          assert.ok(id);
+          assert.ok(typeof password === "string" && password.length > 0);
+          assert.notEqual(password, input.password);
+          assert.deepEqual(stored, {
+            name: "Registration fixture",
+            email: input.email,
+            emailVerified: false,
+            role: "customer",
+            retailer_id: null,
+            pickup_site_id: null,
+            providerId: "credential",
+            sessions: 0,
+          });
+          const registrationEvents = await pool.query(
+            "select actor_id from shopsure.audit where action='customer_registered' and subject_id=$1",
+            [id],
+          );
+          assert.deepEqual(registrationEvents.rows, [{ actor_id: id }]);
+
+          const duplicate = {
+            ...input,
+            password: randomBytes(24).toString("hex"),
+          };
+          await assertRegistered(await signup(duplicate));
+          const refused = await signIn(duplicate);
+          assert.equal(refused.status, 401);
+          assert.equal(refused.headers.get("set-cookie"), null);
+          const signedIn = await signIn(input);
+          assert.equal(signedIn.status, 200);
+          const cookie = cookiesFrom(signedIn);
+          assert.match(cookie, /shopsure\.session_token=/);
+          candidate = startCandidate();
+          const restored = await call("/api/auth/get-session", { cookie });
+          assert.equal(restored.status, 200);
+          assert.equal((await restored.json()).user.id, id);
+          const me = await call("/api/me", { cookie });
+          assert.equal(me.status, 200);
+          assert.equal((await me.json()).role, "customer");
+          assert.equal(
+            (await call("/api/admin/audit", { cookie })).status,
+            403,
+          );
+
+          const other = account("other-new-customer");
+          await assertRegistered(await signup(other));
+          const otherSignIn = await signIn(other);
+          assert.equal(otherSignIn.status, 200);
+          const otherCookie = cookiesFrom(otherSignIn);
+          assert.match(otherCookie, /shopsure\.session_token=/);
+          assert.notEqual(otherCookie, cookie);
+          const otherSession = await call("/api/auth/get-session", {
+            cookie: otherCookie,
+          });
+          assert.equal(otherSession.status, 200);
+          const { user: otherUser } = await otherSession.json();
+          assert.equal(otherUser.email, other.email);
+          assert.notEqual(otherUser.id, id);
+          const variantId = "d0000000-0000-4000-8000-000000000003";
+          const changeBag = (quantity, expectedCartQuantity) =>
+            call("/api/cart", {
+              method: "PUT",
+              cookie,
+              body: { variantId, quantity },
+              expectedCartQuantity,
+            });
+          const added = await changeBag(1, "0");
+          assert.equal(added.status, 200);
+          assert.deepEqual(
+            (await added.json()).map((line) => line.quantity),
+            [1],
+          );
+          const otherBag = await call("/api/cart", { cookie: otherCookie });
+          assert.equal(otherBag.status, 200);
+          assert.deepEqual(await otherBag.json(), []);
+          assert.equal((await changeBag(0, "1")).status, 200);
+
+          const sessionCount = () =>
+            pool.query(
+              'select id from shopsure_auth.session where "userId"=$1',
+              [id],
+            );
+          assert.equal((await sessionCount()).rowCount, 1);
+          const loggedOut = await call("/api/auth/sign-out", {
+            method: "POST",
+            cookie,
+            body: {},
+          });
+          assert.equal(loggedOut.status, 200);
+          assert.equal((await call("/api/me", { cookie })).status, 401);
+          assert.equal((await sessionCount()).rowCount, 0);
+          assert.equal(
+            (await call("/api/me", { cookie: otherCookie })).status,
+            200,
+          );
+          assert.equal(
+            (
+              await call("/api/auth/sign-out", {
+                method: "POST",
+                cookie: otherCookie,
+                body: {},
+              })
+            ).status,
+            200,
+          );
+        },
+      );
+
+      await registration.test(
+        "an interrupted account write can be retried",
+        async () => {
+          registrationPeer++;
+          const input = account("interrupted-registration");
+          await pool.query(
+            `alter table shopsure.memberships add constraint registration_fixture_refuse_customer
+             check (role <> 'customer') not valid`,
+          );
+          try {
+            const interrupted = await signup(input);
+            assert.equal(interrupted.status, 500);
+            assert.equal(interrupted.headers.get("set-cookie"), null);
+            assert.equal((await usersWithEmail(input.email)).rowCount, 0);
+          } finally {
+            await pool.query(
+              "alter table shopsure.memberships drop constraint registration_fixture_refuse_customer",
+            );
+          }
+          await assertRegistered(await signup(input));
+          assert.equal((await usersWithEmail(input.email)).rowCount, 1);
+        },
+      );
+
+      await registration.test(
+        "registration limits requests before account creation",
+        async () => {
+          registrationPeer++;
+          const input = account("limited-signup");
+          const denied = { ...input, code: account("wrong-code").code };
+          const burst = await Promise.all(
+            Array.from({ length: 11 }, () => signup(denied)),
+          );
+          assert.equal(burst.filter(({ status }) => status === 403).length, 10);
+          assert.equal(burst.filter(({ status }) => status === 429).length, 1);
+          candidate = startCandidate();
+          const limited = await signup(input);
+          assert.equal(limited.status, 429);
+          assert.equal(limited.headers.get("set-cookie"), null);
+          const retryAfter = Number(limited.headers.get("Retry-After"));
+          assert.ok(retryAfter > 0 && retryAfter <= 60);
+          assert.equal((await usersWithEmail(input.email)).rowCount, 0);
+        },
+      );
+    });
     const authPath = "/api/auth/sign-in/email";
     const staffPath = "/api/auth/staff/sign-in/email";
     const unusedTokens = new Set();

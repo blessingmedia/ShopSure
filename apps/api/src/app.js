@@ -18,6 +18,10 @@ import {
 } from "./commerce.js";
 import { transaction } from "./db.js";
 import {
+  consumeRegistrationAttempt,
+  registerCustomer,
+} from "./customer-registration.js";
+import {
   advanceDemoOrder,
   collectDemoOrder,
   createDemoOrder,
@@ -120,6 +124,14 @@ const displayNameInput = z.strictObject({
     .min(1)
     .max(80)
     .regex(/^[^\p{Cc}]+$/u),
+});
+const registrationInput = displayNameInput.extend({
+  email: z.string().trim().max(254).toLowerCase().pipe(z.email()),
+  password: z.string().min(12).max(128),
+  code: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{43}$/),
 });
 const handoffStart = z.strictObject({ state: z.uuid() });
 const handoffRedeem = z.strictObject({
@@ -377,13 +389,26 @@ export function createApp({
     return c.json({ ok: true });
   });
 
+  app.get("/api/auth/registration", (c) =>
+    c.json({ enabled: config.AUTH_ALLOW_SIGNUP === "true" }),
+  );
+
+  app.post("/api/auth/sign-up/email", async (c) => {
+    if (config.AUTH_ALLOW_SIGNUP !== "true")
+      throw new HttpError(404, "not_found");
+    if (!(await consumeRegistrationAttempt(pool, peerIp(c) || "unknown"))) {
+      c.header("Retry-After", "60");
+      throw new HttpError(429, "registration_limited");
+    }
+    await registerCustomer(pool, config, await json(c, registrationInput));
+    return c.json({ ok: true });
+  });
+
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
     // Only the supported interactive auth endpoints are public.
     const endpoint = c.req.path.slice("/api/auth/".length);
     const allowed =
       c.req.method === "GET" ? ["get-session"] : ["sign-in/email", "sign-out"];
-    if (c.req.method === "POST" && config.AUTH_ALLOW_SIGNUP === "true")
-      allowed.push("sign-up/email");
     const providers = Object.keys(config.socialProviders);
     if (providers.length) {
       if (c.req.method === "POST") allowed.push("sign-in/social");

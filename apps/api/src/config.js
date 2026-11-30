@@ -24,6 +24,7 @@ const schema = z.object({
     .default("https://shopsure-operator.pages.dev"),
   UPLOAD_ROOT: z.string().min(1).default("/app/data/uploads"),
   AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
+  AUTH_SIGNUP_PILOT_SECRET: z.string().trim().optional(),
   AUTH_TRUSTED_PROXIES: z.string().default(""),
   EXCHANGE_RATES_ENABLED: z.enum(["true", "false"]).default("false"),
   RBZ_REFRESH_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
@@ -107,6 +108,19 @@ export function readConfig(env = process.env) {
   };
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
+  if (
+    config.AUTH_ALLOW_SIGNUP === "true" &&
+    (config.NODE_ENV !== "test" ||
+      (config.AUTH_SIGNUP_PILOT_SECRET?.length ?? 0) < 32 ||
+      config.AUTH_SIGNUP_PILOT_SECRET === config.BETTER_AUTH_SECRET ||
+      config.PAYNOW_MODE !== "disabled" ||
+      config.AUTH_GOOGLE_ENABLED !== "false" ||
+      config.AUTH_APPLE_ENABLED !== "false")
+  ) {
+    throw new Error(
+      "Signup requires the isolated pilot and a separate enrollment secret",
+    );
+  }
   if (config.INVESTOR_DEMO_ENABLED === "true") {
     if (!httpsOnly)
       throw new Error("Investor demo requires NODE_ENV=production");
