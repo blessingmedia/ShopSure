@@ -5188,8 +5188,11 @@ test(
                   .join("; ");
               peer++;
               const secondCourier = await newCourierLogin();
+              peer++;
               const secondAdmin = await newAdminLogin("second-invited-admin");
+              peer++;
               const assignedOperator = await loginOperator();
+              peer++;
               const assignedAlternate = await login(
                 authPath,
                 wrongCentreAccount,
