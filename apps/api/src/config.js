@@ -77,7 +77,9 @@ export function pilotStaffInvitationsEnabled(config) {
   return (
     config.NODE_ENV === "test" &&
     pilotCheckoutEnabled(config) &&
-    config.PILOT_STAFF_INVITATIONS_ENABLED === "true"
+    config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
+    config.AUTH_GOOGLE_ENABLED === "false" &&
+    config.AUTH_APPLE_ENABLED === "false"
   );
 }
 

@@ -106,6 +106,7 @@ export const staffRoleLabels = {
   superadmin: "Superadmin",
   retailer: "Retailer",
   pickup_operator: "Pickup operator",
+  deliverer: "Courier",
 };
 export const canReadPartnerDirectories = (role) =>
   role === "admin" || role === "superadmin";

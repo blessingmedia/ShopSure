@@ -634,13 +634,18 @@ function Workspace() {
                 )}
               </Region>
               <Region
-                heading="Scoped staff assignments"
+                heading={
+                  account.staff_invitations
+                    ? "Staff assignments"
+                    : "Scoped staff assignments"
+                }
                 path="/api/admin/staff-access"
                 version={version}
               >
                 {(data, refresh, updateData) => (
                   <StaffAssignments
                     data={data}
+                    governance={account.staff_invitations === true}
                     refresh={refresh}
                     save={(id, body) =>
                       api(

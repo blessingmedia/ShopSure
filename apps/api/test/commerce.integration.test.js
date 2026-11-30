@@ -2195,7 +2195,8 @@ test(
         nativeCourier("other-courier"),
       );
       const centre = await signInPilotStaff(nativeOperator(pickup.id));
-      const wrongCentre = await signInPilotStaff(nativeOperator(wrongCentreId));
+      const wrongCentreAccount = nativeOperator(wrongCentreId);
+      const wrongCentre = await signInPilotStaff(wrongCentreAccount);
       await t.test(
         "staff can manage an unused pickup centre without closing an assigned centre",
         async () => {
@@ -4630,7 +4631,7 @@ test(
       );
       await t.test(
         "staff invitation rotates and grants scoped access exactly once",
-        async () => {
+        async (invitationTest) => {
           const startCandidate = () =>
             createApp({
               config: readConfig({
@@ -5033,6 +5034,393 @@ test(
             pilot_fulfilment: true,
             pilot_fulfilment_search: true,
           });
+
+          const { user: invitedAdmin } = await adminLogin.json();
+          await invitationTest.test(
+            "Control keeps active fulfilment staffed and revokes all sessions safely",
+            async () => {
+              const access = (path, options) =>
+                request(staffAccessPath + path, {
+                  cookie: superadmin,
+                  origin: controlOrigin,
+                  targetApp: invitations,
+                  ...options,
+                });
+              const roster = async () => {
+                const response = await access("");
+                assert.equal(response.status, 200);
+                const { assignments } = await response.json();
+                return assignments;
+              };
+              const change = ({ id, version }, body, options) =>
+                access("/" + id, {
+                  method: "POST",
+                  body: { expectedVersion: version, ...body },
+                  ...options,
+                });
+              const revoke = { role: "revoke" };
+              const move = (scopeId) => ({
+                role: "pickup_operator",
+                scopeId,
+              });
+              const assertError = async (response, status, code) => {
+                assert.equal(response.status, status);
+                assert.equal((await response.json()).code, code);
+              };
+              const loginOperator = () =>
+                login(
+                  authPath,
+                  {
+                    PROVISION_EMAIL: scopedEmail,
+                    PROVISION_PASSWORD: password,
+                  },
+                  { expoOrigin: "shopsure://", targetApp: invitations },
+                );
+              peer++;
+              const initialOperator = await loginOperator();
+              assert.equal(initialOperator.status, 200);
+              const { user: invitedOperator } = await initialOperator.json();
+              const rows = await roster();
+              const {
+                rows: [protectedAdmin],
+              } = await pool.query(
+                'select id from shopsure_auth."user" where email=$1',
+                [accounts.superadmin.PROVISION_EMAIL],
+              );
+              assert.ok(!rows.some(({ id }) => id === protectedAdmin.id));
+              for (const [id, role, scopeId] of [
+                [invitedAdmin.id, "admin", null],
+                [user.id, "deliverer", null],
+                [invitedOperator.id, "pickup_operator", wrongCentreId],
+              ]) {
+                const match = rows.filter((row) => row.id === id);
+                assert.equal(match.length, 1);
+                assert.equal(match[0].role, role);
+                assert.equal(match[0].scopeId, scopeId);
+                assert.ok(match[0].version);
+              }
+              const invitedCourier = rows.find(({ id }) => id === user.id);
+              const staffAdmin = rows.find(({ id }) => id === invitedAdmin.id);
+              const initialMain = rows.find(
+                ({ id }) => id === invitedOperator.id,
+              );
+              const initialAlternate = rows.find(
+                ({ id }) => id === wrongCentre.id,
+              );
+              assert.equal(
+                (await change({ id: protectedAdmin.id, version: "1" }, revoke))
+                  .status,
+                404,
+              );
+              for (const assignment of [invitedCourier, staffAdmin]) {
+                assert.equal(
+                  (await change(assignment, move(wrongCentreId))).status,
+                  403,
+                );
+              }
+              for (const options of [
+                { cookie: adminCookie },
+                { cookie },
+                { origin: operatorWorkspace },
+              ]) {
+                assert.equal(
+                  (await change(initialMain, revoke, options)).status,
+                  403,
+                );
+              }
+
+              const governanceSite = randomUUID();
+              assert.equal(
+                (
+                  await request("/api/pilot/centres", {
+                    method: "POST",
+                    cookie: adminCookie,
+                    targetApp: invitations,
+                    body: {
+                      key: governanceSite,
+                      name: "Governance fixture centre",
+                    },
+                  })
+                ).status,
+                201,
+              );
+              for (const assignment of [initialMain, initialAlternate]) {
+                const changed = await change(assignment, move(governanceSite));
+                assert.equal(changed.status, 200);
+                assert.equal((await changed.json()).scopeId, governanceSite);
+              }
+              const coverage = (await roster()).filter(
+                ({ scopeId }) => scopeId === governanceSite,
+              );
+              assert.deepEqual(
+                coverage.map(({ id }) => id).sort(),
+                [invitedOperator.id, wrongCentre.id].sort(),
+              );
+              const mainOperator = coverage.find(
+                ({ id }) => id === invitedOperator.id,
+              );
+              const alternateOperator = coverage.find(
+                ({ id }) => id === wrongCentre.id,
+              );
+
+              const newCourierLogin = () =>
+                login(
+                  authPath,
+                  { PROVISION_EMAIL: email, PROVISION_PASSWORD: password },
+                  { expoOrigin: "shopsure://", targetApp: invitations },
+                );
+              const newAdminLogin = (token) => {
+                unusedTokens.add(token);
+                return login(
+                  staffPath,
+                  { PROVISION_EMAIL: adminEmail, PROVISION_PASSWORD: password },
+                  {
+                    origin: operatorWorkspace,
+                    captchaToken: token,
+                    targetApp: invitations,
+                  },
+                );
+              };
+              const sessionCookie = (response) =>
+                response.headers
+                  .getSetCookie()
+                  .map((value) => value.split(";")[0])
+                  .join("; ");
+              peer++;
+              const secondCourier = await newCourierLogin();
+              const secondAdmin = await newAdminLogin("second-invited-admin");
+              const assignedOperator = await loginOperator();
+              const assignedAlternate = await login(
+                authPath,
+                wrongCentreAccount,
+                {
+                  expoOrigin: "shopsure://",
+                  targetApp: invitations,
+                },
+              );
+              assert.equal(secondCourier.status, 200);
+              assert.equal(secondAdmin.status, 200);
+              assert.equal(assignedOperator.status, 200);
+              assert.equal(assignedAlternate.status, 200);
+              const operatorCookie = sessionCookie(assignedOperator);
+              const alternateCookie = sessionCookie(assignedAlternate);
+              assert.match(operatorCookie, /shopsure\.session_token=/);
+              assert.match(alternateCookie, /shopsure\.session_token=/);
+              const secondCourierCookie = sessionCookie(secondCourier);
+              const secondAdminCookie = sessionCookie(secondAdmin);
+              assert.notEqual(secondCourierCookie, cookie);
+              assert.notEqual(secondAdminCookie, adminCookie);
+
+              const { cookie: buyer } = await signInCustomer(otherAccount);
+              await pool.query(
+                "update shopsure.variants set stock=greatest(stock,1) where id=$1",
+                [variantId],
+              );
+              assert.equal(
+                (
+                  await request("/api/cart", {
+                    method: "PUT",
+                    cookie: buyer,
+                    body: { variantId, quantity: 1 },
+                    targetApp: invitations,
+                  })
+                ).status,
+                200,
+              );
+              // Point the isolated shopping fixture at its own centre for this
+              // order, then restore the unrelated catalogue fixture.
+              const retailerAt = (site) =>
+                pool.query(
+                  `update shopsure.retailers r set pickup_site_id=$1
+                   from shopsure.products p where p.retailer_id=r.id and p.id=$2`,
+                  [site, product.id],
+                );
+              assert.equal((await retailerAt(governanceSite)).rowCount, 1);
+              let order;
+              try {
+                const confirmation = await post(
+                  "confirm",
+                  buyer,
+                  await quote(buyer, pickupDetails, 0, undefined, invitations),
+                  invitations,
+                );
+                assert.equal(confirmation.status, 201);
+                order = await confirmation.json();
+                assert.equal(order.pickup_site.id, governanceSite);
+              } finally {
+                await retailerAt(pickup.id);
+              }
+              const { advance, pickupCode } = pilotHandoffs(order.id);
+              assert.equal((await advance(adminCookie, "pack")).status, 200);
+              assert.equal(
+                (await advance(adminCookie, "assign", { courier_id: user.id }))
+                  .status,
+                200,
+              );
+              await assertError(
+                await change(invitedCourier, revoke),
+                409,
+                "staff_courier_in_use",
+              );
+              assert.equal((await advance(cookie, "dispatch")).status, 200);
+              await assertError(
+                await change(invitedCourier, revoke),
+                409,
+                "staff_courier_in_use",
+              );
+              const departing = await Promise.all([
+                change(mainOperator, move(wrongCentreId)),
+                change(alternateOperator, move(wrongCentreId)),
+              ]);
+              assert.deepEqual(
+                departing.map(({ status }) => status).sort(),
+                [200, 409],
+              );
+              await assertError(
+                departing.find(({ status }) => status === 409),
+                409,
+                "staff_centre_in_use",
+              );
+              const [lastOperator, lastOperatorCookie] =
+                departing[0].status === 409
+                  ? [mainOperator, operatorCookie]
+                  : [alternateOperator, alternateCookie];
+              await assertError(
+                await change(lastOperator, revoke),
+                409,
+                "staff_centre_in_use",
+              );
+              await assertError(
+                await change(lastOperator, move(wrongCentreId)),
+                409,
+                "staff_centre_in_use",
+              );
+              assert.equal(
+                (await advance(lastOperatorCookie, "receive")).status,
+                200,
+              );
+              const codeResponse = await pickupCode(buyer);
+              assert.equal(codeResponse.status, 200);
+              const { code } = await codeResponse.json();
+              assert.equal(
+                (await advance(lastOperatorCookie, "release", { code })).status,
+                200,
+              );
+
+              const competing = await Promise.all([
+                change(lastOperator, move(demoSite)),
+                change(lastOperator, move(wrongCentreId)),
+              ]);
+              assert.deepEqual(
+                competing.map(({ status }) => status).sort(),
+                [200, 409],
+              );
+              await assertError(
+                competing.find(({ status }) => status === 409),
+                409,
+                "staff_assignment_changed",
+              );
+              const reassigned = await competing
+                .find(({ status }) => status === 200)
+                .json();
+              assert.equal(reassigned.id, lastOperator.id);
+              assert.equal(reassigned.role, "pickup_operator");
+              assert.ok([demoSite, wrongCentreId].includes(reassigned.scopeId));
+              assert.notEqual(reassigned.version, lastOperator.version);
+              assert.deepEqual(
+                (await roster()).find(({ id }) => id === lastOperator.id)
+                  .scopeId,
+                reassigned.scopeId,
+              );
+              for (const assignment of [staffAdmin, invitedCourier]) {
+                const revoked = await change(assignment, revoke);
+                assert.equal(revoked.status, 200);
+                assert.deepEqual(await revoked.json(), {
+                  id: assignment.id,
+                  revoked: true,
+                });
+              }
+              for (const session of [
+                operatorCookie,
+                alternateCookie,
+                cookie,
+                secondCourierCookie,
+                adminCookie,
+                secondAdminCookie,
+              ]) {
+                assert.equal(
+                  (
+                    await request("/api/me", {
+                      cookie: session,
+                      targetApp: invitations,
+                    })
+                  ).status,
+                  401,
+                );
+              }
+              peer++;
+              for (const response of [
+                await newCourierLogin(),
+                await newAdminLogin("revoked-invited-admin"),
+              ]) {
+                assert.equal(response.status, 401);
+                assert.equal(response.headers.get("set-cookie"), null);
+              }
+              const { rows: storedAccess } = await pool.query(
+                `select u.id,m.role,m.pickup_site_id,
+                    (select count(*)::int from shopsure_auth.session s
+                      where s."userId"=u.id) as sessions,
+                    (select array_agg(action order by id) from shopsure.audit
+                      where subject_id=u.id and action in (
+                        'staff_assignment_updated','staff_access_revoked'
+                      )) as events
+                 from shopsure_auth."user" u
+                 left join shopsure.memberships m on m.user_id=u.id
+                 where u.id=any($1::text[])`,
+                [[invitedAdmin.id, user.id, lastOperator.id]],
+              );
+              assert.deepEqual(
+                Object.fromEntries(
+                  storedAccess.map(({ id, ...access }) => [id, access]),
+                ),
+                {
+                  [invitedAdmin.id]: {
+                    role: null,
+                    pickup_site_id: null,
+                    sessions: 0,
+                    events: ["staff_access_revoked"],
+                  },
+                  [user.id]: {
+                    role: null,
+                    pickup_site_id: null,
+                    sessions: 0,
+                    events: ["staff_access_revoked"],
+                  },
+                  [lastOperator.id]: {
+                    role: "pickup_operator",
+                    pickup_site_id: reassigned.scopeId,
+                    sessions: 0,
+                    events: [
+                      "staff_assignment_updated",
+                      "staff_assignment_updated",
+                    ],
+                  },
+                },
+              );
+              for (const staffId of [invitedAdmin.id, user.id]) {
+                assert.ok(!(await roster()).some(({ id }) => id === staffId));
+              }
+              assert.equal(
+                (
+                  await request("/api/me", {
+                    cookie: superadmin,
+                    targetApp: invitations,
+                  })
+                ).status,
+                200,
+              );
+            },
+          );
         },
       );
     }

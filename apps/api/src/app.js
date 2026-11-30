@@ -232,7 +232,7 @@ export function createApp({
     return headers;
   }
   const identity = (c, allowed) =>
-    requireIdentity(auth, pool, authHeaders(c), allowed);
+    requireIdentity(auth, pool, authHeaders(c), allowed, staffInvitations);
   const paymentSandbox =
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
@@ -594,7 +594,7 @@ export function createApp({
     registerCustomerNotifications(app, { pool, identity, json, validated });
   app.post("/api/account/profile", async (c) => {
     const headers = authHeaders(c);
-    await requireIdentity(auth, pool, headers, ["customer"]);
+    await requireIdentity(auth, pool, headers, ["customer"], staffInvitations);
     const { name } = await json(c, displayNameInput);
     await auth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
@@ -1107,7 +1107,7 @@ export function createApp({
   }
   app.get("/api/admin/staff-access", async (c) => {
     await controlActor(c);
-    return c.json(await staffAccess(pool));
+    return c.json(await staffAccess(pool, staffInvitations));
   });
 
   app.post("/api/admin/staff-access/:id", async (c) => {
@@ -1125,7 +1125,9 @@ export function createApp({
         }),
       ]),
     );
-    return c.json(await changeStaffAccess(pool, actor.userId, id, input));
+    return c.json(
+      await changeStaffAccess(pool, actor.userId, id, input, staffInvitations),
+    );
   });
   app.get("/api/admin/access-summary", async (c) => {
     await identity(c, ["superadmin"]);
