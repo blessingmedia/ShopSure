@@ -587,6 +587,7 @@ export function LiveCustomerGate({
       await signOutLiveSession();
       setError("");
       setSignInReason(null);
+      setStoreEpoch((epoch) => epoch + 1);
       setPhase("signed-out");
     } catch {
       setPhase("offline");

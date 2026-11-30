@@ -483,7 +483,7 @@ it("requires another explicit confirmation after the server replaces a locked Zi
       readRate={async () => ({
         version: "rate-1",
         zwgPerUsd: "40.00000000",
-        expiresAt: Date.now() + 60000,
+        expiresAt: new Date().getTime() + 60000,
         allowStaleDisplay: true,
         quoteAvailable: true,
       })}
