@@ -20,6 +20,7 @@ import {
 import { transaction } from "./db.js";
 import { registerCustomerWishlist } from "./customer-wishlist.js";
 import { registerCustomerPreferences } from "./customer-preferences.js";
+import { registerCustomerNotifications } from "./customer-notifications.js";
 import {
   consumeRegistrationAttempt,
   registerCustomer,
@@ -234,6 +235,7 @@ export function createApp({
   const studioDetails =
     pilotCatalogue && config.PILOT_CATALOGUE_DETAILS_ENABLED === "true";
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
+  const customerNotifications = customerState && pilotCheckout && pilotRetailer;
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -319,6 +321,10 @@ export function createApp({
         await pool.query(
           "select delivery_town from shopsure.customer_preferences limit 0",
         );
+        if (customerNotifications)
+          await pool.query(
+            "select audit_id from shopsure.customer_notification_reads limit 0",
+          );
       }
       if (studioDetails) {
         await pool.query(
@@ -509,6 +515,8 @@ export function createApp({
           wishlist: true,
           delivery_preferences: true,
         }),
+      ...(customerNotifications &&
+        actor.role === "customer" && { notifications: true }),
       ...(pilotCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
       ...(pilotRetailer &&
@@ -525,6 +533,8 @@ export function createApp({
     registerCustomerWishlist(app, { pool, identity, json, validated });
     registerCustomerPreferences(app, { pool, identity, json });
   }
+  if (customerNotifications)
+    registerCustomerNotifications(app, { pool, identity, json, validated });
   app.post("/api/account/profile", async (c) => {
     const headers = authHeaders(c);
     await requireIdentity(auth, pool, headers, ["customer"]);

@@ -97,6 +97,7 @@ test(
       "pilot-product-details",
       "pilot-customer-state",
       "pilot-customer-preferences",
+      "pilot-customer-notifications",
     ]) {
       await owner.query(
         await readFile(
@@ -268,8 +269,19 @@ test(
     });
     const seller = await enroll("seller");
     const buyer = await enroll("buyer");
+    const notificationsPath = "/api/account/notifications";
+    const readNotifications = (session) => json(notificationsPath, { session });
+    const markRead = (id, session, status, body = {}) =>
+      json(`${notificationsPath}/${id}/read`, {
+        method: "PUT",
+        session,
+        status,
+        body,
+      });
     assert.notEqual(seller.id, buyer.id);
     assert.equal((await json("/api/me", { session: buyer })).role, "customer");
+    assert.deepEqual(await readNotifications(seller), []);
+    assert.deepEqual(await readNotifications(buyer), []);
     assert.equal(await json(applicationPath, { session: seller }), null);
     await request("/api/retailer/studio/access", {
       session: seller,
@@ -324,6 +336,60 @@ test(
       session: buyer,
       status: 403,
     });
+
+    await t.test(
+      "customers see only their own audit notifications and preserve read state",
+      async () => {
+        await request(notificationsPath, { status: 401 });
+        await request(notificationsPath, { session: staff, status: 403 });
+        const notifications = await readNotifications(seller);
+        const { rows } = await owner.query(
+          `select id::text, action, subject_id, occurred_at from shopsure.audit
+          where subject_id=$1 and action in ('retailer_application_submitted','retailer_application_approved')
+          order by shopsure.audit.id desc`,
+          [submitted.id],
+        );
+        assert.equal(rows.length, 2);
+        assert.deepEqual(
+          notifications,
+          rows.map((event) => ({
+            ...event,
+            occurred_at: event.occurred_at.toISOString(),
+            read: false,
+          })),
+        );
+        assert.deepEqual(await readNotifications(buyer), []);
+        const approvedNotification = notifications.find(
+          ({ action }) => action === "retailer_application_approved",
+        );
+        assert.ok(approvedNotification);
+        const approvedId = approvedNotification.id;
+        await markRead(approvedId, undefined, 401);
+        await markRead(approvedId, staff, 403);
+        const unowned = await markRead(approvedId, buyer, 404);
+        assert.equal(unowned.code, "notification_not_found");
+        await markRead(approvedId, seller, 400, { read: true });
+        await markRead("invalid", seller, 400);
+        assert.deepEqual(await readNotifications(seller), notifications);
+        assert.deepEqual(await markRead(approvedId, seller), { read: true });
+        assert.deepEqual(await markRead(approvedId, seller), { read: true });
+        const readHistory = await owner.query(
+          "select customer_id, audit_id::text from shopsure.customer_notification_reads",
+        );
+        assert.deepEqual(readHistory.rows, [
+          { customer_id: seller.id, audit_id: approvedId },
+        ]);
+        app = createApp(appOptions);
+        assert.deepEqual(
+          await readNotifications(seller),
+          notifications.map((event) => ({
+            ...event,
+            read: event.id === approvedId,
+          })),
+        );
+        assert.deepEqual(await readNotifications(buyer), []);
+      },
+    );
 
     const photos = [await png("navy"), await png("olive")];
     const publish = (id, active, session = seller, status) =>
@@ -664,6 +730,7 @@ test(
     });
     await request(wishlistPath, { session: buyer, status: 401 });
     await request("/api/account/preferences", { session: buyer, status: 401 });
+    await request(notificationsPath, { session: buyer, status: 401 });
     await setSaved(bag.id, { saved: true }, buyer, 401);
     assert.deepEqual(itemIds(await readWishlist(seller)), [bag.id]);
     const remainingSaved = await owner.query(
@@ -691,6 +758,59 @@ test(
     assert.equal(
       (await owner.query("select id from shopsure.pilot_orders")).rowCount,
       0,
+    );
+
+    await t.test(
+      "a no-money confirmation notifies only the order's customer",
+      async () => {
+        const customer = await enroll("notification-buyer");
+        assert.deepEqual(await readNotifications(customer), []);
+        const recipient = {
+          method: "pickup",
+          recipient: "Synthetic buyer",
+          phone: "+263 771 234 567",
+        };
+        await request("/api/cart", {
+          method: "PUT",
+          session: customer,
+          body: { variantId: bag.variants[0].id, quantity: 1 },
+          headers: { "x-shopsure-cart-quantity": "0" },
+        });
+        const quote = await json("/api/checkout/pilot/quote", {
+          method: "POST",
+          session: customer,
+          body: recipient,
+        });
+        const order = await json("/api/checkout/pilot/confirm", {
+          method: "POST",
+          session: customer,
+          status: 201,
+          body: {
+            details: recipient,
+            quote_id: quote.quote_id,
+            expires_at: quote.expires_at,
+            quote_signature: quote.quote_signature,
+            idempotency_key: randomUUID(),
+          },
+        });
+        assert.equal(order.mode, "no_money_pilot");
+        const events = await readNotifications(customer);
+        assert.equal(events.length, 1);
+        assert.equal(events[0].action, "pilot_order_confirmed");
+        assert.equal(events[0].subject_id, order.id);
+        assert.equal(events[0].read, false);
+        assert.equal(
+          (await readNotifications(seller)).some(
+            ({ subject_id }) => subject_id === order.id,
+          ),
+          false,
+        );
+        const foreign = await markRead(events[0].id, seller, 404);
+        assert.equal(foreign.code, "notification_not_found");
+        assert.deepEqual((await stockCounts()).rows, [
+          { products: 3, variants: 3, orders: 0, demo_orders: 0 },
+        ]);
+      },
     );
   },
 );

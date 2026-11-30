@@ -447,6 +447,7 @@ const LiveStore = createContext<
       pilotRetailer: boolean;
       studioDetails: boolean;
       profileEdit: boolean;
+      notificationsEnabled: boolean;
     })
   | null
 >(null);
@@ -465,6 +466,7 @@ function CustomerStore({
   wishlistEnabled,
   deliveryPreferencesEnabled,
   profileEdit,
+  notificationsEnabled,
 }: {
   children: React.ReactNode;
   guest: boolean;
@@ -478,6 +480,7 @@ function CustomerStore({
   wishlistEnabled: boolean;
   deliveryPreferencesEnabled: boolean;
   profileEdit: boolean;
+  notificationsEnabled: boolean;
 }) {
   const active = useRef(true);
   useLayoutEffect(() => {
@@ -497,6 +500,7 @@ function CustomerStore({
         pilotRetailer,
         studioDetails,
         profileEdit,
+        notificationsEnabled,
       }}
     >
       {children}
@@ -540,6 +544,7 @@ export function LiveCustomerGate({
   const [wishlistEnabled, setWishlistEnabled] = useState(false);
   const [deliveryPreferencesEnabled, setDeliveryPreferencesEnabled] = useState(false);
   const [profileEdit, setProfileEdit] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -557,6 +562,7 @@ export function LiveCustomerGate({
         wishlist,
         delivery_preferences,
         profile_edit,
+        notifications,
       } = await liveRequest<{
         role: string;
         pilot_checkout?: boolean;
@@ -566,6 +572,7 @@ export function LiveCustomerGate({
         wishlist?: boolean;
         delivery_preferences?: boolean;
         profile_edit?: boolean;
+        notifications?: boolean;
       }>("/api/me");
       setPilotCheckout(pilot_checkout === true);
       setPilotFulfilment(pilot_fulfilment === true);
@@ -574,6 +581,7 @@ export function LiveCustomerGate({
       setWishlistEnabled(wishlist === true);
       setDeliveryPreferencesEnabled(delivery_preferences === true);
       setProfileEdit(profile_edit === true);
+      setNotificationsEnabled(notifications === true);
       if (role === "customer") { setSignInReason(null); setPhase("customer"); }
       else if (
         pilot_fulfilment === true &&
@@ -726,6 +734,7 @@ export function LiveCustomerGate({
           wishlistEnabled={!guest && wishlistEnabled}
           deliveryPreferencesEnabled={!guest && deliveryPreferencesEnabled}
           profileEdit={!guest && profileEdit}
+          notificationsEnabled={!guest && notificationsEnabled}
         >
           {children}
         </CustomerStore>

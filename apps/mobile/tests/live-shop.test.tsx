@@ -13,6 +13,7 @@ import { chooseImageUpload } from "../src/customer-photo";
 import { liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveDeliveryPreferences } from "../src/live-delivery";
+import { LiveNotifications } from "../src/live-notifications";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
@@ -218,9 +219,15 @@ it("keeps the last confirmed delivery town until a conflicted save is reconciled
     if (url !== path) return [] as never;
     if (method === "PUT") {
       conflicted = true;
-      throw new ApiFailure({ status: 409, code: "preferences_changed", mutation: true } as never);
+      throw new ApiFailure({
+        status: 409,
+        code: "preferences_changed",
+        mutation: true,
+      } as never);
     }
-    return (conflicted ? await reconciliation : { delivery_town: "Harare" }) as never;
+    return (
+      conflicted ? await reconciliation : { delivery_town: "Harare" }
+    ) as never;
   });
   const town = (name: string) => screen.getByRole("button", { name });
   await render(
@@ -228,20 +235,109 @@ it("keeps the last confirmed delivery town until a conflicted save is reconciled
       <LiveDeliveryPreferences />
     </LiveCustomerGate>,
   );
-  expect(await screen.findByRole("button", { name: "Harare", selected: true })).toBeEnabled();
+  expect(
+    await screen.findByRole("button", { name: "Harare", selected: true }),
+  ).toBeEnabled();
   await fireEvent.press(town("Norton"));
   expect(request.mock.calls.filter(([url]) => url === path)).toEqual([
     [path],
     [path, "PUT", { delivery_town: "Norton", expected_town: "Harare" }],
     [path],
   ]);
-  expect(screen.getByRole("button", { name: "Harare", selected: true })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Harare", selected: true }),
+  ).toBeDisabled();
   expect(town("Norton")).toBeDisabled();
   expect(town("Gweru")).toBeDisabled();
   await act(() => resolveRefresh({ delivery_town: "Gweru" }));
-  expect(await screen.findByRole("button", { name: "Gweru", selected: true })).toBeEnabled();
-  expect(screen.queryByRole("button", { name: "Norton", selected: true })).toBeNull();
-  expect(screen.getByText("Check the refreshed delivery preference before changing it again.")).toBeTruthy();
+  expect(
+    await screen.findByRole("button", { name: "Gweru", selected: true }),
+  ).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: "Norton", selected: true }),
+  ).toBeNull();
+  expect(
+    screen.getByText(
+      "Check the refreshed delivery preference before changing it again.",
+    ),
+  ).toBeTruthy();
+});
+
+it("keeps an interrupted notification read unconfirmed until an account refresh", async () => {
+  const path = "/api/account/notifications";
+  const entries = [
+    {
+      id: "17",
+      action: "retailer_application_approved",
+      subject_id: "application",
+      occurred_at: "2026-11-30T07:00:00Z",
+      read: false,
+    },
+    {
+      id: "16",
+      action: "pilot_order_confirmed",
+      subject_id: "order",
+      occurred_at: "2026-11-30T06:00:00Z",
+      read: false,
+    },
+  ];
+  const serverRead = new Set<string>();
+  let resolveRefresh!: (result: typeof entries) => void;
+  const refresh = new Promise<typeof entries>((resolve) => {
+    resolveRefresh = resolve;
+  });
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (url, method) => {
+    if (url === "/api/me")
+      return { role: "customer", notifications: true } as never;
+    if (url === path)
+      return (serverRead.has("16") ? await refresh : entries) as never;
+    if (url === `${path}/17/read` && method === "PUT") {
+      serverRead.add("17");
+      return { read: true } as never;
+    }
+    if (url === `${path}/16/read` && method === "PUT") {
+      serverRead.add("16");
+      throw new ApiFailure({ status: 0, mutation: true } as never);
+    }
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveNotifications />
+    </LiveCustomerGate>,
+  );
+  const mark = { name: "Mark as read" };
+  expect(await screen.findByText("Retailer application approved")).toBeTruthy();
+  expect(screen.getByText("Pilot order confirmed")).toBeTruthy();
+  const initialControls = screen.getAllByRole("button", mark);
+  expect(initialControls).toHaveLength(2);
+  await fireEvent.press(initialControls[0]);
+  expect(request).toHaveBeenCalledWith(`${path}/17/read`, "PUT", {});
+  await fireEvent.press(screen.getByRole("button", mark));
+  expect(request).toHaveBeenCalledWith(`${path}/16/read`, "PUT", {});
+  expect(screen.getByRole("button", mark)).toBeDisabled();
+  expect(
+    screen.getByText(
+      "Read status could not be confirmed. Refresh notifications before trying again.",
+    ),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Refresh notifications" }),
+  );
+  expect(screen.getByRole("button", mark)).toBeDisabled();
+  expect(request.mock.calls.filter(([url]) => url === path)).toEqual([
+    [path],
+    [path],
+  ]);
+  await act(() =>
+    resolveRefresh(
+      entries.map((entry) => ({ ...entry, read: serverRead.has(entry.id) })),
+    ),
+  );
+  expect(screen.queryByRole("button", mark)).toBeNull();
+  expect(screen.getByText("Pilot order confirmed")).toBeTruthy();
 });
 
 it("refreshes live order history and opens the selected order", async () => {
