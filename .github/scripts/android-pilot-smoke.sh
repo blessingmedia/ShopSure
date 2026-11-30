@@ -105,7 +105,12 @@ fi
 "$adb" shell am force-stop com.google.android.googlesdksetup
 "$adb" reverse tcp:38417 tcp:38417
 "$adb" install "$apk"
-"$adb" shell am start -W -n "$component"
+if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
+  # The disposable emulator does not need its launcher running under load.
+  "$adb" shell am force-stop com.google.android.apps.nexuslauncher
+else
+  "$adb" shell am start -W -n "$component"
+fi
 
 locate() {
   for attempt in {1..12}; do
