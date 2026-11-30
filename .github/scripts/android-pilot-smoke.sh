@@ -195,6 +195,9 @@ SQL
 
 if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
   email=registration@example.invalid
+  open_customer_screen() {
+    "$adb" shell am start -W -a android.intent.action.VIEW -d "shopsure://$1" "$package" >/dev/null
+  }
   identity_count() {
     psql -At -v email="$email" <<'SQL'
 select count(*) from shopsure_auth."user" where email=:'email';
@@ -212,7 +215,7 @@ SQL
     import { createHmac } from "node:crypto";
     process.stdout.write(createHmac("sha256", process.env.AUTH_SIGNUP_PILOT_SECRET).update(process.argv[1]).digest("base64url"));
   ' "$email")
-  tap Bag
+  open_customer_screen bag
   tap "Sign in to view your bag" android.widget.Button
   tap "Create a pilot account" android.widget.Button
   tap Name android.widget.EditText
@@ -241,13 +244,12 @@ SQL
   )" == 1 ]]
 
   "$adb" shell am force-stop "$package"
-  "$adb" shell am start -W -n "$component" >/dev/null
-  tap Me
+  open_customer_screen profile
   locate "CI Registration" >/dev/null
   [[ "$(sessions_for "$email")" == 1 ]]
   tap "Account details" android.widget.Button
   tap "Sign out" android.widget.Button
-  tap Bag
+  open_customer_screen bag
   tap "Sign in to view your bag" android.widget.Button
   [[ "$(sessions_for "$email")" == 0 ]]
   sign_in customer
