@@ -1,7 +1,11 @@
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { createApp } from "./app.js";
-import { pilotStaffInvitationsEnabled, readConfig } from "./config.js";
+import {
+  internalRelease,
+  pilotStaffInvitationsEnabled,
+  readConfig,
+} from "./config.js";
 import { openDatabase } from "./db.js";
 import { synchronizeExchangeRate } from "./exchange-rates.js";
 
@@ -11,6 +15,20 @@ try {
   pool.on("error", () =>
     console.error(JSON.stringify({ event: "database_connection_error" })),
   );
+  if (internalRelease(config)) {
+    const {
+      rows: [runtime],
+    } = await pool.query(`select
+      not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication)
+      and pg_has_role(current_user, 'shopsure_runtime', 'USAGE')
+      and not pg_has_role(current_user, nspowner, 'USAGE') as restricted
+      from pg_roles cross join pg_namespace
+      where rolname=current_user and nspname='shopsure'`);
+    if (!runtime?.restricted)
+      throw new Error(
+        "Internal release requires the restricted database login",
+      );
+  }
   const app = createApp({
     config,
     pool,
@@ -20,8 +38,9 @@ try {
     {
       fetch: app.fetch,
       hostname:
-        config.AUTH_ALLOW_SIGNUP === "true" ||
-        pilotStaffInvitationsEnabled(config)
+        !internalRelease(config) &&
+        (config.AUTH_ALLOW_SIGNUP === "true" ||
+          pilotStaffInvitationsEnabled(config))
           ? "127.0.0.1"
           : "0.0.0.0",
       port: config.PORT,

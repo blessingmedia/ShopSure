@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,8 @@ import { migrate } from "../src/migrate.js";
 const databaseUrl = process.env.TEST_FRESH_MARKETPLACE_DATABASE_URL;
 const secureFixtureValue = () => randomBytes(32).toString("hex");
 const staffOrigin = "https://operator.example";
+const controlOrigin = "https://control.example";
+const internalOrigin = "https://api.example";
 const nativeHeaders = { "expo-origin": "shopsure://" };
 const cataloguePath = "/api/catalogue";
 const studioPath = "/api/retailer/products";
@@ -91,6 +93,8 @@ test(
       "runtime-role",
       "pilot-checkout",
       "pilot-fulfilment",
+      "pilot-fulfilment-search",
+      "exchange-rate-grants",
       "pilot-retailer",
       "pilot-retailer-queue",
       "pilot-catalogue",
@@ -98,6 +102,8 @@ test(
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
+      "pilot-staff-invitations",
+      "internal-enrollment",
     ]) {
       await owner.query(
         await readFile(
@@ -167,11 +173,14 @@ test(
       );
       verificationCalls++;
       const { secret, response } = JSON.parse(options.body);
+      const hostname = {
+        "fresh-marketplace-staff": "operator.example",
+        "internal-control": "control.example",
+        "internal-operations": "operator.example",
+      }[response];
       return Response.json({
-        success:
-          secret === env.TURNSTILE_SECRET_KEY &&
-          response === "fresh-marketplace-staff",
-        hostname: "operator.example",
+        success: secret === env.TURNSTILE_SECRET_KEY && Boolean(hostname),
+        hostname,
         action: "staff-login",
       });
     });
@@ -191,20 +200,33 @@ test(
 
     async function request(
       path,
-      { method = "GET", session, body, image, headers, status = 200 } = {},
+      {
+        method = "GET",
+        session,
+        body,
+        image,
+        headers,
+        status = 200,
+        targetApp = app,
+        base,
+      } = {},
     ) {
-      const response = await app.request(path, {
-        method,
-        headers: {
-          ...headers,
-          ...(session && { cookie: session.cookie, ...session.headers }),
-          ...((body !== undefined || image) && {
-            "content-type": image ? "image/png" : "application/json",
-            "x-shopsure-request": "1",
-          }),
+      const response = await targetApp.request(
+        base ? new URL(path, base) : path,
+        {
+          method,
+          headers: {
+            ...headers,
+            ...(session && { cookie: session.cookie, ...session.headers }),
+            ...((body !== undefined || image) && {
+              "content-type": image ? "image/png" : "application/json",
+              "x-shopsure-request": "1",
+            }),
+          },
+          body:
+            image ?? (body === undefined ? undefined : JSON.stringify(body)),
         },
-        body: image ?? (body === undefined ? undefined : JSON.stringify(body)),
-      });
+      );
       assert.equal(response.status, status, `${method} ${path}`);
       return response;
     }
@@ -813,6 +835,340 @@ test(
         assert.deepEqual((await stockCounts()).rows, [
           { products: 3, variants: 3, orders: 0, demo_orders: 0 },
         ]);
+      },
+    );
+
+    await t.test(
+      "internal HTTPS enrollment and rollback enforce roles",
+      async () => {
+        const internalEnv = {
+          ...env,
+          NODE_ENV: "production",
+          INTERNAL_RELEASE_ENABLED: "true",
+          DATABASE_URL: target.href,
+          BETTER_AUTH_URL: internalOrigin,
+          TRUSTED_ORIGINS: `${controlOrigin},${staffOrigin},shopsure://`,
+          STAFF_CONTROL_ORIGIN: controlOrigin,
+          PAYNOW_MODE: "disabled",
+          AUTH_ALLOW_SIGNUP: "true",
+          PILOT_CHECKOUT_ENABLED: "true",
+          PILOT_RETAILER_ENABLED: "true",
+          PILOT_CATALOGUE_ENABLED: "true",
+          PILOT_CATALOGUE_DETAILS_ENABLED: "true",
+          PILOT_CUSTOMER_STATE_ENABLED: "true",
+          PILOT_STAFF_INVITATIONS_ENABLED: "true",
+        };
+        for (const invalid of [
+          { NODE_ENV: "test" },
+          { INTERNAL_RELEASE_ENABLED: "false" },
+          { INVESTOR_DEMO_ENABLED: "true" },
+          { BETTER_AUTH_URL: "http://api.example" },
+          { BETTER_AUTH_URL: controlOrigin },
+          {
+            TRUSTED_ORIGINS: `${internalEnv.TRUSTED_ORIGINS},https://extra.example`,
+          },
+          { AUTH_GOOGLE_ENABLED: "true" },
+          { PAYNOW_MODE: "sandbox" },
+          { TURNSTILE_SECRET_KEY: `1x${"0".repeat(31)}AA` },
+        ]) {
+          assert.throws(() => readConfig({ ...internalEnv, ...invalid }));
+        }
+        const internalConfig = readConfig(internalEnv);
+        const internalApp = createApp({
+          ...appOptions,
+          config: internalConfig,
+        });
+        const control = {
+          email: "fresh-internal-control@example.invalid",
+          password: secureFixtureValue(),
+        };
+        const bootstrap = execFileSync(
+          process.execPath,
+          nodeArgs("provision"),
+          {
+            encoding: "utf8",
+            timeout: 10_000,
+            env: {
+              ...internalEnv,
+              AUTH_ALLOW_SIGNUP: "false",
+              PROVISION_ROLE: "superadmin",
+              PROVISION_NAME: "Fresh internal Control",
+              PROVISION_EMAIL: control.email,
+              PROVISION_PASSWORD: control.password,
+            },
+          },
+        );
+        assert.match(bootstrap, /account_provisioned/);
+
+        const call = (path, options) =>
+          request(path, {
+            targetApp: internalApp,
+            base: internalOrigin,
+            ...options,
+          });
+        const body = async (path, options) =>
+          (await call(path, options)).json();
+        const signInPath = "/api/auth/sign-in/email";
+        const staffSignInPath = "/api/auth/staff/sign-in/email";
+        const registrationPath = "/api/auth/sign-up/email";
+        const enrollmentPath = "/api/admin/customer-enrollments";
+        const controlHeaders = {
+          origin: controlOrigin,
+          "x-captcha-response": "internal-control",
+        };
+        const operationsHeaders = {
+          origin: staffOrigin,
+          "x-captcha-response": "internal-operations",
+        };
+        function sessionFrom(response, headers) {
+          const signed = response.headers
+            .getSetCookie()
+            .find((cookie) =>
+              /^__Secure-shopsure\.session_token=/.test(cookie),
+            );
+          assert.ok(signed);
+          for (const attribute of [
+            "Secure",
+            "HttpOnly",
+            "SameSite=None",
+            "Partitioned",
+          ]) {
+            assert.ok(
+              signed
+                .split(";")
+                .slice(1)
+                .some(
+                  (value) =>
+                    value.trim().toLowerCase() === attribute.toLowerCase(),
+                ),
+            );
+          }
+          return { cookie: signed.split(";")[0], headers };
+        }
+        assert.deepEqual(await body("/health/ready"), { status: "ready" });
+        assert.deepEqual(await body("/api/auth/registration"), {
+          enabled: true,
+        });
+        assert.equal(
+          (
+            await body(staffSignInPath, {
+              method: "POST",
+              body: control,
+              headers: { origin: controlOrigin },
+              status: 400,
+            })
+          ).code,
+          "MISSING_RESPONSE",
+        );
+        fixturePeer++;
+        const superadmin = sessionFrom(
+          await call(staffSignInPath, {
+            method: "POST",
+            body: control,
+            headers: controlHeaders,
+          }),
+          { origin: controlOrigin },
+        );
+        fixturePeer++;
+        const operations = sessionFrom(
+          await call(staffSignInPath, {
+            method: "POST",
+            body: administrator,
+            headers: operationsHeaders,
+          }),
+          { origin: staffOrigin },
+        );
+        assert.equal(
+          (await body("/api/me", { session: superadmin })).role,
+          "superadmin",
+        );
+        assert.equal(
+          (await body("/api/me", { session: operations })).role,
+          "admin",
+        );
+
+        const customer = {
+          email: "fresh-internal-buyer@example.invalid",
+          password: secureFixtureValue(),
+        };
+        const changeEnrollment = (action, options) =>
+          body(enrollmentPath, {
+            method: "POST",
+            body: { email: customer.email, action },
+            session: superadmin,
+            status: action === "issue" ? 201 : 200,
+            ...options,
+          });
+        const redeem = (code, status, fields = {}) =>
+          call(registrationPath, {
+            method: "POST",
+            headers: nativeHeaders,
+            body: {
+              name: "Fresh internal buyer",
+              ...customer,
+              code,
+              ...fields,
+            },
+            status,
+          });
+        await changeEnrollment("issue", {
+          session: undefined,
+          headers: { origin: controlOrigin },
+          status: 401,
+        });
+        await changeEnrollment("issue", {
+          session: { ...operations, headers: superadmin.headers },
+          status: 403,
+        });
+        await changeEnrollment("issue", {
+          session: { ...superadmin, headers: operations.headers },
+          status: 403,
+        });
+        const old = await changeEnrollment("issue");
+        assert.match(old.code, /^[A-Za-z0-9_-]{43}$/);
+        const lifetime = Date.parse(old.expires_at) - Date.now();
+        assert.ok(lifetime > 86_390_000 && lifetime <= 86_410_000);
+        const {
+          rows: [stored],
+        } = await owner.query(
+          "select id, code_digest from shopsure.customer_enrollments where email=$1",
+          [customer.email],
+        );
+        assert.equal(stored.id, old.id);
+        assert.deepEqual(
+          stored.code_digest,
+          createHash("sha256").update(old.code).digest(),
+        );
+        const rotated = await changeEnrollment("issue");
+        assert.notEqual(rotated.code, old.code);
+        assert.equal(
+          (await (await redeem(old.code, 403)).json()).code,
+          "registration_denied",
+        );
+        assert.deepEqual(await changeEnrollment("revoke"), { ok: true });
+        assert.equal(
+          (await (await redeem(rotated.code, 403)).json()).code,
+          "registration_denied",
+        );
+        const expired = await changeEnrollment("issue");
+        await owner.query(
+          "update shopsure.customer_enrollments set expires_at=statement_timestamp()-interval '1 second' where id=$1",
+          [expired.id],
+        );
+        assert.equal(
+          (await (await redeem(expired.code, 403)).json()).code,
+          "registration_denied",
+        );
+        const enrollment = await changeEnrollment("issue");
+        await redeem(enrollment.code, 403, {
+          email: "other-internal-buyer@example.invalid",
+        });
+        await redeem(enrollment.code, 400, { role: "superadmin" });
+        const enrolled = await redeem(enrollment.code, 200);
+        assert.deepEqual(await enrolled.json(), { ok: true });
+        assert.deepEqual(enrolled.headers.getSetCookie(), []);
+        await redeem(enrollment.code, 403);
+        await changeEnrollment("issue", { status: 409 });
+        assert.equal(
+          (
+            await owner.query(
+              "select email from shopsure.customer_enrollments where email=$1",
+              [customer.email],
+            )
+          ).rowCount,
+          0,
+        );
+
+        const {
+          rows: [account],
+        } = await owner.query(
+          `
+        select u."emailVerified", m.role, a.password from shopsure_auth."user" u
+        join shopsure.memberships m on m.user_id=u.id
+        join shopsure_auth.account a on a."userId"=u.id and a."providerId"='credential'
+        where u.email=$1`,
+          [customer.email],
+        );
+        assert.equal(account.emailVerified, false);
+        assert.equal(account.role, "customer");
+        assert.ok(account.password);
+        assert.notEqual(account.password, customer.password);
+        fixturePeer++;
+        const buyerSession = sessionFrom(
+          await call(signInPath, {
+            method: "POST",
+            body: customer,
+            headers: nativeHeaders,
+          }),
+          nativeHeaders,
+        );
+        assert.equal(
+          (await body("/api/me", { session: buyerSession })).role,
+          "customer",
+        );
+        await call("/api/admin/staff-access", {
+          session: { ...buyerSession, headers: superadmin.headers },
+          status: 403,
+        });
+
+        const roster = await body("/api/admin/staff-access", {
+          session: superadmin,
+        });
+        const operator = roster.assignments.find(
+          ({ role }) => role === "admin",
+        );
+        assert.ok(operator);
+        await body(`/api/admin/staff-access/${operator.id}`, {
+          method: "POST",
+          session: superadmin,
+          body: { role: "revoke", expectedVersion: operator.version },
+        });
+        const rollbackApp = createApp({
+          ...appOptions,
+          config: readConfig({
+            ...internalEnv,
+            AUTH_ALLOW_SIGNUP: "false",
+            PILOT_STAFF_INVITATIONS_ENABLED: "false",
+          }),
+        });
+        assert.deepEqual(
+          await body("/api/auth/registration", { targetApp: rollbackApp }),
+          { enabled: false },
+        );
+        await call("/api/staff/invitations", {
+          status: 404,
+          targetApp: rollbackApp,
+        });
+        assert.equal(
+          (
+            await body("/api/me", {
+              session: buyerSession,
+              targetApp: rollbackApp,
+            })
+          ).role,
+          "customer",
+        );
+        await call("/api/me", {
+          session: operations,
+          status: 401,
+          targetApp: rollbackApp,
+        });
+        fixturePeer++;
+        await call(staffSignInPath, {
+          method: "POST",
+          body: administrator,
+          headers: operationsHeaders,
+          status: 401,
+          targetApp: rollbackApp,
+        });
+        fixturePeer++;
+        await call(signInPath, {
+          method: "POST",
+          body: administrator,
+          headers: nativeHeaders,
+          status: 401,
+          targetApp: rollbackApp,
+        });
       },
     );
   },

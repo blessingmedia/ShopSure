@@ -40,6 +40,7 @@ const schema = z.object({
     .refine((dates) => dates.length <= 100 && dates.every(validDate)),
   PAYNOW_MODE: z.enum(["disabled", "sandbox"]).default("disabled"),
   INVESTOR_DEMO_ENABLED: z.enum(["true", "false"]).default("false"),
+  INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -57,11 +58,19 @@ const schema = z.object({
   APPLE_CLIENT_SECRET: z.string().min(1).optional(),
 });
 
+export function internalRelease(config) {
+  return (
+    config.NODE_ENV === "production" &&
+    config.INTERNAL_RELEASE_ENABLED === "true"
+  );
+}
+
 export function pilotEnvironmentEnabled(config) {
   return (
     config.NODE_ENV === "test" ||
     (config.NODE_ENV === "production" &&
-      config.INVESTOR_DEMO_ENABLED === "true")
+      config.INVESTOR_DEMO_ENABLED === "true") ||
+    internalRelease(config)
   );
 }
 
@@ -75,7 +84,7 @@ export function pilotCheckoutEnabled(config) {
 
 export function pilotStaffInvitationsEnabled(config) {
   return (
-    config.NODE_ENV === "test" &&
+    (config.NODE_ENV === "test" || internalRelease(config)) &&
     pilotCheckoutEnabled(config) &&
     config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
     config.AUTH_GOOGLE_ENABLED === "false" &&
@@ -130,12 +139,13 @@ export function readConfig(env = process.env) {
     );
   if (
     config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
-    (config.NODE_ENV !== "test" || config.PAYNOW_MODE !== "disabled")
+    ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
+      config.PAYNOW_MODE !== "disabled")
   )
     throw new Error("Customer state requires the isolated no-money pilot");
   if (
     config.PILOT_CATALOGUE_DETAILS_ENABLED === "true" &&
-    (config.NODE_ENV !== "test" ||
+    ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
       config.PILOT_RETAILER_ENABLED !== "true" ||
       config.PILOT_CATALOGUE_ENABLED !== "true" ||
       config.PAYNOW_MODE !== "disabled")
@@ -145,9 +155,10 @@ export function readConfig(env = process.env) {
     );
   if (
     config.AUTH_ALLOW_SIGNUP === "true" &&
-    (config.NODE_ENV !== "test" ||
-      (config.AUTH_SIGNUP_PILOT_SECRET?.length ?? 0) < 32 ||
-      config.AUTH_SIGNUP_PILOT_SECRET === config.BETTER_AUTH_SECRET ||
+    ((!internalRelease(config) &&
+      (config.NODE_ENV !== "test" ||
+        (config.AUTH_SIGNUP_PILOT_SECRET?.length ?? 0) < 32 ||
+        config.AUTH_SIGNUP_PILOT_SECRET === config.BETTER_AUTH_SECRET)) ||
       config.PAYNOW_MODE !== "disabled" ||
       config.AUTH_GOOGLE_ENABLED !== "false" ||
       config.AUTH_APPLE_ENABLED !== "false")
@@ -155,6 +166,28 @@ export function readConfig(env = process.env) {
     throw new Error(
       "Signup requires the isolated pilot and a separate enrollment secret",
     );
+  }
+  if (config.INTERNAL_RELEASE_ENABLED === "true") {
+    const { control, operator } = config.staffOrigins;
+    const exactOrigins = [control, operator, "shopsure://"];
+    if (
+      !internalRelease(config) ||
+      config.INVESTOR_DEMO_ENABLED !== "false" ||
+      config.PAYNOW_MODE !== "disabled" ||
+      config.AUTH_GOOGLE_ENABLED !== "false" ||
+      config.AUTH_APPLE_ENABLED !== "false" ||
+      !env.STAFF_CONTROL_ORIGIN ||
+      !env.STAFF_OPERATOR_ORIGIN ||
+      control === config.BETTER_AUTH_URL ||
+      operator === config.BETTER_AUTH_URL ||
+      config.origins.length !== exactOrigins.length ||
+      !exactOrigins.every((origin) => config.origins.includes(origin)) ||
+      !config.TURNSTILE_SECRET_KEY ||
+      /^[123]x0{31}AA$/.test(config.TURNSTILE_SECRET_KEY)
+    )
+      throw new Error(
+        "Internal release requires production HTTPS, exact workspace origins, managed Turnstile and disabled payment and social providers",
+      );
   }
   if (config.INVESTOR_DEMO_ENABLED === "true") {
     if (!httpsOnly)

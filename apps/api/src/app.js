@@ -22,6 +22,7 @@ import { registerCustomerWishlist } from "./customer-wishlist.js";
 import { registerCustomerPreferences } from "./customer-preferences.js";
 import { registerCustomerNotifications } from "./customer-notifications.js";
 import {
+  changeCustomerEnrollment,
   consumeRegistrationAttempt,
   registerCustomer,
 } from "./customer-registration.js";
@@ -43,6 +44,7 @@ import {
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
 import {
+  internalRelease,
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
@@ -232,13 +234,15 @@ export function createApp({
     return headers;
   }
   const identity = (c, allowed) =>
-    requireIdentity(auth, pool, authHeaders(c), allowed, staffInvitations);
+    requireIdentity(auth, pool, authHeaders(c), allowed, explicitMembership);
   const paymentSandbox =
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
   const pilotCheckout = pilotCheckoutEnabled(config);
   const staffInvitations = pilotStaffInvitationsEnabled(config);
+  const internal = internalRelease(config);
+  const explicitMembership = internal || staffInvitations;
   const exchangeEnabled = config.EXCHANGE_RATES_ENABLED === "true";
   const holidays = config.RBZ_PUBLIC_HOLIDAYS;
   const exchangeRate = (db = pool, lock) =>
@@ -331,6 +335,10 @@ export function createApp({
       await pool.query("select id from shopsure_auth.session limit 0");
       if (staffInvitations)
         await pool.query("select id from shopsure.staff_invitations limit 0");
+      if (internal && config.AUTH_ALLOW_SIGNUP === "true")
+        await pool.query(
+          "select id from shopsure.customer_enrollments limit 0",
+        );
       if (customerState) {
         await pool.query(
           "select customer_id from shopsure.customer_wishlist limit 0",
@@ -382,6 +390,7 @@ export function createApp({
       pool,
       headers,
       Object.keys(staffWorkspace),
+      explicitMembership,
     );
     const destination = staffWorkspace[actor.role];
     if (
@@ -425,7 +434,7 @@ export function createApp({
     }
     if (!result.ok) throw new HttpError(400, "invalid_handoff");
     const { user } = await result.json();
-    const { role } = await membership(pool, user.id);
+    const { role } = await membership(pool, user.id, explicitMembership);
     if (staffWorkspace[role] !== destination)
       throw new HttpError(403, "handoff_denied");
     for (const cookie of result.headers.getSetCookie())
@@ -447,6 +456,23 @@ export function createApp({
     await registerCustomer(pool, config, await json(c, registrationInput));
     return c.json({ ok: true });
   });
+
+  if (internal && config.AUTH_ALLOW_SIGNUP === "true") {
+    app.post("/api/admin/customer-enrollments", async (c) => {
+      const actor = await controlActor(c);
+      const input = await json(
+        c,
+        z.strictObject({
+          email: registrationInput.shape.email,
+          action: z.enum(["issue", "revoke"]),
+        }),
+      );
+      return c.json(
+        await changeCustomerEnrollment(pool, actor.userId, input),
+        input.action === "issue" ? 201 : 200,
+      );
+    });
+  }
 
   if (staffInvitations) {
     app.get("/api/staff/invitations", (c) => c.json({ enabled: true }));
@@ -595,7 +621,13 @@ export function createApp({
     registerCustomerNotifications(app, { pool, identity, json, validated });
   app.post("/api/account/profile", async (c) => {
     const headers = authHeaders(c);
-    await requireIdentity(auth, pool, headers, ["customer"], staffInvitations);
+    await requireIdentity(
+      auth,
+      pool,
+      headers,
+      ["customer"],
+      explicitMembership,
+    );
     const { name } = await json(c, displayNameInput);
     await auth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
@@ -632,7 +664,11 @@ export function createApp({
     const headers = authHeaders(c);
     const current = await auth.api.getSession({ headers });
     if (!current) throw new HttpError(401, "authentication_required");
-    const { role } = await membership(pool, current.user.id);
+    const { role } = await membership(
+      pool,
+      current.user.id,
+      explicitMembership,
+    );
     if (staffWorkspace[role] !== workspace)
       throw new HttpError(403, "access_denied");
     return { current, role, headers };

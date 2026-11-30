@@ -2,7 +2,7 @@ name: Investor release bundles
 
 on:
   push:
-    branches: [qa/shopsure-investor-release]
+    branches: [qa/shopsure-investor-release, release/shopsure-investor-v2]
     paths:
       - .github/workflows/investor-release.yml
       - apps/web/**
@@ -14,13 +14,14 @@ permissions:
 
 jobs:
   dashboards:
+    if: ${{ github.ref_name == 'qa/shopsure-investor-release' || vars.SHOPSURE_INVESTOR_V2_TURNSTILE_SITE_KEY != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      VITE_API_BASE_URL: https://shopsure-investor-api.54llhf.easypanel.host
-      VITE_STAFF_CONTROL_ORIGIN: https://shopsure-investor-control.pages.dev
-      VITE_STAFF_OPERATOR_ORIGIN: https://shopsure-investor-operations.pages.dev
-      VITE_TURNSTILE_SITE_KEY: ${{ vars.SHOPSURE_INVESTOR_TURNSTILE_SITE_KEY }}
+      VITE_API_BASE_URL: ${{ github.ref_name == 'release/shopsure-investor-v2' && 'https://shopsure-investor-v2-api.54llhf.easypanel.host' || 'https://shopsure-investor-api.54llhf.easypanel.host' }}
+      VITE_STAFF_CONTROL_ORIGIN: ${{ github.ref_name == 'release/shopsure-investor-v2' && 'https://shopsure-investor-v2-control.pages.dev' || 'https://shopsure-investor-control.pages.dev' }}
+      VITE_STAFF_OPERATOR_ORIGIN: ${{ github.ref_name == 'release/shopsure-investor-v2' && 'https://shopsure-investor-v2-operations.pages.dev' || 'https://shopsure-investor-operations.pages.dev' }}
+      VITE_TURNSTILE_SITE_KEY: ${{ github.ref_name == 'release/shopsure-investor-v2' && vars.SHOPSURE_INVESTOR_V2_TURNSTILE_SITE_KEY || vars.SHOPSURE_INVESTOR_TURNSTILE_SITE_KEY }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -37,7 +38,7 @@ jobs:
           VITE_SHOPSURE_WORKSPACE=control npm run build -w @shopsure/web -- --outDir dist-investor-control
       - uses: actions/upload-artifact@v4
         with:
-          name: shopsure-investor-dashboards
+          name: ${{ github.ref_name == 'release/shopsure-investor-v2' && 'shopsure-investor-v2-dashboards' || 'shopsure-investor-dashboards' }}
           path: |
             apps/web/dist-investor-operator
             apps/web/dist-investor-control

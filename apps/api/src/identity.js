@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { captcha, oneTimeToken } from "better-auth/plugins";
 import {
+  internalRelease,
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
 } from "./config.js";
@@ -30,7 +31,8 @@ export function createAuth(
   { staff = false, provisioning = false } = {},
 ) {
   const production = config.NODE_ENV === "production";
-  const explicitMembership = pilotStaffInvitationsEnabled(config);
+  const explicitMembership =
+    internalRelease(config) || pilotStaffInvitationsEnabled(config);
   const allowedHostnames = config.origins
     .map((origin) => new URL(origin).hostname)
     .filter(Boolean);
