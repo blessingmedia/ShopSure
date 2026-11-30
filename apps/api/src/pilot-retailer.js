@@ -104,23 +104,21 @@ export function registerPilotRetailer(
     } = await json(c, application);
     return c.json(
       await onboarding(pool, actor, async (db) => {
+        const values = [actor.userId, shop_name, legal_name, randomUUID()];
         const {
           rows: [record],
-        } = await db.query(
-          `insert into shopsure.retailer_applications as a(id,user_id,shop_name,legal_name,revision)
-         values($1,$2,$3,$4,$5) on conflict(user_id) do update
-         set shop_name=excluded.shop_name, legal_name=excluded.legal_name, revision=excluded.revision,
-             consent_at=now(), updated_at=now()
-         where a.${editable} and a.revision=$6 returning ${detail}`,
-          [
-            randomUUID(),
-            actor.userId,
-            shop_name,
-            legal_name,
-            randomUUID(),
-            current ?? null,
-          ],
-        );
+        } = current
+          ? await db.query(
+              `update shopsure.retailer_applications
+               set shop_name=$2, legal_name=$3, revision=$4, consent_at=now(), updated_at=now()
+               where user_id=$1 and revision=$5 and ${editable} returning ${detail}`,
+              [...values, current],
+            )
+          : await db.query(
+              `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id)
+               values($1,$2,$3,$4,$5) on conflict(user_id) do nothing returning ${detail}`,
+              [...values, randomUUID()],
+            );
         if (!record) throw new HttpError(409, "application_locked");
         return record;
       }),
