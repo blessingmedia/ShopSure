@@ -3,6 +3,7 @@ import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 
 export const openStatuses = ["paid", "packed", "ready_for_pickup", "released"];
+export const customerPriceMinorSql = "p.base_minor + p.markup_minor";
 const publicOrder = "id, status, total_minor, created_at";
 
 export async function catalogue(
@@ -13,12 +14,14 @@ export async function catalogue(
     query = "",
     id = null,
     variantLimit = null,
+    includeDetails = false,
   } = {},
 ) {
   const { rows } = await pool.query(
     `
     with page as materialized (
-      select p.id, p.name, p.requires_size, p.image_key, p.base_minor + p.markup_minor as price_minor
+      select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor
+        ${includeDetails ? ", p.pilot_category as category, p.pilot_description as description" : ""}
       from shopsure.products p
       where p.active
         and ($1::uuid is null or p.id > $1)
@@ -106,7 +109,7 @@ export async function cart(pool, customerId) {
     const { rows } = await db.query(
       `
       select v.id as variant_id,p.name,v.size,to_jsonb(v)->>'colour' as colour,
-        c.quantity,p.base_minor+p.markup_minor as unit_minor,not p.active as withdrawn
+        c.quantity,${customerPriceMinorSql} as unit_minor,not p.active as withdrawn
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
       [customerId],
@@ -133,7 +136,7 @@ export async function readCheckoutCart(db, customerId, reserve = false) {
   }
   const { rows: lines } = await db.query(
     `select v.id,p.name,v.size,to_jsonb(v)->>'colour' as colour,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
-        p.base_minor+p.markup_minor as unit_minor, r.pickup_site_id, s.name as pickup_name
+        ${customerPriceMinorSql} as unit_minor, r.pickup_site_id, s.name as pickup_name
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id
       join shopsure.retailers r on r.id=p.retailer_id

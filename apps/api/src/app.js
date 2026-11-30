@@ -228,6 +228,8 @@ export function createApp({
     pilotEnvironmentEnabled(config) && config.PILOT_RETAILER_ENABLED === "true";
   const pilotCatalogue =
     pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
+  const studioDetails =
+    pilotCatalogue && config.PILOT_CATALOGUE_DETAILS_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -295,7 +297,9 @@ export function createApp({
         (pilotRetailer &&
           /^\/api\/retailer\/application\/document\/[^/]+$/.test(c.req.path)) ||
         (pilotCatalogue &&
-          /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)));
+          /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)) ||
+        (studioDetails &&
+          /^\/api\/retailer\/products\/[^/]+\/photo\/[^/]+$/.test(c.req.path)));
     return (upload ? imageBody : smallBody)(c, next);
   });
 
@@ -304,6 +308,11 @@ export function createApp({
     try {
       await pool.query("select poll_url from shopsure.orders limit 0");
       await pool.query("select id from shopsure_auth.session limit 0");
+      if (studioDetails) {
+        await pool.query(
+          "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
+        );
+      }
       await storage.ready();
       return c.json({ status: "ready" });
     } catch {
@@ -438,7 +447,11 @@ export function createApp({
   });
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
-    const [product] = await search.readCatalogue({ id, limit: 1 });
+    const [product] = await search.readCatalogue({
+      id,
+      limit: 1,
+      includeDetails: studioDetails,
+    });
     if (!product) throw new HttpError(404, "product_not_found");
     if (pilotCatalogue) {
       const { rows } = await pilotPhotoKeys(pool, id, true);
@@ -471,6 +484,8 @@ export function createApp({
         }),
       ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
+      ...(studioDetails &&
+        actor.role === "customer" && { pilot_catalogue_details: true }),
     });
   });
   app.post("/api/account/profile", async (c) => {
@@ -498,6 +513,7 @@ export function createApp({
   }
   if (pilotCatalogue) {
     registerPilotCatalogue(app, {
+      studioDetails,
       pool,
       identity,
       json,

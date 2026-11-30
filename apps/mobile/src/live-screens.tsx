@@ -3,7 +3,7 @@ import { Alert, Pressable, Text, View, ScrollView, useWindowDimensions } from "r
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { AccountHero, OrderShortcuts, ProfileRow, orderGroup, orderGroupTitle } from "./profile-ui";
 import { SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
-import { DetailGallery } from "./product-presentation";
+import { DetailGallery, ProductDescription } from "./product-presentation";
 import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
 import { BagLine, PriceRow } from "./bag-ui";
@@ -409,6 +409,7 @@ export function LiveProductDetail() {
         <>
           <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} />
           <Heading>{product.name}</Heading>
+          {product.category && <Label meta>{product.category}</Label>}
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
           <CurrencyNote />
           <View style={{flexDirection:stackOptions?"column":"row",gap:12,alignItems:stackOptions?"stretch":"flex-start"}}>
@@ -433,6 +434,7 @@ export function LiveProductDetail() {
             </View>
           </View>
 
+          {product.description && <ProductDescription key={product.id} text={product.description} />}
         </>
       )}
     </Screen>

@@ -2085,8 +2085,8 @@ test(
         recipient: "Fixture Customer",
         phone: "+263 771 234 567",
       };
-      const quote = async (cookie, details, shipping, items) => {
-        const response = await post("quote", cookie, details);
+      const quote = async (cookie, details, shipping, items, targetApp) => {
+        const response = await post("quote", cookie, details, targetApp);
         assert.equal(response.status, 200);
         assert.equal(
           response.headers.get("cache-control"),
@@ -3921,15 +3921,37 @@ test(
                 (await reorder([first], [second, first])).status,
                 409,
               );
-              const adjustStock = (expected_stock, cookie = applicantCookie) =>
+              const adjustStock = (
+                stock,
+                expected_stock,
+                cookie = applicantCookie,
+              ) =>
                 catalogueCall(path + "/variants/" + product.variants[0].id, {
                   method: "PUT",
                   cookie,
-                  body: { stock: 4, expected_stock },
+                  body: { stock, expected_stock },
                 });
-              assert.equal((await adjustStock(1, foreign)).status, 409);
-              assert.equal((await adjustStock(1)).status, 200);
-              assert.equal((await adjustStock(1)).status, 409);
+              assert.equal((await adjustStock(4, 1, foreign)).status, 409);
+              const competingStock = await Promise.all([
+                adjustStock(4, 1),
+                adjustStock(5, 1),
+              ]);
+              assert.deepEqual(
+                competingStock.map(({ status }) => status).sort(),
+                [200, 409],
+              );
+              const winningStock =
+                4 + competingStock.findIndex(({ status }) => status === 200);
+              const storedStock = await pool.query(
+                "select stock from shopsure.variants where id=$1",
+                [product.variants[0].id],
+              );
+              assert.deepEqual(storedStock.rows, [{ stock: winningStock }]);
+              const stockEvents = await pool.query(
+                "select actor_id from shopsure.audit where action='pilot_product_stock_changed' and subject_id=$1",
+                [product.id],
+              );
+              assert.deepEqual(stockEvents.rows, [{ actor_id: applicant.id }]);
               assert.equal((await publish(false)).status, 200);
               assert.equal(
                 (await reorder([first], [second, first])).status,
@@ -3937,6 +3959,450 @@ test(
               );
               assert.equal((await publish(true)).status, 409);
               assert.equal((await catalogueCall(privateImage)).status, 404);
+
+              await catalogueTest.test(
+                "Studio manages product details and atomically replaces a private photo",
+                async () => {
+                  await pool.query(
+                    await readFile(
+                      new URL(
+                        "../tools/pilot-product-details.sql",
+                        import.meta.url,
+                      ),
+                      "utf8",
+                    ),
+                  );
+                  const detailsApp = createApp({
+                    config: readConfig({
+                      ...config,
+                      ...pilotSettings,
+                      RBZ_PUBLIC_HOLIDAYS: "",
+                      PILOT_RETAILER_ENABLED: "true",
+                      PILOT_CATALOGUE_ENABLED: "true",
+                      PILOT_CATALOGUE_DETAILS_ENABLED: "true",
+                      UPLOAD_ROOT: uploadRoot,
+                    }),
+                    pool: runtimePool,
+                    log: () => {},
+                  });
+                  const call = (path, options) =>
+                    request(path, { targetApp: detailsApp, ...options });
+                  const productsPath = "/api/retailer/products";
+                  const createDraft = (fields) =>
+                    call(productsPath, {
+                      method: "POST",
+                      cookie: applicantCookie,
+                      body: {
+                        name: "Fixture market bag",
+                        base_minor: 630,
+                        variants,
+                        ...fields,
+                      },
+                    });
+                  const readProducts = async (cookie = applicantCookie) => {
+                    const response = await call(productsPath, { cookie });
+                    assert.equal(response.status, 200);
+                    return response.json();
+                  };
+                  const checkConflict = async (response, code) => {
+                    assert.equal(response.status, 409);
+                    assert.equal((await response.json()).code, code);
+                  };
+                  assert.equal(
+                    (await createDraft({ category: "Unlisted" })).status,
+                    400,
+                  );
+                  const bornComplete = await createDraft({
+                    category: "Bags",
+                    description: "A synthetic shopping bag.",
+                  });
+                  assert.equal(bornComplete.status, 201);
+                  const { id: completeId } = await bornComplete.json();
+                  const complete = (await readProducts()).find(
+                    ({ id }) => id === completeId,
+                  );
+                  assert.equal(complete.category, "Bags");
+                  assert.equal(
+                    complete.description,
+                    "A synthetic shopping bag.",
+                  );
+                  assert.equal(complete.active, false);
+
+                  const created = await createDraft({});
+                  assert.equal(created.status, 201);
+                  const { id } = await created.json();
+                  const path = `${productsPath}/${id}`;
+                  const publicPath = `/api/catalogue/${id}`;
+                  const readProduct = async () => {
+                    const current = (await readProducts()).find(
+                      (product) => product.id === id,
+                    );
+                    assert.ok(current);
+                    return current;
+                  };
+                  const upload = (body, key, cookie = applicantCookie) =>
+                    call(`${path}/photo${key ? `/${key}` : ""}`, {
+                      method: "PUT",
+                      cookie,
+                      type: "image/png",
+                      body,
+                    });
+                  const publish = (active = true) =>
+                    call(`${path}/publication`, {
+                      method: "PUT",
+                      cookie: applicantCookie,
+                      body: { active },
+                    });
+                  const edit = (fields, cookie = applicantCookie) =>
+                    call(`${path}/details`, {
+                      method: "PUT",
+                      cookie,
+                      body: fields,
+                    });
+                  const markup = (cookie) =>
+                    call(`/api/admin/products/${id}/markup`, {
+                      method: "PUT",
+                      cookie,
+                      body: { minor: 145 },
+                    });
+                  assert.equal((await markup(applicantCookie)).status, 403);
+                  assert.equal((await markup(admin)).status, 200);
+                  const draft = await readProduct();
+                  assert.equal(draft.price_minor, 775);
+                  assert.equal(draft.base_minor, 630);
+                  assert.equal(draft.description, null);
+                  assert.equal(draft.category, null);
+                  assert.equal(
+                    (await readProducts(foreign)).some(
+                      (product) => product.id === id,
+                    ),
+                    false,
+                  );
+                  assert.equal((await call(publicPath)).status, 404);
+
+                  assert.equal((await upload(image)).status, 201);
+                  const added = await upload(different);
+                  assert.equal(added.status, 201);
+                  const {
+                    photo_keys: [first, second],
+                  } = await added.json();
+                  assert.notEqual(first, second);
+                  await checkConflict(await publish(), "product_needs_details");
+                  const productDetails = {
+                    name: "Fixture market bag edited",
+                    description: "A synthetic bag with two handles.",
+                    category: "Bags",
+                    base_minor: 655,
+                    expected_revision: draft.details_revision,
+                  };
+                  const alternate = {
+                    ...productDetails,
+                    description: "Two synthetic straps.",
+                    base_minor: 665,
+                  };
+                  assert.equal(
+                    (await edit(productDetails, foreign)).status,
+                    404,
+                  );
+                  assert.equal(
+                    (await edit({ ...productDetails, markup_minor: 0 })).status,
+                    400,
+                  );
+                  assert.equal(
+                    (await edit({ ...productDetails, description: " " }))
+                      .status,
+                    400,
+                  );
+                  const changes = await Promise.all([
+                    edit(productDetails),
+                    edit(alternate),
+                  ]);
+                  assert.deepEqual(
+                    changes.map(({ status }) => status).sort(),
+                    [200, 409],
+                  );
+                  const winner =
+                    changes[0].status === 200 ? productDetails : alternate;
+                  await checkConflict(
+                    changes.find(({ status }) => status === 409),
+                    "product_details_changed",
+                  );
+                  const edited = await readProduct();
+                  assert.equal(edited.description, winner.description);
+                  assert.equal(edited.category, winner.category);
+                  assert.equal(edited.name, winner.name);
+                  assert.equal(edited.base_minor, winner.base_minor);
+                  assert.equal(edited.price_minor, winner.base_minor + 145);
+                  assert.notEqual(
+                    edited.details_revision,
+                    draft.details_revision,
+                  );
+                  assert.deepEqual(edited.variants, draft.variants);
+                  const detailsEvents = await pool.query(
+                    "select actor_id from shopsure.audit where action='pilot_product_details_updated' and subject_id=$1",
+                    [id],
+                  );
+                  assert.deepEqual(detailsEvents.rows, [
+                    { actor_id: applicant.id },
+                  ]);
+
+                  const imageRows = async () =>
+                    (
+                      await pool.query(
+                        "select key, position, main from shopsure.pilot_product_photos where product_id=$1 order by position",
+                        [id],
+                      )
+                    ).rows;
+                  const before = await imageRows();
+                  assert.deepEqual(
+                    before.map(({ key, position }) => ({ key, position })),
+                    [
+                      { key: first, position: 1 },
+                      { key: second, position: 2 },
+                    ],
+                  );
+                  const replacement = await sharp({
+                    create: {
+                      width: 6,
+                      height: 5,
+                      channels: 3,
+                      background: "red",
+                    },
+                  })
+                    .png()
+                    .toBuffer();
+                  assert.equal(
+                    (await upload(replacement, first, foreign)).status,
+                    404,
+                  );
+                  assert.equal(
+                    (await upload(Buffer.from("invalid"), first)).status,
+                    415,
+                  );
+                  await checkConflict(
+                    await upload(different, first),
+                    "duplicate_photo",
+                  );
+                  assert.deepEqual(await imageRows(), before);
+                  const replaced = await upload(replacement, first);
+                  assert.equal(replaced.status, 200);
+                  const {
+                    photo_keys: [newCover, unchangedPhoto],
+                  } = await replaced.json();
+                  assert.notEqual(newCover, first);
+                  assert.equal(unchangedPhoto, second);
+                  const after = await imageRows();
+                  assert.deepEqual(
+                    after.map(({ key, position }) => ({ key, position })),
+                    [
+                      { key: newCover, position: 1 },
+                      { key: second, position: 2 },
+                    ],
+                  );
+                  assert.deepEqual(after[1], before[1]);
+                  const replacedImage = await sharp(after[0].main).metadata();
+                  assert.deepEqual(
+                    [
+                      replacedImage.format,
+                      replacedImage.width,
+                      replacedImage.height,
+                    ],
+                    ["webp", 6, 5],
+                  );
+                  await checkConflict(
+                    await upload(replacement, first),
+                    "gallery_changed",
+                  );
+                  assert.deepEqual(await imageRows(), after);
+                  assert.equal(
+                    (await call(`/media/${newCover}/thumb`)).status,
+                    404,
+                  );
+                  assert.equal(
+                    (
+                      await call(`${path}/photo/${newCover}`, {
+                        cookie: applicantCookie,
+                      })
+                    ).status,
+                    200,
+                  );
+
+                  assert.equal((await publish()).status, 200);
+                  const detail = await call(publicPath);
+                  assert.equal(detail.status, 200);
+                  const listed = await detail.json();
+                  assert.equal(listed.description, winner.description);
+                  assert.equal(listed.category, winner.category);
+                  assert.equal(listed.price_minor, edited.price_minor);
+                  assert.equal(listed.base_minor, undefined);
+                  assert.equal(listed.markup_minor, undefined);
+                  assert.equal(listed.details_revision, undefined);
+                  assert.equal(listed.image_key, newCover);
+                  assert.deepEqual(listed.photo_keys, [newCover, second]);
+                  assert.equal(
+                    (await call(`/media/${first}/thumb`)).status,
+                    404,
+                  );
+                  await checkConflict(
+                    await edit({
+                      ...winner,
+                      expected_revision: edited.details_revision,
+                    }),
+                    "product_is_published",
+                  );
+                  await checkConflict(
+                    await upload(image, newCover),
+                    "product_is_published",
+                  );
+                  const photoEvents = await pool.query(
+                    "select actor_id from shopsure.audit where action='pilot_product_photo_replaced' and subject_id=$1",
+                    [id],
+                  );
+                  assert.deepEqual(photoEvents.rows, [
+                    { actor_id: applicant.id },
+                  ]);
+
+                  const buyer = rejectedApplicant.cookie;
+                  const option = listed.variants.find(
+                    ({ colour }) => colour === "Cloud",
+                  );
+                  const addToBag = () =>
+                    call("/api/cart", {
+                      method: "PUT",
+                      cookie: buyer,
+                      body: { variantId: option.id, quantity: 1 },
+                      expectedCartQuantity: "0",
+                    });
+                  assert.equal((await addToBag()).status, 200);
+                  const chosen = {
+                    variant_id: option.id,
+                    name: edited.name,
+                    quantity: 1,
+                    size: option.size,
+                    colour: option.colour,
+                    unit_minor: edited.price_minor,
+                  };
+                  const confirmation = await post(
+                    "confirm",
+                    buyer,
+                    await quote(buyer, pickupDetails, 0, [chosen], detailsApp),
+                    detailsApp,
+                  );
+                  assert.equal(confirmation.status, 201);
+                  const oldOrder = await confirmation.json();
+                  assert.equal(oldOrder.mode, "no_money_pilot");
+                  assert.equal(oldOrder.total_minor, edited.price_minor);
+                  assert.deepEqual(oldOrder.items, [chosen]);
+                  assert.equal((await addToBag()).status, 200);
+                  assert.equal((await publish(false)).status, 200);
+                  assert.equal((await call(publicPath)).status, 404);
+                  assert.equal(
+                    (await post("quote", buyer, pickupDetails, detailsApp))
+                      .status,
+                    409,
+                  );
+                  const repriced = await edit({
+                    ...winner,
+                    name: "Fixture market bag repriced",
+                    base_minor: winner.base_minor + 100,
+                    expected_revision: edited.details_revision,
+                  });
+                  assert.equal(repriced.status, 200);
+                  assert.equal((await publish()).status, 200);
+                  const latestQuote = await post(
+                    "quote",
+                    buyer,
+                    pickupDetails,
+                    detailsApp,
+                  );
+                  assert.equal(latestQuote.status, 200);
+                  assert.equal(
+                    (await latestQuote.json()).total_minor,
+                    oldOrder.total_minor + 100,
+                  );
+                  const historical = await call(`/api/orders/${oldOrder.id}`, {
+                    cookie: buyer,
+                  });
+                  assert.equal(historical.status, 200);
+                  const historicalOrder = await historical.json();
+                  assert.deepEqual(historicalOrder.items, oldOrder.items);
+                  assert.equal(
+                    historicalOrder.total_minor,
+                    oldOrder.total_minor,
+                  );
+                  const snapshot = await pool.query(
+                    `select snapshot->'items' as items, snapshot->'total_minor' as total_minor
+                     from shopsure.pilot_orders where id=$1 and customer_id=$2`,
+                    [oldOrder.id, rejectedApplicant.id],
+                  );
+                  assert.deepEqual(snapshot.rows, [
+                    { items: [chosen], total_minor: edited.price_minor },
+                  ]);
+
+                  const { rows: fixtureProducts } = await pool.query(
+                    `insert into shopsure.products (id,retailer_id,name,requires_size,base_minor,markup_minor,pilot_catalogue)
+                     select gen_random_uuid(),$1,'Storage limit fixture',false,100,0,true
+                     from generate_series(1,49-(select count(*)::int from shopsure.products where retailer_id=$1 and pilot_catalogue))
+                     returning id`,
+                    [approved.retailer_id],
+                  );
+                  const fixtureIds = fixtureProducts.map(({ id }) => id);
+                  try {
+                    const creates = await Promise.all([
+                      createDraft({}),
+                      createDraft({}),
+                    ]);
+                    assert.deepEqual(
+                      creates.map(({ status }) => status).sort(),
+                      [201, 409],
+                    );
+                    await checkConflict(
+                      creates.find(({ status }) => status === 409),
+                      "studio_product_limit",
+                    );
+                    assert.equal((await readProducts()).length, 50);
+                    const {
+                      rows: [{ count }],
+                    } = await pool.query(
+                      "select count(*)::int as count from shopsure.products where retailer_id=$1 and pilot_catalogue",
+                      [approved.retailer_id],
+                    );
+                    assert.equal(count, 50);
+
+                    assert.ok(fixtureIds.length >= 5);
+                    await pool.query(
+                      `insert into shopsure.pilot_product_photos (key,product_id,digest,position,main,thumb)
+                       select gen_random_uuid(),($1::uuid[])[(n-1)/6+1],n::text,(n-1)%6+1,
+                         convert_to(repeat('x',5*1024*1024),'UTF8'),decode('01','hex')
+                       from generate_series(1,26) n`,
+                      [fixtureIds.slice(0, 5)],
+                    );
+                    assert.equal((await publish(false)).status, 200);
+                    const beforeLimitedReplacement = await imageRows();
+                    await checkConflict(
+                      await upload(image, newCover),
+                      "studio_photo_storage_limit",
+                    );
+                    assert.deepEqual(
+                      await imageRows(),
+                      beforeLimitedReplacement,
+                    );
+                    await checkConflict(
+                      await upload(image),
+                      "studio_photo_storage_limit",
+                    );
+                  } finally {
+                    await pool.query(
+                      "delete from shopsure.pilot_product_photos where product_id=any($1::uuid[])",
+                      [fixtureIds],
+                    );
+                    await pool.query(
+                      "delete from shopsure.products where id=any($1::uuid[])",
+                      [fixtureIds],
+                    );
+                  }
+                },
+              );
             },
           );
         },

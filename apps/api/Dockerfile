@@ -11,6 +11,7 @@ COPY --from=dependencies --chown=node:node /app/ /app/
 COPY --chown=node:node apps/api/src apps/api/src
 COPY --chown=node:node packages/core/package.json packages/core/package.json
 COPY --chown=node:node packages/core/domain/exchange-rate.js packages/core/domain/exchange-rate.js
+COPY --chown=node:node packages/core/studio/domain.js packages/core/studio/domain.js
 COPY --chown=node:node apps/api/migrations apps/api/migrations
 RUN install -d -o node -g node -m 0750 /app/data/uploads
 USER node

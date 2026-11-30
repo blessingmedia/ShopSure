@@ -22,6 +22,8 @@ export type LiveProduct = {
   name: string;
   price_minor: number;
   image_key: string | null;
+  description?: string | null;
+  category?: string | null;
   photo_keys?: string[];
   variants: {
     id: string;
@@ -369,6 +371,7 @@ const LiveStore = createContext<
       pilotCheckout: boolean;
       pilotFulfilment: boolean;
       pilotRetailer: boolean;
+      studioDetails: boolean;
       profileEdit: boolean;
     })
   | null
@@ -384,6 +387,7 @@ function CustomerStore({
   pilotCheckout,
   pilotFulfilment,
   pilotRetailer,
+  studioDetails,
   profileEdit,
 }: {
   children: React.ReactNode;
@@ -394,6 +398,7 @@ function CustomerStore({
   pilotCheckout: boolean;
   pilotFulfilment: boolean;
   pilotRetailer: boolean;
+  studioDetails: boolean;
   profileEdit: boolean;
 }) {
   const active = useRef(true);
@@ -412,6 +417,7 @@ function CustomerStore({
         pilotCheckout,
         pilotFulfilment,
         pilotRetailer,
+        studioDetails,
         profileEdit,
       }}
     >
@@ -452,6 +458,7 @@ export function LiveCustomerGate({
   const [pilotCheckout, setPilotCheckout] = useState(false);
   const [pilotFulfilment, setPilotFulfilment] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
+  const [studioDetails, setStudioDetails] = useState(false);
   const [profileEdit, setProfileEdit] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -466,17 +473,20 @@ export function LiveCustomerGate({
         pilot_checkout,
         pilot_fulfilment,
         pilot_retailer,
+        pilot_catalogue_details,
         profile_edit,
       } = await liveRequest<{
         role: string;
         pilot_checkout?: boolean;
         pilot_fulfilment?: boolean;
         pilot_retailer?: boolean;
+        pilot_catalogue_details?: boolean;
         profile_edit?: boolean;
       }>("/api/me");
       setPilotCheckout(pilot_checkout === true);
       setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
+      setStudioDetails(pilot_catalogue_details === true);
       setProfileEdit(profile_edit === true);
       if (role === "customer") { setSignInReason(null); setPhase("customer"); }
       else if (
@@ -626,6 +636,7 @@ export function LiveCustomerGate({
           pilotCheckout={!guest && pilotCheckout}
           pilotFulfilment={!guest && pilotFulfilment}
           pilotRetailer={!guest && pilotRetailer}
+          studioDetails={!guest && studioDetails}
           profileEdit={!guest && profileEdit}
         >
           {children}

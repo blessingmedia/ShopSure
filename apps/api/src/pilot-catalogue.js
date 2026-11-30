@@ -1,12 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { audit } from "./commerce.js";
+import { listingCategories } from "../../../packages/core/studio/domain.js";
+import { audit, customerPriceMinorSql } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
 import { processImage } from "./storage.js";
 
 const stock = z.number().int().min(0).max(100000);
+const productLimit = 50;
+const photoStorageLimit = 128 * 1024 * 1024;
+
+function lockStudioQuota(db, retailerId) {
+  return db.query("select pg_advisory_xact_lock(208, hashtext($1))", [
+    retailerId,
+  ]);
+}
 const name = (max) =>
   z
     .string()
@@ -14,10 +23,26 @@ const name = (max) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{Cc}]+$/u);
+const baseMinor = z.number().int().min(1).max(1000000);
+const details = {
+  category: z.enum(listingCategories),
+  description: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .refine((value) => !/\p{Cc}/u.test(value.replaceAll("\n", ""))),
+};
+const detailsUpdate = z.strictObject({
+  ...details,
+  name: name(120),
+  base_minor: baseMinor,
+  expected_revision: z.uuid().nullable(),
+});
 const product = z
   .strictObject({
     name: name(120),
-    base_minor: z.number().int().min(1).max(1000000),
+    base_minor: baseMinor,
     variants: z
       .array(
         z.strictObject({
@@ -42,6 +67,10 @@ const product = z
       variants.every(({ size }) => (size !== null) === sized)
     );
   });
+const productWithDetails = product.safeExtend({
+  description: details.description.optional(),
+  category: details.category.optional(),
+});
 const gallery = z
   .strictObject({
     keys: z.array(z.uuid()).max(6),
@@ -77,7 +106,7 @@ export async function pilotPublicPhoto(db, key, variant) {
 
 export function registerPilotCatalogue(
   app,
-  { pool, identity, json, validated, invalidate },
+  { pool, identity, json, validated, invalidate, studioDetails = false },
 ) {
   const path = "/api/retailer/products";
   async function seller(c) {
@@ -94,7 +123,9 @@ export function registerPilotCatalogue(
       const {
         rows: [record],
       } = await db.query(
-        "select active,pilot_blocked from shopsure.products where id=$1 and retailer_id=$2 and pilot_catalogue for update",
+        `select active,pilot_blocked,retailer_id
+         ${studioDetails ? ",pilot_category,pilot_description,pilot_details_revision" : ""}
+         from shopsure.products where id=$1 and retailer_id=$2 and pilot_catalogue for update`,
         [id, retailerId],
       );
       if (!record) throw new HttpError(404, "product_not_found");
@@ -107,12 +138,18 @@ export function registerPilotCatalogue(
     return withPilotRetailer(pool, actor, async (db, retailerId) => {
       const { rows } = await db.query(
         `select p.id,p.name,p.active,p.base_minor,
+         ${
+           studioDetails
+             ? `p.pilot_category as category, p.pilot_description as description,
+         p.pilot_details_revision as details_revision, ${customerPriceMinorSql} as price_minor,`
+             : ""
+         }
          array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
          (select json_agg(json_build_object('id',id,'size',size,'colour',colour,'stock',stock) order by size,colour,id)
             from shopsure.variants where product_id=p.id) as variants
        from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
-       order by p.id limit 50`,
-        [retailerId],
+       order by p.id limit $2`,
+        [retailerId, productLimit],
       );
       return c.json(rows);
     });
@@ -146,9 +183,18 @@ export function registerPilotCatalogue(
 
   app.post(path, async (c) => {
     const actor = await identity(c, ["customer", "retailer"]);
-    const input = await json(c, product);
+    const input = await json(c, studioDetails ? productWithDetails : product);
     return c.json(
       await withPilotRetailer(pool, actor, async (db, retailerId) => {
+        if (studioDetails) {
+          await lockStudioQuota(db, retailerId);
+          const { rowCount } = await db.query(
+            `select 1 from shopsure.products where retailer_id=$1 and pilot_catalogue limit $2`,
+            [retailerId, productLimit],
+          );
+          if (rowCount === productLimit)
+            throw new HttpError(409, "studio_product_limit");
+        }
         const id = randomUUID();
         await db.query(
           `insert into shopsure.products(id,retailer_id,name,requires_size,base_minor,markup_minor,pilot_catalogue)
@@ -161,6 +207,18 @@ export function registerPilotCatalogue(
             input.base_minor,
           ],
         );
+        if (studioDetails) {
+          await db.query(
+            `update shopsure.products set pilot_category=$2, pilot_description=$3,
+             pilot_details_revision=$4 where id=$1`,
+            [
+              id,
+              input.category ?? null,
+              input.description ?? null,
+              randomUUID(),
+            ],
+          );
+        }
         const variants = [];
         for (const variant of input.variants) {
           const variantId = randomUUID();
@@ -189,7 +247,45 @@ export function registerPilotCatalogue(
     );
   });
 
-  app.put(path + "/:id/photo", async (c) => {
+  if (studioDetails) {
+    app.put(path + "/:id/details", async (c) => {
+      const input = await json(c, detailsUpdate);
+      return c.json(
+        await scoped(c, async (db, id, actor, record) => {
+          if (record.active) throw new HttpError(409, "product_is_published");
+          if (
+            (input.expected_revision?.toLowerCase() ?? null) !==
+            record.pilot_details_revision
+          )
+            throw new HttpError(409, "product_details_changed");
+          const {
+            rows: [updated],
+          } = await db.query(
+            `update shopsure.products p set name=$2, base_minor=$3, pilot_category=$4,
+           pilot_description=$5, pilot_details_revision=$6 where id=$1
+           returning id,name,base_minor,pilot_category as category,pilot_description as description,
+             pilot_details_revision as details_revision,${customerPriceMinorSql} as price_minor`,
+            [
+              id,
+              input.name,
+              input.base_minor,
+              input.category,
+              input.description,
+              randomUUID(),
+            ],
+          );
+          await audit(db, actor.userId, "pilot_product_details_updated", id);
+          return updated;
+        }),
+      );
+    });
+    app.put(path + "/:id/photo/:key", (c) =>
+      receivePhoto(c, validated(z.uuid(), c.req.param("key")).toLowerCase()),
+    );
+  }
+
+  app.put(path + "/:id/photo", (c) => receivePhoto(c));
+  async function receivePhoto(c, replacing) {
     const actor = await seller(c);
     const id = validated(z.uuid(), c.req.param("id"));
     const scope = await pool.query(
@@ -208,21 +304,55 @@ export function registerPilotCatalogue(
       await withProduct(actor, id, async (db, productId, owner, record) => {
         if (record.active) throw new HttpError(409, "product_is_published");
         const { rows } = await pilotPhotoKeys(db, productId);
-        if (rows.length >= 6) throw new HttpError(409, "photo_limit");
+        const keys = rows.map(({ key }) => key);
+        const index = replacing ? keys.indexOf(replacing) : keys.length;
+        if (index < 0) throw new HttpError(409, "gallery_changed");
+        if (!replacing && keys.length >= 6)
+          throw new HttpError(409, "photo_limit");
         const key = randomUUID();
         const digest = createHash("sha256").update(main).digest("hex");
+        if (studioDetails) await lockStudioQuota(db, record.retailer_id);
+        if (replacing) {
+          await db.query(
+            "delete from shopsure.pilot_product_photos where key=$1 and product_id=$2",
+            [replacing, productId],
+          );
+        }
+        if (studioDetails) {
+          const {
+            rows: [{ fits }],
+          } = await db.query(
+            `select coalesce(sum(octet_length(g.main) + octet_length(g.thumb)), 0) + $2::bigint <= $3::bigint as fits
+             from shopsure.pilot_product_photos g join shopsure.products p on p.id=g.product_id
+             where p.retailer_id=$1 and p.pilot_catalogue`,
+            [
+              record.retailer_id,
+              main.byteLength + thumb.byteLength,
+              photoStorageLimit,
+            ],
+          );
+          if (!fits) throw new HttpError(409, "studio_photo_storage_limit");
+        }
         const added = await db.query(
           `insert into shopsure.pilot_product_photos(key,product_id,digest,position,main,thumb)
          values($1,$2,$3,$4,$5,$6) on conflict(product_id,digest) do nothing`,
-          [key, productId, digest, rows.length + 1, main, thumb],
+          [key, productId, digest, index + 1, main, thumb],
         );
         if (!added.rowCount) throw new HttpError(409, "duplicate_photo");
-        await audit(db, owner.userId, "pilot_product_photo_added", productId);
-        return { photo_keys: [...rows.map(({ key }) => key), key] };
+        await audit(
+          db,
+          owner.userId,
+          replacing
+            ? "pilot_product_photo_replaced"
+            : "pilot_product_photo_added",
+          productId,
+        );
+        keys[index] = key;
+        return { photo_keys: keys, key };
       }),
-      201,
+      replacing ? 200 : 201,
     );
-  });
+  }
 
   app.put(path + "/:id/gallery", async (c) => {
     const { keys, expected_keys } = await json(c, gallery);
@@ -261,6 +391,12 @@ export function registerPilotCatalogue(
       const { rows: photos } = await pilotPhotoKeys(db, id);
       if (active && photos.length < 2)
         throw new HttpError(409, "product_needs_two_photos");
+      if (
+        active &&
+        studioDetails &&
+        (!record.pilot_category || !record.pilot_description)
+      )
+        throw new HttpError(409, "product_needs_details");
       await db.query(
         "update shopsure.products set active=$2,image_key=$3 where id=$1",
         [id, active, photos[0]?.key ?? null],

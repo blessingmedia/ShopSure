@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { listingCategories } from "@shopsure/core/studio/domain.js";
 import { chooseImageUpload } from "./customer-photo";
 import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
@@ -32,6 +33,10 @@ type Product = {
   id: string;
   name: string;
   base_minor: number;
+  category?: string | null;
+  description?: string | null;
+  details_revision?: string | null;
+  price_minor?: number;
   active: boolean;
   variants: Variant[];
   photo_keys: string[];
@@ -44,6 +49,10 @@ const messages: Record<string, string> = {
     "An approved retailer account is required to open Studio.",
   product_needs_two_photos:
     "Add at least two different photos before publishing.",
+  product_needs_details: "Add a category and description before publishing.",
+  product_details_changed: "The product details changed. Refresh before editing.",
+  studio_product_limit: "This pilot Studio has reached its 50-product limit.",
+  studio_photo_storage_limit: "Studio photo storage is full. Remove unused draft photos and try again.",
   duplicate_photo: "That photo is already in this gallery.",
   gallery_changed: "The gallery changed. Refresh your products.",
   variant_stock_changed: "Stock changed. Refresh your products.",
@@ -100,10 +109,11 @@ export function LiveRetailerStudio() {
         />
       </Screen>
     );
-  const write = (path: string, body: object) =>
+  const write = (path: string, body: object, onSaved?: () => void) =>
     run(async () => {
       await shop!.requestWithSession(path, "PUT", body);
       await read();
+      onSaved?.();
     });
   return (
     <Screen title="Studio catalogue">
@@ -150,6 +160,7 @@ export function LiveRetailerStudio() {
       )}
       {creating && (
         <NewProduct
+          studioDetails={shop.studioDetails}
           busy={busy || !!error}
           save={(input) =>
             void run(async () => {
@@ -170,14 +181,15 @@ export function LiveRetailerStudio() {
         <ManageProduct
           key={product.id}
           product={product}
+          studioDetails={shop.studioDetails}
           busy={busy || !!error}
           back={() => setSelected("")}
-          addPhoto={() =>
+          uploadPhoto={(key) =>
             void run(async () => {
               const upload = await chooseImageUpload();
               if (!upload) return;
               await shop!.requestWithSession(
-                cataloguePath + "/" + product.id + "/photo",
+                cataloguePath + "/" + product.id + "/photo" + (key ? "/" + key : ""),
                 "PUT",
                 undefined,
                 { upload },
@@ -185,8 +197,8 @@ export function LiveRetailerStudio() {
               await read();
             })
           }
-          write={(section, body) =>
-            void write(cataloguePath + "/" + product.id + "/" + section, body)
+          write={(section, body, onSaved) =>
+            void write(cataloguePath + "/" + product.id + "/" + section, body, onSaved)
           }
         />
       )}
@@ -194,25 +206,55 @@ export function LiveRetailerStudio() {
   );
 }
 
+type ProductForm = { name: string; price: string; category: string; description: string };
+
+function validBasePrice(value: string) {
+  return /^\d{1,7}$/.test(value) && Number(value) >= 1 && Number(value) <= 1000000;
+}
+
+function ProductFields({ form, change, studioDetails, busy }: {
+  form: ProductForm;
+  change: (form: ProductForm) => void;
+  studioDetails: boolean;
+  busy: boolean;
+}) {
+  return <>
+    <Field label="Product name" value={form.name} onChangeText={(name) => change({ ...form, name })}
+      editable={!busy} maxLength={120} />
+    <Field label="Base price in US cents" value={form.price} onChangeText={(price) => change({ ...form, price })}
+      editable={!busy} keyboardType="number-pad" maxLength={7} />
+    {studioDetails && <>
+      <Label strong>Category</Label>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {listingCategories.map((category: string) => <Button key={category} title={category}
+          variant={form.category === category ? "primary" : "secondary"}
+          selected={form.category === category} disabled={busy}
+          onPress={() => change({ ...form, category })} />)}
+      </View>
+      <Field label="Product description" value={form.description}
+        onChangeText={(description) => change({ ...form, description })}
+        multiline editable={!busy} maxLength={1000} />
+    </>}
+  </>;
+}
+
 function NewProduct({
   busy,
   save,
   cancel,
+  studioDetails,
 }: {
   busy: boolean;
   save: (body: object) => void;
   cancel: () => void;
+  studioDetails: boolean;
 }) {
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
+  const [form, setForm] = useState<ProductForm>({ name: "", price: "", category: "", description: "" });
   const [variants, setVariants] = useState([
     { size: "", colour: "", stock: "" },
   ]);
   const canSave =
-    name.trim() &&
-    /^\d{1,7}$/.test(price) &&
-    Number(price) > 0 &&
-    Number(price) <= 1000000 &&
+    form.name.trim() && validBasePrice(form.price) &&
     variants.every((v) => stockCount(v.stock)) &&
     new Set(
       variants.map(({ size, colour }) =>
@@ -236,21 +278,7 @@ function NewProduct({
   return (
     <Card>
       <Heading>Product draft</Heading>
-      <Field
-        label="Product name"
-        value={name}
-        onChangeText={setName}
-        editable={!busy}
-        maxLength={120}
-      />
-      <Field
-        label="Base price in US cents"
-        value={price}
-        onChangeText={setPrice}
-        editable={!busy}
-        keyboardType="number-pad"
-        maxLength={7}
-      />
+      <ProductFields form={form} change={setForm} studioDetails={studioDetails} busy={busy} />
       {variants.map((variant, index) => (
         <View key={index} style={{ gap: 8 }}>
           <Field
@@ -308,8 +336,10 @@ function NewProduct({
         disabled={busy || !canSave}
         onPress={() =>
           save({
-            name,
-            base_minor: Number(price),
+            name: form.name,
+            base_minor: Number(form.price),
+            ...(studioDetails && form.category && { category: form.category }),
+            ...(studioDetails && form.description.trim() && { description: form.description }),
             variants: variants.map((v) => ({
               size: v.size.trim() || null,
               ...(v.colour.trim() && { colour: v.colour.trim() }),
@@ -327,18 +357,22 @@ function ManageProduct({
   product,
   busy,
   write,
-  addPhoto,
+  uploadPhoto,
   back,
+  studioDetails,
 }: {
   product: Product;
   busy: boolean;
-  write: (section: string, body: object) => void;
-  addPhoto: () => void;
+  write: (section: string, body: object, onSaved?: () => void) => void;
+  uploadPhoto: (key?: string) => void;
   back: () => void;
+  studioDetails: boolean;
 }) {
   const [selected, setSelected] = useState("");
   const [stock, setStock] = useState<Record<string, string>>({});
   const [cookie, setCookie] = useState("");
+  const [editing, setEditing] = useState(false);
+  const display = useMoney();
   useEffect(() => {
     let current = true;
     void Promise.resolve(liveAuth?.getCookie())
@@ -352,15 +386,35 @@ function ManageProduct({
   }, []);
   const keys = product.photo_keys;
   const photo = keys.includes(selected) ? selected : keys[0];
+  const position = keys.indexOf(photo);
+  const missingDetails = studioDetails && (!product.category || !product.description);
   const changeGallery = (next: string[]) =>
     write("gallery", { keys: next, expected_keys: keys });
+  function movePhoto(offset: number) {
+    const next = [...keys];
+    [next[position], next[position + offset]] = [next[position + offset], next[position]];
+    changeGallery(next);
+  }
   return (
     <>
       <Card>
         <Heading>{product.name}</Heading>
         <Label>{product.active ? "Published" : "Draft"}</Label>
         <Label>Retailer base price: {money(product.base_minor)}</Label>
-        {product.active && <PublishedPrice productId={product.id} /> }
+        {studioDetails && product.price_minor !== undefined ? <>
+          <Label strong>Customer-facing price</Label>
+          <Label>{money(product.price_minor)}</Label>
+          {display.currency === "ZWG" && <Label>{display.money(product.price_minor)}</Label>}
+        </> : product.active && <PublishedPrice productId={product.id} />}
+        {studioDetails && !!product.category && <Label meta>{product.category}</Label>}
+        {studioDetails && !!product.description && !editing && <Label>{product.description}</Label>}
+        {studioDetails && !product.active && !editing && (
+          <Button title="Edit product details" variant="secondary" disabled={busy} onPress={() => setEditing(true)} />
+        )}
+        {studioDetails && !product.active && editing && (
+          <EditProductDetails key={product.details_revision ?? "legacy"} product={product} busy={busy}
+            cancel={() => setEditing(false)} save={(body) => write("details", body, () => setEditing(false))} />
+        )}
         {photo && apiOrigin && cookie && (
           <Photo
             key={photo}
@@ -393,7 +447,7 @@ function ManageProduct({
                 title="Add photo"
                 variant="secondary"
                 disabled={busy || keys.length >= 6}
-                onPress={addPhoto}
+                onPress={() => uploadPhoto()}
               />
               {photo && photo !== keys[0] && (
                 <Button
@@ -419,11 +473,17 @@ function ManageProduct({
                 />
               )}
             </Row>
+            {studioDetails && photo && <Row>
+              <Button title="Replace photo" variant="secondary" disabled={busy} onPress={() => uploadPhoto(photo)} />
+              <Button title="Move earlier" variant="secondary" disabled={busy || position <= 0} onPress={() => movePhoto(-1)} />
+              <Button title="Move later" variant="secondary" disabled={busy || position >= keys.length - 1} onPress={() => movePhoto(1)} />
+            </Row>}
           </>
         )}
+        {missingDetails && !product.active && <Label meta>Add a category and description before publishing.</Label>}
         <Button
           title={product.active ? "Unpublish" : "Publish product"}
-          disabled={busy || (!product.active && keys.length < 2)}
+          disabled={busy || (!product.active && (keys.length < 2 || missingDetails))}
           onPress={() => write("publication", { active: !product.active })}
         />
       </Card>
@@ -466,6 +526,25 @@ function ManageProduct({
       <Button title="Back to products" variant="secondary" onPress={back} />
     </>
   );
+}
+
+function EditProductDetails({ product, busy, save, cancel }: {
+  product: Product; busy: boolean; save: (body: object) => void; cancel: () => void;
+}) {
+  const [form, setForm] = useState<ProductForm>({
+    name: product.name,
+    price: String(product.base_minor),
+    category: product.category ?? "",
+    description: product.description ?? "",
+  });
+  return <>
+    <ProductFields form={form} change={setForm} studioDetails busy={busy} />
+    <Button title="Save product details"
+      disabled={busy || !form.name.trim() || !form.category || !form.description.trim() || !validBasePrice(form.price)}
+      onPress={() => save({ name: form.name, category: form.category, description: form.description,
+        base_minor: Number(form.price), expected_revision: product.details_revision ?? null })} />
+    <Button title="Cancel editing" variant="secondary" disabled={busy} onPress={cancel} />
+  </>;
 }
 
 

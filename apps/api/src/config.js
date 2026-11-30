@@ -43,6 +43,7 @@ const schema = z.object({
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   PAYNOW_INTEGRATION_ID: z.string().regex(/^\d+$/).optional(),
   PAYNOW_INTEGRATION_KEY: z.string().min(1).optional(),
   PAYNOW_TEST_EMAIL: z.email().optional(),
@@ -108,6 +109,16 @@ export function readConfig(env = process.env) {
   };
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
+  if (
+    config.PILOT_CATALOGUE_DETAILS_ENABLED === "true" &&
+    (config.NODE_ENV !== "test" ||
+      config.PILOT_RETAILER_ENABLED !== "true" ||
+      config.PILOT_CATALOGUE_ENABLED !== "true" ||
+      config.PAYNOW_MODE !== "disabled")
+  )
+    throw new Error(
+      "Studio details require an isolated catalogue with payments disabled",
+    );
   if (
     config.AUTH_ALLOW_SIGNUP === "true" &&
     (config.NODE_ENV !== "test" ||

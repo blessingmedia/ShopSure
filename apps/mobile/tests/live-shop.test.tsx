@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
+import { chooseImageUpload } from "../src/customer-photo";
 import { liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
@@ -48,6 +49,11 @@ jest.mock("../src/live-api", () => ({
   },
 }));
 
+jest.mock("../src/customer-photo", () => ({
+  ...jest.requireActual("../src/customer-photo"),
+  chooseImageUpload: jest.fn(),
+}));
+
 function Probe() {
   const shop = useLiveShop()!;
   useEffect(() => {
@@ -79,6 +85,8 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
       return {
         id: "product",
         name: "Published tee",
+        category: "Women",
+        description: "A synthetic tee with a crew neck.",
         price_minor: 125,
         image_key: null,
         variants: [{ id: "variant", size: "M", inStock: true }],
@@ -94,6 +102,8 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
     </LiveCustomerGate>,
   );
   await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+  expect(screen.getByText("Women")).toBeTruthy();
+  expect(screen.getByText(/A synthetic tee with a crew neck/)).toBeTruthy();
   expect(screen.queryByText("Bag updated.")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
   expect(await screen.findByText("Bag updated.")).toBeTruthy();
@@ -587,6 +597,135 @@ it("opens an owned draft and keeps publication disabled until two photos are pre
   ).toBeDisabled();
   expect(screen.getByRole("button", { name: "Add photo" })).toBeEnabled();
   expect(screen.getByLabelText("Stock · M")).toHaveProp("value", "1");
+});
+
+it("edits Studio details and replaces the selected photo before publishing", async () => {
+  const productsPath = "/api/retailer/products";
+  const productPath = `${productsPath}/draft`;
+  const expectedRevision = "3abc36e6-31a3-4fd2-aac3-92a887e1df11";
+  const originalKeys = ["cover", "side", "rear"];
+  const editedDetails = {
+    name: "Fixture shoulder bag",
+    description: "Synthetic bag with an adjustable strap.",
+    category: "Bags",
+    base_minor: 620,
+  };
+  let product = {
+    id: "draft",
+    name: "Fixture bag",
+    base_minor: 500,
+    price_minor: 725,
+    category: null as string | null,
+    description: null as string | null,
+    details_revision: expectedRevision,
+    active: false,
+    variants: [{ id: "bag", size: null, stock: 2 }],
+    photo_keys: originalKeys,
+  };
+  const upload = { mime: "image/png", bytes: new ArrayBuffer(8) };
+  const choose = jest.mocked(chooseImageUpload);
+  choose.mockClear();
+  choose.mockResolvedValueOnce(upload);
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path, method) => {
+    if (path === "/api/me") {
+      return {
+        role: "customer",
+        pilot_retailer: true,
+        pilot_catalogue_details: true,
+      } as never;
+    }
+    if (path === productsPath) return [product] as never;
+    if (path === `${productPath}/details` && method === "PUT") {
+      product = {
+        ...product,
+        ...editedDetails,
+        details_revision: "6dfaec50-4215-40fc-ae9a-d5bd98750032",
+        price_minor: 998,
+      };
+      return product as never;
+    }
+    if (path === `${productPath}/gallery` && method === "PUT") {
+      product = { ...product, photo_keys: ["cover", "rear", "side"] };
+      return { photo_keys: product.photo_keys } as never;
+    }
+    if (path === `${productPath}/photo/side` && method === "PUT") {
+      product = { ...product, photo_keys: ["cover", "rear", "replacement"] };
+      return { photo_keys: product.photo_keys } as never;
+    }
+    if (path === `${productPath}/publication` && method === "PUT") {
+      product = { ...product, active: true };
+      return product as never;
+    }
+    return [] as never;
+  });
+
+  await render(
+    <LiveCustomerGate>
+      <LiveRetailerStudio />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Manage Fixture bag" }),
+  );
+  const publish = () => screen.getByRole("button", { name: "Publish product" });
+  expect(screen.getByText("Retailer base price: US$5.00")).toBeTruthy();
+  expect(screen.getByText("Customer-facing price")).toBeTruthy();
+  expect(screen.getByText("US$7.25")).toBeTruthy();
+  expect(publish()).toBeDisabled();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Edit product details" }),
+  );
+  const name = screen.getByLabelText("Product name");
+  const basePrice = screen.getByLabelText("Base price in US cents");
+  const save = () =>
+    screen.getByRole("button", { name: "Save product details" });
+  expect(name).toHaveProp("value", "Fixture bag");
+  expect(basePrice).toHaveProp("value", "500");
+  expect(save()).toBeDisabled();
+  await fireEvent.changeText(name, editedDetails.name);
+  await fireEvent.changeText(basePrice, "620");
+  await fireEvent.press(screen.getByRole("button", { name: "Bags" }));
+  expect(save()).toBeDisabled();
+  await fireEvent.changeText(
+    screen.getByLabelText("Product description"),
+    editedDetails.description,
+  );
+  expect(publish()).toBeDisabled();
+  await fireEvent.press(save());
+  expect(request).toHaveBeenCalledWith(`${productPath}/details`, "PUT", {
+    ...editedDetails,
+    expected_revision: expectedRevision,
+  });
+  expect(await screen.findByText("US$9.98")).toBeTruthy();
+  expect(screen.getByText(editedDetails.description)).toBeTruthy();
+  expect(publish()).toBeEnabled();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Next photo" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Move later" }));
+  expect(request).toHaveBeenCalledWith(`${productPath}/gallery`, "PUT", {
+    keys: ["cover", "rear", "side"],
+    expected_keys: originalKeys,
+  });
+  expect(screen.getByRole("button", { name: "Move later" })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Replace photo" }));
+  expect(choose).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    `${productPath}/photo/side`,
+    "PUT",
+    undefined,
+    { upload },
+  );
+  expect(
+    request.mock.calls.some(([path]) => path === "/api/catalogue/draft"),
+  ).toBe(false);
+  expect(publish()).toBeEnabled();
+  await fireEvent.press(publish());
+  expect(request).toHaveBeenCalledWith(`${productPath}/publication`, "PUT", {
+    active: true,
+  });
+  expect(await screen.findByRole("button", { name: "Unpublish" })).toBeTruthy();
 });
 
 it("creates separate Studio variants with the same size and different colours", async () => {

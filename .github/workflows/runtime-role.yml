@@ -8,6 +8,7 @@ on:
       - 'apps/api/**'
       - 'packages/core/package.json'
       - 'packages/core/domain/exchange-rate.js'
+      - 'packages/core/studio/domain.js'
       - 'package-lock.json'
 
 permissions:
