@@ -51,7 +51,36 @@ begin
 end;
 $$;
 
+create function shopsure.require_pilot_variant_draft() returns trigger language plpgsql
+set search_path = pg_catalog as $$
+declare
+  listing record;
+begin
+  select active,pilot_review_state into listing from shopsure.products
+    where id=new.product_id and pilot_catalogue for update;
+  if found and (listing.active or listing.pilot_review_state='pending_review') then
+    raise exception 'withdraw the listing before changing variant options' using errcode='23514';
+  end if;
+  if found and tg_op='UPDATE' and (new.size,new.colour) is distinct from (old.size,old.colour)
+    and exists (select 1 from shopsure.audit where subject_id=new.product_id
+      and action in ('pilot_product_published','pilot_product_approved')) then
+    raise exception 'published variant options are retained for order history' using errcode='23514';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger pilot_variant_options_edit before insert or update of size,colour on shopsure.variants
+  for each row execute function shopsure.require_pilot_variant_draft();
+
+alter table shopsure.audit
+  add column pilot_review_revision uuid,
+  add column pilot_review_reason text check (char_length(pilot_review_reason) between 1 and 500);
+
 grant update (pilot_review_state, pilot_review_revision, pilot_review_reason)
   on shopsure.products to shopsure_runtime;
+grant update (requires_size) on shopsure.products to shopsure_runtime;
+grant update (size, colour) on shopsure.variants to shopsure_runtime;
+grant insert (pilot_review_revision, pilot_review_reason) on shopsure.audit to shopsure_runtime;
 
 commit;

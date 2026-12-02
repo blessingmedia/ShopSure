@@ -39,6 +39,15 @@ const detailsUpdate = z.strictObject({
   base_minor: baseMinor,
   expected_revision: z.uuid().nullable(),
 });
+function uniqueOptions(variants) {
+  const pairs = variants.map(({ size, colour }) =>
+    JSON.stringify([
+      size?.toLowerCase() ?? null,
+      colour?.toLowerCase() ?? null,
+    ]),
+  );
+  return new Set(pairs).size === pairs.length;
+}
 const product = z
   .strictObject({
     name: name(120),
@@ -55,15 +64,9 @@ const product = z
       .max(16),
   })
   .refine(({ variants }) => {
-    const pairs = variants.map(({ size, colour }) =>
-      JSON.stringify([
-        size?.toLowerCase() ?? null,
-        colour?.toLowerCase() ?? null,
-      ]),
-    );
     const sized = variants[0]?.size != null;
     return (
-      new Set(pairs).size === pairs.length &&
+      uniqueOptions(variants) &&
       variants.every(({ size }) => (size !== null) === sized)
     );
   });
@@ -83,6 +86,17 @@ const moderation = z.strictObject({
   expected_active: z.boolean(),
 });
 const stockChange = z.strictObject({ stock, expected_stock: stock });
+const variantOptions = z
+  .strictObject({
+    id: z.uuid().optional(),
+    size: name(40).nullable(),
+    colour: name(40).nullable(),
+    initial_stock: stock.optional(),
+    expected_revision: z.uuid().nullable(),
+  })
+  .refine(({ id, initial_stock }) =>
+    id ? initial_stock === undefined : initial_stock !== undefined,
+  );
 const reason = z.string().trim().min(1).max(500);
 const reviewDecision = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("approve"), expected_revision: z.uuid() }),
@@ -99,6 +113,14 @@ const reviewDecision = z.discriminatedUnion("action", [
 ]);
 const reviewFields = `p.pilot_review_state as review_state,
   p.pilot_review_revision as review_revision, p.pilot_review_reason as review_reason`;
+
+function auditReview(db, actor, action, id, revision, reason = null) {
+  return db.query(
+    `insert into shopsure.audit(actor_id,action,subject_id,pilot_review_revision,pilot_review_reason)
+     values($1,$2,$3,$4,$5)`,
+    [actor, action, id, revision, reason],
+  );
+}
 
 function editable(record) {
   if (record.active) throw new HttpError(409, "product_is_published");
@@ -135,6 +157,11 @@ function validateSubmission(record, { variants, photo_keys }) {
     }).success
   )
     throw new HttpError(409, "product_needs_valid_variants_and_price");
+  if (
+    record.pilot_category === "Shoes" &&
+    variants.some(({ size }) => size === null)
+  )
+    throw new HttpError(409, "product_needs_shoe_sizes");
 }
 
 export function pilotPhotoKeys(db, productId, publicOnly = false) {
@@ -478,11 +505,12 @@ export function registerPilotCatalogue(
            pilot_review_revision=$3, pilot_review_reason=null where id=$1`,
           [id, review_state, review_revision],
         );
-        await audit(
+        await auditReview(
           db,
           actor.userId,
           active ? "pilot_product_submitted" : "pilot_product_unpublished",
           id,
+          review_revision ?? record.review_revision,
         );
         return {
           id,
@@ -640,11 +668,13 @@ export function registerPilotCatalogue(
             review_reason,
           ],
         );
-        await audit(
+        await auditReview(
           db,
           actor.userId,
           `pilot_product_${active ? "approved" : review_state}`,
           record.id,
+          record.review_revision,
+          review_reason,
         );
         return {
           id: record.id,
@@ -697,6 +727,71 @@ export function registerPilotCatalogue(
     invalidate();
     return c.json(listing);
   });
+
+  if (catalogueReview) {
+    app.put(path + "/:id/variants/options", async (c) => {
+      const input = await json(c, variantOptions);
+      const result = await scoped(c, async (db, id, actor, record) => {
+        editable(record);
+        if (
+          (input.expected_revision?.toLowerCase() ?? null) !==
+          record.pilot_details_revision
+        )
+          throw new HttpError(409, "product_details_changed");
+        const { variants } = await listingEvidence(db, record);
+        const variantId = input.id?.toLowerCase();
+        const previous = variants.find((variant) => variant.id === variantId);
+        if (variantId && !previous)
+          throw new HttpError(404, "variant_not_found");
+        if (previous) {
+          const published = await db.query(
+            `select 1 from shopsure.audit where subject_id=$1
+             and action in ('pilot_product_published','pilot_product_approved') limit 1`,
+            [id],
+          );
+          if (published.rowCount)
+            throw new HttpError(409, "variant_options_locked");
+        }
+        const option = {
+          size: input.size,
+          colour: input.colour,
+          stock: previous?.stock ?? input.initial_stock,
+        };
+        const next = [
+          ...variants
+            .filter((v) => v.id !== variantId)
+            .map(({ size, colour, stock }) => ({ size, colour, stock })),
+          option,
+        ];
+        if (next.length > 16 || !uniqueOptions(next))
+          throw new HttpError(409, "variant_options_invalid");
+        const resultId = variantId ?? randomUUID();
+        if (previous) {
+          await db.query(
+            "update shopsure.variants set size=$2,colour=$3 where id=$1",
+            [resultId, option.size, option.colour],
+          );
+        } else {
+          await db.query(
+            "insert into shopsure.variants(id,product_id,size,colour,stock) values($1,$2,$3,$4,$5)",
+            [resultId, id, option.size, option.colour, option.stock],
+          );
+        }
+        await db.query(
+          "update shopsure.products set requires_size=$2,pilot_details_revision=$3 where id=$1",
+          [id, next.some(({ size }) => size !== null), randomUUID()],
+        );
+        await audit(
+          db,
+          actor.userId,
+          "pilot_product_variant_options_changed",
+          id,
+        );
+        return { id: resultId, ...option };
+      });
+      return c.json(result);
+    });
+  }
 
   app.put(path + "/:id/variants/:variant", async (c) => {
     const actor = await identity(c, ["customer", "retailer"]);

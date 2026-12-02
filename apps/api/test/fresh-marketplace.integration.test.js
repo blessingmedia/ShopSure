@@ -433,6 +433,17 @@ test(
         body: { active },
         status,
       });
+    const ownedProduct = async (id) =>
+      (await json(studioPath, { session: seller })).find(
+        (row) => row.id === id,
+      );
+    const changeOptions = (id, body, status) =>
+      json(`${studioPath}/${id}/variants/options`, {
+        method: "PUT",
+        session: seller,
+        body,
+        status,
+      });
     const listingsPath = "/api/admin/pilot-products";
     const decision = (id, revision, action = "approve", options = {}) =>
       request(`${listingsPath}/${id}/review`, {
@@ -454,7 +465,7 @@ test(
           base_minor: 125,
           variants: [
             {
-              size: category === "Shoes" ? "42" : null,
+              size: null,
               colour: "Navy",
               stock: 2,
             },
@@ -651,7 +662,42 @@ test(
     );
 
     const shoe = await createProduct("Market trainer", "Shoes");
-    await approveProduct(shoe.id, await submitProduct(shoe.id));
+    await t.test("footwear needs a size before it enters review", async () => {
+      const missingSize = await publish(shoe.id, true, seller, 409);
+      assert.equal(missingSize.code, "product_needs_shoe_sizes");
+      const { details_revision } = await ownedProduct(shoe.id);
+      const option = {
+        id: shoe.variants[0].id,
+        size: "42",
+        colour: "Navy",
+        expected_revision: details_revision,
+      };
+      assert.deepEqual(await changeOptions(shoe.id, option), {
+        id: option.id,
+        size: "42",
+        colour: "Navy",
+        stock: 2,
+      });
+      const stale = await changeOptions(
+        shoe.id,
+        { ...option, size: "43" },
+        409,
+      );
+      assert.equal(stale.code, "product_details_changed");
+      const pending = await submitProduct(shoe.id);
+      await changeOptions(
+        shoe.id,
+        {
+          ...option,
+          size: "43",
+          expected_revision: (await ownedProduct(shoe.id)).details_revision,
+        },
+        409,
+      );
+      await approveProduct(shoe.id, pending);
+      const published = await json(`${cataloguePath}/${shoe.id}`);
+      assert.equal(published.variants[0].size, "42");
+    });
     const names = (rows) => rows.map(({ name }) => name);
     const itemIds = (rows) => rows.map(({ id }) => id);
     const browse = (query) =>
@@ -920,6 +966,17 @@ test(
     assert.equal(offer.items[0].variant_id, variantId);
     await publish(shoe.id, false, buyer, 403);
     assert.equal((await publish(shoe.id, false)).active, false);
+    const originalOption = await changeOptions(
+      shoe.id,
+      {
+        id: variantId,
+        size: "43",
+        colour: "Navy",
+        expected_revision: (await ownedProduct(shoe.id)).details_revision,
+      },
+      409,
+    );
+    assert.equal(originalOption.code, "variant_options_locked");
     await request(`${cataloguePath}/${shoe.id}`, {
       session: buyer,
       status: 404,
@@ -1042,6 +1099,24 @@ test(
           "Rejected test listing",
           "Accessories",
         );
+        const option = { size: null, colour: "Olive", initial_stock: 3 };
+        const added = await changeOptions(listing.id, {
+          ...option,
+          expected_revision: (await ownedProduct(listing.id)).details_revision,
+        });
+        assert.equal(added.stock, 3);
+        assert.notEqual(added.id, listing.variants[0].id);
+        const duplicate = await changeOptions(
+          listing.id,
+          {
+            ...option,
+            colour: "olive",
+            expected_revision: (await ownedProduct(listing.id))
+              .details_revision,
+          },
+          409,
+        );
+        assert.equal(duplicate.code, "variant_options_invalid");
         const pending = await submitProduct(listing.id);
         const rejection = await decision(
           listing.id,

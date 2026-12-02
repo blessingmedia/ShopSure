@@ -64,8 +64,11 @@ const messages: Record<string, string> = {
     "Add at least two different photos before publishing.",
   product_needs_details: "Add a category and description before publishing.",
   product_needs_valid_variants_and_price: "Check the base price, variants and stock before submitting.",
+  product_needs_shoe_sizes: "Add a size to each footwear variant before submitting.",
   product_is_pending_review: "Withdraw the submission before editing this product.",
   pilot_product_blocked: "This listing was withdrawn by ShopSure. Contact Operations for help.",
+  variant_options_locked: "Published variant options are retained for order history. Add a new option and update stock instead.",
+  variant_options_invalid: "Use a unique size and colour combination for each of your 16 available options.",
   product_details_changed: "The product details changed. Refresh before editing.",
   studio_product_limit: "This pilot Studio has reached its 50-product limit.",
   studio_photo_storage_limit: "Studio photo storage is full. Remove unused draft photos and try again.",
@@ -388,6 +391,7 @@ function ManageProduct({
   const [stock, setStock] = useState<Record<string, string>>({});
   const [cookie, setCookie] = useState("");
   const [editing, setEditing] = useState(false);
+  const [optionEditor, setOptionEditor] = useState<Variant | "new" | null>(null);
   const display = useMoney();
   useEffect(() => {
     let current = true;
@@ -512,6 +516,18 @@ function ManageProduct({
       </Card>
       <Card>
         <Heading>Variant stock</Heading>
+        {editable && reviewWorkflow && (optionEditor ? (
+          <VariantOptionsEditor
+            key={optionEditor === "new" ? "new" : optionEditor.id}
+            variant={optionEditor === "new" ? undefined : optionEditor}
+            busy={busy}
+            cancel={() => setOptionEditor(null)}
+            save={(options) => write("variants/options", {
+              ...options,
+              expected_revision: product.details_revision ?? null,
+            }, () => setOptionEditor(null))}
+          />
+        ) : <Button title="Add variant option" variant="secondary" disabled={busy} onPress={() => setOptionEditor("new")} />)}
         {product.variants.map((variant) => {
           const value = stock[variant.id] ?? String(variant.stock);
           const details = [variant.size ?? "One size", variant.colour]
@@ -542,12 +558,39 @@ function ManageProduct({
                   })
                 }
               />
+              {editable && reviewWorkflow && !optionEditor && (
+                <Button title={"Edit options · " + details} variant="secondary" disabled={busy} onPress={() => setOptionEditor(variant)} />
+              )}
             </View>
           );
         })}
       </Card>
       <Button title="Back to products" variant="secondary" onPress={back} />
     </>
+  );
+}
+
+function VariantOptionsEditor({ variant, busy, cancel, save }: {
+  variant?: Variant;
+  busy: boolean;
+  cancel: () => void;
+  save: (options: object) => void;
+}) {
+  const [size, setSize] = useState(variant?.size ?? "");
+  const [colour, setColour] = useState(variant?.colour ?? "");
+  const [stock, setStock] = useState("0");
+  return (
+    <View style={{ gap: 8 }}>
+      <Field label="Size (optional)" value={size} onChangeText={setSize} maxLength={40} editable={!busy} />
+      <Field label="Colour (optional)" value={colour} onChangeText={setColour} maxLength={40} editable={!busy} />
+      {!variant && <Field label="Initial stock" value={stock} onChangeText={setStock} keyboardType="number-pad" maxLength={6} editable={!busy} />}
+      <Button title="Save options" disabled={busy || (!variant && !stockCount(stock))} onPress={() => save({
+        size: size.trim() || null,
+        colour: colour.trim() || null,
+        ...(variant ? { id: variant.id } : { initial_stock: Number(stock) }),
+      })} />
+      <Button title="Cancel" variant="secondary" disabled={busy} onPress={cancel} />
+    </View>
   );
 }
 
