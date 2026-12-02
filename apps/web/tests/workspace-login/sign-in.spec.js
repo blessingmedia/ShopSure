@@ -653,6 +653,19 @@ test("Control previews exchange policy and reconciles a lost save response", asy
     },
   };
   await mockApi(page, state);
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  await expect(nav.getByRole("link", { name: "Demo orders" })).toHaveCount(0);
+  await nav.getByRole("link", { name: "Exchange rates", exact: true }).click();
+  await expect(page).toHaveURL(/\/exchange-rates$/);
+  await expect(
+    page.getByRole("region", { name: "Exchange rates", exact: true }),
+  ).toBeVisible();
+  await page.goto("/demo-orders");
+  await expect(
+    page.getByRole("heading", { name: "Page not found", level: 1 }),
+  ).toBeVisible();
+  expect(state.demoReads).toBeUndefined();
   await page.goto("/settings");
   const rates = page.getByRole("region", {
     name: "Exchange rates",
@@ -1994,6 +2007,7 @@ test("System Health recovers from a dependency failure and stays out of Operatio
 test("staff can find demo orders by reference, product and stage", async ({
   page,
 }, info) => {
+  test.skip(info.project.name === "control");
   const state = {
     account: info.project.name === "control" ? "superadmin" : "admin",
     demoOrders: [

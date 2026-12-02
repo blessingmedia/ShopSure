@@ -38,6 +38,7 @@ import {
   staffRoleLabels,
 } from "./WorkspaceShell";
 import { WorkspaceSettings } from "./WorkspaceSettings";
+import { ExchangeRateSettings } from "./ExchangeRateSettings";
 import { WorkspaceLogin, loginVariants } from "./WorkspaceLogin";
 import { StaffVerificationError } from "./staff-verification";
 import {
@@ -514,6 +515,7 @@ function Workspace() {
       title={title}
       role={account.role}
       pilotFulfilment={pilotFulfilment}
+      exchangeRates={control && account.exchange_rates === true}
       onRefresh={() => setVersion((value) => value + 1)}
       onSignOut={signOut}
       busy={busy}
@@ -623,7 +625,17 @@ function Workspace() {
               <SampleCatalogue version={version} />
             </div>
           );
-        if (section === "demo-orders")
+        if (
+          control &&
+          section === "exchange-rates" &&
+          account.exchange_rates === true
+        )
+          return (
+            <div className="staff-settings">
+              <ExchangeRateSettings api={api} />
+            </div>
+          );
+        if (!control && section === "demo-orders")
           return (
             <DemoOrderDirectory
               version={version}

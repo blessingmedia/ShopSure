@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Activity,
+  ArrowLeftRight,
   ChartNoAxesColumn,
   FileText,
   Home,
@@ -83,7 +84,7 @@ const sections = {
     ["catalogue", "Sample catalogue", Package, "Sample catalogue"],
     ["roles", "Role assignments", Layers, "Role assignments"],
     ["health", "System health", Activity, "System health"],
-    ["demo-orders", "Demo orders", Package, "Demo orders"],
+    ["exchange-rates", "Exchange rates", ArrowLeftRight, "Exchange rates"],
     [
       "audit",
       "Audit Logs",
@@ -117,6 +118,7 @@ export function WorkspaceShell({
   title,
   role,
   pilotFulfilment,
+  exchangeRates,
   onRefresh,
   onSignOut,
   busy,
@@ -136,10 +138,12 @@ export function WorkspaceShell({
       ? [sections.control[0], controlOrders, ...sections.control.slice(1)]
       : sections[workspace]
   ).filter(([path]) =>
-    path === "demo-orders"
-      ? role === "pickup_operator" || canReadPartnerDirectories(role)
-      : !["retailers", "centres", "catalogue"].includes(path) ||
-        canReadPartnerDirectories(role),
+    path === "exchange-rates"
+      ? control && role === "superadmin" && exchangeRates === true
+      : path === "demo-orders"
+        ? role === "pickup_operator" || canReadPartnerDirectories(role)
+        : !["retailers", "centres", "catalogue"].includes(path) ||
+          canReadPartnerDirectories(role),
   );
   const active = [...available, settings].find(([path]) => path === section);
   const [, , , heading, description] = active ?? [
