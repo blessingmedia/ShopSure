@@ -1,0 +1,75 @@
+name: ShopSure Android preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/android-ui-parity]
+    paths:
+      - .github/workflows/android-preview.yml
+      - apps/mobile/**
+      - packages/core/**
+      - package-lock.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EXPO_NO_DOTENV: "1"
+      EXPO_PUBLIC_API_URL: ""
+      EXPO_PUBLIC_SHOPSURE_DEMO: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci --no-audit --no-fund
+      - name: Verify mobile source
+        run: |
+          npm run lint -w @shopsure/mobile
+          npm run typecheck -w @shopsure/mobile
+          npm run test -w @shopsure/mobile
+      - name: Install the Android SDK
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
+      - name: Generate the offline preview project
+        working-directory: apps/mobile
+        run: npx --no-install expo prebuild --platform android --no-install
+      - name: Assemble the ARM64 APK
+        working-directory: apps/mobile/android
+        run: >
+          ./gradlew :app:assembleRelease --no-daemon
+          -PreactNativeArchitectures=arm64-v8a
+          -Pexpo.useLegacyPackaging=true
+          -Pandroid.enableShrinkResourcesInReleaseBuilds=true
+      - name: Verify and stage the APK
+        run: |
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          mkdir preview
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk preview/ShopSure-Preview-arm64.apk
+          cd preview
+          apk=ShopSure-Preview-arm64.apk
+          badging="$("$tools/aapt" dump badging "$apk")"
+          grep -E "^package: name='com[.]shopsure[.]uipreview'( |$)" <<< "$badging"
+          grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
+          "$tools/apksigner" verify "$apk"
+          sha256sum "$apk" | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShopSure-Preview-arm64-${{ github.sha }}
+          path: preview/
+          if-no-files-found: error
+          retention-days: 14
