@@ -71,7 +71,10 @@ jobs:
           const config = JSON.parse(readFileSync("app.json", "utf8"));
           config.expo.android.package = process.env.APK_PACKAGE;
           if (process.env.APK_PACKAGE === "com.shopsure.investor") config.expo.name = "ShopSure Investor";
-          if (process.env.APK_PACKAGE === "com.shopsure.investorv2") config.expo.name = "ShopSure Investor V2";
+          if (process.env.APK_PACKAGE === "com.shopsure.investorv2") {
+            config.expo.name = "ShopSure Investor V2";
+            config.expo.android.versionCode = 2;
+          }
           writeFileSync("app.json", JSON.stringify(config));
           JS
           npx --no-install expo prebuild --platform android --no-install

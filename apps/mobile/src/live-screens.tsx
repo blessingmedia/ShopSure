@@ -38,6 +38,7 @@ import {
 import { recordedMoney } from "./display-money";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { LiveDeliveryHeader, useDeliveryTown } from "./live-delivery";
+import { RetailerProfileEntry } from "./live-retailer-application";
 
 function ProductPhoto({ product }: { product: LiveProduct }) {
   const tokens = useTokens();
@@ -804,13 +805,7 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
       {!!shop.orders.error&&<Notice message={shop.orders.error} retry={()=>void shop.orders.refresh()}/>}
       <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Account details" icon="person-outline" onPress={()=>router.push("/account")}/>{shop.wishlistEnabled && <ProfileRow title="Wishlist" icon="heart-outline" onPress={()=>router.push("/wishlist")}/>}<ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
       </>}
-      {!accountOnly&&shop.pilotRetailer && (
-        <Button
-          title="Retailer application"
-          variant="secondary"
-          onPress={() => router.push("/pilot-retailer")}
-        />
-      )}
+      {!accountOnly && shop.pilotRetailer && <RetailerProfileEntry />}
       <Button title="Sign out" onPress={() => void shop.signOut()} />
     </Screen>
   );

@@ -1,18 +1,22 @@
-import React, { useEffect, useRef, useState } from "react";
-import { router } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Pressable, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { router, useFocusEffect } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { chooseImageUpload } from "./customer-photo";
 import { useLiveShop } from "./live-shop";
+import { ProfileRow } from "./profile-ui";
 import {
   Button,
   Card,
-  Empty,
   Field,
   Heading,
   Label,
   Notice,
   Screen,
   Skeleton,
+  StudioTheme,
+  useTokens,
 } from "./ui";
 
 type Application = {
@@ -39,6 +43,140 @@ const labels = {
   suspended: "Studio access suspended",
 };
 const path = "/api/retailer/application";
+const studioPath = "/api/retailer/studio/access";
+
+export function RetailerProfileEntry() {
+  const shop = useLiveShop()!;
+  const request = useRef(shop.requestWithSession);
+  request.current = shop.requestWithSession;
+  const [status, setStatus] = useState<
+    "loading" | "application" | "studio" | "error"
+  >("loading");
+  const [retry, setRetry] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      let revision = 0;
+      async function refresh() {
+        const check = ++revision;
+        setStatus("loading");
+        try {
+          const access = await request.current<{ catalogue?: boolean }>(
+            studioPath,
+          );
+          if (current && check === revision)
+            setStatus(access.catalogue ? "studio" : "application");
+        } catch (failure) {
+          if (current && check === revision) {
+            setStatus(
+              failure instanceof ApiFailure &&
+                failure.code === "retailer_approval_required"
+                ? "application"
+                : "error",
+            );
+          }
+        }
+      }
+      void refresh();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") void refresh();
+      });
+      return () => {
+        current = false;
+        subscription.remove();
+      };
+    }, [retry]),
+  );
+
+  if (status === "studio") {
+    return (
+      <StudioTheme>
+        <Card spacing="compact">
+          <ProfileRow
+            title="Retailer Studio"
+            icon="storefront-outline"
+            onPress={() => router.push("/pilot-studio")}
+          />
+        </Card>
+      </StudioTheme>
+    );
+  }
+  return (
+    <Card spacing="compact">
+      {status === "loading" && (
+        <View accessibilityLiveRegion="polite">
+          <Label meta>Checking retailer access…</Label>
+        </View>
+      )}
+      {status === "error" && (
+        <View accessibilityLiveRegion="polite">
+          <Label meta>Retailer access couldn’t be checked.</Label>
+          <ProfileRow
+            title="Retry retailer access"
+            icon="refresh-outline"
+            onPress={() => setRetry((value) => value + 1)}
+          />
+        </View>
+      )}
+      {status === "application" && (
+        <ProfileRow
+          title="Retailer Application"
+          icon="document-text-outline"
+          onPress={() => router.push("/pilot-retailer")}
+        />
+      )}
+    </Card>
+  );
+}
+
+function ConsentRow({
+  label,
+  checked,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const t = useTokens();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        minHeight: 44,
+        opacity: disabled ? 0.55 : pressed ? 0.7 : 1,
+      })}
+    >
+      <Ionicons
+        name={checked ? "checkbox" : "square-outline"}
+        size={22}
+        color={checked ? t.primary : t.muted}
+        accessible={false}
+      />
+      <View style={{ flex: 1 }}>
+        <Label>{label}</Label>
+      </View>
+    </Pressable>
+  );
+}
+
+function ApplicationAction(props: React.ComponentProps<typeof Button>) {
+  return (
+    <View style={{ alignSelf: "flex-start" }}>
+      <Button {...props} shape="pill" />
+    </View>
+  );
+}
 
 export function LiveRetailerApplication() {
   const shop = useLiveShop();
@@ -101,12 +239,14 @@ export function LiveRetailerApplication() {
 
   if (!enabled)
     return (
-      <Screen title="Retailer application">
-        <Empty
-          title="Retailer applications are unavailable"
-          action="Go to Shop"
-          onPress={() => router.replace("/(tabs)")}
-        />
+      <Screen title="Retailer Application" density="compact">
+        <Card spacing="compact">
+          <Heading>Retailer applications are unavailable</Heading>
+          <ApplicationAction
+            title="Go to Shop"
+            onPress={() => router.replace("/(tabs)")}
+          />
+        </Card>
       </Screen>
     );
 
@@ -118,17 +258,11 @@ export function LiveRetailerApplication() {
     shopName.trim() !== record?.shop_name ||
     legalName.trim() !== record?.legal_name;
   return (
-    <Screen title="Retailer application">
-      {error && (
-        <Notice
-          message={error}
-          retry={() => void refresh()}
-          retryLabel="Refresh application"
-        />
-      )}
-      {(busy || (record === undefined && !error)) && <Skeleton />}
+    <Screen title="Retailer Application" density="compact">
+      {error && <Notice message={error} />}
+      {record === undefined && !error && <Skeleton />}
       {record !== undefined && (
-        <Card>
+        <Card spacing="compact">
           <Heading>{record ? labels[record.status] : "Apply to sell"}</Heading>
           {record?.reason && <Label>{record.reason}</Label>}
           {editable && (
@@ -151,23 +285,22 @@ export function LiveRetailerApplication() {
                 editable={!busy}
                 maxLength={100}
               />
-              <Button
-                title="I am 18 or older"
-                selected={adult}
-                variant={adult ? "primary" : "secondary"}
+              <ConsentRow
+                label="I am 18 or older"
+                checked={adult}
                 disabled={busy}
                 onPress={() => setAdult(!adult)}
               />
-              <Button
-                title="I agree to private staff review"
-                selected={consent}
-                variant={consent ? "primary" : "secondary"}
+              <ConsentRow
+                label="I agree to private staff review"
+                checked={consent}
                 disabled={busy}
                 onPress={() => setConsent(!consent)}
               />
               {changed ? (
-                <Button
+                <ApplicationAction
                   title="Save application"
+                  icon="checkmark-outline"
                   disabled={
                     busy ||
                     !shopName.trim() ||
@@ -199,18 +332,19 @@ export function LiveRetailerApplication() {
                     {record.has_document && (
                       <Label>Verification image attached</Label>
                     )}
-                    <Button
+                    <ProfileRow
                       title={
                         record.has_document
                           ? "Replace verification image"
                           : "Attach verification image"
                       }
-                      variant="secondary"
+                      icon="image-outline"
                       disabled={busy || !adult || !consent}
                       onPress={() => void run(() => attach(record))}
                     />
-                    <Button
+                    <ApplicationAction
                       title="Submit for review"
+                      icon="arrow-forward"
                       disabled={
                         busy || !record.has_document || !adult || !consent
                       }
@@ -235,29 +369,41 @@ export function LiveRetailerApplication() {
             (studio ? (
               <Label>Studio access confirmed.</Label>
             ) : (
-              <Button
-                title="Open Studio"
+              <ApplicationAction
+                title="Retailer Studio"
+                variant="studio"
+                icon="storefront-outline"
                 disabled={busy}
                 onPress={() =>
                   void run(async () => {
                     const access = await shop!.requestWithSession<{
                       catalogue?: boolean;
-                    }>("/api/retailer/studio/access");
+                    }>(studioPath);
                     if (access.catalogue) router.push("/pilot-studio");
                     else setStudio(true);
                   })
                 }
               />
             ))}
-          {!editable && !error && (
-            <Button
+          {(!editable || error) && (
+            <ApplicationAction
               title="Refresh application"
-              variant="secondary"
+              variant="outline"
+              icon="refresh-outline"
               disabled={busy}
               onPress={() => void refresh()}
             />
           )}
         </Card>
+      )}
+      {record === undefined && !!error && (
+        <ApplicationAction
+          title="Refresh application"
+          variant="outline"
+          icon="refresh-outline"
+          disabled={busy}
+          onPress={() => void refresh()}
+        />
       )}
     </Screen>
   );

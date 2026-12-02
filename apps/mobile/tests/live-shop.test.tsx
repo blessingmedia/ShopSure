@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Alert, Text } from "react-native";
+import { Alert, AppState, Text, type AppStateStatus } from "react-native";
 import {
   fireEvent,
   render,
@@ -450,6 +450,71 @@ it("shows the checkout preview returned by the server without placing an order",
   expect(liveRequest).toHaveBeenCalledWith("/api/checkout/preview");
 });
 
+it("switches Me to Studio on confirmed access and returns to the application when access is revoked", async () => {
+  let approved = false;
+  let onAppState: ((state: AppStateStatus) => void) | undefined;
+  const remove = jest.fn();
+  const listener = jest
+    .spyOn(AppState, "addEventListener")
+    .mockImplementation((_event, callback) => {
+      onAppState = callback;
+      return { remove };
+    });
+  jest.mocked(liveAuth!.getSession).mockResolvedValueOnce({
+    data: {
+      user: { name: "Fixture applicant", email: "customer@example.test" },
+    },
+    error: null,
+  } as never);
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/studio/access") {
+      if (approved) return { retailer_id: "fixture", catalogue: true } as never;
+      throw new ApiFailure({ status: 403, code: "retailer_approval_required" });
+    }
+    return [] as never;
+  });
+
+  try {
+    const view = await render(
+      <LiveCustomerGate>
+        <LiveProfile />
+      </LiveCustomerGate>,
+    );
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Retailer Application" }),
+    );
+    expect(router.push).toHaveBeenLastCalledWith("/pilot-retailer");
+    expect(
+      screen.queryByRole("button", { name: "Retailer Studio" }),
+    ).toBeNull();
+
+    approved = true;
+    await act(async () => onAppState!("active"));
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Retailer Studio" }),
+    );
+    expect(router.push).toHaveBeenLastCalledWith("/pilot-studio");
+    expect(
+      screen.queryByRole("button", { name: "Retailer Application" }),
+    ).toBeNull();
+
+    approved = false;
+    await act(async () => onAppState!("active"));
+    expect(
+      await screen.findByRole("button", { name: "Retailer Application" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Retailer Studio" }),
+    ).toBeNull();
+    await view.unmount();
+    expect(remove).toHaveBeenCalled();
+  } finally {
+    listener.mockRestore();
+  }
+});
+
 it("saves a retailer draft, submits the known revision, and shows review status", async () => {
   const draft = {
     id: "application",
@@ -482,10 +547,13 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     "Fixture applicant",
   );
   await fireEvent.press(
-    screen.getByRole("button", { name: "I am 18 or older" }),
+    screen.getByRole("checkbox", { name: "I am 18 or older", checked: false }),
   );
   await fireEvent.press(
-    screen.getByRole("button", { name: "I agree to private staff review" }),
+    screen.getByRole("checkbox", {
+      name: "I agree to private staff review",
+      checked: false,
+    }),
   );
   await fireEvent.press(
     screen.getByRole("button", { name: "Save application" }),
@@ -495,7 +563,7 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     screen.getByRole("button", { name: "Submit for review" }),
   );
   expect(await screen.findByText("Awaiting review")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Open Studio" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retailer Studio" })).toBeNull();
   expect(liveRequest).toHaveBeenCalledWith(
     "/api/retailer/application/submit",
     "POST",
