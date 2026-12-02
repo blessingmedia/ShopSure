@@ -99,6 +99,7 @@ test(
       "pilot-retailer-queue",
       "pilot-catalogue",
       "pilot-product-details",
+      "pilot-product-review",
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
@@ -163,6 +164,7 @@ test(
       PILOT_RETAILER_ENABLED: "true",
       PILOT_CATALOGUE_ENABLED: "true",
       PILOT_CATALOGUE_DETAILS_ENABLED: "true",
+      PILOT_CATALOGUE_REVIEW_ENABLED: "true",
       PILOT_CUSTOMER_STATE_ENABLED: "true",
     });
     let verificationCalls = 0;
@@ -227,7 +229,11 @@ test(
             image ?? (body === undefined ? undefined : JSON.stringify(body)),
         },
       );
-      assert.equal(response.status, status, `${method} ${path}`);
+      const expected = Array.isArray(status) ? status : [status];
+      assert.ok(
+        expected.includes(response.status),
+        `${method} ${path}: expected ${expected.join(" or ")}, received ${response.status}`,
+      );
       return response;
     }
     const json = async (path, options) => (await request(path, options)).json();
@@ -312,43 +318,46 @@ test(
       session: seller,
       status: 403,
     });
-    const application = await json(applicationPath, {
-      method: "PUT",
-      session: seller,
-      body: {
-        shop_name: "Fresh fixture seller",
-        legal_name: "Synthetic retailer",
-        adult: true,
-        consent: true,
-      },
-    });
-    const attached = await json(
-      `${applicationPath}/document/${application.revision}`,
-      {
+    async function applyForStudio(session, shopName) {
+      const application = await json(applicationPath, {
         method: "PUT",
-        session: seller,
-        image: await png("gray"),
-      },
+        session,
+        body: {
+          shop_name: shopName,
+          legal_name: "Synthetic retailer",
+          adult: true,
+          consent: true,
+        },
+      });
+      const attached = await json(
+        `${applicationPath}/document/${application.revision}`,
+        { method: "PUT", session, image: await png("gray") },
+      );
+      const submitted = await json(`${applicationPath}/submit`, {
+        method: "POST",
+        session,
+        body: { revision: attached.revision },
+      });
+      const reviewPath = `/api/admin/retailer-applications/${submitted.id}`;
+      const reviewed = await request(`${reviewPath}/document`, {
+        session: staff,
+      });
+      assert.equal(reviewed.headers.get("content-type"), "image/webp");
+      const approved = await json(`${reviewPath}/decision`, {
+        method: "POST",
+        session: staff,
+        body: {
+          status: "approved",
+          revision: submitted.revision,
+          pickup_site_id: centre.id,
+        },
+      });
+      return { submitted, approved };
+    }
+    const { submitted, approved } = await applyForStudio(
+      seller,
+      "Fresh fixture seller",
     );
-    const submitted = await json(`${applicationPath}/submit`, {
-      method: "POST",
-      session: seller,
-      body: { revision: attached.revision },
-    });
-    const reviewPath = `/api/admin/retailer-applications/${submitted.id}`;
-    const reviewed = await request(`${reviewPath}/document`, {
-      session: staff,
-    });
-    assert.equal(reviewed.headers.get("content-type"), "image/webp");
-    const approved = await json(`${reviewPath}/decision`, {
-      method: "POST",
-      session: staff,
-      body: {
-        status: "approved",
-        revision: submitted.revision,
-        pickup_site_id: centre.id,
-      },
-    });
     assert.equal(approved.status, "approved");
     assert.deepEqual(
       await json("/api/retailer/studio/access", { session: seller }),
@@ -424,6 +433,14 @@ test(
         body: { active },
         status,
       });
+    const listingsPath = "/api/admin/pilot-products";
+    const decision = (id, revision, action = "approve", options = {}) =>
+      request(`${listingsPath}/${id}/review`, {
+        method: "POST",
+        session: staff,
+        ...options,
+        body: { action, expected_revision: revision, ...options.body },
+      });
     async function createProduct(name, category) {
       const description = `Synthetic ${name} for the isolated catalogue.`;
       const draft = await json(studioPath, {
@@ -435,11 +452,18 @@ test(
           category,
           description,
           base_minor: 125,
-          variants: [{ size: null, stock: 2 }],
+          variants: [
+            {
+              size: category === "Shoes" ? "42" : null,
+              colour: "Navy",
+              stock: 2,
+            },
+          ],
         },
       });
       assert.equal(draft.active, false);
       await request(`${cataloguePath}/${draft.id}`, { status: 404 });
+      await publish(draft.id, true, seller, 409);
       for (const image of photos)
         await request(`${studioPath}/${draft.id}/photo`, {
           method: "PUT",
@@ -447,14 +471,187 @@ test(
           image,
           status: 201,
         });
-      const published = await publish(draft.id, true);
-      assert.equal(published.active, true);
-      assert.equal(new Set(published.photo_keys).size, 2);
       return { ...draft, category, description };
     }
+    async function submitProduct(id) {
+      const submission = await publish(id, true);
+      assert.equal(submission.active, false);
+      assert.equal(submission.review_state, "pending_review");
+      assert.match(submission.review_revision, /^[0-9a-f-]{36}$/i);
+      assert.equal(new Set(submission.photo_keys).size, 2);
+      return submission;
+    }
+    async function approveProduct(id, submission) {
+      const approved = await decision(id, submission.review_revision);
+      assert.equal((await approved.json()).active, true);
+    }
     const bag = await createProduct("Market tote", "Bags");
+
+    await t.test(
+      "only staff can approve or inspect submitted photos",
+      async () => {
+        const otherSeller = await enroll("other-seller");
+        await applyForStudio(otherSeller, "Other fixture seller");
+        await publish(bag.id, true, buyer, 403);
+        await publish(bag.id, true, otherSeller, 404);
+        await request(`${listingsPath}/${bag.id}/review`, {
+          session: staff,
+          status: 404,
+        });
+        const submission = await submitProduct(bag.id);
+        await request(`${cataloguePath}/${bag.id}`, { status: 404 });
+        assert.deepEqual(await json(`${cataloguePath}?query=market`), []);
+        await request("/api/cart", {
+          method: "PUT",
+          session: buyer,
+          body: { variantId: bag.variants[0].id, quantity: 1 },
+          headers: { "x-shopsure-cart-quantity": "0" },
+          status: 409,
+        });
+        const [key] = submission.photo_keys;
+        const staffPhoto = `${listingsPath}/${bag.id}/photo/${key}`;
+        await request(`/media/${key}/main`, { status: 404 });
+        await request(staffPhoto, { status: 401 });
+        await request(staffPhoto, { session: buyer, status: 403 });
+        await request(`${studioPath}/${bag.id}/photo/${key}`, {
+          session: otherSeller,
+          status: 404,
+        });
+        for (const photoKey of submission.photo_keys) {
+          const photo = await request(
+            `${listingsPath}/${bag.id}/photo/${photoKey}`,
+            { session: staff },
+          );
+          assert.equal(photo.headers.get("content-type"), "image/webp");
+          assert.match(photo.headers.get("cache-control"), /no-store/);
+          assert.ok((await photo.arrayBuffer()).byteLength > 0);
+        }
+        const details = await json(`${listingsPath}/${bag.id}/review`, {
+          session: staff,
+        });
+        assert.equal(details.review_revision, submission.review_revision);
+        assert.equal(details.description, bag.description);
+        assert.deepEqual(details.photo_keys, submission.photo_keys);
+        await decision(bag.id, submission.review_revision, "approve", {
+          session: buyer,
+          status: 403,
+        });
+        const concurrent = await Promise.all([
+          decision(bag.id, submission.review_revision, "approve", {
+            status: [200, 409],
+          }),
+          decision(bag.id, submission.review_revision, "approve", {
+            status: [200, 409],
+          }),
+        ]);
+        assert.deepEqual(
+          concurrent.map(({ status }) => status).sort(),
+          [200, 409],
+        );
+        assert.equal((await json(`${cataloguePath}/${bag.id}`)).id, bag.id);
+        await request(`/media/${key}/main`);
+        const stockPath = `${studioPath}/${bag.id}/variants/${bag.variants[0].id}`;
+        const changedStock = await json(stockPath, {
+          method: "PUT",
+          session: seller,
+          body: { stock: 3, expected_stock: 2 },
+        });
+        assert.equal(changedStock.stock, 3);
+        const rows = await json(studioPath, { session: seller });
+        assert.equal(rows.find(({ id }) => id === bag.id).active, true);
+        const { rows: events } = await owner.query(
+          "select action, actor_id from shopsure.audit where subject_id=$1 and action in ('pilot_product_submitted','pilot_product_approved') order by id",
+          [bag.id],
+        );
+        assert.deepEqual(events, [
+          { action: "pilot_product_submitted", actor_id: seller.id },
+          { action: "pilot_product_approved", actor_id: staff.id },
+        ]);
+      },
+    );
+
     const secondBag = await createProduct("Market satchel", "Bags");
+    await t.test(
+      "corrected listings require a new staff decision",
+      async () => {
+        const submitted = await submitProduct(secondBag.id);
+        await decision(
+          secondBag.id,
+          submitted.review_revision,
+          "request_changes",
+          {
+            status: 400,
+          },
+        );
+        await decision(
+          secondBag.id,
+          submitted.review_revision,
+          "request_changes",
+          {
+            body: { reason: "Describe the closure." },
+          },
+        );
+        await decision(secondBag.id, submitted.review_revision, "approve", {
+          status: 409,
+        });
+        const listings = await json(studioPath, { session: seller });
+        const listing = listings.find(({ id }) => id === secondBag.id);
+        await json(`${studioPath}/${listing.id}/details`, {
+          method: "PUT",
+          session: seller,
+          body: {
+            name: listing.name,
+            category: listing.category,
+            description: `${listing.description} Includes a zip closure.`,
+            base_minor: listing.base_minor,
+            expected_revision: listing.details_revision,
+          },
+        });
+        const revised = await submitProduct(secondBag.id);
+        assert.notEqual(revised.review_revision, submitted.review_revision);
+        await decision(secondBag.id, submitted.review_revision, "approve", {
+          status: 409,
+        });
+        await request(`${cataloguePath}/${secondBag.id}`, { status: 404 });
+        await approveProduct(secondBag.id, revised);
+        assert.match(
+          (await json(`${cataloguePath}/${secondBag.id}`)).description,
+          /zip closure/,
+        );
+
+        assert.equal((await publish(secondBag.id, false)).active, false);
+        const [oldCover] = revised.photo_keys;
+        const replacement = await json(
+          `${studioPath}/${secondBag.id}/photo/${oldCover}`,
+          { method: "PUT", session: seller, image: await png("brown") },
+        );
+        const updatedGallery = await submitProduct(secondBag.id);
+        assert.deepEqual(updatedGallery.photo_keys, replacement.photo_keys);
+        await decision(secondBag.id, revised.review_revision, "approve", {
+          status: 409,
+        });
+        await request(`/media/${updatedGallery.photo_keys[0]}/main`, {
+          status: 404,
+        });
+        await approveProduct(secondBag.id, updatedGallery);
+        assert.equal(
+          (await json(`${cataloguePath}/${secondBag.id}`)).image_key,
+          updatedGallery.photo_keys[0],
+        );
+
+        const { rows: events } = await owner.query(
+          "select action from shopsure.audit where subject_id=$1 and action in ('pilot_product_changes_requested','pilot_product_unpublished') order by id",
+          [secondBag.id],
+        );
+        assert.deepEqual(events, [
+          { action: "pilot_product_changes_requested" },
+          { action: "pilot_product_unpublished" },
+        ]);
+      },
+    );
+
     const shoe = await createProduct("Market trainer", "Shoes");
+    await approveProduct(shoe.id, await submitProduct(shoe.id));
     const names = (rows) => rows.map(({ name }) => name);
     const itemIds = (rows) => rows.map(({ id }) => id);
     const browse = (query) =>
@@ -835,6 +1032,36 @@ test(
         assert.deepEqual((await stockCounts()).rows, [
           { products: 3, variants: 3, orders: 0, demo_orders: 0 },
         ]);
+      },
+    );
+
+    await t.test(
+      "a rejected listing remains private and auditable",
+      async () => {
+        const listing = await createProduct(
+          "Rejected test listing",
+          "Accessories",
+        );
+        const pending = await submitProduct(listing.id);
+        const rejection = await decision(
+          listing.id,
+          pending.review_revision,
+          "reject",
+          {
+            body: { reason: "Inventory description could not be verified." },
+          },
+        );
+        assert.equal((await rejection.json()).active, false);
+        await decision(listing.id, pending.review_revision, "approve", {
+          status: 409,
+        });
+        await request(`${cataloguePath}/${listing.id}`, { status: 404 });
+        await request(`/media/${pending.photo_keys[0]}/main`, { status: 404 });
+        const { rows } = await owner.query(
+          "select actor_id from shopsure.audit where subject_id=$1 and action='pilot_product_rejected'",
+          [listing.id],
+        );
+        assert.deepEqual(rows, [{ actor_id: staff.id }]);
       },
     );
 

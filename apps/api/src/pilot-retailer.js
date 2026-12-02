@@ -75,7 +75,7 @@ function onboarding(pool, actor, run) {
 
 export function registerPilotRetailer(
   app,
-  { pool, identity, json, validated, invalidate },
+  { pool, identity, json, validated, invalidate, catalogueReview = false },
 ) {
   const applicant = (c) => identity(c, ["customer"]);
   const reviewer = (c) => identity(c, ["admin", "superadmin"]);
@@ -309,6 +309,22 @@ export function registerPilotRetailer(
         [record.retailer_id, suspend],
       );
       if (suspend) {
+        if (catalogueReview) {
+          const { rows } = await db.query(
+            `update shopsure.products set active=false, pilot_review_state='withdrawn',
+             pilot_review_revision=null,pilot_review_reason=null where retailer_id=$1
+             and pilot_catalogue and (active or pilot_review_state='pending_review') returning id`,
+            [record.retailer_id],
+          );
+          for (const product of rows) {
+            await audit(
+              db,
+              actor.userId,
+              "pilot_product_unpublished",
+              product.id,
+            );
+          }
+        }
         await db.query(
           "update shopsure.products set active=false where retailer_id=$1 and active",
           [record.retailer_id],

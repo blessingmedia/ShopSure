@@ -45,6 +45,7 @@ const schema = z.object({
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_CATALOGUE_REVIEW_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CUSTOMER_STATE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STAFF_INVITATIONS_ENABLED: z.enum(["true", "false"]).default("false"),
   PAYNOW_INTEGRATION_ID: z.string().regex(/^\d+$/).optional(),

@@ -55,6 +55,9 @@ export function createAuth(
     ...(staff
       ? {
           basePath: staffAuthBasePath,
+          ...(internalRelease(config) && {
+            session: { expiresIn: 8 * 60 * 60, disableSessionRefresh: true },
+          }),
           plugins: [
             captcha({
               provider: "cloudflare-turnstile",
@@ -136,14 +139,43 @@ export class HttpError extends Error {
   }
 }
 
+export function isStaffRole(role) {
+  return Object.hasOwn(staffWorkspace, role);
+}
+
+export async function checkStaffSession(database, session, role, touch = true) {
+  const command = touch
+    ? `update shopsure_auth.session s
+       set "updatedAt" = greatest(s."updatedAt", clock_timestamp())`
+    : "select 1 from shopsure_auth.session s";
+  const { rowCount } = await database.query(
+    `${command}
+     where s.id=$1 and s."userId"=$2 and s."expiresAt">clock_timestamp()
+       and s."createdAt">clock_timestamp()-interval '8 hours'
+       and s."updatedAt">clock_timestamp()-make_interval(mins => $4::int)
+       and exists (select 1 from shopsure.memberships m where m.user_id=$2 and m.role=$3)`,
+    [
+      session.session.id,
+      session.user.id,
+      role,
+      role === "superadmin" ? 15 : 30,
+    ],
+  );
+  if (!rowCount) throw new HttpError(401, "authentication_required");
+}
+
 export async function requireIdentity(
   auth,
   database,
   headers,
   allowed,
   explicit = false,
+  staffTimeouts = false,
 ) {
-  const session = await auth.api.getSession({ headers });
+  const session = await auth.api.getSession({
+    headers,
+    ...(staffTimeouts && { query: { disableRefresh: true } }),
+  });
   if (!session) throw new HttpError(401, "authentication_required");
   const { role, retailer_id, pickup_site_id } = await membership(
     database,
@@ -151,6 +183,11 @@ export async function requireIdentity(
     explicit,
   );
   if (!allowed.includes(role)) throw new HttpError(403, "access_denied");
+  if (staffTimeouts) {
+    if (isStaffRole(role)) await checkStaffSession(database, session, role);
+    else if (!(await auth.api.getSession({ headers })))
+      throw new HttpError(401, "authentication_required");
+  }
   return {
     userId: session.user.id,
     role,

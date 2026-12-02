@@ -34,8 +34,10 @@ import {
   listDemoOrders,
 } from "./demo-orders.js";
 import {
+  checkStaffSession,
   createAuth,
   HttpError,
+  isStaffRole,
   membership,
   requireIdentity,
   staffAuthBasePath,
@@ -235,7 +237,14 @@ export function createApp({
     return headers;
   }
   const identity = (c, allowed) =>
-    requireIdentity(auth, pool, authHeaders(c), allowed, explicitMembership);
+    requireIdentity(
+      auth,
+      pool,
+      authHeaders(c),
+      allowed,
+      explicitMembership,
+      internal,
+    );
   const paymentSandbox =
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
@@ -254,6 +263,11 @@ export function createApp({
     pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
   const studioDetails =
     pilotCatalogue && config.PILOT_CATALOGUE_DETAILS_ENABLED === "true";
+  const catalogueReview =
+    pilotCatalogue &&
+    (internal ||
+      (config.NODE_ENV === "test" &&
+        config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
   const customerNotifications = customerState && pilotCheckout && pilotRetailer;
   const sandbox = () => {
@@ -334,6 +348,10 @@ export function createApp({
     try {
       await pool.query("select poll_url from shopsure.orders limit 0");
       await pool.query("select id from shopsure_auth.session limit 0");
+      if (catalogueReview)
+        await pool.query(
+          "select pilot_review_state from shopsure.products limit 0",
+        );
       if (staffInvitations)
         await pool.query("select id from shopsure.staff_invitations limit 0");
       if (internal && config.AUTH_ALLOW_SIGNUP === "true")
@@ -392,6 +410,7 @@ export function createApp({
       headers,
       Object.keys(staffWorkspace),
       explicitMembership,
+      internal,
     );
     const destination = staffWorkspace[actor.role];
     if (
@@ -522,6 +541,30 @@ export function createApp({
         allowed.push(...providers.map((provider) => `callback/${provider}`));
     }
     if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
+    if (internal && endpoint === "get-session") {
+      const headers = authHeaders(c);
+      const current = await auth.api.getSession({
+        headers,
+        query: { disableRefresh: true },
+      });
+      if (current) {
+        const { role } = await membership(pool, current.user.id, true);
+        if (isStaffRole(role)) {
+          try {
+            await checkStaffSession(pool, current, role, false);
+          } catch (error) {
+            if (error instanceof HttpError && error.status === 401)
+              return c.json(null);
+            throw error;
+          }
+          return auth.api.getSession({
+            headers,
+            query: { disableRefresh: true },
+            asResponse: true,
+          });
+        }
+      }
+    }
     if (internal && endpoint === "sign-in/email") {
       const body = await c.req.raw
         .clone()
@@ -642,6 +685,7 @@ export function createApp({
       headers,
       ["customer"],
       explicitMembership,
+      internal,
     );
     const { name } = await json(c, displayNameInput);
     await auth.api.updateUser({ headers, body: { name } });
@@ -654,6 +698,7 @@ export function createApp({
       json,
       validated,
       invalidate: search.invalidate,
+      catalogueReview,
     });
     app.get("/api/retailer/studio/access", async (c) => {
       const actor = await identity(c, ["customer", "retailer"]);
@@ -666,6 +711,7 @@ export function createApp({
   if (pilotCatalogue) {
     registerPilotCatalogue(app, {
       studioDetails,
+      catalogueReview,
       pool,
       identity,
       json,
@@ -677,7 +723,10 @@ export function createApp({
   async function staffAccount(c) {
     const workspace = staffOrigin(c);
     const headers = authHeaders(c);
-    const current = await auth.api.getSession({ headers });
+    const current = await auth.api.getSession({
+      headers,
+      ...(internal && { query: { disableRefresh: true } }),
+    });
     if (!current) throw new HttpError(401, "authentication_required");
     const { role } = await membership(
       pool,
@@ -686,6 +735,7 @@ export function createApp({
     );
     if (staffWorkspace[role] !== workspace)
       throw new HttpError(403, "access_denied");
+    if (internal) await checkStaffSession(pool, current, role);
     return { current, role, headers };
   }
 
@@ -704,13 +754,15 @@ export function createApp({
   app.post("/api/staff/account", async (c) => {
     const { headers } = await staffAccount(c);
     const { name } = await json(c, displayNameInput);
-    await auth.api.updateUser({ headers, body: { name } });
+    const workspaceAuth = internal ? staffAuth : auth;
+    await workspaceAuth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
   });
   app.post("/api/staff/account/sign-out-others", async (c) => {
     const { headers } = await staffAccount(c);
     await json(c, emptyObject);
-    await auth.api.revokeOtherSessions({ headers });
+    const workspaceAuth = internal ? staffAuth : auth;
+    await workspaceAuth.api.revokeOtherSessions({ headers });
     return c.json({ ok: true });
   });
 
@@ -1304,7 +1356,8 @@ export function createApp({
     const { minor } = await json(c, markup);
     await transaction(pool, async (db) => {
       const { rowCount } = await db.query(
-        "update shopsure.products set markup_minor=$2 where id=$1",
+        `update shopsure.products set markup_minor=$2 where id=$1
+         ${catalogueReview ? "and not pilot_catalogue" : ""}`,
         [id, minor],
       );
       if (!rowCount) throw new HttpError(404, "product_not_found");
@@ -1319,7 +1372,8 @@ export function createApp({
     if (c.req.header("x-shopsure-request") !== "1")
       throw new HttpError(415, "unsupported_image");
     const product = await pool.query(
-      "select 1 from shopsure.products where id=$1",
+      `select 1 from shopsure.products where id=$1
+       ${catalogueReview ? "and not pilot_catalogue" : ""}`,
       [id],
     );
     if (!product.rowCount) throw new HttpError(404, "product_not_found");
