@@ -177,7 +177,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
       {quote&&!receipt&&!unknown&&<Button title="Edit details" variant="outline" disabled={pending} onPress={()=>{setQuote(undefined);setError("");}}/>}
     </>}>
     <CheckoutProgress step={receipt?3:quote?2:1}/>
-    {receipt&&<Card><Heading>Order confirmed</Heading><Label>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}
+    {receipt&&<Card><Label strong>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}
     {review?<>
       {!receipt&&<Heading>Review your order</Heading>}
       {!receipt&&reconfirm&&<Notice tone="warning" message={previousTotal&&previousTotal.currency===review.currency&&previousTotal.minor!==review.total_minor?"Your total has changed from "+recordedMoney(previousTotal.minor,previousTotal.currency)+". Review the new total before confirming.":"Your quote has been refreshed. Please review and confirm again."}/>}
