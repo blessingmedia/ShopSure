@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
-import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { router, useLocalSearchParams } from "expo-router";
 import { categories, lookIds } from "@shopsure/core/data/catalog.js";
 import { filterCatalog } from "@shopsure/core/domain/discovery.js";
@@ -429,79 +428,18 @@ export function Browse({ mode = "home" }: { mode?: string }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Browse ${c.label}`}
                 onPress={() => more(c.id)}
-                style={{ borderRadius: 12, overflow: "hidden" }}
+                style={({pressed})=>({borderRadius:12,overflow:"hidden",borderWidth:1,borderColor:t.border,backgroundColor:t.card,opacity:pressed?0.8:1})}
               >
                 <Photo
                   name={categoryPhotography[c.id]}
                   label={`${c.label} collection`}
-                  aspectRatio={0.8}
+                  aspectRatio={1}
                   fit="cover"
                 />
-                <Svg
-                  pointerEvents="none"
-                  width="100%"
-                  height="100%"
-                  style={{ position: "absolute" }}
-                >
-                  <Defs>
-                    <LinearGradient
-                      id="categoryShade"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <Stop
-                        offset="35%"
-                        stopColor={t.photoShade}
-                        stopOpacity={0}
-                      />
-                      <Stop
-                        offset="100%"
-                        stopColor={t.photoShade}
-                        stopOpacity={0.8}
-                      />
-                    </LinearGradient>
-                  </Defs>
-                  <Rect width="100%" height="100%" fill="url(#categoryShade)" />
-                </Svg>
-                <View
-                  style={{
-                    position: "absolute",
-                    bottom: 16,
-                    left: 14,
-                    right: 14,
-                    gap: 6,
-                  }}
-                >
-                  <Ionicons
-                    name={categoryIcons[c.id]}
-                    size={20}
-                    color={t.onPhoto}
-                  />
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: "Inter-Bold",
-                        fontSize: 16,
-                        color: t.onPhoto,
-                      }}
-                    >
-                      {c.label}
-                    </Text>
-                    <Ionicons
-                      name="arrow-forward"
-                      size={20}
-                      color={t.onPhoto}
-                    />
-                  </View>
+                <View style={{backgroundColor:t.card,paddingHorizontal:10,paddingVertical:11,minHeight:48,flexDirection:"row",alignItems:"center",gap:7}}>
+                  <Ionicons name={categoryIcons[c.id]} size={18} color={t.primary}/>
+                  <Text style={{flex:1,fontFamily:"Inter-SemiBold",fontSize:14,color:t.foreground}}>{c.label}</Text>
+                  <Ionicons name="arrow-forward" size={16} color={t.primary}/>
                 </View>
               </Pressable>
             </View>
