@@ -50,10 +50,10 @@ export function CustomerAccount() {
             {!!error && <Notice message={error} retry={() => void save()} />}
             <Button
               title={busy ? "Saving…" : "Save details"}
-              disabled={busy}
+              pending={busy}
               onPress={() => void save()}
             />
-            {saved && <Label>Account details saved on this phone.</Label>}
+            {saved && <Notice tone="success" message="Account details saved on this phone." />}
           </>
         ) : (
           <Label>
@@ -129,7 +129,7 @@ export function CustomerHelp() {
             onPress={() => void send()}
           />
           {!!reference && (
-            <Label>Recorded locally: {reference}. No message was sent.</Label>
+            <Notice tone="success" message={`Recorded locally: ${reference}. No message was sent.`} />
           )}
         </Card>
       ) : (

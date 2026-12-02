@@ -31,6 +31,8 @@ for(const theme of ["light","dark"]){
    await page.getByRole("button",{name:/^Emerald Tailored Blazer, /}).first().click();
    await button("S").click();
    await button("Add to Bag").click();
+   await expect(page.getByRole("status").filter({hasText:"Added to your bag"})).toBeVisible();
+   await expect(button("View Bag")).toBeVisible();
    await button("Open bag").click();
    await expect(button("Continue to checkout")).toBeEnabled();
    await snap("03-guest-bag");

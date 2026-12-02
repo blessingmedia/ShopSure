@@ -269,7 +269,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
         />
       )}
       {((!term && !shop.catalogue.value && !shop.catalogue.error) ||
-        (term && !search)) && <Skeleton />}
+        (term && !search)) && <Skeleton shape="grid" label="Loading styles" />}
     </Screen>
   );
 }
@@ -397,7 +397,7 @@ export function LiveProductDetail() {
           retry={() => setAttempt((count) => count + 1)}
         />
       )}
-      {!product && !read && <Skeleton />}
+      {!product && !read && <Skeleton shape="detail" label="Loading product details" />}
       {!product && read && !read.error && (
         <Empty
           title="Product unavailable"
@@ -485,7 +485,7 @@ function SignedInBag() {
       {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||invalid} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
     </>:undefined}>
     <BagNotice showStatus={false}/>
-    {!lines&&!hasError&&<Skeleton/>}
+    {!lines&&!hasError&&<Skeleton label="Loading your bag"/>}
     {lines?.length===0&&<EmptyBag live/>}
     {!!lines?.length&&<>
       <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
@@ -527,7 +527,7 @@ export function LiveCheckout() {
 
   return (
     <Screen title="Checkout" density="compact">
-      {pending && <Skeleton />}
+      {pending && <Skeleton shape="form" label="Loading checkout" />}
       {!pending && !!checkout.error && (
         <Notice
           message={checkout.error}
@@ -576,7 +576,6 @@ export function LiveProfile() {
 export function LiveAccount(){return <SignedInProfile accountOnly/>;}
 function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
   const shop = useLiveShop()!;
-  const tokens = useTokens();
   const { profile } = shop;
   const [draft, setDraft] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -631,7 +630,7 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
       {!!profile.error && (
         <Notice message={profile.error} retry={() => void profile.refresh()} />
       )}
-      {!profile.value && !profile.error && <Skeleton />}
+      {!profile.value && !profile.error && <Skeleton shape="form" label="Loading your account" />}
       {profile.value && (
         <>
           <AccountHero name={profile.value.name} email={profile.value.email} onEdit={!accountOnly?()=>router.push("/account"):undefined}/>
@@ -686,14 +685,7 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
               retryLabel="Refresh account"
             />
           )}
-          {!!message && (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{ color: tokens.foreground }}
-            >
-              {message}
-            </Text>
-          )}
+          {!!message && <Notice tone="success" message={message} />}
         </>
       )}
       {!accountOnly&&<>
@@ -728,7 +720,7 @@ export function LiveOrders() {
           retry={() => void shop.orders.refresh()}
         />
       )}
-      {!shop.orders.value && !shop.orders.error && <Skeleton />}
+      {!shop.orders.value && !shop.orders.error && <Skeleton label="Loading your orders" />}
       {orderGroupTitle(group)&&<Row><Label strong>{orderGroupTitle(group)}</Label><Button title="All orders" variant="outline" onPress={()=>router.replace("/orders")}/></Row>}
       {orders?.length===0&&!shop.orders.error&&<ShoppingEmpty kind="orders" title={orderGroupTitle(group)?"No orders in this stage":"Your first order awaits"} description="Track your orders and collection details here." action={orderGroupTitle(group)?"View all orders":"Discover styles"} onPress={()=>router.navigate(orderGroupTitle(group)?"/orders":"/(tabs)")} secondary={orderGroupTitle(group)?undefined:{title:"View my bag",onPress:()=>router.push("/(tabs)/bag")}}/>}
       {orders?.map((order) => (
@@ -848,7 +840,7 @@ function OrderDetail({ id }: { id: string }) {
   return (
     <Screen title={order ? "Order " + order.id.slice(0, 8) : "Order details"}>
       {!!orderError && <Notice message={orderError} retry={refreshOrder} />}
-      {loadingOrder && !order && <Skeleton />}
+      {loadingOrder && !order && <Skeleton label="Loading order details" />}
       {!loadingOrder && !orderError && !order && (
         <Empty
           title="Order unavailable"

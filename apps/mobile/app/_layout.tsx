@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Stack } from "expo-router";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { View, AccessibilityInfo, Alert, Platform } from "react-native";
+import { View, Alert, Platform } from "react-native";
 import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
 import { DemoProvider, repository } from "../src/state";
@@ -13,6 +13,7 @@ import { LiveCustomerGate } from "../src/live-shop";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { useOptionalDemo } from "../src/state";
 import { demoToolsEnabled, offlinePreview } from "../src/demo-preview";
+import { useReducedMotion } from "../src/motion";
 const demoRoutes = [
 
   "collect",
@@ -51,21 +52,13 @@ function Routes({
       );
   };
   useEffect(loadFonts, []);
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
-    const sub = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduced,
-    );
-    return () => sub.remove();
-  }, []);
+  const reduced = useReducedMotion();
   const demo = useOptionalDemo();
   const { state, error, reload } = demo ?? {};
   const t = useTokens();
   if ((!live && !state) || !fontsReady)
     return (
-      <View style={{ flex: 1, backgroundColor: t.background, paddingTop: 60 }}>
+      <SafeAreaView style={{ flex: 1, gap: 16, padding: 20, backgroundColor: t.background }}>
         {error || fontError ? (
           <>
             <Notice
@@ -102,9 +95,9 @@ function Routes({
             )}
           </>
         ) : (
-          <Skeleton />
+          <Skeleton shape="grid" label="Preparing ShopSure" />
         )}
-      </View>
+      </SafeAreaView>
     );
   return (
     <>

@@ -157,7 +157,7 @@ export function CollectEmployeePanel({
               }
             />
           )}
-          {notice && <Label>{notice}</Label>}
+          {!!notice && <Notice tone="success" message={notice} />}
           <View style={{ alignItems: "flex-start" }}>
             <Button
               title="Save personal profile"

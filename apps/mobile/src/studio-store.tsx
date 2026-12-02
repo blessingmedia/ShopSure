@@ -266,6 +266,8 @@ function ScrollCollections({
       ) : (
         <Empty
           title="Create your first collection"
+          icon="layers-outline"
+          description="Group related listings to help shoppers browse your store."
           action="Create collection"
           onPress={() => router.push("/studio-collection")}
         />
@@ -453,11 +455,7 @@ export function StoreSettings() {
           }
         />
       )}
-      {!!notice && (
-        <View accessibilityLiveRegion="polite">
-          <Label strong>{notice}</Label>
-        </View>
-      )}
+      {!!notice && <Notice tone="success" message={notice} />}
       {section === "details" && (
         <>
           <Field
@@ -812,11 +810,7 @@ export function StudioCollectionEditor() {
         shoppers.
       </Label>
       {!!error && <Notice message={error} retry={() => void save()} />}
-      {!!notice && (
-        <View accessibilityLiveRegion="polite">
-          <Label strong>{notice}</Label>
-        </View>
-      )}
+      {!!notice && <Notice tone="success" message={notice} />}
       {!products.length && (
         <Empty
           title="Add products first"

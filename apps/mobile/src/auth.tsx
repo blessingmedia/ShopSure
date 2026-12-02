@@ -148,7 +148,7 @@ export function Auth() {
         <Label meta>Your style. Closer to home.</Label>
       </View>
       {mode !== "reset" && <AuthSocialOptions />}
-      {!!notice && <Label>{notice}</Label>}
+      {!!notice && <Notice tone="info" message={notice} />}
       <View style={{ gap: 10 }}>
         {mode === "reset" && <Label meta>Recovery is not connected for on-device accounts. No email or SMS will be sent.</Label>}
         {mode === "signup" && (

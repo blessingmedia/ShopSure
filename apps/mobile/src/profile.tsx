@@ -125,7 +125,7 @@ export function Profile() {
           />
         </Card>
       )}
-      {demoToolsEnabled && (
+      {offlinePreview && (
         <ProfileRow
           title="Demo workspaces"
           icon="swap-horizontal-outline"
@@ -234,7 +234,16 @@ export function Workspace() {
     setBusy(true);
     setError("");
     try {
-      const url = workspaceUrl(process.env.EXPO_PUBLIC_WEB_URL, role, __DEV__);
+      const previewWorkspace = offlinePreview
+        ? role === "admin"
+          ? "https://shopsure-operator.pages.dev"
+          : "https://shopsure-control.pages.dev"
+        : undefined;
+      const url = workspaceUrl(
+        process.env.EXPO_PUBLIC_WEB_URL || previewWorkspace,
+        role,
+        __DEV__,
+      );
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6000);
       try {
@@ -279,15 +288,15 @@ export function Workspace() {
                 ? "Open Operations"
                 : "Open Control"
           }
-          disabled={busy}
+          pending={busy}
           onPress={() => void launch()}
         />
         <Label meta>Best experienced on desktop.</Label>
       </Card>
       <Label>
-        Browser authentication is separate. In a development web build, open
-        Account → Developer tools to choose an authorized web demo account.
-        Native sessions do not sign you into the browser.
+        {offlinePreview
+          ? "This workspace opens in your browser and requires a staff account."
+          : "The browser requires its own sign-in. In the development web app, use Developer tools to select a demo account."}
       </Label>
       {!!error && <Notice message={error} retry={() => void launch()} />}
     </Screen>
@@ -304,7 +313,13 @@ export function Notifications() {
     <Screen title="Notifications">
       {!!error && <Notice message={error} />}
       {!items.length ? (
-        <Empty title="You're all caught up" />
+        <Empty
+          title="You're all caught up"
+          icon="notifications-outline"
+          description="Order and collection updates will appear here."
+          action="View my orders"
+          onPress={() => router.push("/orders")}
+        />
       ) : (
         items.map((n: any) => (
           <Card key={n.id}>

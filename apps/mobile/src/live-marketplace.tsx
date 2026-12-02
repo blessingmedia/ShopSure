@@ -212,7 +212,9 @@ export function LiveMarketplace() {
           }
         />
       ) : null}
-      {(mode === "loading" || (mode === "shop" && !data)) && <Skeleton />}
+      {(mode === "loading" || (mode === "shop" && !data)) && (
+        <Skeleton shape="grid" label="Loading the marketplace" />
+      )}
       {mode === "sign-in" && (
         <Card>
           <Heading>Sign in</Heading>

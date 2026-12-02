@@ -180,23 +180,35 @@ function ProductDetail() {
         </View>
       }
       footer={
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ flex: 1 }}>
-            <Button
-              title={busy ? "Saving…" : edit ? "Update bag" : "Add to Bag"}
-              shape="pill"
-              icon="bag-handle-outline"
-              disabled={busy || Boolean(edit && added)}
-              onPress={() => void add()}
+        <>
+          {!!error && <Notice message={error} retry={retry.current} />}
+          {added && !edit && (
+            <Notice
+              tone="success"
+              message="Added to your bag"
+              retryLabel="View Bag"
+              retry={() => router.push("/(tabs)/bag")}
+            />
+          )}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                title={busy ? "Saving…" : edit ? "Update bag" : "Add to Bag"}
+                shape="pill"
+                icon="bag-handle-outline"
+                pending={busy}
+                disabled={Boolean(edit && added)}
+                onPress={() => void add()}
+              />
+            </View>
+            <IconAction
+              name={saved ? "heart" : "heart-outline"}
+              label={saved ? "Remove from wishlist" : "Save to wishlist"}
+              selected={saved}
+              onPress={wish}
             />
           </View>
-          <IconAction
-            name={saved ? "heart" : "heart-outline"}
-            label={saved ? "Remove from wishlist" : "Save to wishlist"}
-            selected={saved}
-            onPress={wish}
-          />
-        </View>
+        </>
       }
     >
       <DetailGallery key={p.id + "-" + galleryRevision} photos={photos} name={p.name} available={selected ? selected.stock > 0 && !selected.stockHold : available} onZoom={setZoom} />
@@ -428,36 +440,6 @@ function ProductDetail() {
             ? "This option is unavailable"
             : `${selected.stock} available in this variant`}
         </Label>
-      )}
-      {!!error && <Notice message={error} retry={retry.current} />}
-      {added && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View Bag"
-          onPress={() => router.push("/(tabs)/bag")}
-          style={{
-            minHeight: 44,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <Ionicons
-            name="checkmark-circle"
-            size={20}
-            color={t.primary}
-            accessible={false}
-          />
-          <Text
-            style={{
-              fontSize: 14,
-              fontFamily: "Inter-SemiBold",
-              color: t.primary,
-            }}
-          >
-            Added to your bag · View Bag →
-          </Text>
-        </Pressable>
       )}
       <ProductDescription key={p.id} text={description || (p.origin ? "Ships from " + p.origin + "." : "")} />
       {eligibleForPreview(p) && (

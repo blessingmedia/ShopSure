@@ -593,7 +593,7 @@ export function LiveCustomerGate({
 
   return (
     <Screen title="ShopSure" back={false}>
-      {phase === "loading" && <Skeleton />}
+      {phase === "loading" && <Skeleton shape="form" label="Checking your session" />}
       {!!error && (
         <Notice
           message={error}

@@ -168,7 +168,7 @@ function VisualSearch() {
       {busy && (
         <>
           <Label>Comparing colors and textures…</Label>
-          <Skeleton />
+          <Skeleton shape="grid" label="Finding matching styles" />
           <Button
             title="Cancel search"
             variant="secondary"

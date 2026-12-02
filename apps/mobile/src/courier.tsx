@@ -451,11 +451,7 @@ export function CourierWorkspace() {
               Describe the problem. It is saved locally for this assignment; no
               support message is sent.
             </Label>
-            {!!notice && (
-              <View accessibilityLiveRegion="polite">
-                <Label strong>{notice}</Label>
-              </View>
-            )}
+            {!!notice && <Notice tone="success" message={notice} />}
             <Field
               label="Describe the issue"
               value={reason}

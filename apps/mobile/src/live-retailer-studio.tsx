@@ -116,7 +116,7 @@ export function LiveRetailerStudio() {
           retryLabel="Refresh products"
         />
       )}
-      {(busy || (!products && !error)) && <Skeleton />}
+      {!products && !error && <Skeleton label="Loading Studio products" />}
       {products && !creating && !product && (
         <>
           {!products.length ? (
@@ -489,7 +489,7 @@ function PublishedPrice({ productId }: { productId: string }) {
   }, [productId, attempt]);
   return <View style={{ gap: 6 }}>
     <Label strong>Customer-facing price</Label>
-    {!result && <Skeleton />}
+    {!result && <Skeleton shape="form" label="Checking the customer-facing price" />}
     {result?.error && <Notice message="The published price could not be checked." retry={() => setAttempt(value => value + 1)} />}
     {result?.price !== undefined && <>
       <Label>{money(result.price)}</Label>

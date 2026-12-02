@@ -118,7 +118,7 @@ export function LivePilotStaffWorkspace({
       back={false}
     >
       {error && <Notice message={error} retry={() => void refresh()} />}
-      {loading && <Skeleton />}
+      {loading && !orders && <Skeleton label="Loading fulfilment orders" />}
       {!loading && !error && orders?.length === 0 && (
         <Empty
           title="No pilot orders in your queue"

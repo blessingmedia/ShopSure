@@ -418,11 +418,7 @@ export function Listing() {
           retry={step === 2 ? () => void save(lastTarget.current) : advance}
         />
       )}
-      {!!notice && (
-        <View accessibilityLiveRegion="polite">
-          <Label strong>{notice}</Label>
-        </View>
-      )}
+      {!!notice && <Notice tone="success" message={notice} />}
       {step === 0 && (
         <>
           <Field

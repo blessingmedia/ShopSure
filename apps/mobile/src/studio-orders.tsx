@@ -178,6 +178,8 @@ export function StudioOrders() {
       {!visible.length && (
         <Empty
           title={orders.length ? "No orders match" : "No orders yet"}
+          icon="receipt-outline"
+          description={orders.length ? "Clear your filters to see all orders." : "New customer orders will appear here."}
           action={orders.length ? "Clear order filters" : "Review products"}
           onPress={() =>
             orders.length

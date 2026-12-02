@@ -335,6 +335,8 @@ export function StudioProducts({
       {!results.length ? (
         <Empty
           title={products.length ? "No listings match" : "No listings yet"}
+          icon="pricetag-outline"
+          description={products.length ? "Clear your filters to see all listings." : "Add a product to start building your storefront."}
           action={
             products.length ? "Clear listing filters" : "Create a listing"
           }

@@ -199,11 +199,7 @@ export function CollectWorkspace() {
           }}
         />
       )}
-      {!!notice && (
-        <View accessibilityLiveRegion="polite">
-          <Label strong>{notice}</Label>
-        </View>
-      )}
+      {!!notice && <Notice tone="success" message={notice} />}
       {tab === "Profile" ? (
         <>
           <Heading>My profile</Heading>

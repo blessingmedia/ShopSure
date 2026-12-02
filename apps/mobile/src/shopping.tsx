@@ -110,7 +110,7 @@ export function Checkout() {
   return <Screen title="Checkout" density="compact" footer={lines.length?<>
     {review?<PriceRow label="Total" value={usdMoney(subtotal+quote.cents)} total/>:<PriceRow label="Subtotal" value={usdMoney(subtotal)}/>}
     {!!error&&<Notice message={error}/>}
-    <Button title={busy?"Confirming…":review?"Confirm order":"Review quote"} shape="pill" disabled={busy||!ready}
+    <Button title={busy?"Confirming…":review?"Confirm order":"Review quote"} shape="pill" pending={busy} disabled={!ready}
       onPress={()=>{if(review)void place();else{setError("");setReview(true);}}}/>
     {review&&<Button title="Edit details" variant="outline" disabled={busy} onPress={()=>{setReview(false);setError("");}}/>}
   </>:undefined}>

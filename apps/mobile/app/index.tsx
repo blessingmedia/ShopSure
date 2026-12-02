@@ -45,7 +45,7 @@ function Onboarding() {
           {!!error && <Notice message={error} />}
           <Button
             title="Start shopping"
-            disabled={busy}
+            pending={busy}
             onPress={() => void enter("/(tabs)")}
           />
           <Button

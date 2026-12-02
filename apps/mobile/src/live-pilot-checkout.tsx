@@ -17,7 +17,6 @@ import {
   Notice,
   Row,
   Screen,
-  Skeleton,
 } from "./ui";
 
 type Contact = { recipient: string; phone: string; email?: string };
@@ -173,7 +172,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
       {quote&&!receipt&&<Label meta>No payment will be taken for this order.</Label>}
       {!!error&&<Notice message={error}/>}
       <Button title={pending?(quote?"Confirming…":"Getting quote…"):action} accessibilityLabel={action} shape="pill"
-        disabled={pending||(!review&&(!canQuote||(quoteCurrency==="ZWG"&&!quoteAvailable)))}
+        pending={pending} disabled={!review&&(!canQuote||(quoteCurrency==="ZWG"&&!quoteAvailable))}
         onPress={()=>receipt?router.replace({pathname:"/order/[id]",params:{id:receipt.id}}):void submit()}/>
       {quote&&!receipt&&!unknown&&<Button title="Edit details" variant="outline" disabled={pending} onPress={()=>{setQuote(undefined);setError("");}}/>}
     </>}>
@@ -181,7 +180,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
     {receipt&&<Card><Heading>Order confirmed</Heading><Label>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}
     {review?<>
       {!receipt&&<Heading>Review your order</Heading>}
-      {!receipt&&reconfirm&&<Notice message={previousTotal&&previousTotal.currency===review.currency&&previousTotal.minor!==review.total_minor?"Your total has changed from "+recordedMoney(previousTotal.minor,previousTotal.currency)+". Review the new total before confirming.":"Your quote has been refreshed. Please review and confirm again."}/>}
+      {!receipt&&reconfirm&&<Notice tone="warning" message={previousTotal&&previousTotal.currency===review.currency&&previousTotal.minor!==review.total_minor?"Your total has changed from "+recordedMoney(previousTotal.minor,previousTotal.currency)+". Review the new total before confirming.":"Your quote has been refreshed. Please review and confirm again."}/>}
       <Card spacing="compact">
         <Label strong>{review.recipient.method==="delivery"?"Delivery address":"Collection"}</Label>
         <Label strong>{review.recipient.recipient}</Label><Label>{review.recipient.phone}</Label>
@@ -231,6 +230,5 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
         <PriceRow label="Shipping" value="Calculated in quote"/>
       </Card>
     </>}
-    {pending&&<Skeleton/>}
   </Screen>;
 }

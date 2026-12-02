@@ -1,5 +1,8 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import {
+  ActivityIndicator,
+  Animated,
+  Easing,
   View,
   Text,
   Pressable,
@@ -12,6 +15,7 @@ import {
   FlatList,
   ListRenderItem,
   useColorScheme,
+  useWindowDimensions,
   TextInputProps,
 } from "react-native";
 import { Image } from "expo-image";
@@ -23,6 +27,7 @@ import { useOptionalDemo } from "./state";
 import { assets } from "./assets";
 import { usdMoney } from "./display-money";
 import { useDisplayCurrency } from "./display-currency";
+import { useReducedMotion } from "./motion";
 const light = {
   scheme: "light" as const,
   background: "#f7f6f2",
@@ -34,6 +39,9 @@ const light = {
   border: "#d7e0da",
   accent: "#e4efe8",
   info: "#2869ba",
+  infoSurface: "#eaf3ff",
+  success: "#0a704f",
+  successSurface: "#e4efe8",
   danger: "#9c332b",
   warning: "#9a5a09",
   warningSurface: "#fff1d6",
@@ -54,6 +62,9 @@ const dark = {
   border: "#39483e",
   accent: "#253d30",
   info: "#8bbaff",
+  infoSurface: "#203754",
+  success: "#73d2af",
+  successSurface: "#253d30",
   danger: "#ffaaa0",
   warning: "#f3c275",
   warningSurface: "#493619",
@@ -237,6 +248,7 @@ export function Button({
   selected,
   shape = "default",
   icon,
+  pending = false,
 }: {
   title: string;
   onPress: () => void;
@@ -246,6 +258,7 @@ export function Button({
   selected?: boolean;
   shape?: "default" | "pill";
   icon?: React.ComponentProps<typeof Ionicons>["name"];
+  pending?: boolean;
 }) {
   const t = useTokens();
   const foreground =
@@ -256,8 +269,8 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || title}
-      accessibilityState={{ disabled, selected }}
-      disabled={disabled}
+      accessibilityState={{ disabled: disabled || pending, busy: pending, selected }}
+      disabled={disabled || pending}
       onPress={onPress}
       style={({ pressed }) => [
         s.button,
@@ -271,7 +284,7 @@ export function Button({
                 : variant === "studio"
                   ? t.info
                   : t.primary,
-          opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+          opacity: disabled && !pending ? 0.45 : pressed ? 0.75 : 1,
           borderWidth: variant === "outline" ? 1 : 0,
           borderColor: t.border,
         },
@@ -285,7 +298,9 @@ export function Button({
           gap: 8,
         }}
       >
-        {icon && (
+        {pending ? (
+          <ActivityIndicator size="small" color={foreground} accessible={false} />
+        ) : icon && (
           <Ionicons
             name={icon}
             size={20}
@@ -299,6 +314,7 @@ export function Button({
             fontWeight: "600",
             fontFamily: "Inter-SemiBold",
             textAlign: "center",
+            flexShrink: 1,
             color: foreground,
           }}
         >
@@ -346,35 +362,66 @@ export function Notice({
   message,
   retry,
   retryLabel = "Retry",
+  tone = "error",
 }: {
   message: string;
   retry?: () => void;
   retryLabel?: string;
+  tone?: "error" | "success" | "info" | "warning";
 }) {
   const t = useTokens();
+  const appearance = {
+    error: { backgroundColor: t.dangerSurface, color: t.danger, icon: "alert-circle-outline" },
+    success: { backgroundColor: t.successSurface, color: t.success, icon: "checkmark-circle-outline" },
+    info: { backgroundColor: t.infoSurface, color: t.info, icon: "information-circle-outline" },
+    warning: { backgroundColor: t.warningSurface, color: t.warning, icon: "warning-outline" },
+  } as const;
+  const { backgroundColor, color, icon } = appearance[tone];
   return (
-    <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
-      <Text style={{ fontSize: 14, lineHeight: 21, color: t.danger }}>
-        {message}
-      </Text>
+    <View style={[s.notice, { backgroundColor }]}>
+      <View style={s.noticeBody}>
+        <Ionicons name={icon} size={20} color={color} accessible={false} />
+        <Text
+          accessibilityLiveRegion="polite"
+          role="status"
+          style={{ flex: 1, fontSize: 14, lineHeight: 21, color: t.foreground }}
+        >
+          {message}
+        </Text>
+      </View>
       {retry && (
-        <Button title={retryLabel} variant="secondary" onPress={retry} />
+        <View style={{ alignSelf: "flex-start" }}>
+          <Button title={retryLabel} variant="outline" onPress={retry} />
+        </View>
       )}
     </View>
   );
 }
 export function Empty({
   title,
+  description,
+  icon,
   action = "Browse styles",
   onPress = () => router.push("/(tabs)"),
 }: {
   title: string;
+  description?: string;
+  icon?: React.ComponentProps<typeof Ionicons>["name"];
   action?: string;
   onPress?: () => void;
 }) {
+  const t = useTokens();
   return (
     <Card>
-      <Heading>{title}</Heading>
+      {icon && (
+        <View style={[s.emptyIcon, { backgroundColor: t.accent }]}>
+          <Ionicons name={icon} size={24} color={t.primary} accessible={false} />
+        </View>
+      )}
+      <View style={{ gap: 4 }}>
+        <Heading>{title}</Heading>
+        {description && <Label>{description}</Label>}
+      </View>
       <Button title={action} onPress={onPress} />
     </Card>
   );
@@ -428,21 +475,63 @@ export function Photo({
     </View>
   );
 }
-export function Skeleton() {
+type SkeletonShape = "list" | "grid" | "detail" | "form";
+
+export function Skeleton({
+  shape = "list",
+  label = "Loading ShopSure",
+}: {
+  shape?: SkeletonShape;
+  label?: string;
+}) {
   const t = useTokens();
+  const reduced = useReducedMotion();
+  const [opacity] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (reduced) {
+      opacity.setValue(1);
+      return;
+    }
+    opacity.setValue(0.65);
+    const fade = Animated.timing(opacity, {
+      toValue: 1,
+      duration: 200,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+      useNativeDriver: Platform.OS !== "web",
+    });
+    fade.start();
+    return () => fade.stop();
+  }, [opacity, reduced]);
+  const block = { backgroundColor: t.accent, borderRadius: 8 };
   return (
-    <View
-      accessibilityLabel="Loading ShopSure"
+    <Animated.View
+      accessible
+      accessibilityLabel={label}
       accessibilityRole="progressbar"
-      style={{ gap: 16, padding: 20 }}
+      accessibilityState={{ busy: true }}
+      style={{ gap: 12, opacity }}
     >
-      {[160, 60, 100].map((height, i) => (
-        <View
-          key={i}
-          style={{ height, borderRadius: 12, backgroundColor: t.accent }}
-        />
+      {shape === "grid" && (
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <View style={[block, { flex: 1, aspectRatio: 0.8 }]} />
+          <View style={[block, { flex: 1, aspectRatio: 0.8 }]} />
+        </View>
+      )}
+      {shape === "detail" && <View style={[block, { height: 220 }]} />}
+      {(shape === "form" ? (["75%", "54%", "66%"] as const) : (["62%", "76%", "48%"] as const)).map((width, i) => (
+        <View key={width} style={s.skeletonRow}>
+          {shape === "list" && <View style={[block, { width: 44, height: 44 }]} />}
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={[block, { width, height: 14 }]} />
+            {shape === "form" ? (
+              <View style={[block, { height: 44 }]} />
+            ) : (
+              <View style={[block, { width: i % 2 ? "40%" : "32%", height: 10 }]} />
+            )}
+          </View>
+        </View>
       ))}
-    </View>
+    </Animated.View>
   );
 }
 export function Screen({
@@ -476,6 +565,8 @@ export function Screen({
   const reload = demo?.reload;
   const storageError = demo?.error;
   const [refreshing, setRefreshing] = useState(false);
+  const { fontScale } = useWindowDimensions();
+  const columns = fontScale >= 1.4 ? 1 : 2;
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -515,13 +606,14 @@ export function Screen({
         )}
         {list ? (
           <FlatList
+            key={columns}
             data={list.data}
             renderItem={(info) => (
-              <View style={{ width: "48%" }}>{list.renderItem(info)}</View>
+              <View style={{ width: columns === 1 ? "100%" : "48%" }}>{list.renderItem(info)}</View>
             )}
             keyExtractor={(item) => item.id}
-            numColumns={2}
-            columnWrapperStyle={{ gap: 12 }}
+            numColumns={columns}
+            columnWrapperStyle={columns === 2 ? { gap: 12 } : undefined}
             contentContainerStyle={[
               s.content,
               density === "compact" && {
@@ -587,6 +679,10 @@ export function Screen({
   );
 }
 export const s = StyleSheet.create({
+  emptyIcon: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  notice: { borderRadius: 10, padding: 12, gap: 8 },
+  noticeBody: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  skeletonRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12 },
   row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   card: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 12 },
   button: {

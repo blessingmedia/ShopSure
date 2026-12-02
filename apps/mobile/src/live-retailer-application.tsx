@@ -126,7 +126,7 @@ export function LiveRetailerApplication() {
           retryLabel="Refresh application"
         />
       )}
-      {(busy || (record === undefined && !error)) && <Skeleton />}
+      {record === undefined && !error && <Skeleton shape="form" label="Loading retailer application" />}
       {record !== undefined && (
         <Card>
           <Heading>{record ? labels[record.status] : "Apply to sell"}</Heading>
