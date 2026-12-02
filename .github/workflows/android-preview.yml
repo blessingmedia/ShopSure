@@ -43,7 +43,21 @@ jobs:
           npm run lint -w @shopsure/mobile
           npm run typecheck -w @shopsure/mobile
       - name: Install the Android SDK
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          if [ -z "$manager" ]; then
+            archive="$RUNNER_TEMP/android-tools.zip"
+            curl -fsSL --retry 2 --max-time 180 \
+              https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip \
+              -o "$archive"
+            echo "e025545c62a8e64c7559119566a569fb1dec5f60  $archive" | sha1sum -c -
+            unzip -q "$archive" -d "$RUNNER_TEMP/android-tools"
+            manager="$RUNNER_TEMP/android-tools/cmdline-tools/bin/sdkmanager"
+          fi
+          set +o pipefail
+          yes | "$manager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          set -o pipefail
+          "$manager" --sdk_root="$ANDROID_HOME" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
       - name: Generate the offline preview project
         working-directory: apps/mobile
         run: npx --no-install expo prebuild --platform android --no-install
