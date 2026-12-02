@@ -290,7 +290,7 @@ export function Button({
             name={icon}
             size={20}
             color={foreground}
-            accessible={false}
+            aria-hidden
           />
         )}
         <Text

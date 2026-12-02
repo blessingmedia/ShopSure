@@ -21,8 +21,7 @@ export function EmptyBag({ live = false }: { live?: boolean }) {
     <View style={{ gap: 18 }}>
       <View style={{ alignItems: "center", gap: 10, paddingVertical: 12 }}>
         <View
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
+          aria-hidden
           style={{
             width: 112,
             height: 112,

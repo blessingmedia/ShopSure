@@ -38,7 +38,7 @@ export function PasswordField({ visible, onToggle, ...props }: TextInputProps & 
     trailing={<Pressable accessibilityRole="button" accessibilityLabel={visible?"Hide password":"Show password"}
       accessibilityState={{selected:visible}} onPress={onToggle}
       style={{width:44,minHeight:44,alignItems:"center",justifyContent:"center"}}>
-      <Ionicons name={visible?"eye-off-outline":"eye-outline"} size={21} color={t.muted} accessible={false} />
+      <Ionicons name={visible?"eye-off-outline":"eye-outline"} size={21} color={t.muted} aria-hidden />
     </Pressable>} />;
 }
 

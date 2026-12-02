@@ -161,7 +161,7 @@ function ConsentRow({
         name={checked ? "checkbox" : "square-outline"}
         size={22}
         color={checked ? t.primary : t.muted}
-        accessible={false}
+        aria-hidden
       />
       <View style={{ flex: 1 }}>
         <Label>{label}</Label>

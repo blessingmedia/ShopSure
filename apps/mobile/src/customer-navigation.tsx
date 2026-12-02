@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, Text, View } from "react-native";
+import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   BottomTabBarHeightCallbackContext,
@@ -44,7 +44,7 @@ export function CustomerNavigation({
         toValue: target,
         duration: 200,
         easing: Easing.bezier(0.22, 1, 0.36, 1),
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== "web",
       }).start();
     }
     lastWidth.current = width;
@@ -140,7 +140,7 @@ export function CustomerNavigation({
                     name={pair[focused ? 1 : 0]}
                     size={22}
                     color={focused ? t.primary : t.muted}
-                    accessible={false}
+                    aria-hidden
                   />
                   <BagBadge count={typeof badge === "number" ? badge : 0} />
                 </View>

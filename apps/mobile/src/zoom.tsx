@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Animated, View } from "react-native";
+import { Animated, Platform, View } from "react-native";
 import {
   GestureDetector,
   usePanGesture,
@@ -59,7 +59,7 @@ export function ZoomPhoto({ name }: { name: string }) {
     () =>
       Animated.event(
         [{ nativeEvent: { handlerData: { scale: pinchScale } } }],
-        { useNativeDriver: true },
+        { useNativeDriver: Platform.OS !== "web" },
       ),
     [pinchScale],
   );
@@ -83,7 +83,7 @@ export function ZoomPhoto({ name }: { name: string }) {
             },
           },
         ],
-        { useNativeDriver: true },
+        { useNativeDriver: Platform.OS !== "web" },
       ),
     [dragX, dragY],
   );
