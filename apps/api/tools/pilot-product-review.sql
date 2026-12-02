@@ -62,7 +62,7 @@ begin
     raise exception 'withdraw the listing before changing variant options' using errcode='23514';
   end if;
   if found and tg_op='UPDATE' and (new.size,new.colour) is distinct from (old.size,old.colour)
-    and exists (select 1 from shopsure.audit where subject_id=new.product_id
+    and exists (select 1 from shopsure.audit where subject_id=new.product_id::text
       and action in ('pilot_product_published','pilot_product_approved')) then
     raise exception 'published variant options are retained for order history' using errcode='23514';
   end if;

@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
+import { checkStaffSession } from "../src/identity.js";
 import { migrate } from "../src/migrate.js";
 
 const databaseUrl = process.env.TEST_FRESH_MARKETPLACE_DATABASE_URL;
@@ -1142,7 +1143,7 @@ test(
 
     await t.test(
       "internal HTTPS enrollment and rollback enforce roles",
-      async () => {
+      async (internalTest) => {
         const internalEnv = {
           ...env,
           NODE_ENV: "production",
@@ -1287,6 +1288,96 @@ test(
         assert.equal(
           (await body("/api/me", { session: operations })).role,
           "admin",
+        );
+
+        await internalTest.test(
+          "staff sessions expire against PostgreSQL timestamps",
+          async () => {
+            for (const [role, credentials, headers, idleLimit] of [
+              ["admin", administrator, operationsHeaders, 30],
+              ["superadmin", control, controlHeaders, 15],
+            ]) {
+              fixturePeer++;
+              const disposable = sessionFrom(
+                await call(staffSignInPath, {
+                  method: "POST",
+                  body: credentials,
+                  headers,
+                }),
+                { origin: headers.origin },
+              );
+              const current = await body("/api/auth/get-session", {
+                session: disposable,
+              });
+              const id = current.session.id;
+              const readTiming = async () =>
+                (
+                  await owner.query(
+                    `select "createdAt"::text as created, "updatedAt"::text as activity,
+                  "expiresAt"::text as expiry from shopsure_auth.session where id=$1`,
+                    [id],
+                  )
+                ).rows[0];
+              const shift = (age, idle) =>
+                owner.query(
+                  `update shopsure_auth.session set
+                 "createdAt"=clock_timestamp()-make_interval(hours=>$2::int),
+                 "updatedAt"=clock_timestamp()-make_interval(mins=>$3::int) where id=$1`,
+                  [id, age, idle],
+                );
+              try {
+                const interval =
+                  Date.parse(current.session.expiresAt) -
+                  Date.parse(current.session.createdAt);
+                assert.ok(Math.abs(interval - 8 * 60 * 60 * 1000) < 1000);
+                await shift(1, idleLimit - 5);
+                const prior = await readTiming();
+                await checkStaffSession(runtime, current, role, false);
+                assert.deepEqual(await readTiming(), prior);
+                await checkStaffSession(runtime, current, role);
+                const touched = await readTiming();
+                assert.ok(
+                  Date.parse(touched.activity) > Date.parse(prior.activity),
+                );
+                assert.equal(touched.created, prior.created);
+                assert.equal(touched.expiry, prior.expiry);
+
+                await shift(1, idleLimit + 5);
+                await assert.rejects(
+                  checkStaffSession(runtime, current, role),
+                  { status: 401 },
+                );
+                assert.equal(
+                  await body("/api/auth/get-session", { session: disposable }),
+                  null,
+                );
+                await call("/api/me", { session: disposable, status: 401 });
+
+                await shift(9, 1);
+                await assert.rejects(
+                  checkStaffSession(runtime, current, role, false),
+                  { status: 401 },
+                );
+
+                await shift(1, 1);
+                await call("/api/auth/sign-out", {
+                  method: "POST",
+                  body: {},
+                  session: disposable,
+                });
+                await assert.rejects(
+                  checkStaffSession(runtime, current, role),
+                  { status: 401 },
+                );
+                await call("/api/me", { session: disposable, status: 401 });
+              } finally {
+                await owner.query(
+                  "delete from shopsure_auth.session where id=$1",
+                  [id],
+                );
+              }
+            }
+          },
         );
 
         const customer = {
