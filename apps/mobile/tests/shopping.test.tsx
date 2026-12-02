@@ -645,8 +645,8 @@ test("search clears its query and applies a category from the filter sheet", asy
   await render(<Browse mode="search" />);
   await fireEvent.changeText(screen.getByLabelText("Search styles"), "blazer");
   await fireEvent.press(screen.getByLabelText("Clear search"));
-  expect(screen.getByText("Try a product or category")).toBeTruthy();
-  await fireEvent.press(screen.getByText("hoodie"));
+  expect(screen.getByText("Find your next look")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("hoodie"));
   await fireEvent.press(screen.getByLabelText("Filters"));
   await fireEvent.press(screen.getByLabelText("Category Men"));
   await fireEvent.press(screen.getByText("Show styles"));
@@ -796,9 +796,7 @@ test("customer authentication restores Image Search and adopts the guest bag onc
   ];
   mockState.baskets["local-qa"] = [{ ...mockState.baskets.guest[0] }];
   await render(<Auth />);
-  expect(
-    screen.getByText(/Matching variants combine quantities once/),
-  ).toBeTruthy();
+  expect(screen.getByText("Your bag will be saved to your account.")).toBeTruthy();
   await fireEvent.changeText(
     screen.getByLabelText("Email or phone"),
     "qa@example.test",

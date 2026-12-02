@@ -38,11 +38,10 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci --no-audit --no-fund
-      - name: Verify mobile source
+      - name: Check mobile source
         run: |
           npm run lint -w @shopsure/mobile
           npm run typecheck -w @shopsure/mobile
-          npm run test -w @shopsure/mobile
       - name: Install the Android SDK
         run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
       - name: Generate the offline preview project

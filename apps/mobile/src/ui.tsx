@@ -661,6 +661,7 @@ export function Screen({
         )}
         {footer && (
           <SafeAreaView
+            testID="screen-footer"
             edges={["bottom"]}
             style={[
               s.footer,

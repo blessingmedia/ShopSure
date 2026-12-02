@@ -96,11 +96,10 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   expect(screen.queryByText("Bag updated.")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
   expect(await screen.findByText("Bag updated.")).toBeTruthy();
-  const footer = screen.getByRole("button", { name: "Add to bag" }).parent;
-  expect(footer).not.toBeNull();
-  expect(within(footer!).getByText("Bag updated.")).toBeTruthy();
+  const footer = screen.getByTestId("screen-footer");
+  expect(within(footer).getByText("Bag updated.")).toBeTruthy();
   expect(
-    within(footer!).getByRole("button", { name: "View bag" }),
+    within(footer).getByRole("button", { name: "View bag" }),
   ).toBeTruthy();
 });
 
@@ -384,8 +383,8 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
   );
   await fireEvent.changeText(screen.getByLabelText("Town"), "Gweru");
   await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
-  expect(await screen.findByTestId("price-total")).toHaveTextContent("US$4.50");
-  expect(screen.getByTestId("price-shipping")).toHaveTextContent("US$3.25");
+  expect(within(await screen.findByTestId("price-total")).getByText("US$4.50")).toBeTruthy();
+  expect(within(screen.getByTestId("price-shipping")).getByText("US$3.25")).toBeTruthy();
   await fireEvent.press(
     screen.getByRole("button", { name: "Confirm order" }),
   );
@@ -524,7 +523,7 @@ it("confirms pilot cancellation and keeps the order in history state", async () 
         ?.find(({ text }) => text === "Cancel order")
         ?.onPress?.(),
     );
-    expect(await screen.findByText("Pilot order canceled")).toBeTruthy();
+    expect(await screen.findByText("Order cancelled")).toBeTruthy();
     expect(screen.getByText("No payment was taken.")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Cancel pilot order" }),
