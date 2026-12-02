@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { router, type Href } from "expo-router";
 import { genSaltSync, hashSync } from "bcryptjs";
-import { nativeSeed, setBasket, switchProfile, localSignup } from "@shopsure/core/demo/native.js";
+import { nativeSeed, setBasket, switchProfile, localSignup, signOut } from "@shopsure/core/demo/native.js";
 import { addLine } from "@shopsure/core/domain/commerce.js";
 import { eligibleForPreview } from "../src/try-on-service";
 import { useDisplayCurrency } from "../src/display-currency";
@@ -19,9 +19,11 @@ type Scenario = {
   manyOptions?: boolean;
   unavailableBag?: boolean;
   editableAccount?: boolean;
+  customerJourney?: boolean;
 };
 const groups: { title: string; scenarios: Scenario[] }[] = [
   { title: "Customer", scenarios: [
+    { title: "Complete customer journey", route: "/?review=welcome", editableAccount: true, customerJourney: true },
     { title: "Welcome", route: "/?review=welcome" },
     { title: "Sign in", route: "/auth" },
     { title: "Shop", route: "/(tabs)" },
@@ -80,6 +82,7 @@ export default function ScreenLab() {
         let state: DemoState = { ...nativeSeed(), onboarded: scenario.title !== "Welcome" };
         if (scenario.profile) state = switchProfile(state, scenario.profile, true);
         if(scenario.editableAccount){const password="fixture-only-2026";const salt=genSaltSync(4);state=localSignup(state,{id:"local-screen-lab",name:"Tariro Moyo",email:"tariro@example.test",password},{salt,hash:hashSync(password,salt),algorithm:"bcrypt"});}
+        if(scenario.customerJourney) state={...signOut(state),onboarded:false};
         if (scenario.emptyCatalogue) state = { ...state, catalog: [] };
         if (scenario.manyOptions) {
           const product = state.catalog.find(p => p.status === "Published" && p.gallery.length > 0);
