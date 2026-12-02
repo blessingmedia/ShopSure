@@ -17,6 +17,7 @@ import { AccountHero, OrderShortcuts, ProfileRow } from "./profile-ui";
 import { CurrencySwitch } from "./currency";
 import { useMoney } from "./ui";
 import { customerAction } from "./customer-access";
+import { demoToolsEnabled, offlinePreview } from "./demo-preview";
 import {
   Screen,
   Card,
@@ -124,6 +125,13 @@ export function Profile() {
           />
         </Card>
       )}
+      {demoToolsEnabled && (
+        <ProfileRow
+          title="Demo workspaces"
+          icon="swap-horizontal-outline"
+          onPress={() => router.push("/developer")}
+        />
+      )}
       {user && (
         <Button
           title="Sign out"
@@ -136,9 +144,9 @@ export function Profile() {
   );
 }
 export function Developer() {
-  const { state, mutate } = useDemo(),
+  const { state, mutate, busy } = useDemo(),
     [error, setError] = useState("");
-  if (!__DEV__)
+  if (!demoToolsEnabled)
     return (
       <Screen title="Settings">
         <Empty title="Developer tools are unavailable" />
@@ -153,17 +161,16 @@ export function Developer() {
         {
           text: "Switch",
           onPress: () =>
-            void mutate((s) => switchProfile(s, id, __DEV__))
-              .then(() => router.replace("/(tabs)/profile"))
+            void mutate((s) => switchProfile(s, id, demoToolsEnabled))
+              .then(() => router.dismissTo("/(tabs)/profile"))
               .catch((e) => setError(e.message)),
         },
       ],
     );
   return (
-    <Screen title="Developer tools">
+    <Screen title={offlinePreview ? "Demo workspaces" : "Developer tools"}>
       <Label>
-        Development fixtures only. Switching simulates a provisioned session; it
-        does not grant production access.
+        Explore ShopSure using sample accounts and orders stored on this device.
       </Label>
       <Heading>Demo accounts</Heading>
       <Button
@@ -182,6 +189,7 @@ export function Developer() {
           <Button
             title={"Use " + p.name}
             variant="secondary"
+            disabled={busy || state?.session?.id === p.id}
             onPress={() => select(p.id, p.name)}
           />
         </Card>

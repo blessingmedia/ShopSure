@@ -7,6 +7,7 @@ import { Image } from "expo-image";
 import { useDemo } from "../src/state";
 import { Screen, Heading, Label, Button, Notice } from "../src/ui";
 import { assets } from "../src/assets";
+import { demoToolsEnabled } from "../src/demo-preview";
 export default function Page() {
   return apiOrigin ? <Redirect href="/(tabs)" /> : <Onboarding />;
 }
@@ -32,7 +33,7 @@ function Onboarding() {
       setBusy(false);
     }
   };
-  if (state?.onboarded && !(__DEV__ && review === "welcome"))
+  if (state?.onboarded && !(demoToolsEnabled && review === "welcome"))
     return <Redirect href="/(tabs)" />;
   return (
     <Screen

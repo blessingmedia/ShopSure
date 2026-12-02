@@ -12,6 +12,7 @@ import { apiOrigin } from "../src/live-api";
 import { LiveCustomerGate } from "../src/live-shop";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { useOptionalDemo } from "../src/state";
+import { demoToolsEnabled, offlinePreview } from "../src/demo-preview";
 const demoRoutes = [
 
   "collect",
@@ -71,7 +72,7 @@ function Routes({
               message={error || fontError}
               retry={() => (fontError ? loadFonts() : void reload?.())}
             />
-            {__DEV__ && error && (
+            {demoToolsEnabled && error && (
               <Button
                 title="Reset incompatible demo data"
                 variant="secondary"
@@ -162,7 +163,7 @@ function AppLayout() {
       </SafeAreaProvider>
     );
   }
-  if (!__DEV__ && process.env.EXPO_PUBLIC_SHOPSURE_DEMO !== "1") {
+  if (!__DEV__ && !offlinePreview) {
     return (
       <SafeAreaProvider>
         <Screen title="ShopSure" back={false}>
