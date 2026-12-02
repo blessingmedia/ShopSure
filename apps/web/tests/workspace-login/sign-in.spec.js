@@ -679,6 +679,18 @@ test("Control previews exchange policy and reconciles a lost save response", asy
     name: "Set exchange rate automatically",
   });
   await expect(auto).toBeChecked();
+  await expect(rates.getByText("Advanced safety settings")).toBeVisible();
+  await expect(
+    rates.getByLabel("Allowed days without a new RBZ rate"),
+  ).toBeHidden();
+  await rates.getByText("Advanced safety settings").click();
+  await expect(
+    rates.getByLabel("Allowed days without a new RBZ rate"),
+  ).toBeVisible();
+  await expect(
+    rates.getByLabel("Large rate change requiring approval (%)"),
+  ).toBeVisible();
+  await rates.getByText("Advanced safety settings").click();
   await auto.click();
   await rates.getByLabel("Manual ZiG per USD").fill("42");
   await rates.getByLabel("Override reason").fill("Isolated commercial review");
@@ -1029,26 +1041,18 @@ test("restored dashboard navigation uses the role's live data panels", async ({
     expectedName: "Sample | Fixture retailer",
     name: "Updated fixture retailer",
   });
-  await nav.getByRole("link", { name: "Demo orders", exact: true }).click();
-  await page.getByRole("button", { name: /Demo RE-ORDER/i }).click();
-  await page.getByRole("button", { name: "Mark packed", exact: true }).click();
-  await expect(
-    page.getByText("Demo order updated: Packed.", { exact: true }),
-  ).toBeVisible();
-  expect(state.demoAction).toBe("pack");
   if (control) {
-    await page
-      .getByRole("button", { name: "Mark ready for pickup", exact: true })
-      .click();
-    await page
-      .getByRole("button", {
-        name: "Generate demo collection code",
-        exact: true,
-      })
-      .click();
     await expect(
-      page.getByLabel("Demo collection code (valid for five minutes)"),
-    ).toHaveValue(`2000000000.${"A".repeat(32)}`);
+      nav.getByRole("link", { name: "Demo orders", exact: true }),
+    ).toHaveCount(0);
+  } else {
+    await nav.getByRole("link", { name: "Demo orders", exact: true }).click();
+    await page.getByRole("button", { name: /Demo RE-ORDER/i }).click();
+    await page.getByRole("button", { name: "Mark packed", exact: true }).click();
+    await expect(
+      page.getByText("Demo order updated: Packed.", { exact: true }),
+    ).toBeVisible();
+    expect(state.demoAction).toBe("pack");
   }
   await nav
     .getByRole("link", { name: "Sample catalogue", exact: true })

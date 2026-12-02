@@ -81,7 +81,7 @@ function requestMessage(error) {
   return "ShopSure could not complete the request.";
 }
 
-function Field({ label, value, onChange, ...props }) {
+function Field({ label, help, value, onChange, ...props }) {
   return (
     <label className="grid gap-1 text-sm font-medium">
       {label}
@@ -90,6 +90,9 @@ function Field({ label, value, onChange, ...props }) {
         onChange={(event) => onChange(event.target.value)}
         {...props}
       />
+      {help && (
+        <span className="text-xs font-normal text-muted-foreground">{help}</span>
+      )}
     </label>
   );
 }
@@ -179,8 +182,8 @@ export function ExchangeRateSettings({ api }) {
         receive(current);
         setNotice(
           current.settings.sync_status === "error"
-            ? "RBZ refresh failed. The last validated rate is retained."
-            : "RBZ refresh finished.",
+            ? "Could not get a new rate from RBZ. Your last verified rate has been kept."
+            : "RBZ rate check completed.",
         );
       },
       true,
@@ -260,7 +263,7 @@ export function ExchangeRateSettings({ api }) {
       <Panel
         title="Exchange rates"
         icon={ArrowLeftRight}
-        description="Commercial USD to ZiG pricing. ZiG payments are unavailable."
+        description="Manage the USD to ZiG rate used for ShopSure prices. Payments in ZiG are not enabled."
       >
         <div className="grid gap-4 text-sm">
           {busy === "load" && (
@@ -289,13 +292,13 @@ export function ExchangeRateSettings({ api }) {
             <>
               <dl className="staff-settings-facts sm:grid-cols-2">
                 <div>
-                  <dt>Effective ShopSure rate</dt>
+                  <dt>ShopSure exchange rate</dt>
                   <dd className="tabular-nums">
                     {quoteText(rate.effectiveRate)}
                   </dd>
                 </div>
                 <div>
-                  <dt>Latest validated RBZ mid-rate</dt>
+                  <dt>Latest verified official RBZ rate</dt>
                   <dd className="tabular-nums">
                     {quoteText(settings.rbz_mid)}
                   </dd>
@@ -313,13 +316,13 @@ export function ExchangeRateSettings({ api }) {
                   </dd>
                 </div>
                 <div>
-                  <dt>Source health</dt>
+                  <dt>RBZ update status</dt>
                   <dd>
                     <Badge variant={variant}>{label}</Badge>
                   </dd>
                 </div>
                 <div>
-                  <dt>Last successful sync (Harare)</dt>
+                  <dt>Last successful update (Harare)</dt>
                   <dd>{timestamp(settings.last_success_at)}</dd>
                 </div>
                 <div>
@@ -329,8 +332,9 @@ export function ExchangeRateSettings({ api }) {
               </dl>
               {rate.availability === "stale" && (
                 <p role="status">
-                  <Badge variant="warning-light">Stale source</Badge> New ZiG
-                  checkout quotes are paused.
+                  <Badge variant="warning-light">Rate needs updating</Badge> New
+                  ZiG checkout quotes are paused for safety. Customers can
+                  still check out in USD.
                 </p>
               )}
               <div>{refreshButton}</div>
@@ -364,7 +368,10 @@ export function ExchangeRateSettings({ api }) {
         </div>
       </Panel>
       {data && (
-        <Panel title="Rate policy">
+        <Panel
+          title="Rate settings"
+          description="Choose how ShopSure sets its exchange rate."
+        >
           <form className="grid gap-4" onSubmit={preview}>
             <label className="flex items-center gap-2 text-sm font-medium">
               <Checkbox
@@ -377,37 +384,25 @@ export function ExchangeRateSettings({ api }) {
               />
               Set exchange rate automatically
             </label>
+            <p className="text-sm text-muted-foreground">
+              {manual
+                ? "Use your own exchange rate. Automatic updates will not replace it."
+                : "ShopSure uses the official RBZ rate plus your commercial premium."}
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 label="Commercial premium (%)"
+                help="Extra percentage added to the official RBZ rate in automatic mode."
                 inputMode="decimal"
                 required
                 maxLength={6}
                 {...fields("premiumPercent")}
               />
-              <Field
-                label="Maximum missed publication days"
-                type="number"
-                min="0"
-                max="5"
-                required
-                value={draft.freshnessDays}
-                disabled={disabled}
-                onChange={(value) =>
-                  change("freshnessDays", value === "" ? "" : Number(value))
-                }
-              />
-              <Field
-                label="Anomaly threshold (%)"
-                inputMode="decimal"
-                required
-                maxLength={6}
-                {...fields("anomalyPercent")}
-              />
               {manual && (
                 <>
                   <Field
                     label="Manual ZiG per USD"
+                    help="Enter the final amount of ZiG for US$1. No extra premium is added."
                     inputMode="decimal"
                     required
                     maxLength={16}
@@ -415,6 +410,7 @@ export function ExchangeRateSettings({ api }) {
                   />
                   <Field
                     label="Override reason"
+                    help="Explain why you are setting your own rate. This is saved for accountability."
                     required
                     maxLength={500}
                     {...fields("overrideReason")}
@@ -422,6 +418,34 @@ export function ExchangeRateSettings({ api }) {
                 </>
               )}
             </div>
+            <details className="grid gap-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Advanced safety settings
+              </summary>
+              <div className="grid gap-4 pt-3 sm:grid-cols-2">
+                <Field
+                  label="Allowed days without a new RBZ rate"
+                  help="After this many missed RBZ publication days, new ZiG quotes pause. Weekends and configured public holidays do not count."
+                  type="number"
+                  min="0"
+                  max="5"
+                  required
+                  value={draft.freshnessDays}
+                  disabled={disabled}
+                  onChange={(value) =>
+                    change("freshnessDays", value === "" ? "" : Number(value))
+                  }
+                />
+                <Field
+                  label="Large rate change requiring approval (%)"
+                  help="If the official rate rises or falls by more than this percentage, a superadmin must review it before activation."
+                  inputMode="decimal"
+                  required
+                  maxLength={6}
+                  {...fields("anomalyPercent")}
+                />
+              </div>
+            </details>
             <div>
               <Button type="submit" size="sm" disabled={disabled || !dirty}>
                 Save changes

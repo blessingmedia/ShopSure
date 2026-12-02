@@ -2,7 +2,7 @@ name: Investor release bundles
 
 on:
   push:
-    branches: [qa/shopsure-investor-release]
+    branches: [qa/shopsure-investor-release, fix/control-exchange-navigation]
     paths:
       - .github/workflows/investor-release.yml
       - apps/web/**
@@ -41,5 +41,13 @@ jobs:
           path: |
             apps/web/dist-investor-operator
             apps/web/dist-investor-control
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'fix/control-exchange-navigation'
+        with:
+          name: shopsure-control-upload-ready
+          path: apps/web/dist-investor-control/
           if-no-files-found: error
           retention-days: 7
