@@ -1,0 +1,38 @@
+ShopSure Investor V2 issue updates
+2 December 2026, Harare time
+
+Linear posting is paused. Each entry below is ready to paste into its existing issue. Keep the release gates open until the exact signed APK and deployed dashboards pass connected acceptance.
+
+Qualification branch
+https://github.com/blessingmedia/ShopSure/tree/release/shopsure-investor-v2-qualification
+
+Restricted PostgreSQL 18.7 rehearsal for the first qualification checkpoint
+https://github.com/blessingmedia/ShopSure/actions/runs/46838128629
+
+DR-196
+The V2 live rate API has no usable rate version. PostgreSQL shows automatic mode and the approved 51.63% premium, with zero successful imports. The pinned RBZ HTTPS source intermittently redirects automated requests to a challenge host. The importer rejects that redirect. The official USD/ZWG interbank average published for 1 December was 26.5890. Verify Control's audited override and restore, refresh Android prices and Studio preview, and confirm historical orders retain their snapshots.
+Investor V1 recovered the official 2 December publication from the RBZ PDF. The upstream failure, verified source receipt and permanent repair criteria are in docs/rbz-source-recovery.md.
+
+DR-205
+Live V2 audit evidence confirms controlled customer registration and superadmin-issued enrollment. Existing email/password and assisted recovery are retained. Repeat access and shopping continuity on the final APK before closing.
+
+DR-207
+Live V2 audit evidence confirms a synthetic application, two document uploads and submissions, a staff request for changes, and staff approval. The source branch includes the blue Studio entry and the latest onboarding changes. Capture the complete same-account journey and private review screenshot on the exact released apps.
+
+DR-208
+Live V2 PostgreSQL and the public API agree on 18 active retailer-created listings and 37 stored photos. The inventory was published through the earlier Studio lifecycle. The new workflow submits a revision for staff review, protects pending photographs, and validates publication against the submitted revision. The isolated suite demonstrates submission, concurrent staff decisions, corrections, approval, rejection and stock preservation. Live staff-approved product count remains zero until the deployed flow runs.
+
+DR-185
+The existing Operations and Control catalogue panel now exposes pending details, photos, USD base price, variants and stock, and staff review decisions. Approved listings can still be withdrawn. Rehearse the new build on both deployed workspaces and verify role and photo isolation before closing.
+
+DR-201
+The Android storefront reads real records from the shared API. The candidate keeps last-loaded catalogue results during a recoverable failure, distinguishes load failure from empty results, and uses a product-grid skeleton. Confirm guest discovery, variant selection, Bag recovery and sign-in continuity on the exact installed release. Live V2 had zero completed pilot orders at the recovery checkpoint.
+
+DR-202
+The Samsung was verified with the signed HTTPS ARM64 package com.shopsure.investorv2, version 1.0.0, code 1. Its installed and downloaded SHA-256 both matched b76be5663d4149c9c568f52581035019f6341465efeb282085fd9abc2db0fdf2. The qualification build uses the same package identity and release signer. Record its exact checksum, installation and network acceptance once verified.
+
+DR-210
+V2 HTTPS readiness and both dashboard origins responded on the allowed network. Anonymous staff calls returned 401, an untrusted browser origin returned 403, and the restricted runtime role could not bypass RLS. PostgreSQL has no published port. The candidate enforces staff inactivity at 30 minutes for Operations and 15 for Control, with an eight-hour absolute limit. The V2 network allowlist still requires a separate connected acceptance gate before removal.
+
+DR-211
+Investor V1 remains the accepted separate fallback. The observed live V2 API source was 0f226a230a651e72737dae087ca4c61d664dd586. Its retained image digest is sha256:dc782b409bfe03b1b7fd60a999f53b72c2aaef1938838dc60013c2f13fbf3397. The prior privately booted V2 fallback is sha256:24dce866224f226e996ed88f03ad1c1558f00fb61e0b049705e23a200a87e0e1. A rollback to a pre-policy image requires the V2 network protection to be restored first. Verify exact API, database, dashboards, APK and live order evidence as a single release before handoff. Paynow stays disabled.
