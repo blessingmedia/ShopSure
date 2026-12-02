@@ -8,7 +8,7 @@ on:
         type: string
         required: false
   push:
-    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2]
+    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification]
     paths:
       [
         .github/workflows/android-pilot.yml,
@@ -28,9 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      EXPO_PUBLIC_API_URL: ${{ github.ref_name == 'release/shopsure-investor-v2' && 'https://shopsure-investor-v2-api.54llhf.easypanel.host' || github.ref_name == 'qa/shopsure-investor-release' && 'https://shopsure-investor-api.54llhf.easypanel.host' || 'http://127.0.0.1:38417' }}
-      PILOT_ABI: ${{ (github.ref_name == 'qa/shopsure-investor-release' || github.ref_name == 'release/shopsure-investor-v2') && 'arm64-v8a' || 'x86_64' }}
-      APK_PACKAGE: ${{ github.ref_name == 'release/shopsure-investor-v2' && 'com.shopsure.investorv2' || github.ref_name == 'qa/shopsure-investor-release' && 'com.shopsure.investor' || 'com.shopsure.pilotci' }}
+      EXPO_PUBLIC_API_URL: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'https://shopsure-investor-v2-api.54llhf.easypanel.host' || github.ref_name == 'qa/shopsure-investor-release' && 'https://shopsure-investor-api.54llhf.easypanel.host' || 'http://127.0.0.1:38417' }}
+      PILOT_ABI: ${{ (github.ref_name == 'qa/shopsure-investor-release' || github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'arm64-v8a' || 'x86_64' }}
+      APK_PACKAGE: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'com.shopsure.investorv2' || github.ref_name == 'qa/shopsure-investor-release' && 'com.shopsure.investor' || 'com.shopsure.pilotci' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,7 +73,7 @@ jobs:
           if (process.env.APK_PACKAGE === "com.shopsure.investor") config.expo.name = "ShopSure Investor";
           if (process.env.APK_PACKAGE === "com.shopsure.investorv2") {
             config.expo.name = "ShopSure Investor V2";
-            config.expo.android.versionCode = 2;
+            config.expo.android.versionCode = 3;
           }
           writeFileSync("app.json", JSON.stringify(config));
           JS
@@ -96,11 +96,11 @@ jobs:
           </network-security-config>''')
           PY
       - name: Assemble test-signed release APK
-        if: ${{ github.ref_name != 'release/shopsure-investor-v2' }}
+        if: ${{ env.APK_PACKAGE != 'com.shopsure.investorv2' }}
         working-directory: apps/mobile/android
         run: ./gradlew :app:assembleRelease -PreactNativeArchitectures="$PILOT_ABI" --no-daemon
       - name: Assemble Investor V2 with the internal release signer
-        if: ${{ github.ref_name == 'release/shopsure-investor-v2' }}
+        if: ${{ env.APK_PACKAGE == 'com.shopsure.investorv2' }}
         working-directory: apps/mobile/android
         env:
           SIGNER: ${{ secrets.SHOPSURE_INVESTOR_V2_ANDROID_KEYSTORE }}
@@ -148,7 +148,7 @@ jobs:
           cat app-release-metadata.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'release/shopsure-investor-v2' && 'shopsure-investor-v2-arm64' || github.ref_name == 'qa/shopsure-investor-release' && 'shopsure-investor-arm64' || 'shopsure-isolated-pilot-x86_64' }}
+          name: ${{ env.APK_PACKAGE == 'com.shopsure.investorv2' && 'shopsure-investor-v2-arm64' || github.ref_name == 'qa/shopsure-investor-release' && 'shopsure-investor-arm64' || 'shopsure-isolated-pilot-x86_64' }}
           path: |
             apps/mobile/android/app/build/outputs/apk/release/app-release.apk
             apps/mobile/android/app/build/outputs/apk/release/app-release-metadata.txt
@@ -156,7 +156,7 @@ jobs:
           retention-days: ${{ env.PILOT_ABI == 'arm64-v8a' && 30 || 3 }}
   smoke:
     needs: build
-    if: ${{ !cancelled() && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
+    if: ${{ !cancelled() && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

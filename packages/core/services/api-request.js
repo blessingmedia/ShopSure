@@ -8,6 +8,13 @@ const statusMessages = {
   429: "Too many requests. Wait before trying again.",
 };
 
+const readFailureMessages = {
+  timeout: "ShopSure took too long to respond. Please retry.",
+  connection_failed:
+    "Could not connect to ShopSure. Check your connection and retry.",
+  offline: "You’re offline. Reconnect to refresh ShopSure.",
+};
+
 function parseRetryAfter(value, now) {
   if (!value) return null;
   if (/^\d+$/.test(value)) {
@@ -34,6 +41,7 @@ export class ApiFailure extends Error {
         (outcomeUnknown
           ? "ShopSure could not confirm the change. Check the current value before trying again."
           : (statusMessages[status] ??
+            readFailureMessages[code] ??
             "ShopSure is temporarily unavailable. Please retry.")),
     );
     this.name = "ApiFailure";
@@ -66,7 +74,10 @@ export async function requestJson(
       ...options,
       signal: controller.signal,
     });
-    const payload = await response.json().catch(() => undefined);
+    const payload = await response.json().catch((error) => {
+      if (controller.signal.aborted) throw error;
+      return undefined;
+    });
     if (onResponse) {
       try {
         onResponse({
@@ -107,7 +118,11 @@ export async function requestJson(
   } catch (error) {
     if (error instanceof ApiFailure) throw error;
     throw new ApiFailure({
-      code: controller.signal.aborted ? "timeout" : "connection_failed",
+      code: controller.signal.aborted
+        ? "timeout"
+        : globalThis.navigator?.onLine === false
+          ? "offline"
+          : "connection_failed",
       mutation,
     });
   } finally {

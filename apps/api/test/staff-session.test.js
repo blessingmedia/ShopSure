@@ -30,6 +30,7 @@ test("internal staff requests enforce role-specific idle and absolute limits", a
   for (const [role, idleMinutes] of [
     ["admin", 30],
     ["superadmin", 15],
+    ["deliverer", 30],
   ]) {
     const { reads, activity, authorize } = fixture(role);
     assert.equal((await authorize()).role, role);

@@ -10,6 +10,7 @@ import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
 import { RetailerApplicationReview } from "./RetailerApplicationReview";
+import { PilotListingStatus, PilotProductReview } from "./PilotProductReview";
 import { PilotFulfilment, PilotFulfilmentFilters } from "./PilotFulfilment";
 import { PilotPickupCentres } from "./PilotPickupCentres";
 import { useRetryAfter } from "./useRetryAfter";
@@ -113,6 +114,8 @@ async function api(path, body, captchaToken) {
       throw new Error("Enter a display name between 1 and 80 characters.");
     if (error.error === "demo_order_stage_conflict")
       throw new Error("This demo order has changed. Refresh and try again.");
+    if (error.error === "pilot_product_changed")
+      throw new Error("This listing has changed. Reload it before reviewing.");
     if (error.error === "invalid_demo_collection_code")
       throw new Error("The collection code is incorrect or expired.");
     if (error.error === "demo_order_already_collected")
@@ -786,13 +789,13 @@ const pilotListingColumns = [
   {
     key: "active",
     title: "Status",
-    render: (row) =>
-      row.blocked ? "Withdrawn" : row.active ? "Published" : "Draft",
+    render: (row) => <PilotListingStatus listing={row} />,
   },
 ];
 
 function PilotListingControls({ rows, refresh }) {
   const [selected, select] = useState("");
+  const [reviewing, setReviewing] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
@@ -823,6 +826,11 @@ function PilotListingControls({ rows, refresh }) {
         label="Pilot listings"
         selected={selected}
         onSelect={select}
+        emptyAction={
+          <Button type="button" size="sm" variant="outline" onClick={refresh}>
+            Refresh listings
+          </Button>
+        }
       />
       {listing && (
         <div className="grid gap-2">
@@ -830,7 +838,7 @@ function PilotListingControls({ rows, refresh }) {
           {listing.blocked && (
             <p className="text-sm">
               Restoration returns the listing to draft for the retailer to
-              publish.
+              submit again.
             </p>
           )}
           {error ? (
@@ -850,7 +858,17 @@ function PilotListingControls({ rows, refresh }) {
               </div>
             </div>
           ) : (
-            <div>
+            <div className="flex flex-wrap gap-2">
+              {(listing.review_state === "pending_review" ||
+                (listing.active && listing.review_revision)) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setReviewing(listing)}
+                >
+                  {listing.active ? "View approved listing" : "Review listing"}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -867,6 +885,15 @@ function PilotListingControls({ rows, refresh }) {
             </div>
           )}
         </div>
+      )}
+      {reviewing && (
+        <PilotProductReview
+          listing={reviewing}
+          origin={apiOrigin}
+          request={api}
+          refresh={refresh}
+          close={() => setReviewing(null)}
+        />
       )}
     </div>
   );

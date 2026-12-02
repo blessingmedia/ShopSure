@@ -109,6 +109,21 @@ function renderCatalogueTile({ item }: { item: LiveProduct }) {
   return <CatalogueTile product={item} />;
 }
 
+function CatalogueGridSkeleton() {
+  const { accent } = useTokens();
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel="Loading products" style={{ flexDirection: "row", gap: 10 }}>
+      {[0, 1].map((column) => (
+        <View key={column} style={{ flex: 1, gap: 8 }}>
+          <View style={{ aspectRatio: 0.83, borderRadius: 12, backgroundColor: accent }} />
+          <View style={{ width: "80%", height: 14, borderRadius: 4, backgroundColor: accent }} />
+          <View style={{ width: "45%", height: 14, borderRadius: 4, backgroundColor: accent }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function WishlistAction({ product, detail = false }: { product: LiveProduct; detail?: boolean }) {
   const shop = useLiveShop()!;
   if (shop.guest) return <IconAction name="heart-outline" label={detail ? "Save to wishlist" : "Save " + product.name}
@@ -298,7 +313,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
       list={{
         data: filtered ? matches : matches.slice(0, shown),
         renderItem: renderCatalogueTile,
-        empty: !!(filtered ? search?.products : shop.catalogue.value) && (
+        empty: !!(filtered ? search?.products && !search.error : shop.catalogue.value && !shop.catalogue.error) && (
           <ShoppingEmpty
             description={filtered?"Try a different product name or browse all styles.":"New styles will appear here as they become available."}
             title={filtered ? "No matching products" : "No products available"}
@@ -354,13 +369,13 @@ export function LiveBrowse({ mode }: { mode: string }) {
       )}
       {!filtered && !!shop.catalogue.error && (
         <Notice
-          message={shop.catalogue.error}
+          message={catalogue.length ? `${shop.catalogue.error} Showing the last loaded catalogue.` : shop.catalogue.error}
           retry={() => void Promise.all([shop.catalogue.refresh(), refreshCurrency()])}
         />
       )}
       {filtered && !!search?.error && (
         <Notice
-          message={search.error}
+          message={search.products?.length ? `${search.error} Showing the last loaded results.` : search.error}
           retry={() => {
             if (retryAt.current <= new Date().getTime())
               if (search.after) void moreSearch();
@@ -369,7 +384,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
         />
       )}
       {((!filtered && !shop.catalogue.value && !shop.catalogue.error) ||
-        (filtered && !search)) && <Skeleton />}
+        (filtered && !search)) && <CatalogueGridSkeleton />}
     </Screen>
   );
 }

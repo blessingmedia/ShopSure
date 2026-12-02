@@ -38,10 +38,23 @@ type Product = {
   details_revision?: string | null;
   price_minor?: number;
   active: boolean;
+  review_state?: "draft" | "pending_review" | "changes_requested" | "published" | "rejected" | "withdrawn";
+  review_reason?: string | null;
   variants: Variant[];
   photo_keys: string[];
 };
 const cataloguePath = "/api/retailer/products";
+const reviewLabels = {
+  draft: "Draft",
+  pending_review: "Pending review",
+  changes_requested: "Changes requested",
+  published: "Published",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+};
+const productStatus = (product: Product) => product.review_state
+  ? reviewLabels[product.review_state]
+  : product.active ? "Published" : "Draft";
 const stockCount = (value: string) =>
   /^\d{1,6}$/.test(value) && Number(value) <= 100000;
 const messages: Record<string, string> = {
@@ -50,6 +63,9 @@ const messages: Record<string, string> = {
   product_needs_two_photos:
     "Add at least two different photos before publishing.",
   product_needs_details: "Add a category and description before publishing.",
+  product_needs_valid_variants_and_price: "Check the base price, variants and stock before submitting.",
+  product_is_pending_review: "Withdraw the submission before editing this product.",
+  pilot_product_blocked: "This listing was withdrawn by ShopSure. Contact Operations for help.",
   product_details_changed: "The product details changed. Refresh before editing.",
   studio_product_limit: "This pilot Studio has reached its 50-product limit.",
   studio_photo_storage_limit: "Studio photo storage is full. Remove unused draft photos and try again.",
@@ -126,7 +142,7 @@ export function LiveRetailerStudio() {
           retryLabel="Refresh products"
         />
       )}
-      {(busy || (!products && !error)) && <Skeleton />}
+      {!products && !error && <Skeleton />}
       {products && !creating && !product && (
         <>
           {!products.length ? (
@@ -146,7 +162,7 @@ export function LiveRetailerStudio() {
             <Card key={item.id}>
               <Heading>{item.name}</Heading>
               <Label>
-                {item.active ? "Published" : "Draft"} · Base {money(item.base_minor)}
+                {productStatus(item)} · Base {money(item.base_minor)}
               </Label>
               <Button
                 title={"Manage " + item.name}
@@ -387,6 +403,9 @@ function ManageProduct({
   const keys = product.photo_keys;
   const photo = keys.includes(selected) ? selected : keys[0];
   const position = keys.indexOf(photo);
+  const pendingReview = product.review_state === "pending_review";
+  const editable = !product.active && !pendingReview;
+  const reviewWorkflow = Boolean(product.review_state);
   const missingDetails = studioDetails && (!product.category || !product.description);
   const changeGallery = (next: string[]) =>
     write("gallery", { keys: next, expected_keys: keys });
@@ -399,7 +418,9 @@ function ManageProduct({
     <>
       <Card>
         <Heading>{product.name}</Heading>
-        <Label>{product.active ? "Published" : "Draft"}</Label>
+        <Label strong>{productStatus(product)}</Label>
+        {product.review_reason && <Label>{product.review_reason}</Label>}
+        {pendingReview && <Label meta>ShopSure will review the photos, details and variants before publication.</Label>}
         <Label>Retailer base price: {money(product.base_minor)}</Label>
         {studioDetails && product.price_minor !== undefined ? <>
           <Label strong>Customer-facing price</Label>
@@ -408,10 +429,10 @@ function ManageProduct({
         </> : product.active && <PublishedPrice productId={product.id} />}
         {studioDetails && !!product.category && <Label meta>{product.category}</Label>}
         {studioDetails && !!product.description && !editing && <Label>{product.description}</Label>}
-        {studioDetails && !product.active && !editing && (
+        {studioDetails && editable && !editing && (
           <Button title="Edit product details" variant="secondary" disabled={busy} onPress={() => setEditing(true)} />
         )}
-        {studioDetails && !product.active && editing && (
+        {studioDetails && editable && editing && (
           <EditProductDetails key={product.details_revision ?? "legacy"} product={product} busy={busy}
             cancel={() => setEditing(false)} save={(body) => write("details", body, () => setEditing(false))} />
         )}
@@ -437,10 +458,10 @@ function ManageProduct({
             }
           />
         )}
-        {!product.active && (
+        {editable && (
           <>
             <Label>
-              {keys.length} photos · Two different photos required to publish
+              {keys.length} photos · Two different photos required {reviewWorkflow ? "for review" : "to publish"}
             </Label>
             <Row>
               <Button
@@ -480,11 +501,13 @@ function ManageProduct({
             </Row>}
           </>
         )}
-        {missingDetails && !product.active && <Label meta>Add a category and description before publishing.</Label>}
+        {missingDetails && editable && <Label meta>Add a category and description first.</Label>}
         <Button
-          title={product.active ? "Unpublish" : "Publish product"}
-          disabled={busy || (!product.active && (keys.length < 2 || missingDetails))}
-          onPress={() => write("publication", { active: !product.active })}
+          title={pendingReview ? "Withdraw submission" : product.active
+            ? reviewWorkflow ? "Withdraw listing" : "Unpublish"
+            : reviewWorkflow ? "Submit for review" : "Publish product"}
+          disabled={busy || (editable && (keys.length < 2 || missingDetails || editing))}
+          onPress={() => write("publication", { active: editable })}
         />
       </Card>
       <Card>

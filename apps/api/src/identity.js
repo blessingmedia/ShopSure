@@ -140,7 +140,7 @@ export class HttpError extends Error {
 }
 
 export function isStaffRole(role) {
-  return Object.hasOwn(staffWorkspace, role);
+  return role === "deliverer" || Object.hasOwn(staffWorkspace, role);
 }
 
 export async function checkStaffSession(database, session, role, touch = true) {

@@ -262,7 +262,8 @@ export function createApp({
   const pilotCatalogue =
     pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
   const studioDetails =
-    pilotCatalogue && config.PILOT_CATALOGUE_DETAILS_ENABLED === "true";
+    pilotCatalogue &&
+    (internal || config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
   const catalogueReview =
     pilotCatalogue &&
     (internal ||
@@ -453,10 +454,11 @@ export function createApp({
       throw new HttpError(429, "handoff_limited");
     }
     if (!result.ok) throw new HttpError(400, "invalid_handoff");
-    const { user } = await result.json();
+    const { user, session } = await result.json();
     const { role } = await membership(pool, user.id, explicitMembership);
     if (staffWorkspace[role] !== destination)
       throw new HttpError(403, "handoff_denied");
+    if (internal) await checkStaffSession(pool, { session, user }, role, false);
     for (const cookie of result.headers.getSetCookie())
       c.header("Set-Cookie", cookie, { append: true });
     return c.json({ ok: true });
