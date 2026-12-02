@@ -72,6 +72,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("expo-router/js-tabs", () => ({
   BottomTabBarHeightCallbackContext: require("react").createContext(undefined),
+  BottomTabBarHeightContext: require("react").createContext(undefined),
 }));
 jest.mock("expo-image", () => ({ Image: require("react-native").View }));
 jest.mock("react-native-safe-area-context", () => ({

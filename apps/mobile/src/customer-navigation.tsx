@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   BottomTabBarHeightCallbackContext,
@@ -52,13 +52,9 @@ export function CustomerNavigation({
   }, [cell, reduced, slide, state.index, width]);
   return (
     <View
+      testID="customer-navigation"
       onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
-      style={{
-        paddingTop: 6,
-        paddingHorizontal: 12,
-        paddingBottom: Math.max(insets.bottom, 8),
-        backgroundColor: t.background,
-      }}
+      style={[styles.overlay, { paddingBottom: Math.max(insets.bottom, 8) }]}
     >
       <View
         style={{
@@ -163,3 +159,16 @@ export function CustomerNavigation({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  overlay: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 1,
+    pointerEvents: "box-none",
+    paddingTop: 6,
+    paddingHorizontal: 12,
+  },
+});

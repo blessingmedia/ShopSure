@@ -51,7 +51,27 @@ for (const [scenario, expected] of cases) {
     await expect(page.getByRole("heading", { name: "Screen Lab" })).not.toBeVisible();
     await expect(page.getByText(expected).filter({ visible: true }).first()).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    if (scenario === "Shop") {
+      const overlay = page.getByTestId("customer-navigation");
+      const card = overlay.getByRole("tablist").locator("..");
+      await expect(overlay).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(overlay).toHaveCSS("pointer-events", "none");
+      await expect(card).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      const scrollBottom = await page.getByText("Men Picks", { exact: true }).evaluate((heading) => {
+        for (let ancestor = heading.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          if (["auto", "scroll"].includes(getComputedStyle(ancestor).overflowY)) {
+            return ancestor.getBoundingClientRect().bottom;
+          }
+        }
+        throw Error("Could not find the Shop scroll container");
+      });
+      const cardBounds = await card.boundingBox();
+      expect(scrollBottom).toBeGreaterThan(cardBounds.y + cardBounds.height);
+    }
     if (scenario === "Populated bag") {
+      const footer = await page.getByTestId("screen-footer").boundingBox();
+      const overlay = await page.getByTestId("customer-navigation").boundingBox();
+      expect(footer.y + footer.height).toBeLessThanOrEqual(overlay.y + 1);
       await page.getByRole("button", { name: "Increase quantity", exact: true }).click();
       await expect(page.getByText("My bag (2)", { exact: true })).toBeVisible();
     }

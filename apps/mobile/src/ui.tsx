@@ -22,6 +22,7 @@ import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import * as Clipboard from "expo-clipboard";
 import { useOptionalDemo } from "./state";
 import { assets } from "./assets";
@@ -567,6 +568,15 @@ export function Screen({
   const [refreshing, setRefreshing] = useState(false);
   const { fontScale } = useWindowDimensions();
   const columns = fontScale >= 1.4 ? 1 : 2;
+  const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
+  const compact = density === "compact";
+  const contentStyle = [
+    s.content,
+    compact && { padding: 16, gap: 16 },
+    {
+      paddingBottom: (compact ? 24 : s.content.paddingBottom) + (footer ? 0 : tabBarHeight),
+    },
+  ];
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -614,14 +624,7 @@ export function Screen({
             keyExtractor={(item) => item.id}
             numColumns={columns}
             columnWrapperStyle={columns === 2 ? { gap: 12 } : undefined}
-            contentContainerStyle={[
-              s.content,
-              density === "compact" && {
-                padding: 16,
-                gap: 16,
-                paddingBottom: 24,
-              },
-            ]}
+            contentContainerStyle={contentStyle}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
             ListEmptyComponent={<View>{list.empty}</View>}
@@ -637,14 +640,7 @@ export function Screen({
           <ScrollView
             key={contentKey}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              s.content,
-              density === "compact" && {
-                padding: 16,
-                gap: 16,
-                paddingBottom: 24,
-              },
-            ]}
+            contentContainerStyle={contentStyle}
             refreshControl={reload && Platform.OS !== "web" ? (
               <RefreshControl
                 refreshing={refreshing}
@@ -662,7 +658,7 @@ export function Screen({
         {footer && (
           <SafeAreaView
             testID="screen-footer"
-            edges={["bottom"]}
+            edges={tabBarHeight ? [] : ["bottom"]}
             style={[
               s.footer,
               footerVariant === "navigation" && {
@@ -670,6 +666,7 @@ export function Screen({
                 paddingVertical: 6,
               },
               { backgroundColor: t.card, borderColor: t.border },
+              tabBarHeight > 0 && { marginBottom: tabBarHeight },
             ]}
           >
             {footer}
