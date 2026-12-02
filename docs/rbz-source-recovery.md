@@ -12,8 +12,10 @@ The demo's Control Settings page served the supplied `index-BLDbsgJj.js` bundle 
 
 After the V2 rollout resumed, the same verified publication was imported into the isolated Investor V2 database. The V2 API reported `sourceFresh: true` and 40.27717364 ZiG per USD at `2026-12-02T09:20:22.175Z`, with independent rate version `5ea79591-10da-4c42-9369-22221815b1c7` and payments disabled.
 
+A later read-only check from inside the running V2 API container reproduced the HTML entry point's HTTP 302 to `validate.perfdrive.com`. The official dated PDF returned HTTP 200 directly from RBZ, with `application/pdf` and the same SHA-256 as the verified download above. The running API can reach that publication. An approved way to discover the latest dated PDF is still needed before it can serve as an automatic fallback.
+
 ## Permanent fix
 
-1. Verify which RBZ-published machine-readable source is reachable from the deployed API host. The official dated PDF is a candidate because it returned the current publication when the HTML entry point was challenged. Confirm a supported publication discovery path and access from the actual host before wiring it into the scheduler.
+1. Confirm a supported publication discovery path for the official PDFs or an equivalent RBZ-published source. Verify access from the deployed API host across multiple publication dates before wiring it into the scheduler.
 2. Retain the HTML importer and add a bounded fallback to an approved RBZ source. Use fixed HTTPS authority checks, reject off-site redirects, and validate the publication date, interbank USD row, bid/mid/ask ordering, freshness and anomaly checks before saving. Record the source URL and publication date used. Preserve a manual override and historical order snapshots.
 3. Rehearse a challenge redirect followed by a valid official fallback, malformed values, stale publications, source outages and manual override protection. Verify a scheduled run and Control's **Refresh now** on the actual API host. Confirm the new rate version reaches Android catalogue, Bag and Studio through the shared API. Verify the stale state remains truthful when neither source supplies a valid publication.
