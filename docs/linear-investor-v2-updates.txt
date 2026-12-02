@@ -1,38 +1,46 @@
 ShopSure Investor V2 issue updates
 2 December 2026, Harare time
 
-Linear posting is paused. Each entry below is ready to paste into its existing issue. Keep the release gates open until the exact signed APK and deployed dashboards pass connected acceptance.
+Linear posting is paused. Each entry below is ready to paste into its existing issue. The signed Android build and both dashboards are live. Full investor acceptance remains open for the items below.
 
 Qualification branch
 https://github.com/blessingmedia/ShopSure/tree/release/shopsure-investor-v2-qualification
 
-Restricted PostgreSQL 18.7 rehearsal for the first qualification checkpoint
-https://github.com/blessingmedia/ShopSure/actions/runs/46838128629
+Restricted PostgreSQL 18.7 rehearsal for the deployed review schema
+https://github.com/blessingmedia/ShopSure/actions/runs/46843005415
 
 DR-196
-The V2 live rate API has no usable rate version. PostgreSQL shows automatic mode and the approved 51.63% premium, with zero successful imports. The pinned RBZ HTTPS source intermittently redirects automated requests to a challenge host. The importer rejects that redirect. The official USD/ZWG interbank average published for 1 December was 26.5890. Verify Control's audited override and restore, refresh Android prices and Studio preview, and confirm historical orders retain their snapshots.
-Investor V1 recovered the official 2 December publication from the RBZ PDF. The upstream failure, verified source receipt and permanent repair criteria are in docs/rbz-source-recovery.md.
+V1 and V2 imported the verified 2 December RBZ PDF through the existing synchronization transaction. V2 reported a fresh effective rate of 40.27717364 using the approved 51.63% premium. The isolated V2 rate version reached the Android Bag and a confirmed order. Scheduled HTML requests still encounter an upstream verification challenge. The source receipt and durable repair criteria are in docs/rbz-source-recovery.md. Live Control override and restoration remain open.
 
 DR-205
 Live V2 audit evidence confirms controlled customer registration and superadmin-issued enrollment. Existing email/password and assisted recovery are retained. Repeat access and shopping continuity on the final APK before closing.
 
 DR-207
-Live V2 audit evidence confirms a synthetic application, two document uploads and submissions, a staff request for changes, and staff approval. The source branch includes the blue Studio entry and the latest onboarding changes. Capture the complete same-account journey and private review screenshot on the exact released apps.
+Live V2 audit evidence confirms a synthetic application, two document uploads and submissions, a staff request for changes, and staff approval. The approved account opened blue Studio on the exact installed build and kept shopping access. A new continuous application-and-review rehearsal with a private dashboard screenshot remains open.
 
 DR-208
 Live V2 PostgreSQL and the public API agree on 18 active retailer-created listings and 37 stored photos. The inventory was published through the earlier Studio lifecycle. The new workflow submits a revision for staff review, protects pending photographs, and validates publication against the submitted revision. The isolated suite demonstrates submission, concurrent staff decisions, corrections, approval, rejection and stock preservation. Live staff-approved product count remains zero until the deployed flow runs.
 
 DR-185
-The existing Operations and Control catalogue panel now exposes pending details, photos, USD base price, variants and stock, and staff review decisions. Approved listings can still be withdrawn. Rehearse the new build on both deployed workspaces and verify role and photo isolation before closing.
+The catalogue review controls are deployed. The authenticated Operations panel opened using the managed staff sign-in. The restricted PostgreSQL rehearsal verified revision matching, private photos, protected mutations and concurrent review decisions. A complete live product approval through the new controls remains open.
 
 DR-201
-The Android storefront reads real records from the shared API. The candidate keeps last-loaded catalogue results during a recoverable failure, distinguishes load failure from empty results, and uses a product-grid skeleton. Confirm guest discovery, variant selection, Bag recovery and sign-in continuity on the exact installed release. Live V2 had zero completed pilot orders at the recovery checkpoint.
+On the exact physical Samsung build, the storefront showed live inventory. Selecting Slate / White and M, adding to Bag, increasing quantity to two and switching to ZiG led to a signed and confirmed no-money collection order. Operations displayed the same order. PostgreSQL verified order 0d2616ed-b7b4-4fac-a092-8b65f0c411b9, the owner-matched audit event, the stored signature and the 370550 minor-unit total with rate version 5ea79591-10da-4c42-9369-22221815b1c7. Guest-to-sign-in continuity and failure recovery on the exact release remain open.
+The reserved-branch Screen Lab captured guest, categories, Bag and checkout details at 320, 360, 393 and 412 logical pixels in both themes. All eight fixture journeys timed out at the review step and emitted React Native web warnings. The physical connected checkout passed separately.
 
 DR-202
-The Samsung was verified with the signed HTTPS ARM64 package com.shopsure.investorv2, version 1.0.0, code 1. Its installed and downloaded SHA-256 both matched b76be5663d4149c9c568f52581035019f6341465efeb282085fd9abc2db0fdf2. The qualification build uses the same package identity and release signer. Record its exact checksum, installation and network acceptance once verified.
+The Samsung installed and launched signed HTTPS ARM64 package com.shopsure.investorv2, version 1.0.0, code 3. Downloaded and installed base APK SHA-256 both matched d78d030fdcd9527839f82926d358baa8764697cc3d148785cf63752ad4e4088d. Signer SHA-256 was be93e8c0bc7397eda707df95fbc28c1e0a6ea101013cb9953dedd9e50e9a575d. Source 414df19f780b7e69184a6041bfa652af21d7cf58. Wi-Fi passed. The handset established a validated cellular default network, but a cold catalogue load was not verified. Original radio settings were restored.
+https://github.com/blessingmedia/ShopSure/actions/runs/46842069102/artifacts/15583704828
 
 DR-210
-V2 HTTPS readiness and both dashboard origins responded on the allowed network. Anonymous staff calls returned 401, an untrusted browser origin returned 403, and the restricted runtime role could not bypass RLS. PostgreSQL has no published port. The candidate enforces staff inactivity at 30 minutes for Operations and 15 for Control, with an eight-hour absolute limit. The V2 network allowlist still requires a separate connected acceptance gate before removal.
+The V2-only IP allowlist was removed after authenticated staff access, protected-route checks and the restricted PostgreSQL rehearsal. Post-cutover checks returned 200 for the public catalogue, 401 for anonymous catalogue administration and 403 for an untrusted browser origin. The restricted runtime role lacks RLS bypass, and PostgreSQL has no published port. Isolated sessions verified role-specific idle expiry, the eight-hour absolute limit, and revocation. The gated container is retained for rollback.
 
 DR-211
-Investor V1 remains the accepted separate fallback. The observed live V2 API source was 0f226a230a651e72737dae087ca4c61d664dd586. Its retained image digest is sha256:dc782b409bfe03b1b7fd60a999f53b72c2aaef1938838dc60013c2f13fbf3397. The prior privately booted V2 fallback is sha256:24dce866224f226e996ed88f03ad1c1558f00fb61e0b049705e23a200a87e0e1. A rollback to a pre-policy image requires the V2 network protection to be restored first. Verify exact API, database, dashboards, APK and live order evidence as a single release before handoff. Paynow stays disabled.
+Live V2 API source 414df19f780b7e69184a6041bfa652af21d7cf58 uses image sha256:4c07b128cb9a5901b103354ac50e9679e8a44e7aaab2f1901c5d6dc18cac02e4. The additive review schema is from 9c80e0d20a4e9f1221c51a61da7cf575f8ee08ec. The V2 Pages dashboard source is a773faaca3d61259219d12d59b5324e721d5694e. Operations deployment c90479b4 and Control deployment 4d943327 are live. The V2 pre-review image sha256:dc782b409bfe03b1b7fd60a999f53b72c2aaef1938838dc60013c2f13fbf3397 stayed ready after the schema migration. Restore the gated V2 route before resuming a pre-policy image. V1 remains separate. Paynow stays disabled.
+
+V2 Operations: https://shopsure-investor-v2-operations.pages.dev/
+V2 Control: https://shopsure-investor-v2-control.pages.dev/
+V2 HTTPS API: https://shopsure-investor-v2-api.54llhf.easypanel.host/
+
+Recording sequence
+Start in the real catalogue. Browse and select a size and colour, add to Bag, review the signed quote and confirm a clearly stated no-money order. Show that order in Operations. In a separate approved synthetic onboarding rehearsal, submit the retailer application from Me, privately review it in Operations, refresh the account, open blue Studio, upload two product photos, submit the listing and publish the reviewed revision from staff catalogue. Return to shopping and discover the approved item. Keep credentials, enrollment codes and verification documents out of the recording.

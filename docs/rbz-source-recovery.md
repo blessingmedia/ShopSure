@@ -10,6 +10,8 @@ A one-time operator import supplied the verified PDF publication to the existing
 
 The demo's Control Settings page served the supplied `index-BLDbsgJj.js` bundle from Cloudflare deployment `c29fc0e3` on `shopsure-investor-control`.
 
+After the V2 rollout resumed, the same verified publication was imported into the isolated Investor V2 database. The V2 API reported `sourceFresh: true` and 40.27717364 ZiG per USD at `2026-12-02T09:20:22.175Z`, with independent rate version `5ea79591-10da-4c42-9369-22221815b1c7` and payments disabled.
+
 ## Permanent fix
 
 1. Verify which RBZ-published machine-readable source is reachable from the deployed API host. The official dated PDF is a candidate because it returned the current publication when the HTML entry point was challenged. Confirm a supported publication discovery path and access from the actual host before wiring it into the scheduler.
