@@ -9,6 +9,7 @@ import {
 } from "./commerce.js";
 import { HttpError } from "./identity.js";
 import { lockPilotOrder } from "./pilot-fulfilment.js";
+import { recordPilotStudioOrder } from "./pilot-studio-fulfilment.js";
 
 const field = (max) =>
   z
@@ -58,12 +59,7 @@ export const pilotConfirmation = z.strictObject({
 
 const quoteLifetimeMs = 5 * 60 * 1000;
 
-async function snapshot(db, customerId, recipient, reserve) {
-  const { lines, pickup, subtotal } = await readCheckoutCart(
-    db,
-    customerId,
-    reserve,
-  );
+async function snapshot(db, recipient, { lines, pickup, subtotal }) {
   let shipping = 0;
   if (recipient.method === "delivery") {
     const {
@@ -163,12 +159,8 @@ export function quotePilotCheckout(
 ) {
   return customerTransaction(pool, customerId, async (db) => {
     const zwg = input.currency === "ZWG";
-    const usd = await snapshot(
-      db,
-      customerId,
-      zwg ? input.details : input,
-      false,
-    );
+    const cart = await readCheckoutCart(db, customerId);
+    const usd = await snapshot(db, zwg ? input.details : input, cart);
     const rate = zwg ? await exchangeRate(db, "share") : null;
     if (zwg && rate.availability !== "available")
       throw new HttpError(409, "pilot_zwg_unavailable");
@@ -202,6 +194,7 @@ export function confirmPilotCheckout(
   input,
   exchangeRate,
   exchangeEnabled,
+  studioFulfilment = false,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
     const { idempotency_key, quote_id, expires_at, quote_signature, details } =
@@ -247,7 +240,8 @@ export function confirmPilotCheckout(
           [quote_id, customerId],
         )
       ).rows[0];
-    const usd = await snapshot(db, customerId, details, true);
+    const cart = await readCheckoutCart(db, customerId, true);
+    const usd = await snapshot(db, details, cart);
     let quote = usd;
     if (persisted) {
       const rate = await exchangeRate(db, "share");
@@ -299,6 +293,9 @@ export function confirmPilotCheckout(
         JSON.stringify(quote.items),
       ],
     );
+    if (studioFulfilment) {
+      await recordPilotStudioOrder(db, id, cart.retailerId, quote.items);
+    }
     for (const line of quote.items) {
       await db.query(
         "update shopsure.variants set stock=stock-$2 where id=$1",

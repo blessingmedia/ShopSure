@@ -79,6 +79,10 @@ import {
   requirePilotRetailer,
 } from "./pilot-retailer.js";
 import {
+  listPilotStudioOrders,
+  markPilotStudioOrderReady,
+} from "./pilot-studio-fulfilment.js";
+import {
   insertProvisionedAccount,
   lockProvisioningEmail,
   transactionProvisioningAuth,
@@ -271,6 +275,10 @@ export function createApp({
         config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
   const customerNotifications = customerState && pilotCheckout && pilotRetailer;
+  const studioFulfilment =
+    pilotCheckout &&
+    pilotCatalogue &&
+    config.PILOT_STUDIO_FULFILMENT_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -355,6 +363,10 @@ export function createApp({
         );
       if (staffInvitations)
         await pool.query("select id from shopsure.staff_invitations limit 0");
+      if (studioFulfilment)
+        await pool.query(
+          "select id,items,ready,closed from shopsure.pilot_studio_orders limit 0",
+        );
       if (internal && config.AUTH_ALLOW_SIGNUP === "true")
         await pool.query(
           "select id from shopsure.customer_enrollments limit 0",
@@ -667,6 +679,10 @@ export function createApp({
         (actor.role === "customer" || admins.includes(actor.role)) && {
           pilot_retailer: true,
         }),
+      ...(studioFulfilment &&
+        (actor.role === "customer" || actor.role === "retailer") && {
+          pilot_studio_fulfilment: true,
+        }),
       ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
       ...(studioDetails &&
@@ -707,7 +723,22 @@ export function createApp({
       return c.json({
         retailer_id: await requirePilotRetailer(pool, actor),
         ...(pilotCatalogue && { catalogue: true }),
+        ...(studioFulfilment && { orders: true }),
       });
+    });
+  }
+  if (studioFulfilment) {
+    app.get("/api/retailer/studio/orders", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      return c.json({ orders: await listPilotStudioOrders(pool, actor) });
+    });
+    app.post("/api/retailer/studio/orders/:id/readiness", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      const id = validated(z.uuid(), c.req.param("id"));
+      await json(c, emptyObject);
+      return c.json(await markPilotStudioOrderReady(pool, actor, id));
     });
   }
   if (pilotCatalogue) {
@@ -823,7 +854,9 @@ export function createApp({
       const filters = Object.keys(query).length
         ? validated(pilotFulfilmentQuery, query)
         : undefined;
-      return c.json(await listPilotFulfilment(pool, actor, filters));
+      return c.json(
+        await listPilotFulfilment(pool, actor, filters, studioFulfilment),
+      );
     });
     app.post("/api/pilot/fulfilment/:id", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);
@@ -836,6 +869,7 @@ export function createApp({
           actor,
           id,
           input,
+          studioFulfilment,
         ),
       );
     });
@@ -874,6 +908,7 @@ export function createApp({
         await json(c, pilotConfirmation),
         exchangeRate,
         exchangeEnabled,
+        studioFulfilment,
       );
       return c.json(order, created ? 201 : 200);
     });
