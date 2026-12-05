@@ -28,6 +28,9 @@ export function LiveStudioOrders() {
     try {
       await action();
     } catch (failure) {
+      if (failure instanceof ApiFailure && [401, 403].includes(failure.status)) {
+        setOrders(undefined);
+      }
       setError(
         failure instanceof ApiFailure && failure.outcomeUnknown
           ? "ShopSure could not confirm readiness. Refresh the orders before trying again."

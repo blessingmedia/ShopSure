@@ -146,16 +146,15 @@ export function LiveRetailerStudio() {
         />
       )}
       {!products && !error && <Skeleton />}
+      {shop.studioFulfilment && !creating && !product && (
+        <Button
+          title="Orders"
+          variant="outline"
+          onPress={() => router.push("/pilot-studio-orders")}
+        />
+      )}
       {products && !creating && !product && (
         <>
-          {shop.studioFulfilment && (
-            <Button
-              title="Orders"
-              variant="outline"
-              disabled={busy}
-              onPress={() => router.push("/pilot-studio-orders")}
-            />
-          )}
           {!products.length ? (
             <Empty
               title="No products yet"

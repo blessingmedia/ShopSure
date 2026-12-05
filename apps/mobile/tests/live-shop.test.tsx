@@ -1907,3 +1907,44 @@ it("reconciles Studio readiness after an interrupted confirmation without repeat
   expect(screen.queryByRole("button", { name: "Mark ready for pickup" })).toBeNull();
   expect(saves).toBe(1);
 });
+
+it("keeps Studio Orders reachable when the independent catalogue request fails", async () => {
+  jest.mocked(router.push).mockClear();
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") {
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    }
+    if (path === "/api/retailer/products") throw new Error("Catalogue connection lost.");
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+  expect(await screen.findByText("Catalogue connection lost.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Orders", exact: true }));
+  expect(router.push).toHaveBeenCalledWith("/pilot-studio-orders");
+});
+
+it("clears Studio order details when retailer approval is withdrawn", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path, method) => {
+    if (path === "/api/me") {
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    }
+    if (path === "/api/retailer/studio/orders") {
+      return { orders: [{ id: "new-order", ready: false, items: [
+        { name: "Emerald Tailored Blazer", quantity: 1 },
+      ] }] } as never;
+    }
+    if (method === "POST" && path.endsWith("/readiness")) {
+      throw new ApiFailure({
+        status: 403,
+        code: "retailer_approval_required",
+        message: "Retailer approval is required.",
+      } as never);
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveStudioOrders /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Mark ready for pickup" }));
+  expect(await screen.findByText("Retailer approval is required.")).toBeTruthy();
+  expect(screen.queryByText(/Emerald Tailored Blazer/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Mark ready for pickup" })).toBeNull();
+});

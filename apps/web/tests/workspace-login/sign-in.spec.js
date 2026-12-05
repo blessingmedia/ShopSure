@@ -1993,6 +1993,42 @@ test.describe("pilot fulfilment workspace", () => {
     ]);
   });
 
+  test("requires Studio readiness before packing a connected order", async ({
+    page,
+  }, info) => {
+    const state = {
+      account: info.project.name === "control" ? "superadmin" : "admin",
+      pilotFulfilment: true,
+      pilotOrder: {
+        id: "fixture-order",
+        method: "pickup",
+        status: "pilot_confirmed",
+        retailer_ready: false,
+        items: [{ name: "Fixture tee", quantity: 1 }],
+      },
+      pilotActions: [],
+    };
+    await mockApi(page, state);
+    await page.goto("/orders");
+    const pack = page.getByRole("button", { name: "Mark packed" });
+
+    await expect(pack).toBeDisabled();
+    await expect(
+      page.getByText("Waiting for the retailer to mark the order ready."),
+    ).toBeVisible();
+    expect(state.pilotActions).toEqual([]);
+
+    state.pilotOrder.retailer_ready = true;
+    await page.reload();
+    await expect(page.getByText("Ready in Studio")).toBeVisible();
+    await expect(pack).toBeEnabled();
+
+    delete state.pilotOrder.retailer_ready;
+    await page.reload();
+    await expect(pack).toBeEnabled();
+    await expect(page.getByText("Ready in Studio")).toHaveCount(0);
+  });
+
   for (const pickup of [false, true]) {
     test(
       pickup
