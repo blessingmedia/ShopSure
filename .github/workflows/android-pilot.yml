@@ -8,7 +8,7 @@ on:
         type: string
         required: false
   push:
-    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification]
+    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification, integration/android-pilot-20261205]
     paths:
       [
         .github/workflows/android-pilot.yml,
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 45
     env:
       EXPO_PUBLIC_API_URL: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'https://shopsure-investor-v2-api.54llhf.easypanel.host' || github.ref_name == 'qa/shopsure-investor-release' && 'https://shopsure-investor-api.54llhf.easypanel.host' || 'http://127.0.0.1:38417' }}
-      PILOT_ABI: ${{ (github.ref_name == 'qa/shopsure-investor-release' || github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'arm64-v8a' || 'x86_64' }}
+      PILOT_ABI: ${{ (github.ref_name == 'qa/shopsure-investor-release' || github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification' || github.ref_name == 'integration/android-pilot-20261205') && 'arm64-v8a' || 'x86_64' }}
       APK_PACKAGE: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'com.shopsure.investorv2' || github.ref_name == 'qa/shopsure-investor-release' && 'com.shopsure.investor' || 'com.shopsure.pilotci' }}
     steps:
       - uses: actions/checkout@v5
@@ -136,8 +136,37 @@ jobs:
             security_path="$(awk -v id="$security_id" '$1 == "resource" { matched = ($2 == id && $3 == "xml/pilot_network_security") } matched && $2 == "(file)" { print $3; exit }' "$RUNNER_TEMP/app-resources.txt")"
             test -n "$security_path"
             "$tools/aapt" dump xmltree app-release.apk "$security_path" > "$RUNNER_TEMP/network-security.txt"
-            grep -E 'cleartextTrafficPermitted.*0x0$' "$RUNNER_TEMP/network-security.txt"
-            ! grep -F 'domain-config' "$RUNNER_TEMP/network-security.txt"
+            python - "$RUNNER_TEMP/network-security.txt" "$EXPO_PUBLIC_API_URL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          elements = []
+          properties = {}
+          domains = []
+          for line in Path(sys.argv[1]).read_text().splitlines():
+              element = re.match(r"\s*E: ([\w-]+)", line)
+              if element:
+                  elements.append(element[1])
+                  continue
+              attribute = re.match(r"\s*A: ([\w-]+)=.*?(0x[0-9a-fA-F]+)$", line)
+              if attribute:
+                  properties[elements[-1], attribute[1]] = int(attribute[2], 16)
+              domain = re.match(r'\s*T: "([^"]+)"', line)
+              if domain:
+                  domains.append(domain[1])
+
+          assert properties.get(("base-config", "cleartextTrafficPermitted")) == 0
+          if sys.argv[2].startswith("https://"):
+              assert elements == ["network-security-config", "base-config"]
+              assert not domains
+          else:
+              assert sys.argv[2] == "http://127.0.0.1:38417"
+              assert elements == ["network-security-config", "base-config", "domain-config", "domain"]
+              assert properties.get(("domain-config", "cleartextTrafficPermitted")) in (1, 0xffffffff)
+              assert properties.get(("domain", "includeSubdomains")) == 0
+              assert domains == ["127.0.0.1"]
+          PY
             sha256sum app-release.apk
             "$tools/apksigner" verify --print-certs app-release.apk > "$RUNNER_TEMP/signer.txt"
             if [ "$APK_PACKAGE" = com.shopsure.investorv2 ]; then
@@ -148,7 +177,7 @@ jobs:
           cat app-release-metadata.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APK_PACKAGE == 'com.shopsure.investorv2' && 'shopsure-investor-v2-arm64' || github.ref_name == 'qa/shopsure-investor-release' && 'shopsure-investor-arm64' || 'shopsure-isolated-pilot-x86_64' }}
+          name: ${{ env.APK_PACKAGE == 'com.shopsure.investorv2' && 'shopsure-investor-v2-arm64' || github.ref_name == 'qa/shopsure-investor-release' && 'shopsure-investor-arm64' || github.ref_name == 'integration/android-pilot-20261205' && 'shopsure-isolated-pilot-arm64' || 'shopsure-isolated-pilot-x86_64' }}
           path: |
             apps/mobile/android/app/build/outputs/apk/release/app-release.apk
             apps/mobile/android/app/build/outputs/apk/release/app-release-metadata.txt
@@ -156,7 +185,7 @@ jobs:
           retention-days: ${{ env.PILOT_ABI == 'arm64-v8a' && 30 || 3 }}
   smoke:
     needs: build
-    if: ${{ !cancelled() && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
+    if: ${{ !cancelled() && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && github.ref_name != 'integration/android-pilot-20261205' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
