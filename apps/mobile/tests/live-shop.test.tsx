@@ -15,6 +15,7 @@ import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveDeliveryPreferences } from "../src/live-delivery";
 import { LiveNotifications } from "../src/live-notifications";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
+import { LiveStudioOrders } from "../src/live-studio-orders";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import {
@@ -1875,4 +1876,34 @@ it("retailer preview reads the actual published customer price without changing 
   expect(
     request.mock.calls.every(([, method]) => !method || method === "GET"),
   ).toBe(true);
+});
+
+it("reconciles Studio readiness after an interrupted confirmation without repeating the write", async () => {
+  const request = jest.mocked(liveRequest);
+  const id = "a37f201d-0000-4000-8000-000000000000";
+  const path = "/api/retailer/studio/orders";
+  const item = { name: "Emerald Tailored Blazer", size: "M", colour: "Emerald", quantity: 1 };
+  let ready = false;
+  let saves = 0;
+  request.mockImplementation(async (route, method) => {
+    if (route === "/api/me") {
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    }
+    if (route === path) return { orders: [{ id, items: [item], ready }] } as never;
+    if (route === path + "/" + id + "/readiness" && method === "POST") {
+      saves += 1;
+      ready = true;
+      throw new ApiFailure({ status: 503, mutation: true } as never);
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveStudioOrders /></LiveCustomerGate>);
+  expect(await screen.findByText("Order A37F201D")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Mark ready for pickup" }));
+  expect(await screen.findByText(/could not confirm readiness/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mark ready for pickup" })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh orders" }));
+  expect(await screen.findByText("Ready for ShopSure pickup")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Mark ready for pickup" })).toBeNull();
+  expect(saves).toBe(1);
 });

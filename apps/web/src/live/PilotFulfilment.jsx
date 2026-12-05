@@ -81,11 +81,12 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
         pilot_ready_for_pickup: ["release", "Release pickup"],
       };
   const [action, label] = actionByStatus[order.status] || [];
+  const awaitingStudio = action === "pack" && order.retailer_ready === false;
   const courier = couriers.find(({ id }) => id === order.courier_id);
 
   async function submit(event) {
     event.preventDefault();
-    if (!action || lock.current || needsRefresh) return;
+    if (!action || awaitingStudio || lock.current || needsRefresh) return;
     lock.current = true;
     setPending(true);
     setFailure("");
@@ -128,6 +129,16 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
           {order.method === "pickup" ? "Pickup" : "Delivery"}
         </span>
       </div>
+      {action === "pack" && order.retailer_ready === true && (
+        <div>
+          <Badge variant="success-light">Ready in Studio</Badge>
+        </div>
+      )}
+      {awaitingStudio && (
+        <p className="text-xs text-muted-foreground">
+          Waiting for the retailer to mark the order ready.
+        </p>
+      )}
       {(order.centre_name || courier) && (
         <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
           {order.centre_name && <span>{order.centre_name}</span>}
@@ -180,7 +191,10 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
             type="submit"
             size="sm"
             disabled={
-              pending || needsRefresh || (action === "assign" && !courierId)
+              pending ||
+              needsRefresh ||
+              awaitingStudio ||
+              (action === "assign" && !courierId)
             }
           >
             {pending ? "Saving…" : label}

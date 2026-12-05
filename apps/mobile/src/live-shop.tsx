@@ -446,6 +446,7 @@ const LiveStore = createContext<
       pilotFulfilment: boolean;
       pilotRetailer: boolean;
       studioDetails: boolean;
+      studioFulfilment: boolean;
       profileEdit: boolean;
       notificationsEnabled: boolean;
     })
@@ -463,6 +464,7 @@ function CustomerStore({
   pilotFulfilment,
   pilotRetailer,
   studioDetails,
+  studioFulfilment,
   wishlistEnabled,
   deliveryPreferencesEnabled,
   profileEdit,
@@ -477,6 +479,7 @@ function CustomerStore({
   pilotFulfilment: boolean;
   pilotRetailer: boolean;
   studioDetails: boolean;
+  studioFulfilment: boolean;
   wishlistEnabled: boolean;
   deliveryPreferencesEnabled: boolean;
   profileEdit: boolean;
@@ -499,6 +502,7 @@ function CustomerStore({
         pilotFulfilment,
         pilotRetailer,
         studioDetails,
+        studioFulfilment,
         profileEdit,
         notificationsEnabled,
       }}
@@ -541,6 +545,7 @@ export function LiveCustomerGate({
   const [pilotFulfilment, setPilotFulfilment] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
   const [studioDetails, setStudioDetails] = useState(false);
+  const [studioFulfilment, setStudioFulfilment] = useState(false);
   const [wishlistEnabled, setWishlistEnabled] = useState(false);
   const [deliveryPreferencesEnabled, setDeliveryPreferencesEnabled] = useState(false);
   const [profileEdit, setProfileEdit] = useState(false);
@@ -559,6 +564,7 @@ export function LiveCustomerGate({
         pilot_fulfilment,
         pilot_retailer,
         pilot_catalogue_details,
+        pilot_studio_fulfilment,
         wishlist,
         delivery_preferences,
         profile_edit,
@@ -569,6 +575,7 @@ export function LiveCustomerGate({
         pilot_fulfilment?: boolean;
         pilot_retailer?: boolean;
         pilot_catalogue_details?: boolean;
+        pilot_studio_fulfilment?: boolean;
         wishlist?: boolean;
         delivery_preferences?: boolean;
         profile_edit?: boolean;
@@ -578,6 +585,7 @@ export function LiveCustomerGate({
       setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
       setStudioDetails(pilot_catalogue_details === true);
+      setStudioFulfilment(pilot_studio_fulfilment === true);
       setWishlistEnabled(wishlist === true);
       setDeliveryPreferencesEnabled(delivery_preferences === true);
       setProfileEdit(profile_edit === true);
@@ -731,6 +739,7 @@ export function LiveCustomerGate({
           pilotFulfilment={!guest && pilotFulfilment}
           pilotRetailer={!guest && pilotRetailer}
           studioDetails={!guest && studioDetails}
+          studioFulfilment={!guest && studioFulfilment}
           wishlistEnabled={!guest && wishlistEnabled}
           deliveryPreferencesEnabled={!guest && deliveryPreferencesEnabled}
           profileEdit={!guest && profileEdit}
