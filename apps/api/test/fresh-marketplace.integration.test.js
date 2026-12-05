@@ -1160,7 +1160,10 @@ test(
         const foreignCentre = await json("/api/pilot/centres", {
           method: "POST",
           session: staff,
-          body: { name: "Separate fixture collection centre", key: randomUUID() },
+          body: {
+            name: "Separate fixture collection centre",
+            key: randomUUID(),
+          },
           status: 201,
         });
         const foreignCollector = await provisionFixture(
@@ -1181,23 +1184,36 @@ test(
             status,
           });
         const advance = (id, session, body, status = 200) =>
-          request(`${fulfilment}/${id}`, { method: "POST", session, body, status });
+          request(`${fulfilment}/${id}`, {
+            method: "POST",
+            session,
+            body,
+            status,
+          });
         const siteOrder = (queue, id) =>
           queue.orders.find((order) => order.id === id);
         const bagVariant = bag.variants[0].id;
         const currentStock = async () =>
-          (await owner.query("select stock from shopsure.variants where id=$1", [
-            bagVariant,
-          ])).rows[0].stock;
+          (
+            await owner.query(
+              "select stock from shopsure.variants where id=$1",
+              [bagVariant],
+            )
+          ).rows[0].stock;
         const persistedOrder = async (id) =>
-          (await owner.query("select snapshot from shopsure.pilot_orders where id=$1", [
-            id,
-          ])).rows[0].snapshot;
+          (
+            await owner.query(
+              "select snapshot from shopsure.pilot_orders where id=$1",
+              [id],
+            )
+          ).rows[0].snapshot;
         const countAudit = async (id, action) =>
-          (await owner.query(
-            "select count(*)::int as total from shopsure.audit where subject_id=$1 and action=$2",
-            [id, action],
-          )).rows[0].total;
+          (
+            await owner.query(
+              "select count(*)::int as total from shopsure.audit where subject_id=$1 and action=$2",
+              [id, action],
+            )
+          ).rows[0].total;
         const issueOrder = async (targetApp = app) => {
           await request("/api/cart", {
             method: "PUT",
@@ -1251,8 +1267,16 @@ test(
         await mark(order.id, otherSeller, 404);
         await mark(order.id, customer, 403);
         await mark(order.id, courier, 403);
-        await advance(order.id, seller, { action: "assign", courier_id: courier.id }, 403);
-        assert.equal(siteOrder(await readQueue(staff), order.id).retailer_ready, false);
+        await advance(
+          order.id,
+          seller,
+          { action: "assign", courier_id: courier.id },
+          403,
+        );
+        assert.equal(
+          siteOrder(await readQueue(staff), order.id).retailer_ready,
+          false,
+        );
         const blocked = await advance(order.id, staff, { action: "pack" }, 409);
         assert.equal((await blocked.json()).code, "pilot_studio_not_ready");
         assert.equal(siteOrder(await readQueue(courier), order.id), undefined);
@@ -1261,23 +1285,31 @@ test(
           config: { ...config, PILOT_STUDIO_FULFILMENT_ENABLED: "false" },
         });
         assert.equal(
-          (await json(`${fulfilment}/${order.id}`, {
-            method: "POST",
-            status: 409,
-            session: staff,
-            body: { action: "pack" },
-            targetApp: flagOff,
-          })).code,
+          (
+            await json(`${fulfilment}/${order.id}`, {
+              method: "POST",
+              status: 409,
+              session: staff,
+              body: { action: "pack" },
+              targetApp: flagOff,
+            })
+          ).code,
           "pilot_studio_not_ready",
         );
 
-        const marks = await Promise.all([mark(order.id, seller), mark(order.id, seller)]);
+        const marks = await Promise.all([
+          mark(order.id, seller),
+          mark(order.id, seller),
+        ]);
         assert.deepEqual(marks, [
           { ...owned, ready: true },
           { ...owned, ready: true },
         ]);
         app = createApp(appOptions);
-        assert.deepEqual(await mark(order.id, seller), { ...owned, ready: true });
+        assert.deepEqual(await mark(order.id, seller), {
+          ...owned,
+          ready: true,
+        });
         assert.equal(await countAudit(order.id, "pilot_order_studio_ready"), 1);
         const readyQueue = await readQueue(staff);
         assert.equal(readyQueue.orders[0].id, order.id);
@@ -1287,32 +1319,63 @@ test(
         assert.equal(siteOrder(await list(seller), order.id), undefined);
         await mark(order.id, seller, 409);
         const invalid = await advance(
-          order.id, staff, { action: "assign", courier_id: customer.id }, 409,
+          order.id,
+          staff,
+          { action: "assign", courier_id: customer.id },
+          409,
         );
         assert.equal((await invalid.json()).code, "pilot_courier_unavailable");
         const assignments = await Promise.all(
           [courier, alternate].map(({ id }) =>
-            advance(order.id, staff, { action: "assign", courier_id: id }, [200, 409]),
+            advance(
+              order.id,
+              staff,
+              { action: "assign", courier_id: id },
+              [200, 409],
+            ),
           ),
         );
-        assert.deepEqual(assignments.map(({ status }) => status).sort(), [200, 409]);
-        const assigned = (await assignments.find(({ status }) => status === 200).json()).courier_id;
+        assert.deepEqual(
+          assignments.map(({ status }) => status).sort(),
+          [200, 409],
+        );
+        const assigned = (
+          await assignments.find(({ status }) => status === 200).json()
+        ).courier_id;
         const selected = assigned === courier.id ? courier : alternate;
         const unassigned = assigned === courier.id ? alternate : courier;
-        await advance(order.id, staff, { action: "assign", courier_id: assigned });
+        await advance(order.id, staff, {
+          action: "assign",
+          courier_id: assigned,
+        });
         assert.equal(await countAudit(order.id, "pilot_order_assigned"), 1);
-        assert.equal(siteOrder(await readQueue(unassigned), order.id), undefined);
-        assert.equal(siteOrder(await readQueue(selected), order.id).status, "pilot_assigned");
+        assert.equal(
+          siteOrder(await readQueue(unassigned), order.id),
+          undefined,
+        );
+        assert.equal(
+          siteOrder(await readQueue(selected), order.id).status,
+          "pilot_assigned",
+        );
         await advance(order.id, selected, { action: "dispatch" });
         await advance(order.id, foreignCollector, { action: "receive" }, 404);
         await advance(order.id, collector, { action: "receive" });
-        const { code } = await json(`${fulfilment}/${order.id}/code`, { session: customer });
+        const { code } = await json(`${fulfilment}/${order.id}/code`, {
+          session: customer,
+        });
         const wrong = (code[0] === "0" ? "1" : "0") + code.slice(1);
-        await advance(order.id, collector, { action: "release", code: wrong }, 409);
+        await advance(
+          order.id,
+          collector,
+          { action: "release", code: wrong },
+          409,
+        );
         await advance(order.id, collector, { action: "release", code });
         await advance(order.id, collector, { action: "release", code });
         assert.equal(await countAudit(order.id, "pilot_order_released"), 1);
-        const result = await json(`/api/orders/${order.id}`, { session: customer });
+        const result = await json(`/api/orders/${order.id}`, {
+          session: customer,
+        });
         assert.equal(result.status, "pilot_released");
         assert.deepEqual(await persistedOrder(order.id), original);
         assert.equal(await currentStock(), before - 1);
@@ -1327,18 +1390,29 @@ test(
             targetApp: flagOff,
           }),
         ]);
-        const final = await json(`/api/orders/${canceled.id}`, { session: customer });
+        const final = await json(`/api/orders/${canceled.id}`, {
+          session: customer,
+        });
         assert.equal(final.status, "pilot_canceled");
         assert.equal(siteOrder(await list(seller), canceled.id), undefined);
         const markCount = competingReady.ready ? 1 : 0;
-        assert.equal(await countAudit(canceled.id, "pilot_order_studio_ready"), markCount);
+        assert.equal(
+          await countAudit(canceled.id, "pilot_order_studio_ready"),
+          markCount,
+        );
         await mark(canceled.id, seller, 409);
-        assert.equal(await countAudit(canceled.id, "pilot_order_studio_ready"), markCount);
+        assert.equal(
+          await countAudit(canceled.id, "pilot_order_studio_ready"),
+          markCount,
+        );
         assert.equal(await countAudit(canceled.id, "pilot_order_canceled"), 1);
         assert.equal(await currentStock(), before - 1);
 
         const legacy = await issueOrder(flagOff);
-        assert.equal(siteOrder(await readQueue(staff), legacy.id).retailer_ready, null);
+        assert.equal(
+          siteOrder(await readQueue(staff), legacy.id).retailer_ready,
+          null,
+        );
         assert.equal(siteOrder(await list(seller), legacy.id), undefined);
         await advance(legacy.id, staff, { action: "pack" });
       },

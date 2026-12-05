@@ -65,10 +65,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Check formatting of production code
-        run: |
-          npx --no-install prettier --write apps/api/src/pilot-fulfilment.js apps/api/test/fresh-marketplace.integration.test.js
-          git diff -- apps/api/src/pilot-fulfilment.js apps/api/test/fresh-marketplace.integration.test.js
-          npx --no-install prettier --check "apps/api/{src,test}/*.js" "apps/web/src/live/*.{js,jsx,css}" apps/web/playwright.workspace-login.config.js "apps/web/tests/workspace-login/*.js" apps/mobile/src/live-marketplace.tsx
+        run: npx --no-install prettier --check "apps/api/{src,test}/*.js" "apps/web/src/live/*.{js,jsx,css}" apps/web/playwright.workspace-login.config.js "apps/web/tests/workspace-login/*.js" apps/mobile/src/live-marketplace.tsx
       - name: Test PostgreSQL, migrations, identity, and commerce
         run: npm test -w @shopsure/api
         env:
