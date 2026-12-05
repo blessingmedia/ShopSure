@@ -43,6 +43,7 @@ const schema = z.object({
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_STUDIO_FULFILMENT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_REVIEW_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -137,6 +138,15 @@ export function readConfig(env = process.env) {
   )
     throw new Error(
       "Staff invitations require the isolated no-money checkout pilot",
+    );
+  if (
+    config.PILOT_STUDIO_FULFILMENT_ENABLED === "true" &&
+    ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
+      !pilotCheckoutEnabled(config) ||
+      config.PILOT_RETAILER_ENABLED !== "true")
+  )
+    throw new Error(
+      "Studio fulfilment requires the isolated no-money retailer pilot",
     );
   if (
     config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&

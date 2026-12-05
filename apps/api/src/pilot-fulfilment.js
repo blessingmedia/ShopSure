@@ -72,16 +72,26 @@ function staffTransaction(pool, actor, run) {
   });
 }
 
-export function listPilotFulfilment(pool, actor, filters) {
+export function listPilotFulfilment(
+  pool,
+  actor,
+  filters,
+  studioFulfilment = false,
+) {
   if (filters && !staff.includes(actor.role))
     throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
     const pageSize = 25;
+    const projection =
+      studioFulfilment && staff.includes(actor.role)
+        ? `${fields}, (select s.ready from shopsure.pilot_studio_orders s
+           where s.id=pilot_pickups.id) as retailer_ready`
+        : fields;
     const orders = filters
-      ? await searchOrders(db, filters, pageSize)
+      ? await searchOrders(db, filters, pageSize, projection)
       : (
           await db.query(
-            `select ${fields}, case when method='delivery' and status='pilot_in_transit'
+            `select ${projection}, case when method='delivery' and status='pilot_in_transit'
               and courier_id=$1 then delivery_address end as destination
              from shopsure.pilot_pickups
              order by (status in ('pilot_released','pilot_delivered','pilot_canceled')), id limit 100`,
@@ -110,7 +120,7 @@ export function listPilotFulfilment(pool, actor, filters) {
   });
 }
 
-async function searchOrders(db, { status, reference, after }, pageSize) {
+async function searchOrders(db, { status, reference, after }, pageSize, projection) {
   const conditions = [];
   const parameters = [];
   if (status) conditions.push(`status=$${parameters.push(status)}`);
@@ -123,7 +133,7 @@ async function searchOrders(db, { status, reference, after }, pageSize) {
     conditions.push(`id=$${parameters.push(reference)}::uuid`);
   }
   const { rows } = await db.query(
-    `select ${fields} from shopsure.pilot_pickups
+    `select ${projection} from shopsure.pilot_pickups
      ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
      order by id limit $${parameters.push(pageSize + 1)}`,
     parameters,
@@ -138,7 +148,21 @@ export function lockPilotOrder(db, id) {
   );
 }
 
-export function advancePilotFulfilment(pool, secret, actor, id, input) {
+export function closePilotStudioOrder(db, id) {
+  return db.query(
+    "update shopsure.pilot_studio_orders set closed=true where id=$1 and not closed",
+    [id],
+  );
+}
+
+export function advancePilotFulfilment(
+  pool,
+  secret,
+  actor,
+  id,
+  input,
+  studioFulfilment = false,
+) {
   const [roles, from, to] = transitions[input.action];
   if (!roles.includes(actor.role)) throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
@@ -167,6 +191,19 @@ export function advancePilotFulfilment(pool, secret, actor, id, input) {
         throw new HttpError(409, "pilot_order_transition_conflict");
       return order;
     }
+    if (
+      studioFulfilment &&
+      (input.action === "pack" || input.action === "assign")
+    ) {
+      const {
+        rows: [studio],
+      } = await db.query(
+        "select ready from shopsure.pilot_studio_orders where id=$1",
+        [id],
+      );
+      if (studio && !studio.ready)
+        throw new HttpError(409, "pilot_studio_not_ready");
+    }
     if (input.action === "assign") {
       const { rowCount } = await db.query(
         "select 1 from shopsure.memberships where user_id=$1 and role='deliverer' for share",
@@ -182,6 +219,9 @@ export function advancePilotFulfilment(pool, secret, actor, id, input) {
       [id, to, input.courier_id ?? null, from],
     );
     if (!changed) throw new HttpError(409, "pilot_order_transition_conflict");
+    if (studioFulfilment && input.action === "pack") {
+      await closePilotStudioOrder(db, id);
+    }
     await audit(
       db,
       actor.userId,
