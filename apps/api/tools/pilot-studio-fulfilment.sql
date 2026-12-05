@@ -1,4 +1,5 @@
--- Isolated candidate. Apply after pilot-fulfilment.sql and before enabling Studio fulfilment.
+-- Isolated candidate. Apply after pilot-fulfilment.sql, before enabling
+-- PILOT_STUDIO_FULFILMENT_ENABLED with the checkout and catalogue pilots.
 begin;
 
 -- Bind only new orders. Studio has no access to their recipient or financial snapshot.
@@ -63,12 +64,37 @@ create policy pilot_studio_staff_close on shopsure.pilot_studio_orders for updat
     select 1 from shopsure.memberships m
     where m.user_id=nullif(current_setting('shopsure.fulfilment_actor_id',true),'')
       and m.role in ('admin','superadmin')
+  ) and exists (
+    select 1 from shopsure.pilot_pickups p
+    where p.id=pilot_studio_orders.id and p.status='pilot_packed'
   ))
   with check (ready and closed and exists (
     select 1 from shopsure.memberships m
     where m.user_id=nullif(current_setting('shopsure.fulfilment_actor_id',true),'')
       and m.role in ('admin','superadmin')
+  ) and exists (
+    select 1 from shopsure.pilot_pickups p
+    where p.id=pilot_studio_orders.id and p.status='pilot_packed'
   ));
+
+-- Guard packing and close the queue row in the same transaction, even with the API flag off.
+create function shopsure.close_pilot_studio_order() returns trigger
+language plpgsql security invoker as $$
+begin
+  if new.status='pilot_packed' and exists (
+    select 1 from shopsure.pilot_studio_orders s where s.id=new.id and not s.ready
+  ) then
+    raise exception using constraint='pilot_studio_ready_before_pack',
+      message='Studio readiness is required';
+  end if;
+  update shopsure.pilot_studio_orders set closed=true where id=new.id and not closed;
+  return new;
+end;
+$$;
+create trigger pilot_studio_order_closed
+  after update of status on shopsure.pilot_pickups for each row
+  when (old.status='pilot_confirmed' and new.status in ('pilot_packed','pilot_canceled'))
+  execute function shopsure.close_pilot_studio_order();
 
 grant select on shopsure.pilot_studio_orders to shopsure_runtime;
 grant insert (id,retailer_id,items) on shopsure.pilot_studio_orders to shopsure_runtime;

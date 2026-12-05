@@ -143,10 +143,11 @@ export function readConfig(env = process.env) {
     config.PILOT_STUDIO_FULFILMENT_ENABLED === "true" &&
     ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
       !pilotCheckoutEnabled(config) ||
-      config.PILOT_RETAILER_ENABLED !== "true")
+      config.PILOT_RETAILER_ENABLED !== "true" ||
+      config.PILOT_CATALOGUE_ENABLED !== "true")
   )
     throw new Error(
-      "Studio fulfilment requires the isolated no-money retailer pilot",
+      "Studio fulfilment requires the isolated no-money catalogue pilot",
     );
   if (
     config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&

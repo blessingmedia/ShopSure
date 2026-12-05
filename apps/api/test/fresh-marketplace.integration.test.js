@@ -203,6 +203,18 @@ test(
     };
     let app = createApp(appOptions);
 
+    assert.throws(
+      () =>
+        readConfig({
+          ...env,
+          PILOT_CHECKOUT_ENABLED: "true",
+          PILOT_RETAILER_ENABLED: "true",
+          PILOT_STUDIO_FULFILMENT_ENABLED: "true",
+          PILOT_CATALOGUE_ENABLED: "false",
+        }),
+      /Studio fulfilment requires/,
+    );
+
     async function request(
       path,
       {
@@ -278,6 +290,19 @@ test(
       return signIn({ email, password });
     }
 
+    assert.deepEqual(await json("/health/ready"), { status: "ready" });
+    await owner.query(
+      "revoke select on shopsure.pilot_studio_orders from shopsure_runtime",
+    );
+    try {
+      assert.deepEqual(await json("/health/ready", { status: 503 }), {
+        status: "unavailable",
+      });
+    } finally {
+      await owner.query(
+        "grant select on shopsure.pilot_studio_orders to shopsure_runtime",
+      );
+    }
     assert.deepEqual(await json(cataloguePath), []);
     assert.deepEqual(await json(`${cataloguePath}/categories`), []);
     assert.deepEqual(
@@ -1231,6 +1256,20 @@ test(
         const blocked = await advance(order.id, staff, { action: "pack" }, 409);
         assert.equal((await blocked.json()).code, "pilot_studio_not_ready");
         assert.equal(siteOrder(await readQueue(courier), order.id), undefined);
+        const flagOff = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_STUDIO_FULFILMENT_ENABLED: "false" },
+        });
+        assert.equal(
+          (await json(`${fulfilment}/${order.id}`, {
+            method: "POST",
+            status: 409,
+            session: staff,
+            body: { action: "pack" },
+            targetApp: flagOff,
+          })).code,
+          "pilot_studio_not_ready",
+        );
 
         const marks = await Promise.all([mark(order.id, seller), mark(order.id, seller)]);
         assert.deepEqual(marks, [
@@ -1240,9 +1279,13 @@ test(
         app = createApp(appOptions);
         assert.deepEqual(await mark(order.id, seller), { ...owned, ready: true });
         assert.equal(await countAudit(order.id, "pilot_order_studio_ready"), 1);
-        assert.equal(siteOrder(await readQueue(staff), order.id).retailer_ready, true);
+        const readyQueue = await readQueue(staff);
+        assert.equal(readyQueue.orders[0].id, order.id);
+        assert.equal(readyQueue.orders[0].retailer_ready, true);
         await advance(order.id, staff, { action: "pack" });
+        assert.equal((await readQueue(staff)).orders[0].id, order.id);
         assert.equal(siteOrder(await list(seller), order.id), undefined);
+        await mark(order.id, seller, 409);
         const invalid = await advance(
           order.id, staff, { action: "assign", courier_id: customer.id }, 409,
         );
@@ -1281,6 +1324,7 @@ test(
             method: "POST",
             session: customer,
             body: {},
+            targetApp: flagOff,
           }),
         ]);
         const final = await json(`/api/orders/${canceled.id}`, { session: customer });
@@ -1288,15 +1332,12 @@ test(
         assert.equal(siteOrder(await list(seller), canceled.id), undefined);
         const markCount = competingReady.ready ? 1 : 0;
         assert.equal(await countAudit(canceled.id, "pilot_order_studio_ready"), markCount);
-        await mark(canceled.id, seller, markCount ? 200 : 409);
+        await mark(canceled.id, seller, 409);
         assert.equal(await countAudit(canceled.id, "pilot_order_studio_ready"), markCount);
         assert.equal(await countAudit(canceled.id, "pilot_order_canceled"), 1);
         assert.equal(await currentStock(), before - 1);
 
-        const legacy = await issueOrder(createApp({
-          ...appOptions,
-          config: { ...config, PILOT_STUDIO_FULFILMENT_ENABLED: "false" },
-        }));
+        const legacy = await issueOrder(flagOff);
         assert.equal(siteOrder(await readQueue(staff), legacy.id).retailer_ready, null);
         assert.equal(siteOrder(await list(seller), legacy.id), undefined);
         await advance(legacy.id, staff, { action: "pack" });

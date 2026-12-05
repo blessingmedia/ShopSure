@@ -8,7 +8,7 @@ import {
   readCheckoutCart,
 } from "./commerce.js";
 import { HttpError } from "./identity.js";
-import { closePilotStudioOrder, lockPilotOrder } from "./pilot-fulfilment.js";
+import { lockPilotOrder } from "./pilot-fulfilment.js";
 import { recordPilotStudioOrder } from "./pilot-studio-fulfilment.js";
 
 const field = (max) =>
@@ -332,12 +332,7 @@ export function pilotOrders(pool, customerId, id = null) {
   });
 }
 
-export function cancelPilotOrder(
-  pool,
-  customerId,
-  id,
-  studioFulfilment = false,
-) {
+export function cancelPilotOrder(pool, customerId, id) {
   return customerTransaction(pool, customerId, async (db) => {
     await lockPilotOrder(db, id);
     const {
@@ -365,7 +360,6 @@ export function cancelPilotOrder(
         if (rowCount !== 1)
           throw new HttpError(409, "pilot_order_transition_conflict");
       }
-      if (studioFulfilment) await closePilotStudioOrder(db, id);
       // Checkout snapshots store lines in variant ID order, matching the reservation locks.
       for (const item of order.items) {
         await db.query(

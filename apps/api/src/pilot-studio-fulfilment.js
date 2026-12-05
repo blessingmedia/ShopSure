@@ -41,9 +41,9 @@ export function markPilotStudioOrderReady(pool, actor, id) {
       [id, retailerId],
     );
     if (!order) throw new HttpError(404, "order_not_found");
-    if (order.ready) return { id, items: order.items, ready: true };
     if (order.closed)
       throw new HttpError(409, "pilot_order_transition_conflict");
+    if (order.ready) return { id, items: order.items, ready: true };
     const {
       rows: [ready],
     } = await db.query(

@@ -277,7 +277,7 @@ export function createApp({
   const customerNotifications = customerState && pilotCheckout && pilotRetailer;
   const studioFulfilment =
     pilotCheckout &&
-    pilotRetailer &&
+    pilotCatalogue &&
     config.PILOT_STUDIO_FULFILMENT_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
@@ -363,6 +363,10 @@ export function createApp({
         );
       if (staffInvitations)
         await pool.query("select id from shopsure.staff_invitations limit 0");
+      if (studioFulfilment)
+        await pool.query(
+          "select id,items,ready,closed from shopsure.pilot_studio_orders limit 0",
+        );
       if (internal && config.AUTH_ALLOW_SIGNUP === "true")
         await pool.query(
           "select id from shopsure.customer_enrollments limit 0",
@@ -912,9 +916,7 @@ export function createApp({
       const actor = await identity(c, ["customer"]);
       const id = validated(z.uuid(), c.req.param("id"));
       await json(c, emptyObject);
-      return c.json(
-        await cancelPilotOrder(pool, actor.userId, id, studioFulfilment),
-      );
+      return c.json(await cancelPilotOrder(pool, actor.userId, id));
     });
   }
   app.post("/api/checkout", async (c) => {
