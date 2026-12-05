@@ -152,7 +152,7 @@ jobs:
               attribute = re.match(r"\s*A: ([\w-]+)=.*?(0x[0-9a-fA-F]+)$", line)
               if attribute:
                   properties[elements[-1], attribute[1]] = int(attribute[2], 16)
-              domain = re.match(r'\s*T: "([^"]+)"', line)
+              domain = re.match(r'\s*C: "([^"]+)"', line)
               if domain:
                   domains.append(domain[1])
 
@@ -165,7 +165,7 @@ jobs:
               assert elements == ["network-security-config", "base-config", "domain-config", "domain"]
               assert properties.get(("domain-config", "cleartextTrafficPermitted")) in (1, 0xffffffff)
               assert properties.get(("domain", "includeSubdomains")) == 0
-              assert domains == ["127.0.0.1"]
+              assert domains == ["127.0.0.1"], "Unexpected packaged domain list"
           PY
             sha256sum app-release.apk
             "$tools/apksigner" verify --print-certs app-release.apk > "$RUNNER_TEMP/signer.txt"
