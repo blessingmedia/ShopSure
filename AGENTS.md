@@ -31,3 +31,7 @@ For every ShopSure coding task, read and apply
 commits and pushes to this repository's GitHub remote. Push coherent feature
 checkpoints during implementation; verify and push the completed work before
 handoff. Preserve unrelated changes and exclude secrets/runtime state.
+
+## Engineering continuation
+
+For ShopSure delivery and acceptance, follow `docs/engineering-loop.md` and resume the active packet in `docs/staff-live-continuation.md`.
