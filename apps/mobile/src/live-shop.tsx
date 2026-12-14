@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import { AccountHero } from "./profile-ui";
+import { CatalogueGridSkeleton, ShoppingEmpty } from "./discovery-ui";
 import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
@@ -33,6 +34,16 @@ export type LiveProduct = {
     inStock: boolean;
   }[];
 };
+export async function readCataloguePage(path: string, signal?: AbortSignal) {
+  const rows = await liveRequest<LiveProduct[]>(path, "GET", undefined, { signal });
+  if (!Array.isArray(rows) || !rows.every((item) =>
+    typeof item?.id === "string" && item.id && typeof item.name === "string" &&
+    Number.isSafeInteger(item.price_minor) && item.price_minor >= 0 &&
+    Array.isArray(item.variants) && item.variants.every((variant) => typeof variant?.inStock === "boolean")
+  )) throw new Error("Couldn't read the product list. Try again.");
+  return rows;
+}
+
 export type LiveLine = {
   variant_id: string;
   name: string;
@@ -119,7 +130,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
 
   const catalogue = useRead(
     () =>
-      liveRequest<LiveProduct[]>("/api/catalogue?limit=" + cataloguePageSize),
+      readCataloguePage("/api/catalogue?limit=" + cataloguePageSize),
     revoke,
   );
   const [moreLoading, setMoreLoading] = useState(false);
@@ -147,7 +158,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
     setMoreLoading(true);
     setMoreError("");
     try {
-      const next = await liveRequest<LiveProduct[]>(
+      const next = await readCataloguePage(
         "/api/catalogue?limit=" +
           cataloguePageSize +
           "&after=" +
@@ -606,7 +617,7 @@ export function LiveCustomerGate({
         setPhase("denied");
       else {
         setPhase("offline");
-        setError((failure as Error).message);
+        setError("Check your Wi-Fi or mobile data, then try again.");
       }
     }
   }
@@ -792,13 +803,21 @@ export function LiveCustomerGate({
   }
 
   return (
-    <Screen title="ShopSure" back={false}>
-      {phase === "loading" && <Skeleton />}
-      {!!error && (
-        <Notice
-          message={error}
-          retry={phase === "offline" ? () => void restore() : undefined}
-        />
+    <Screen title="ShopSure" back={false} density="compact">
+      {phase === "loading" && <CatalogueGridSkeleton />}
+      {phase === "offline" && (
+        <Card>
+          <ShoppingEmpty
+            kind="connection"
+            title="ShopSure couldn’t connect"
+            description={error || "Check your Wi-Fi or mobile data, then try again."}
+            action="Retry"
+            onPress={() => {
+              setPhase("loading");
+              void restore();
+            }}
+          />
+        </Card>
       )}
       {phase === "denied" && (
         <Card>

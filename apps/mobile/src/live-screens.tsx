@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, Text, View, ScrollView, useWindowDimensions } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { AccountHero, OrderShortcuts, ProfileRow, orderGroup, orderGroupTitle } from "./profile-ui";
-import { SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
+import { CatalogueGridSkeleton, SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
 import { DetailGallery, ProductDescription } from "./product-presentation";
 import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
@@ -14,6 +14,7 @@ import { pilotStatus } from "./live-pilot-fulfilment";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import {
   cataloguePageSize,
+  readCataloguePage,
   useLiveShop,
   type LiveOrder,
   type LiveProduct,
@@ -109,21 +110,6 @@ function renderCatalogueTile({ item }: { item: LiveProduct }) {
   return <CatalogueTile product={item} />;
 }
 
-function CatalogueGridSkeleton() {
-  const { accent } = useTokens();
-  return (
-    <View accessibilityRole="progressbar" accessibilityLabel="Loading products" style={{ flexDirection: "row", gap: 10 }}>
-      {[0, 1].map((column) => (
-        <View key={column} style={{ flex: 1, gap: 8 }}>
-          <View style={{ aspectRatio: 0.83, borderRadius: 12, backgroundColor: accent }} />
-          <View style={{ width: "80%", height: 14, borderRadius: 4, backgroundColor: accent }} />
-          <View style={{ width: "45%", height: 14, borderRadius: 4, backgroundColor: accent }} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
 function WishlistAction({ product, detail = false }: { product: LiveProduct; detail?: boolean }) {
   const shop = useLiveShop()!;
   if (shop.guest) return <IconAction name="heart-outline" label={detail ? "Save to wishlist" : "Save " + product.name}
@@ -166,31 +152,34 @@ export function LiveWishlist() {
 
 export function LiveBrowse({ mode }: { mode: string }) {
   const { refresh: refreshCurrency } = useMoney();
+  const tokens = useTokens();
   const shop = useLiveShop()!;
   const params = useLocalSearchParams<{ query?: string; category?: string }>();
   const category = mode === "search" && typeof params.category === "string" ? params.category : "";
-  const [query, setQuery] = useState(params.query || "");
-  useEffect(() => { if (params.query !== undefined) setQuery(params.query); }, [params.query]);
+  const initialQuery = typeof params.query === "string" ? params.query : "";
+  const [query, setQuery] = useState(initialQuery);
+  useEffect(() => { setQuery(initialQuery); }, [initialQuery]);
   const [shown, setShown] = useState(cataloguePageSize);
   const [searchAttempt, setSearchAttempt] = useState(0);
+  const showCategories = mode === "home" || mode === "categories";
   const [categories, setCategories] = useState<string[]>();
-  const [legacyCategories, setLegacyCategories] = useState(false);
-  const [categoryError, setCategoryError] = useState("");
+  const [categoryError, setCategoryError] = useState(false);
   const [categoryAttempt, setCategoryAttempt] = useState(0);
+  const retryCategories = () => setCategoryAttempt((count) => count + 1);
   useFocusEffect(useCallback(() => {
-    if (mode !== "home") return;
+    if (!showCategories) return;
     const controller = new AbortController();
-    setCategoryError("");
+    setCategoryError(false);
     void liveRequest<string[]>("/api/catalogue/categories", "GET", undefined, { signal: controller.signal }).then(
-      (items) => { if (!controller.signal.aborted && Array.isArray(items)) { setCategories(items); setLegacyCategories(false); } },
-      (failure) => {
+      (items) => {
         if (controller.signal.aborted) return;
-        if (failure instanceof ApiFailure && [400, 404].includes(failure.status)) setLegacyCategories(true);
-        else setCategoryError((failure as Error).message);
+        if (Array.isArray(items) && items.every((name) => typeof name === "string" && name.trim())) setCategories(items);
+        else setCategoryError(true);
       },
+      () => { if (!controller.signal.aborted) setCategoryError(true); },
     );
     return () => controller.abort();
-  }, [mode, categoryAttempt]));
+  }, [showCategories, categoryAttempt]));
   const recent = useRef(
     new Map<string, { products: LiveProduct[]; until: number }>(),
   );
@@ -203,10 +192,21 @@ export function LiveBrowse({ mode }: { mode: string }) {
     error?: string;
     after?: string;
   }>();
+  const [searchPaused, setSearchPaused] = useState(false);
+  useEffect(() => {
+    const remaining = retryAt.current - new Date().getTime();
+    if (remaining <= 0) {
+      setSearchPaused(false);
+      return;
+    }
+    setSearchPaused(true);
+    const timer = setTimeout(() => setSearchPaused(false), remaining);
+    return () => clearTimeout(timer);
+  }, [result]);
   const normalized = query.trim().replace(/\s+/g, " ").toLowerCase();
   const term =
     (normalized.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 2 ? normalized : "";
-  const filtered = Boolean(term || category);
+  const filtered = mode === "search" && Boolean(term || category);
   const searchKey = JSON.stringify([term, category]);
   function searchPath(after?: string) {
     const query = new URLSearchParams({ limit: String(cataloguePageSize) });
@@ -240,12 +240,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
       setResult(undefined);
       const controller = new AbortController();
       const timer = setTimeout(() => {
-        void liveRequest<LiveProduct[]>(
-          searchPath(),
-          "GET",
-          undefined,
-          { signal: controller.signal },
-        ).then(
+        void readCataloguePage(searchPath(), controller.signal).then(
           (data) => {
             if (controller.signal.aborted) return;
             // Older API releases may return the whole catalogue for a search.
@@ -284,7 +279,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
     pageRequest.current = controller;
     setLoadingPage(true);
     try {
-      const data = await liveRequest<LiveProduct[]>(searchPath(search.after), "GET", undefined, { signal: controller.signal });
+      const data = await readCataloguePage(searchPath(search.after), controller.signal);
       if (controller.signal.aborted) return;
       const products = new Map(search.products?.map((product) => [product.id, product]));
       for (const product of data) if (product.name.toLowerCase().includes(term)) products.set(product.id, product);
@@ -304,6 +299,13 @@ export function LiveBrowse({ mode }: { mode: string }) {
   const catalogue = shop.catalogue.value ?? [];
   const matches = filtered ? (search?.products ?? []) : mode === "trends"
     ? catalogue.filter(p => p.variants.some(v => v.inStock)) : catalogue;
+  const retryCatalogue = () => void Promise.all([shop.catalogue.refresh(), refreshCurrency()]);
+  const retrySearch = () => {
+    if (retryAt.current > new Date().getTime()) return;
+    if (search?.after) void moreSearch();
+    else setSearchAttempt((count) => count + 1);
+  };
+  const canLoadCatalogue = matches.length > shown || shop.hasMoreCatalogue;
   return (
     <Screen
       title={mode === "search" ? "Search" : mode === "categories" ? "Categories" : mode === "trends" ? "Explore styles" : "Shop"}
@@ -313,23 +315,25 @@ export function LiveBrowse({ mode }: { mode: string }) {
       list={{
         data: filtered ? matches : matches.slice(0, shown),
         renderItem: renderCatalogueTile,
-        empty: !!(filtered ? search?.products && !search.error : shop.catalogue.value && !shop.catalogue.error) && (
-          <ShoppingEmpty
-            description={filtered?"Try a different product name or browse all styles.":"New styles will appear here as they become available."}
-            title={filtered ? "No matching products" : "No products available"}
-            action={filtered ? (category && !term ? "Browse all styles" : "Clear search") : "Refresh catalogue"}
-            onPress={() =>
-              term ? setQuery("") : category ? router.replace("/(tabs)") : void Promise.all([shop.catalogue.refresh(), refreshCurrency()])
-            }
-          />
-        ),
+        empty:
+          !!(filtered ? search?.products && !search.error : shop.catalogue.value && !shop.catalogue.error && !canLoadCatalogue) && (
+            <ShoppingEmpty
+              kind={filtered ? "search" : "catalogue"}
+              title={filtered ? "No matching styles" : mode === "trends" ? "No in-stock picks right now" : "No styles to show yet"}
+              description={filtered
+                ? (category && !term ? "Try another category or browse the full catalogue." : "Try a different product name.")
+                : "Check again for the latest available styles."}
+              action={filtered ? (category && !term ? "Browse all styles" : "Clear search") : "Refresh catalogue"}
+              onPress={filtered ? (term ? () => setQuery("") : () => router.replace("/(tabs)")) : retryCatalogue}
+            />
+          ),
         footer:
-          filtered ? (search?.after && !search.error ? <Button title={loadingPage ? "Loading products..." : "Show more products"} variant="secondary" disabled={loadingPage} onPress={() => void moreSearch()} /> : null) : shop.moreError ? (
+          filtered ? (search?.after && !search.error && !searchPaused ? <Button title={loadingPage ? "Loading products..." : "Show more products"} variant="secondary" disabled={loadingPage} onPress={() => void moreSearch()} /> : null) : shop.moreError ? (
             <Notice
               message={shop.moreError}
               retry={() => void shop.loadMoreCatalogue()}
             />
-          ) : matches.length > shown || shop.hasMoreCatalogue ? (
+          ) : canLoadCatalogue ? (
             <Button
               title={
                 shop.moreLoading ? "Loading products..." : "Show more products"
@@ -349,14 +353,21 @@ export function LiveBrowse({ mode }: { mode: string }) {
         {mode === "home" && <Heading>Discover your style</Heading>}
         {mode === "categories" && <Heading>Shop by style</Heading>}
         {mode === "trends" && <><Heading>Styles to explore</Heading><Label meta>Available picks from our catalogue.</Label></>}
-        {(mode === "home" || mode === "categories") && <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {(categories ?? (legacyCategories ? ["Dress", "Blazer", "Tee", "Bag", "Shoes", "Jewellery"] : [])).map(term => (
-              <Button key={term} title={term} variant="outline" onPress={() => router.push({ pathname: "/search", params: categories ? { category: term } : { query: term } })} />
-            ))}
-          </ScrollView>
-          {!!categoryError && <Notice message={categoryError} retry={() => setCategoryAttempt((count) => count + 1)} />}
-          {mode === "categories" && <Label meta>Explore by product name.</Label>}
+        {showCategories && <>
+          {!categories && !categoryError && (
+            <View accessibilityRole="progressbar" accessibilityLabel="Loading categories" style={{ flexDirection: "row", gap: 8 }}>
+              {[68, 52, 74].map(width => <View key={width} style={{ width, height: 44, borderRadius: 22, backgroundColor: tokens.accent }} />)}
+            </View>
+          )}
+          {!!categories?.length && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {categories.map(name => (
+                <Button key={name} title={name} variant="outline" onPress={() => router.push({ pathname: "/search", params: { category: name } })} />
+              ))}
+            </ScrollView>
+          )}
+          {categoryError && <Notice message="Couldn’t load categories." retry={retryCategories} />}
+          {!categoryError && categories?.length === 0 && <Notice message="No categories available yet." retry={retryCategories} retryLabel="Refresh categories" />}
         </>}
         <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>
       </View>}
@@ -368,20 +379,19 @@ export function LiveBrowse({ mode }: { mode: string }) {
         <Label meta>Enter at least two letters or numbers to search.</Label>
       )}
       {!filtered && !!shop.catalogue.error && (
-        <Notice
-          message={catalogue.length ? `${shop.catalogue.error} Showing the last loaded catalogue.` : shop.catalogue.error}
-          retry={() => void Promise.all([shop.catalogue.refresh(), refreshCurrency()])}
-        />
+        matches.length ? (
+          <Notice message="Couldn’t refresh the catalogue. Showing the styles already loaded." retry={retryCatalogue} />
+        ) : (
+          <ShoppingEmpty kind="connection" title="Couldn’t load products" description="Check your connection and try again." action="Retry" onPress={retryCatalogue} />
+        )
       )}
-      {filtered && !!search?.error && (
-        <Notice
-          message={search.products?.length ? `${search.error} Showing the last loaded results.` : search.error}
-          retry={() => {
-            if (retryAt.current <= new Date().getTime())
-              if (search.after) void moreSearch();
-              else setSearchAttempt((count) => count + 1);
-          }}
-        />
+      {filtered && searchPaused && <Notice message="Search is busy. Retry will be available shortly." />}
+      {filtered && !searchPaused && !!search?.error && (
+        search.products?.length ? (
+          <Notice message="Couldn’t load more results. Showing the styles already found." retry={retrySearch} />
+        ) : (
+          <ShoppingEmpty kind="connection" title="Search is unavailable" description={search.error} action="Retry" onPress={retrySearch} />
+        )
       )}
       {((!filtered && !shop.catalogue.value && !shop.catalogue.error) ||
         (filtered && !search)) && <CatalogueGridSkeleton />}
@@ -550,7 +560,7 @@ export function LiveProductDetail() {
             </View>
           </View>
 
-          {product.description && <ProductDescription key={product.id} text={product.description} />}
+          {product.description && <ProductDescription key={"description:" + product.id} text={product.description} />}
         </>
       )}
     </Screen>

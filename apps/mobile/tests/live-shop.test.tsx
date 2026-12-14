@@ -31,10 +31,11 @@ import {
 import { Button } from "../src/ui";
 import { CurrencyProvider } from "../src/display-currency";
 
+let mockQuery: string[] | undefined;
 let mockCatalogueCategory: string | undefined;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
-  useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory }),
+  useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory, query: mockQuery }),
   useFocusEffect: (callback: () => void) =>
     require("react").useEffect(callback, [callback]),
 }));
@@ -90,6 +91,100 @@ function Probe() {
   );
 }
 
+it("loads connected Categories from the catalogue API and links to the selected category", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/catalogue/categories") return ["Bags"] as never;
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><LiveBrowse mode="categories" /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Bags" }));
+
+  expect(request).toHaveBeenCalledWith(
+    "/api/catalogue/categories", "GET", undefined, expect.objectContaining({ signal: expect.anything() }),
+  );
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/search", params: { category: "Bags" } });
+});
+
+it("shows recovery if startup fails and restores guest shopping after Retry", async () => {
+  let online = false;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: online ? 401 : 0 } as never);
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><Text>Connected shopping</Text></LiveCustomerGate>);
+  expect(await screen.findByRole("header", { name: "ShopSure couldn’t connect" })).toBeTruthy();
+  expect(screen.queryByText("Connected shopping")).toBeNull();
+  online = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Connected shopping")).toBeTruthy();
+  expect(screen.queryByText("ShopSure couldn’t connect")).toBeNull();
+});
+
+it("rejects malformed category rows and retries without invented categories", async () => {
+  let valid = false;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path === "/api/catalogue/categories") return (valid ? ["Bags"] : [null]) as never;
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><LiveBrowse mode="categories" /></LiveCustomerGate>);
+  expect(await screen.findByText("Couldn’t load categories.")).toBeTruthy();
+  valid = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Bags" })).toBeTruthy();
+});
+
+it("shows a retryable connection error for a malformed catalogue instead of a false empty result", async () => {
+  let valid = false;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path.startsWith("/api/catalogue?")) return (valid ? [] : {}) as never;
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
+  expect(await screen.findByText("Couldn’t load products")).toBeTruthy();
+  expect(screen.queryByText("No styles to show yet")).toBeNull();
+  valid = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("No styles to show yet")).toBeTruthy();
+});
+
+it("ignores repeated query parameters and withholds Retry during a search cooldown", async () => {
+  jest.useFakeTimers();
+  mockCatalogueCategory = "Bags";
+  mockQuery = ["a", "b"];
+  let attempts = 0;
+  try {
+    jest.mocked(liveRequest).mockImplementation(async (path) => {
+      if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+      if (path === "/api/catalogue?limit=12&category=Bags" && !attempts++)
+        throw new ApiFailure({ status: 429, retryAt: new Date().getTime() + 1000 } as never);
+      return [] as never;
+    });
+    await render(<LiveCustomerGate><LiveBrowse mode="search" /></LiveCustomerGate>);
+    await act(async () => { await jest.advanceTimersByTimeAsync(250); });
+    expect(screen.getByText("Search is busy. Retry will be available shortly.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    await act(async () => { await jest.advanceTimersByTimeAsync(1000); });
+    expect(attempts).toBe(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(250); });
+    expect(attempts).toBe(2);
+    expect(screen.getByText("No matching styles")).toBeTruthy();
+  } finally {
+    mockCatalogueCategory = undefined;
+    mockQuery = undefined;
+    jest.useRealTimers();
+  }
+});
+
 it("shows confirmed product bag feedback outside the scrollable detail", async () => {
   jest.mocked(liveRequest).mockImplementation(async (path, method) => {
     if (path === "/api/me") return { role: "customer" } as never;
@@ -108,12 +203,18 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
       return [{ variant_id: "variant", quantity: 1 }] as never;
     return [] as never;
   });
-  await render(
-    <LiveCustomerGate>
-      <LiveProductDetail />
-    </LiveCustomerGate>,
-  );
-  await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+  const errors = jest.spyOn(console, "error");
+  try {
+    await render(
+      <LiveCustomerGate>
+        <LiveProductDetail />
+      </LiveCustomerGate>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+    expect(errors.mock.calls.some(([message]) => String(message).includes("same key"))).toBe(false);
+  } finally {
+    errors.mockRestore();
+  }
   expect(screen.getByText("Women")).toBeTruthy();
   expect(screen.getByText(/A synthetic tee with a crew neck/)).toBeTruthy();
   expect(screen.queryByText("Bag updated.")).toBeNull();
@@ -1451,7 +1552,7 @@ it("renders confirmed catalogue and bag despite an unrelated orders failure and 
   request.mockImplementation(async (path, method) => {
     if (path === "/api/me") return { role: "customer" } as never;
     if (path.startsWith("/api/catalogue"))
-      return [{ name: "Published tee" }] as never;
+      return [{ id: "product", name: "Published tee", price_minor: 125, variants: [] }] as never;
     if (path === "/api/orders")
       return new Promise((_, reject) => {
         failOrders = reject;

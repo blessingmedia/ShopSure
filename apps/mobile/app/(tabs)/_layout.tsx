@@ -18,10 +18,8 @@ export default function TabLayout() {
       screenOptions={{ headerShown: false }}
     >
       <Tabs.Screen name="index" options={{ title: "Shop" }} />
-      <Tabs.Protected guard={!live}>
-        <Tabs.Screen name="categories" options={{ title: "Categories" }} />
-        <Tabs.Screen name="trends" options={{ title: "Trends" }} />
-      </Tabs.Protected>
+      <Tabs.Screen name="categories" options={{ title: "Categories" }} />
+      <Tabs.Screen name="trends" options={{ title: "Trends" }} />
       <Tabs.Screen
         name="bag"
         options={{
