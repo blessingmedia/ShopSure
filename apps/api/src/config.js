@@ -252,6 +252,7 @@ export function readConfig(env = process.env) {
       clientId,
       clientSecret,
       disableImplicitSignUp: true,
+      disableSignUp: true,
     };
   }
   if (

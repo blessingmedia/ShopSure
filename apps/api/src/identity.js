@@ -82,6 +82,7 @@ export function createAuth(
         }
       : {
           plugins: [expo()],
+          account: { accountLinking: { disableImplicitLinking: true } },
           socialProviders: config.socialProviders,
         }),
     ...((!staff || explicitMembership) && {
