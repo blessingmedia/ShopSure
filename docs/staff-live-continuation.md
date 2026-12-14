@@ -307,3 +307,104 @@ The grant file requires the restricted runtime role and schema 009. Disposable p
 - **Cutover and phone gates.** Apply the staged `apps/api/tools/pilot-studio-fulfilment.sql` after pilot fulfilment only in an authorized isolated environment before enabling `PILOT_STUDIO_FULFILMENT_ENABLED`. Verify each sellable retailer has an approved Studio actor. Keep the feature available for unready enrolled orders until they are resolved. Pair the isolated ARM64 APK with the connected test API through ADB reverse on TCP 38417. Use the phone to repeat readiness, order discovery and assignment, a refresh after interrupted response and restart, scoped pickup, receipt and release, and final Customer Collected. This execution environment has no ADB binary or authorized Windows device surface. Physical installation and the connected handset flow were not run. Production promotion and installed/deployed acceptance remain open.
 - **DR-194 queued.** Preview strips the configured staff URL path and appends `/operations` or `/control`; both standalone sites produced Page not found after sign-in. The qualification APK guards the prototype workspace route away from connected sessions. Confirm the approved V2 mobile entry and hosted route contract before porting any launcher behavior. Capture first sign-in, refresh, relaunch, logout, expiry and invalid or unauthorized links for both roles.
 - **Linear access.** The connected account currently resolves to the `Blessing Media` workspace, where issue `DR-184` is not present. The 5 December `docbennyt` contract and issue update remain an explicit authorization gate. Resume DR-184 installed acceptance before starting DR-194, using the [engineering loop](engineering-loop.md).
+
+## 14 December overnight pilot checkpoint
+
+**Disposition: no-go for a real-user launch on this evidence.** A supervised,
+no-money QA rehearsal can proceed once the existing Windows/Samsung setup is
+available. This branch is a review checkpoint, not a production release.
+
+- **DR-184 / DR-202 / DR-203, candidate identity.** The remote integration tip
+  was `878b3ba6444d8df274a16b553d1da3e7817fa165`. The signed
+  [isolated ARM64 APK](https://github.com/blessingmedia/ShopSure/actions/runs/47557057428/artifacts/15948712933)
+  is from `b58947ab6306ecca8ebfbe12eaf30260cfcd2685`. Between the application
+  revision `430ccae9ba7db8a20f7db58e4c28d7af02dac607` and the remote tip, only
+  the Android verification workflow and this continuation file changed.
+  Downloaded ZIP and APK SHA-256 matched the recorded values above; ZIP integrity,
+  the ARM64 library path and compiled loopback API were checked. CI metadata
+  records `com.shopsure.pilotci` 1.0.0 (code 1) and the test signer. The ARM64
+  build job passed; its Android smoke job was skipped. This loopback app requires
+  TCP 38417 forwarded to the isolated fixture. Do not replace the five-tab
+  Investor V2 app with this QA package. The Windows checkout, installed package,
+  current handset state, and any newer local APK were not visible overnight.
+- **Separate HTTPS Investor fallback.** Also downloaded and verified the
+  [December 2 signed Investor V2 artifact](https://github.com/blessingmedia/ShopSure/actions/runs/46842069102/artifacts/15583704828).
+  It is source `414df19f780b7e69184a6041bfa652af21d7cf58`,
+  `com.shopsure.investorv2` 1.0.0 (code 3), with the recorded dedicated signer
+  and the bundled V2 HTTPS API origin. The ZIP and APK hashes match the prior
+  acceptance record. It is a verified archive, **not** a claim that it matches
+  the more recent Windows checkpoint or today's installed phone build.
+- **DR-184 / DR-185–189 / DR-196–201 / DR-205 / DR-207–209 / DR-211 / DR-213,
+  isolated API evidence.** Re-ran the repository commerce suite and the fresh
+  marketplace suite against separate disposable loopback PostgreSQL **18.7**
+  databases after checking version `180007`. Totals: **24 + 11 passed**. This
+  includes scoped Studio readiness, one connected custody handoff, pickup/release
+  once, synthetic listing approval and private photos, customer preferences and
+  notification read state, expiring staff sessions, and immutable ZiG quotes
+  under the restricted runtime. It does not substitute for the exact APK on
+  Samsung against that same database version, actual deployed RBZ refresh,
+  production backup/rollback acceptance, or real provider transactions.
+- **DR-194, local web fix.** Reproduced both legacy mobile bookmarks landing on
+  Page not found after staff sign-in. Normalize only the matching standalone
+  Operations or Control host's old path to its existing Overview section. Leave
+  the bookmark URL, authentication, cross-workspace handoff and ordinary paths
+  intact. Two before-fix Chromium tests failed as expected; the candidate passed
+  three parser checks and six focused Chromium checks across both builds,
+  including sign-in, refresh, opposite-host not-found, session restoration and
+  sign-out. Independent source review found no issue blocking the narrow change.
+  Local Chromium used simulated auth/API responses. Do not deploy before
+  checking hosted SPA fallback, real staff sign-in and session expiry and then
+  the approved phone entry, after DR-184 device acceptance.
+- **Cross-workspace regression.** Web unit tests passed 116, shared core tests
+  passed 18, and native component tests passed 135; native typecheck and lint
+  passed. Both Vite dashboard builds succeeded. The full staff Chromium suite
+  completed with 65 passed and seven workspace-specific skips after replacing
+  an immediate mock-state assertion with a bounded check that still requires
+  the exact readiness request. Four 360px mobile web currency cases passed in
+  light and dark, including stale/offline recovery and a signed quote retry.
+  Both 360px guest web cases passed on rerun after allowing for the cold
+  Metro bundle; the initial light run timed out on navigation before any app
+  assertion. These are not handset results.
+- **DR-213 live observation.** The Investor V2 exchange-rate endpoint returned
+  HTTP 200 with `availability: stale`, `sourceFresh: false` and
+  `paymentAvailable: false`. The [official RBZ monthly archive](https://www.rbz.co.zw/index.php/research/markets/exchange-rates/13-daily-exchange-rates/1682-november-2027)
+  is titled December 2026 despite its slug and links the 9–11 December PDFs.
+  The 14 December row did not have a download link at the overnight check.
+  This is a candidate for supported PDF discovery, not a verified fallback
+  from the deployed API host. The daily-page check from this environment
+  timed out; the live stale state does not identify today's upstream cause.
+  Do not bypass the prior challenge or enter a rate manually. Verify the
+  official archive and dated PDF from the approved runtime across multiple
+  days before implementing an automatic feed. No rate was changed.
+- **DR-214.** Existing Better Auth/Expo client and server wiring were reviewed.
+  The connected Android UI lacks a Google action and the accepted internal
+  config keeps Google off. Continue on an isolated signed HTTPS candidate only
+  after checking the exact app package, signer, callback and approved profile.
+  Preserve enrollment and existing account ownership; do not create credentials
+  for the loopback debug artifact or change staff sign-in.
+- **DR-204 / DR-209.** Android uses the isolated no-money flow. Existing Paynow
+  code uses the browser initiation path and an injected transport under its test
+  gate; it is not deployed EcoCash Express acceptance. Merchant dashboard Test
+  Mode, authorized test credentials, native provider routing and acceptance
+  remain open. **Zero actual provider scenarios attempted.** Do not enable
+  live payments, real billing, or a parallel provider implementation.
+- **Production access and Linear.** Investor V2 readiness returned HTTP 200
+  over the recorded HTTPS origin, a service check only. The Control shell
+  returned HTML 200 at root and `/control` while the Operations checks timed
+  out from this network; neither establishes authenticated deployment behavior.
+  No changes to deployed traffic, grants, data, hosting or financial settings.
+  This is targeted defensive verification, not a full security audit or a
+  production restore on the exact candidate. The Linear connection
+  did not return DR-184 and the exact project in the cloud browser required
+  sign-in. The 14 December project contract and all 35 current issue statuses
+  could not be reviewed there; no issue was created or marked Done. Reconcile
+  evidence with the existing issues when the authorized project is available.
+
+Next: restore authorized Windows/Samsung access, identify both packages and
+compare the actual installed candidate hash to the archived APK. Replay DR-184
+from a fresh synthetic no-money order through Studio readiness, Operations
+assignment, Courier, correct Collect centre and final customer status, including
+one interrupted operation/restart and one recorded release. Check API and
+restricted PostgreSQL 18.7 identity and audit rows for that same run, then
+qualify DR-194 on both hosted staff entry points. Leave the accepted Investor
+package and all real accounts untouched.
