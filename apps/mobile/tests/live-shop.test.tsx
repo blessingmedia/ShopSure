@@ -185,6 +185,85 @@ it("ignores repeated query parameters and withholds Retry during a search cooldo
   }
 });
 
+it("returns to the same colour and size on sign-in, writes once on explicit add, clears on sign-out", async () => {
+  const product = {
+    id: "product",
+    name: "Tee",
+    price_minor: 125,
+    image_key: null,
+    variants: [
+      { id: "red-m", colour: "Red", size: "M", inStock: true },
+      { id: "blue-m", colour: "Blue", size: "M", inStock: true },
+      { id: "blue-s", colour: "Blue", size: "S", inStock: true },
+    ],
+  };
+  let signedIn = false;
+  const writes: unknown[] = [];
+  jest.mocked(liveAuth!.signIn.email).mockImplementation(async () => {
+    signedIn = true;
+    return { data: {}, error: null } as never;
+  });
+  jest.mocked(signOutLiveSession).mockImplementation(async () => {
+    signedIn = false;
+  });
+  jest.mocked(liveRequest).mockImplementation(async (path, method, body) => {
+    if (path === "/api/me") {
+      if (!signedIn) throw new ApiFailure({ status: 401 } as never);
+      return { role: "customer" } as never;
+    }
+    if (path === "/api/catalogue/product") return product as never;
+    if (path === "/api/cart" && method === "PUT") {
+      writes.push(body);
+      return [{ variant_id: "blue-m", quantity: 1 }] as never;
+    }
+    return [] as never;
+  });
+  function SignOut() {
+    const shop = useLiveShop()!;
+    return shop.guest ? null : (
+      <Button title="Sign out" onPress={() => void shop.signOut()} />
+    );
+  }
+  await render(
+    <LiveCustomerGate>
+      <LiveProductDetail />
+      <SignOut />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "Blue" }));
+  await fireEvent.press(screen.getByRole("button", { name: "M" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
+  await fireEvent.changeText(
+    screen.getByLabelText("Email"),
+    "guest@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Password"),
+    "fixture-password",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+  expect(screen.getByText("Tee")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Blue", selected: true }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "M", selected: true }),
+  ).toBeTruthy();
+  const add = screen.getByRole("button", { name: "Add to bag" });
+  expect(add).toBeEnabled();
+  expect(writes).toHaveLength(0);
+  await fireEvent.press(add);
+  expect(writes).toEqual([{ variantId: "blue-m", quantity: 1 }]);
+  expect(await screen.findByText("Bag updated.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+  expect(
+    await screen.findByRole("button", { name: "Blue", selected: false }),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add to bag" })).toBeDisabled();
+  expect(screen.queryByText("Bag updated.")).toBeNull();
+});
+
 it("shows confirmed product bag feedback outside the scrollable detail", async () => {
   jest.mocked(liveRequest).mockImplementation(async (path, method) => {
     if (path === "/api/me") return { role: "customer" } as never;
