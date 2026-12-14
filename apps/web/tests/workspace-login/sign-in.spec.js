@@ -992,7 +992,7 @@ test("restored dashboard navigation uses the role's live data panels", async ({
     ).toBeVisible();
   } else {
     await page.getByRole("button", { name: "Ready for pickup" }).click();
-    expect(state.fulfillment).toEqual({ action: "ready" });
+    await expect.poll(() => state.fulfillment).toEqual({ action: "ready" });
     await expect(
       nav.getByRole("link", { name: "Retailers", exact: true }),
     ).toHaveCount(0);
@@ -1360,6 +1360,29 @@ test("submits with Enter once, restores the session and logs out", async ({
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+});
+
+test("legacy mobile bookmark opens Overview after sign-in and refresh", async ({
+  page,
+}, info) => {
+  const variant = workspaces[info.project.name];
+  const alias = `/${info.project.name}`;
+  const overview = page.getByRole("heading", {
+    name: variant.overview,
+    level: 1,
+  });
+  await mockApi(page, { calls: [], role: variant.role });
+  await page.goto(alias);
+  await fill(page);
+  await page.getByLabel("Password", { exact: true }).press("Enter");
+  await expect(overview).toBeVisible();
+  await page.reload();
+  await expect(overview).toBeVisible();
+  const other = info.project.name === "control" ? "/operations" : "/control";
+  await page.goto(other);
+  await expect(
+    page.getByRole("heading", { name: "Page not found", level: 1 }),
   ).toBeVisible();
 });
 

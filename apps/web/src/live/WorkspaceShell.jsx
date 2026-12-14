@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ThemeToggle, useTheme } from "../theme/ThemeProvider";
+import { readWorkspaceSection } from "./workspace-section.js";
 import logo from "./assets/workspace-logo.webp";
 import compactLogo from "./assets/workspace-logo-compact.webp";
 import controlLogo from "./assets/workspace-logo-control.webp";
@@ -111,8 +112,6 @@ export const staffRoleLabels = {
 export const canReadPartnerDirectories = (role) =>
   role === "admin" || role === "superadmin";
 
-const readSection = () => window.location.pathname.replace(/^\/|\/$/g, "");
-
 export function WorkspaceShell({
   workspace,
   title,
@@ -126,6 +125,8 @@ export function WorkspaceShell({
 }) {
   const control = workspace === "control";
   const prefix = control ? "ct" : "op";
+  const readSection = () =>
+    readWorkspaceSection(window.location.pathname, workspace);
   const [section, setSection] = useState(readSection);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -156,14 +157,14 @@ export function WorkspaceShell({
 
   useEffect(() => {
     function changed() {
-      setSection(readSection());
+      setSection(readWorkspaceSection(window.location.pathname, workspace));
       setMobileOpen(false);
       setSearchOpen(false);
       document.getElementById("staff-main")?.scrollTo(0, 0);
     }
     window.addEventListener("popstate", changed);
     return () => window.removeEventListener("popstate", changed);
-  }, []);
+  }, [workspace]);
 
   function go(event, path) {
     if (
