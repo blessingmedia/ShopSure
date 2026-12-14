@@ -10,6 +10,7 @@ const statusSchema = z.object({
   reference: z.uuid(),
   paynowreference: z.string().regex(/^\d{1,30}$/),
   amount: z.string().regex(/^\d{1,7}\.\d{2}$/),
+  currency: z.literal("USD").optional(),
   status: z.string().max(40),
   pollurl: z.url(),
 });
@@ -151,7 +152,9 @@ export function createPayments(pool, config, fetcher = fetch) {
     let fields;
     try {
       fields = statusSchema.parse(verify(response, key));
+      // This checkout stores USD minor units. A callback is only a prompt to poll.
       if (
+        fields.currency !== "USD" ||
         fields.reference !== orderId ||
         asMinor(fields.amount) !== order.total_minor ||
         providerUrl(fields.pollurl, "/interface/checkpayment") !==

@@ -151,6 +151,7 @@ test(
           1000000 + Math.floor(Math.random() * 100000000),
         ),
         Amount: "1.25",
+        Currency: "USD",
         Status: providerStatus,
         PollUrl: pollUrl,
       });
