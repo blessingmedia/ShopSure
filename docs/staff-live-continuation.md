@@ -318,7 +318,7 @@ remain in private recovery storage. GitHub main, deployment refs, tags and
 release history were preserved. Paynow remains paused and public OAuth stays
 gated.
 
-C: free space increased from 4,651,642,880 to 10,587,103,232 bytes during this checkpoint.
+C: free space increased from 4,651,642,880 to 10,719,805,440 bytes during this checkpoint.
 
 DR-184 resumed from canonical source. The restricted PostgreSQL 18.7
 commerce rehearsal passed 26 tests with zero failures or skips in a new
@@ -330,3 +330,7 @@ journey acceptance is still pending. The fixture was stopped. Local
 automatic approval review blocked recursive cleanup of its scratch database
 and PostgreSQL toolchain under the private recovery directory's
 `engineering-checks` folder. The prior telemetry action was left alone.
+
+The native Jest run passed 140 of 141 tests. The live-marketplace recovery
+test hit its 60-second timeout in the full run and passed when rerun in
+isolation with the same timeout. Local test logs are in `engineering-checks`.
