@@ -678,3 +678,29 @@ API 38437 through device reverse 38417. No hosted mutation.
   sign-in here. Verify the matching pair after managed sign-in. Do not
   treat a DNS error as a post-login routing failure. Linear browser remained
   on the app redirect. No status change. Paynow paused.
+
+### 15 December — retailer review and catalogue on native PostgreSQL
+
+A new restricted PostgreSQL 18.7 fixture replayed DR-207/187 and DR-208/185/186
+against the API runtime already matched to the integration branch. An ordinary
+synthetic customer could not enter Studio before approval. Invalid consent,
+missing and unsupported documents, unauthorized document read, and stale
+decisions were refused. Operations requested changes, reviewed a replacement
+document and approved the resubmission. Studio access and customer cart
+remained available after approval.
+
+Studio created a synthetic product, rejected reuse of the same image and
+required two distinct photographs. The gallery order persisted. The item was
+private pending staff review. An ordinary customer could not read the private
+review image. Operations approved and the public catalogue returned the item at
+125 USD minor units. A stale stock change was refused. Withdrawal removed the
+item from public view. Eight product audit events. Local restore matched the
+ledger and aggregates: 9 migrations, zero orders, 24 audit rows, stock 23.
+Both Windows fixture processes stopped. The handset and hosted UI portions
+of retailer review and product authoring are still open.
+
+The signed Investor V2 Samsung UI reproduced the disabled Google control.
+Both V2 staff login pages remained signed out in the new browser session.
+Linear reached its login page via the browser without desktop redirect.
+DR-194 awaits authorized staff sessions and DR-214 awaits the isolated HTTPS
+target and owner-verified linking. Payments remain paused. No status changed.
