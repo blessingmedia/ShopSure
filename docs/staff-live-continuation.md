@@ -8,13 +8,16 @@ Read [engineering loop](engineering-loop.md) and [Linear P-DR-6](https://linear.
 
 ## Canonical source and recovery
 
-- Candidate branch `integration/pilot-recovery-20261214`; this consolidation
-  commit combines the previously verified source/documentation parent
+- Candidate branch `integration/pilot-recovery-20261214`; exact combined tested
+  source/test checkpoint `59ffaea22aa1c5509dc80c82622a87aaf18207bd` was
+  fast-forwarded and remote-verified. Its application runtime is unchanged from
+  independently reviewed `6b7c385782cfc82fc3989dd2951b58e273d993f2`, which combines
+  the previously verified source/documentation parent
   `351cba3d65382e158078b933320d83562baf53c7` and exact independently reviewed
-  proxy parent `ef01b5d803b3d7e16c4530a855a0b7900f3ec925`. The application and
-  test bytes are those of the proxy parent; this commit additionally updates
-  the three engineering documents. Use `git rev-parse HEAD` and confirm remote.
-  No provider flags changed. No promotion or rollout.
+  proxy parent `ef01b5d803b3d7e16c4530a855a0b7900f3ec925`. Application bytes match the proxy parent; the tested combined checkpoint
+  changes exactly three test files (profile isolation, server-issued OAuth state,
+  DR-184 unauthorized assignment). Use `git rev-parse HEAD` and confirm remote.
+  No provider flags changed. No production promotion or rollout.
 - Main stays `c92336d2824d87c70f54394c212f6dcb041776bb`; before recovery
   integration was 314 ahead/0 behind. Reserved frontend stays
   `5950fc5d0bda56188366db1e62eaf21099f84a4a` (2 unique/153 behind before
@@ -25,7 +28,14 @@ Read [engineering loop](engineering-loop.md) and [Linear P-DR-6](https://linear.
   no unmatched cherry patches; remaining historical commits include DB shadow
   experiments/architecture, production backports, audit browsing, Android
   build/profile and rollback references. Preserve all; no blind merge or
-  branch deletion. Investor V2 release `5132add499e8f44204047740aa54d468927301f3`
+  branch deletion. Cached 63 origin tracking refs at prior baseline: 34
+  ancestors, 29 divergent; live GitHub branch inventory 63 before combined QA
+  branch creation. Individual remaining divergent implementations need actual
+  reconciliation before retirement; direct fetch unavailable. The category-tile
+  contrast implementation from frontend 3bbdf58 is already present in canonical
+  source; the frontend journey launcher is also present (fixture-only). Preview
+  demo role wiring must remain separate; do not reintroduce it. Visual acceptance
+  and frontend synchronization await qualified local worktrees. Investor V2 release `5132add499e8f44204047740aa54d468927301f3`
   and qualification `5e2bc4797be57e0f08b568e3a8b2396e1a5fe83e` are ancestors.
 - Original ShopSure root `ops/database-completion-20261119` at `ac534bd`:
   dirty 5 tracked + 3 untracked groups including payment-recovery.js,
@@ -44,14 +54,18 @@ Read [engineering loop](engineering-loop.md) and [Linear P-DR-6](https://linear.
   remote base also has newer Google ownership tests. identity.js status is
   line-ending-only. Two untracked local PGlite harnesses remain preserved;
   their nonportable paths should not enter public Git. Recover the server-issued
-  state test into the portable existing PG harness as a separate test packet.
+  state test into the portable existing PG harness: recovered at `eac3bfd`,
+  formatted at `7c7744392c9ebc548f2457cce32bd837f033fbb4`, passed [CI 49533926444](https://github.com/blessingmedia/ShopSure/actions/runs/49533926444)
+  and [PG18.7 49533926389](https://github.com/blessingmedia/ShopSure/actions/runs/49533926389),
+  incorporated at 59ffaea. No provider request/callback occurred.
 - Local ShopSure-mobile-account `067c0de` includes an uncommitted profile
   and Bag cross-account test. Recovered the assertions against the latest
   connected Account UI into test-only branch
   [qa/dr202-profile-isolation-recovery-20261215](https://github.com/blessingmedia/ShopSure/tree/qa/dr202-profile-isolation-recovery-20261215),
   commit `4ee09c75c446fdd59c1a02fe4bcece310767f330` (one file, 20 additions/
   2 deletions). [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49530815061)
-  started; check before integrating. Local original remains untouched.
+  passed; incorporated into combined verified checkpoint 59ffaea. Local original
+  remains untouched.
 
 ## Worktree inventory and execution
 
@@ -63,7 +77,9 @@ registration 1189; registration-artifacts 111; db-architecture 319;
 db-release 1; mobile-account 319; search-overnight 319; staff-overnight 322;
 external ss213 337, ssqa 1206, ssv2-qualification 1251 and Kilo 166.
 Total measured top-level ShopSure-related logical size ~17902 MiB. C: free
-~7.21 GiB before; no project cleanup performed; zero reclaimed. Preserve the
+~7.21 GiB before; last measurement 5.41 GiB free (5,810,573,312 bytes);
+no project cleanup performed, zero reclaimed, system-space change not attributed.
+Preserve the
 QA evidence directory (~842 MiB), accepted artifacts, dumps, private .env files,
 debug/signing material and any database/upload volumes. Four external registered
 worktrees returned Git dubious-ownership (do not disable safety check).
@@ -119,8 +135,12 @@ currently register shopsure://. Do not initiate OAuth with ambiguous routing.
   and proxy [run 49515343001](https://github.com/blessingmedia/ShopSure/actions/runs/49515343001)
   both log successful scoped pickup handoffs and Studio readiness; source
   asserts wrong-centre receive/release 404 and invalid courier assignment
-  409. This is CI fixture evidence, not actual staff/handset wrong-centre or
-  unauthorized assignment acceptance. **Next** use approved isolated
+  409. Combined restricted PG18.7 run [49534423647](https://github.com/blessingmedia/ShopSure/actions/runs/49534423647)
+  explicitly exercised assignment as buyer, deliverer, correct and wrong-centre
+  operators: all 403, order stayed packed/unassigned; valid staff assignment
+  and audit sequence then passed. Restore and 26 + 11 checks passed, zero
+  failures/skips. This is CI fixture evidence, not actual staff/handset
+  wrong-centre or unauthorized assignment acceptance. **Next** use approved isolated
   restricted PG18.7 runtime and matched pilotci, test unauthorized assignment,
   wrong centre and cross-role controls, then shared connected staff and device
   acceptance; no production fixture mutations. DR-194 follows.
@@ -140,12 +160,29 @@ currently register shopsure://. Do not initiate OAuth with ambiguous routing.
   redaction remain unqualified. Pinned Better Auth and Expo 1.7.26.
   Google/Apple off; no genuine consent, production config changes or independent
   full security audit. Local synthetic state harness prior pass remains useful
-  but not provider acceptance.
+  but not provider acceptance. Recovered portable server-issued state test
+  passed and was integrated at 59ffaea. State cookie issuance/redirect checks
+  do not prove callback integrity, consumption/replay or real consent.
 - DR-196/209 previously isolated alternate-recipient Gweru delivered USD 14.25
   including USD 3.25 shipping; Harare preference persisted buyer-only; snapshot
   and duplicate-delivery protection verified. DR-207/187 and DR-208/185/186
   prior restricted DB applicant-review and catalogue moderation/withdrawal;
   device/staff portions remain. Keep exact historical evidence link above.
+
+## Combined exact-candidate gate
+
+[Full CI 49534423601](https://github.com/blessingmedia/ShopSure/actions/runs/49534423601)
+and [restricted PG18.7 49534423647](https://github.com/blessingmedia/ShopSure/actions/runs/49534423647)
+passed on 59ffaea; native 141/141 (8 suites), unit sets 116 + 18,
+PG runtime 26 + fresh marketplace 11, zero failures/skips in runtime-role.
+Chromium, format, type/lint, exports, API image and secret scan passed. Independent
+read-only reviewer approved exact test-only diff after CI, noted optional mock
+cleanup; no change to rules, runtime, configs, dependencies or deployment. Ref
+fast-forwarded with expected prior SHA and verified. This is a tested engineering
+candidate, not full pilot release acceptance. Active DR-184/194/214 and DR-195/202
+remain In Progress; staff login handoff timed out. Next executable action remains
+isolated connected DR-184 acceptance from a write-capable authorized session;
+then qualify staff and continue Google linking/callback state and device flow.
 
 ## Release and recovery references (historical, reverify before use)
 
