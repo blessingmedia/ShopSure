@@ -642,11 +642,14 @@ export function createApp({
     if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
     if (googleLinkEnabled(config) && endpoint === "sign-in/social") {
       if (
-        (c.req.header("origin") ?? c.req.header("expo-origin")) !== qaNativeOrigin
+        (c.req.header("origin") ?? c.req.header("expo-origin")) !==
+        qaNativeOrigin
       )
         throw new HttpError(403, "origin_denied");
       if (
-        !/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")
+        !/^application\/json(?:\s*;|$)/i.test(
+          c.req.header("content-type") ?? "",
+        )
       )
         throw new HttpError(415, "json_required");
       const body = await c.req.raw
