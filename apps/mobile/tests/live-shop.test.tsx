@@ -1740,7 +1740,7 @@ it("offers one bag refresh after an unconfirmed write and keeps the confirmed li
   expect(screen.queryByText(/could not confirm the change/)).toBeNull();
 });
 
-it("clears the previous customer's bag across sign-out and sign-in", async () => {
+it("clears the previous customer's profile and bag across sign-out and sign-in", async () => {
   const auth = liveAuth!;
   let customer = "first";
   jest.mocked(signOutLiveSession).mockImplementation(async () => {
@@ -1750,6 +1750,20 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
     customer = "second";
     return { data: {} } as never;
   });
+  jest.mocked(auth.getSession).mockImplementation(
+    async () =>
+      ({
+        data: customer
+          ? {
+              user: {
+                name: customer + " customer",
+                email: customer + "@example.test",
+              },
+            }
+          : null,
+        error: null,
+      }) as never,
+  );
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me") {
       if (!customer) throw new ApiFailure({ status: 401 } as never);
@@ -1767,7 +1781,7 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
         {shop.guest ? (
           <Button title="Open sign in" onPress={() => shop.openSignIn()} />
         ) : (
-          <Button title="Sign out" onPress={() => void shop.signOut()} />
+          <LiveAccount />
         )}
       </>
     );
@@ -1778,8 +1792,10 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
     </LiveCustomerGate>,
   );
   expect(await screen.findByText("first customer's item")).toBeTruthy();
+  expect(await screen.findByText("first@example.test")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
   expect(screen.queryByText("first customer's item")).toBeNull();
+  expect(screen.queryByText("first@example.test")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
   await fireEvent.changeText(
     screen.getByLabelText("Email"),
@@ -1791,7 +1807,9 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
   );
   await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText("second customer's item")).toBeTruthy();
+  expect(await screen.findByText("second@example.test")).toBeTruthy();
   expect(screen.queryByText("first customer's item")).toBeNull();
+  expect(screen.queryByText("first@example.test")).toBeNull();
 });
 
 it.each([
