@@ -408,3 +408,114 @@ one interrupted operation/restart and one recorded release. Check API and
 restricted PostgreSQL 18.7 identity and audit rows for that same run, then
 qualify DR-194 on both hosted staff entry points. Leave the accepted Investor
 package and all real accounts untouched.
+
+## 15 December 2026 — Samsung recovery and pilot decision
+
+**No-go for a real-user pilot.** Work is on `integration/pilot-recovery-20261214` from
+`a73d15b93dc73a3c82ca3734db016ec25a95ef88`. The implementation and regression
+checkpoint is `2c6548a092efcb721d9f1abde0c50b9eedc78c3b`. Leave the unrelated
+dirty primary checkout alone. No production data, traffic, grants, payments or
+schema changed. The 14 December contract was recovered in the docbennyt
+browser workspace. All 35 existing issues DR-180 through DR-214 received
+evidence comments. DR-194 and DR-214 moved to In Progress. No new Done.
+
+### Which Android build was tested
+
+- Samsung SM-S928N. The retained HTTPS package `com.shopsure.investorv2`
+  1.0.0 (3) matched the archived APK SHA-256
+  `9f4b5a7a2d5d25252481ae7472346f4aaa2a68f8b1fb59c53c9fb6d020717834`.
+  Signer SHA-1 `FA:AA:95:16:84:9D:AF:94:DA:69:D6:37:B7:09:94:55:12:1C:9E:D3`.
+  Compiled origin `https://shopsure-investor-v2-api.54llhf.easypanel.host`.
+  The adjacent five-tab source was recovered. The original binary's exact
+  source commit remains unproven.
+- [ARM64 CI artifact](https://github.com/blessingmedia/ShopSure/actions/runs/49227403663/artifacts/16723514526)
+  at `ca8c7540da275500a4730e6cbdfc9b5acb06f48a` installed and verified on
+  device as `com.shopsure.pilotci` 1.0.0 (1), SHA-256
+  `ec7d7aae4cc674a24fa4acb86447d2bb0df0300c028ad2d50137db110406da3d`,
+  test signer SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+  This build uses `http://127.0.0.1:38417` via ADB reverse to the isolated
+  API. Device results below used restricted-role PGlite 18.6. They do not
+  establish shared HTTPS, native PostgreSQL 18.7 or production acceptance.
+
+### Evidence from the isolated run before the pause
+
+- DR-184, DR-188, DR-189, DR-201 and DR-209. Repeated pickup on the new build
+  (B78EE4DC after DB6EBC27). Guest selection survived sign-in, size M,
+  Bag and USD 11 no-money checkout. Studio recovered after dropping the
+  committed readiness response and refreshing/restarting. Operations used
+  the authenticated API for packing and assignment. Premature packing was
+  refused (409), buyer Studio access refused (403), alternate courier excluded.
+  Phone dispatch, Collect receipt, wrong-code rejection, valid release and
+  customer Collected detail verified. Release replay returned the same state,
+  code retrieval then returned 409, seven distinct audit events occurred once
+  each. A lost checkout response (9ECA2F31) recovered the same order on retry
+  with one creation event. Cancellation (1C64CCAA), wishlist, search,
+  categories, Gweru preference and notification read state after restart
+  verified. A second user saw no notifications.
+- DR-196 API only. BD57D850 included USD 3.25 delivery to Gweru in USD 14.25.
+  Concurrent confirmation returned 201/200 for one order. Destination was
+  restricted to the assigned in-transit courier. Collect refused the wrong
+  method (404), incorrect code failed (409), successful delivery replay
+  produced no duplicate among six audit actions.
+- DR-207, DR-187, DR-208, DR-185 and DR-186 API only. Synthetic customer,
+  document review, changes, replacement, stale decision refusal, approval,
+  Studio access and retained Bag. Two distinct PNGs required, duplicate
+  refused, gallery reordered, product hidden before staff approval, visible
+  at 125 USD minor units after approval, stale stock edit refused, withdrawal
+  hid it again. Eight product audit events. Repeat on signed mobile and
+  deployed dashboards before acceptance. No commercial catalogue seeding.
+- DR-194. Three route parser tests passed. Both hosted sign-in shells loaded.
+  Still need authorized post-authentication landing, refresh and direct links
+  on Operations and Control with managed Turnstile.
+
+### Implementation, review and release gates
+
+- `ce9ce00dd7c9a5019c73860d2ee6a03547c1144b` recovered the five-tab
+  experience and tightened catalogue failure handling. Independent review
+  identified silent throttled retries, malformed responses, array search
+  parameters and duplicate keys. Corrections and focused regressions were
+  integrated. The final test-only commit protects guest intent restoration.
+  141 native tests, lint and type checking passed.
+- `cf56b6f4f99fc4bafeaa370672ad3b503993abf2` disabled implicit account
+  linking and provider signup including explicit signup requests. Staff
+  authentication unchanged. New identities still require controlled enrollment
+  and an authenticated, ownership-verified link before they can use Google.
+- DR-204/209. `64ac7103f0efb78af07ba1be24b23522200f7286` requires a verified
+  matching USD poll before settlement or stock restoration. Callback is a
+  hint. Missing currency and lost initiation stay pending. Thirteen simulated
+  cases included two independent review follow-ups. Thirty-two API tests
+  passed. **Zero provider transactions**. Paynow requires merchant sign-in,
+  documented test email, private test credentials and proof of merchant Test
+  Mode. Direct EcoCash sandbox access was also unavailable. No activation.
+- DR-195/210/211. [CI and restricted-role PostgreSQL 18.7 restore rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/49227220558)
+  passed for the API changes. Full isolated security review, linked hardware
+  run against native PostgreSQL, deployed DB and image identity and release
+  rollback remain open. On 15 December local command startup failed before
+  ADB when managed networking required the elevated Windows sandbox backend.
+  Recheck the device and verify the EDB archive checksum before using it.
+
+- DR-213. On 15 December the public V2 exchange endpoint still served the
+  10 December version `08231cfd-f4ab-4d1b-bb3c-3a4c3aa4f4fd` as stale with
+  sourceFresh and paymentAvailable false. The candidate parser accepted the
+  [RBZ page](https://www.rbz.co.zw/index.php/13-daily-exchange-rates)
+  rendered 15 December table (26.4134 reference mid). This does not prove
+  server-side fetch success. Check the Control last attempt, pending anomaly
+  review, and server fetch status against `docs/rbz-source-recovery.md`
+  before any change. Do not substitute the mid for the commercial rate.
+- DR-214. Owner completed consent configuration for `shopsure-517706`.
+  Confirmed External / Testing, one authorized tester and only OpenID, email
+  and profile. Created Android OAuth for the verified Investor V2 package and
+  certificate above and Better Auth web OAuth with the exact redirect
+  `https://shopsure-investor-v2-api.54llhf.easypanel.host/api/auth/callback/google`.
+  No billing, publishing, Apple, app login or production activation. Save the
+  one-time secret only in approved private server configuration. Independent
+  review confirmed that Investor, internal release, signup and staff invite
+  guards still reject Google. The mobile button is disabled and there is no
+  explicit linking route. Next require the isolated server origin, register
+  its exact callback and use an authenticated, enrolled customer with
+  verified ownership. Prove link conflicts, consent cancellation, revoked
+  sessions, account isolation, restart and guest intent on signed hardware.
+
+Next device gate is DR-184 on the same approved release and restricted
+PostgreSQL 18.7 with matching audit rows, then DR-194 hosted staff landings.
+Keep the no-money boundary and preserve the installed HTTPS app.
