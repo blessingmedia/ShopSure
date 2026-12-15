@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createApp } from "../src/app.js";
+import { readConfig } from "../src/config.js";
+
+export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
+  const origin = "shopsure-pilotci://";
+  const returnURL = origin + "oauth";
+  const api = "https://isolated.example.invalid";
+  const config = readConfig({
+    NODE_ENV: "test",
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    TRUSTED_ORIGINS: origin,
+    BETTER_AUTH_URL: api,
+    BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
+    AUTH_GOOGLE_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "fixture-client",
+    GOOGLE_CLIENT_SECRET: "test-only",
+  });
+  let peer = 0;
+  const app = createApp({
+    config,
+    pool,
+    log: () => {},
+    peerIp: () => `192.0.2.${++peer}`,
+  });
+  const body = {
+    provider: "google",
+    callbackURL: returnURL,
+    errorCallbackURL: returnURL,
+  };
+  const call = (path, data, cookie, appOrigin = origin) =>
+    app.request(api + path, {
+      method: data ? "POST" : "GET",
+      headers: {
+        "expo-origin": appOrigin,
+        ...(cookie && { cookie }),
+        ...(data && {
+          "content-type": "application/json",
+          "x-shopsure-request": "1",
+        }),
+      },
+      body: data && JSON.stringify(data),
+    });
+  const endpoint = "/api/auth/link-social";
+  const status = "/api/auth/google-link";
+  const signIn = async () => {
+    const response = await call("/api/auth/sign-in/email", credentials);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).user.id, userId);
+    return response.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+  };
+  const linked = async (cookie) => {
+    const response = await call(status, undefined, cookie);
+    assert.equal(response.status, 200);
+    return (await response.json()).linked;
+  };
+  const start = async (cookie) => {
+    const response = await call(endpoint, body, cookie);
+    assert.equal(response.status, 200);
+    const { url, redirect } = await response.json();
+    assert.equal(redirect, true);
+    const google = new URL(url);
+    assert.equal(google.origin, "https://accounts.google.com");
+    assert.equal(
+      google.searchParams.get("redirect_uri"),
+      api + "/api/auth/callback/google",
+    );
+    assert.ok(google.searchParams.get("code_challenge"));
+    const browser = await app.request(
+      api +
+        "/api/auth/expo-authorization-proxy?" +
+        new URLSearchParams({ authorizationURL: url }),
+    );
+    assert.equal(browser.status, 302);
+    assert.equal(browser.headers.get("Location"), url);
+    const stateCookie = browser.headers.getSetCookie()[0].split(";")[0];
+    const state = google.searchParams.get("state");
+    assert.ok(state);
+    return { stateCookie, state };
+  };
+  const callback = async ({ stateCookie, state }, params = {}) => {
+    const response = await app.request(
+      api +
+        "/api/auth/callback/google?" +
+        new URLSearchParams({ state, code: "fixture-code", ...params }),
+      { headers: { cookie: stateCookie } },
+    );
+    assert.equal(response.status, 302);
+    return new URL(response.headers.get("Location"), api);
+  };
+  // Stub the trusted provider token exchange only. No provider call leaves
+  // this fixture. The browser path still validates its state and PKCE data.
+  const subject = randomUUID();
+  const encode = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  let exchanges = 0;
+  t.mock.method(globalThis, "fetch", async (input, options) => {
+    const request = new Request(input, options);
+    assert.equal(request.url, "https://oauth2.googleapis.com/token");
+    assert.equal(request.method, "POST");
+    const fields = await request.formData();
+    assert.equal(fields.get("code"), "fixture-code");
+    assert.ok(fields.get("code_verifier"));
+    assert.equal(fields.get("redirect_uri"), api + "/api/auth/callback/google");
+    exchanges++;
+    const claims = encode({
+      sub: subject,
+      email: credentials.email,
+      email_verified: true,
+      name: "Google test customer",
+    });
+    return Response.json({
+      id_token: `${encode({ alg: "RS256" })}.${claims}.fixture`,
+      token_type: "Bearer",
+    });
+  });
+
+  assert.equal((await call(endpoint, body)).status, 401);
+  let cookie = await signIn();
+  assert.equal(await linked(cookie), false);
+  assert.equal((await call(endpoint, body, cookie, "shopsure://")).status, 403);
+  assert.equal(
+    (
+      await call(
+        endpoint,
+        { ...body, callbackURL: "shopsure-pilotci://other" },
+        cookie,
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await call(endpoint, { ...body, provider: "apple" }, cookie)).status,
+    400,
+  );
+  const cancelled = await start(cookie);
+  assert.equal(
+    (await callback(cancelled, { error: "access_denied" })).searchParams.get(
+      "error",
+    ),
+    "access_denied",
+  );
+  assert.equal(await linked(cookie), false);
+  assert.equal(exchanges, 0);
+
+  const stale = await start(cookie);
+  assert.equal((await call("/api/auth/sign-out", {}, cookie)).status, 200);
+  assert.ok((await callback(stale)).searchParams.has("error"));
+  cookie = await signIn();
+  assert.equal(await linked(cookie), false);
+
+  const member = await start(cookie);
+  await pool.query("delete from shopsure.memberships where user_id = $1", [
+    userId,
+  ]);
+  try {
+    assert.equal((await call(endpoint, body, cookie)).status, 403);
+    assert.ok((await callback(member)).searchParams.has("error"));
+  } finally {
+    await pool.query(
+      "insert into shopsure.memberships (user_id, role) values ($1, 'customer')",
+      [userId],
+    );
+  }
+  assert.equal(await linked(cookie), false);
+
+  const approved = await start(cookie);
+  assert.equal((await callback(approved)).href, returnURL);
+  assert.equal(await linked(cookie), true);
+  const consumed = exchanges;
+  assert.ok((await callback(approved)).searchParams.has("error"));
+  assert.equal(exchanges, consumed);
+  const { rows } = await pool.query(
+    `select "userId", "accountId" from shopsure_auth.account
+     where "providerId" = 'google' and "accountId" = $1`,
+    [subject],
+  );
+  assert.deepEqual(rows, [{ userId, accountId: subject }]);
+}
