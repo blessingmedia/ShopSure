@@ -198,3 +198,35 @@ DR-195/202 remain open. No destructive cleanup approval requested until
 write-capable reconciliation and exact safe inventory. No main advance,
 production migration, payment activation, provider substitution or real-user
 release. Paynow paused; Google gated; Apple deferred.
+
+### 15 December — canonical checkout recovered and QA callback build
+
+Fetched the canonical integration into the existing authorized
+`.local-demo/dec14` checkout using Git's OpenSSL TLS backend after the
+Schannel credential error. Preserved `qa/pilot-dec14` at f849796 and the
+dirty historical primary worktree. The current clean local branch
+`local/canonical-pilot-20261215` fast-forwarded to
+`c893127506b894130f266f69e9110d7dbfe48d19`. ShopSure-ui is still blocked
+by Git ownership checks under the sandbox identity. No folder retirement.
+
+DR-214 independent review approved `9340f67b`. The integrated formatting
+follow-up `c893127` sets pilotci versionCode 2 and `shopsure-pilotci`
+in the Expo build and client. API trust for the new origin is exact,
+opt-in and rejected under protected Investor/internal modes. Legacy APK
+smoke replay remains supported. Build checks enforce the prior pilotci
+certificate and reject the old shared scheme in the new pilotci manifest.
+CI 49549923217 and restricted PostgreSQL run 49549923245 passed.
+The installed v1 pilotci and Investor V2 APK hashes still match the durable
+records. The old scheme resolves to three packages on Samsung, and the new
+scheme has zero handlers before the update.
+
+ARM64 workflow 49549923257 failed resolving the published Foojay plugin
+before compilation. Retried once. Physical v2 APK and intent acceptance
+are pending. The Google Cloud profile active in this browser is HHG Institute,
+which lacks project access. Resume with the authorized Dr BenIT profile,
+approved isolated HTTPS origin, explicit customer-owned linking and a secure
+verified app return. The current QA build targets loopback. Google remains gated.
+
+DR-194 sign-in forms reached on both exact Investor V2 addresses. Both remained
+signed out. Seven local staff route and Google session regression checks passed
+at b1a30e5. Linear browser sign-in is required. No release disposition change.
