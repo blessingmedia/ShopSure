@@ -279,3 +279,58 @@ existing source handles both legacy native bookmarks. Qualify that revision
 on the hosted pair before closing DR-194. Google Auth Platform in the
 authorized profile showed ShopSure with Testing and External audience.
 No OAuth or deployment settings changed.
+
+### 15 December — Windows development workspace consolidated
+
+The two permanent checkouts share the Git common directory
+`C:/Users/User/Documents/aiDo/ShopSure/.git` and the
+`blessingmedia/ShopSure` origin.
+
+| Checkout | Branch | Verified source baseline |
+|---|---|---|
+| `C:/Users/User/Documents/aiDo/ShopSure` | `integration/pilot-recovery-20261214` | `b8f0b8f8b6cc1d56b9ed85b809872fb1a37b0654` |
+| `C:/Users/User/Documents/aiDo/ShopSure-ui` | `feat/mobile-ui-refinement` | `93ef2621e9498c229cf0dd531ca519ee8f3d9df4` |
+
+The UI sync retains the original UI history and the customer-workflow
+rehearsal documentation. Its application files match integration.
+Android preview experiments remain on `feat/android-ui-parity`.
+
+Used Git to retire 20 linked worktrees across the shared and historical
+stores, including the temporary external, database, release, dashboard,
+account, search and staff checkouts. Archived three standalone Git stores
+after verifying connectivity and archive HEADs. The two historical stores
+that depended on the canonical Git object store were made self-contained.
+Removed the empty `.local-demo` shell, obsolete junctions and 56 redundant
+dependency binaries after SHA-256 comparison with retained copies. Retained
+`dec14.tar` because its checksum differs from a regenerated archive for its
+embedded Git commit.
+
+The local recovery directory is `%LOCALAPPDATA%/ShopSure-Recovery-20261215`.
+It contains the path and ref inventories, patch manifests, original unmerged
+files, archived Git stores, private config, recovery databases and uploads,
+test evidence and rollback APKs. The four APK hashes were verified after their
+move, including the accepted Investor V2 and pilotci v2. Legacy Investor
+artifact credentials were restricted in place to the local user and System.
+Original signing material stays in the existing signing storage. The recovery
+directory and the existing artifact and signing storage sit outside the two
+development folders. The paused payment-recovery patch, SQL and research
+remain in private recovery storage. GitHub main, deployment refs, tags and
+release history were preserved. Paynow remains paused and public OAuth stays
+gated.
+
+C: free space increased from 4,651,642,880 to 10,719,805,440 bytes during this checkpoint.
+
+DR-184 resumed from canonical source. The restricted PostgreSQL 18.7
+commerce rehearsal passed 26 tests with zero failures or skips in a new
+loopback-only fixture. It exercised scoped pickup handoff, wrong-centre
+controls and unauthorized courier assignment. Installed Samsung pilotci
+SHA-256 still matches the archived v2 build, and Android resolves the
+dedicated callback scheme solely to pilotci. Connected staff and handset
+journey acceptance is still pending. The fixture was stopped. Local
+automatic approval review blocked recursive cleanup of its scratch database
+and PostgreSQL toolchain under the private recovery directory's
+`engineering-checks` folder. The prior telemetry action was left alone.
+
+The native Jest run passed 140 of 141 tests. The live-marketplace recovery
+test hit its 60-second timeout in the full run and passed when rerun in
+isolation with the same timeout. Local test logs are in `engineering-checks`.
