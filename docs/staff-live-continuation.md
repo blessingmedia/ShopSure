@@ -230,3 +230,18 @@ verified app return. The current QA build targets loopback. Google remains gated
 DR-194 sign-in forms reached on both exact Investor V2 addresses. Both remained
 signed out. Seven local staff route and Google session regression checks passed
 at b1a30e5. Linear browser sign-in is required. No release disposition change.
+
+ARM64 retry succeeded on [run 49549923257](https://github.com/blessingmedia/ShopSure/actions/runs/49549923257).
+[Artifact 16883768662](https://github.com/blessingmedia/ShopSure/actions/runs/49549923257/artifacts/16883768662)
+was built from `c893127506b894130f266f69e9110d7dbfe48d19`. Verified package
+`com.shopsure.pilotci`, 1.0.0 (2), ARM64, loopback `http://127.0.0.1:38417`,
+SHA-256 `915183357e78c1c08578d9c52898be5e45edacfa91b35c7057a2d481dc660ccd`
+and pinned QA signer `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+Installed on SM-S928N with adb install -r. Installed bytes matched.
+Android resolved `shopsure-pilotci://` solely to pilotci and removed pilotci
+from `shopsure://` resolution. Investor V2 installed hash stayed
+`9f4b5a7a2d5d25252481ae7472346f4aaa2a68f8b1fb59c53c9fb6d020717834`.
+The workflow emulator smoke was skipped for this ARM64 artifact. This verifies
+installed callback routing for the test package. Genuine consent, customer-owned
+linking, verified return security and signed HTTPS acceptance still require a
+separate qualification. No provider grant was attempted. Paynow paused.
