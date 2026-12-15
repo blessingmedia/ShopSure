@@ -19,6 +19,12 @@ jest.mock("@shopsure/core/services/api-request.js", () => ({
   requestJson: jest.fn(),
 }));
 jest.mock("react-native", () => ({ Platform: { OS: "android" } }));
+// Storage is exercised through the adapter mock, not Expo native modules.
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
+}));
 jest.mock("better-auth/client", () => ({
   createAuthClient: () => ({
     getCookie: mockGetCookie,
