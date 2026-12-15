@@ -57,6 +57,14 @@ jest.mock("../src/customer-photo", () => ({
   chooseImageUpload: jest.fn(),
 }));
 
+beforeEach(() => {
+  jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
+});
+
+afterEach(() => {
+  jest.mocked(AppState.addEventListener).mockRestore?.();
+});
+
 function Probe() {
   const shop = useLiveShop()!;
   useEffect(() => {
