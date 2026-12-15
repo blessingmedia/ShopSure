@@ -525,8 +525,7 @@ export function createApp({
       const origin = c.req.header("origin");
       const nativeOrigin = origin ?? c.req.header("expo-origin");
       const native =
-        (nativeOrigin === "shopsure://" ||
-          nativeOrigin === qaNativeOrigin) &&
+        (nativeOrigin === "shopsure://" || nativeOrigin === qaNativeOrigin) &&
         config.origins.includes(nativeOrigin);
       if (origin !== config.STAFF_OPERATOR_ORIGIN && !native)
         throw new HttpError(403, "access_denied");
@@ -580,7 +579,10 @@ export function createApp({
       !/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")
     )
       throw new HttpError(415, "json_required");
-    const body = await c.req.raw.clone().json().catch(() => null);
+    const body = await c.req.raw
+      .clone()
+      .json()
+      .catch(() => null);
     validated(googleLinkInput, body);
     // Better Auth owns the sensitive session check, state and code exchange.
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));

@@ -3,7 +3,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 
-export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
+export async function exerciseGoogleLink(
+  t,
+  { pool, credentials, userId, other },
+) {
   const origin = "shopsure-pilotci://";
   const returnURL = origin + "oauth";
   const api = "https://isolated.example.invalid";
@@ -44,10 +47,10 @@ export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
     });
   const endpoint = "/api/auth/link-social";
   const status = "/api/auth/google-link";
-  const signIn = async () => {
-    const response = await call("/api/auth/sign-in/email", credentials);
+  const signIn = async (account = { credentials, userId }) => {
+    const response = await call("/api/auth/sign-in/email", account.credentials);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).user.id, userId);
+    assert.equal((await response.json()).user.id, account.userId);
     return response.headers
       .getSetCookie()
       .map((value) => value.split(";")[0])
@@ -56,6 +59,7 @@ export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
   const linked = async (cookie) => {
     const response = await call(status, undefined, cookie);
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
     return (await response.json()).linked;
   };
   const start = async (cookie) => {
@@ -98,6 +102,7 @@ export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
   const encode = (value) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
   let exchanges = 0;
+  let providerEmail = credentials.email;
   t.mock.method(globalThis, "fetch", async (input, options) => {
     const request = new Request(input, options);
     assert.equal(request.url, "https://oauth2.googleapis.com/token");
@@ -109,7 +114,7 @@ export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
     exchanges++;
     const claims = encode({
       sub: subject,
-      email: credentials.email,
+      email: providerEmail,
       email_verified: true,
       name: "Google test customer",
     });
@@ -118,6 +123,18 @@ export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
       token_type: "Bearer",
     });
   });
+
+  for (const disabled of [
+    { ...config, socialProviders: {} },
+    { ...config, BETTER_AUTH_URL: "http://isolated.example.invalid" },
+  ]) {
+    const gated = createApp({ config: disabled, pool, log: () => {} });
+    assert.equal((await gated.request(status)).status, 404);
+    assert.equal(
+      (await gated.request(endpoint, { method: "POST" })).status,
+      404,
+    );
+  }
 
   assert.equal((await call(endpoint, body)).status, 401);
   let cookie = await signIn();
@@ -168,12 +185,43 @@ export async function exerciseGoogleLink(t, { pool, credentials, userId }) {
   }
   assert.equal(await linked(cookie), false);
 
+  await pool.query(
+    "update shopsure.memberships set role = 'admin' where user_id = $1",
+    [userId],
+  );
+  try {
+    assert.equal((await call(endpoint, body, cookie)).status, 403);
+    assert.equal((await call(status, undefined, cookie)).status, 403);
+  } finally {
+    await pool.query(
+      "update shopsure.memberships set role = 'customer' where user_id = $1",
+      [userId],
+    );
+  }
+
   const approved = await start(cookie);
-  assert.equal((await callback(approved)).href, returnURL);
+  const returned = await callback(approved);
+  assert.equal(
+    returned.protocol + "//" + returned.host + returned.pathname,
+    returnURL,
+  );
+  assert.equal(returned.searchParams.has("error"), false);
+  assert.match(
+    returned.searchParams.get("cookie") ?? "",
+    /^shopsure\.state=; Max-Age=0;/,
+  );
   assert.equal(await linked(cookie), true);
   const consumed = exchanges;
   assert.ok((await callback(approved)).searchParams.has("error"));
   assert.equal(exchanges, consumed);
+  const otherCookie = await signIn(other);
+  providerEmail = other.credentials.email;
+  const conflicting = await callback(await start(otherCookie));
+  assert.equal(
+    conflicting.searchParams.get("error"),
+    "account_already_linked_to_different_user",
+  );
+  assert.equal(await linked(otherCookie), false);
   const { rows } = await pool.query(
     `select "userId", "accountId" from shopsure_auth.account
      where "providerId" = 'google' and "accountId" = $1`,

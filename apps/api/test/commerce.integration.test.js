@@ -532,12 +532,19 @@ test(
         async (google) => {
           registrationPeer++;
           const input = account("google-link-customer");
+          const second = account("google-link-conflict");
           await assertRegistered(await signup(input));
+          await assertRegistered(await signup(second));
           const { rows } = await usersWithEmail(input.email);
+          const { rows: other } = await usersWithEmail(second.email);
           await exerciseGoogleLink(google, {
             pool: runtimePool,
             credentials: { email: input.email, password: input.password },
             userId: rows[0].id,
+            other: {
+              credentials: { email: second.email, password: second.password },
+              userId: other[0].id,
+            },
           });
         },
       );

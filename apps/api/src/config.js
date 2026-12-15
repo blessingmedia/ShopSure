@@ -142,8 +142,7 @@ export function readConfig(env = process.env) {
         .filter(Boolean),
     ),
   ].map((value) =>
-    value === "shopsure://" ||
-    (allowQaNativeOrigin && value === qaNativeOrigin)
+    value === "shopsure://" || (allowQaNativeOrigin && value === qaNativeOrigin)
       ? value
       : webOrigin(value),
   );
