@@ -73,12 +73,17 @@ export async function exerciseGoogleLink(
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     return (await response.json()).linked;
   };
-  const start = async (cookie) => {
+  const start = async (cookie, signIn = false) => {
     const returnNonce = randomUUID();
     const callbackURL = nonceURL(returnNonce);
     const response = await call(
-      endpoint,
-      { ...body, callbackURL, errorCallbackURL: callbackURL },
+      signIn ? "/api/auth/sign-in/social" : endpoint,
+      {
+        ...body,
+        callbackURL,
+        errorCallbackURL: callbackURL,
+        ...(signIn && { requestSignUp: false }),
+      },
       cookie,
     );
     assert.equal(response.status, 200);
@@ -249,6 +254,7 @@ export async function exerciseGoogleLink(
     returnURL,
   );
   assert.equal(returned.searchParams.get("returnNonce"), approved.returnNonce);
+  assert.ok(returned.href.startsWith(nonceURL(approved.returnNonce) + "&"));
   assert.equal(returned.searchParams.has("error"), false);
   assert.match(
     returned.searchParams.get("cookie") ?? "",
@@ -258,6 +264,27 @@ export async function exerciseGoogleLink(
   const consumed = exchanges;
   assert.ok((await callback(approved)).searchParams.has("error"));
   assert.equal(exchanges, consumed);
+  // Exercise a fresh customer Google sign-in after explicit linking. The
+  // provider exchange remains a synthetic fixture, never a real consent claim.
+  const login = await start(undefined, true);
+  const signedIn = await callback(login);
+  assert.ok(signedIn.href.startsWith(nonceURL(login.returnNonce) + "&"));
+  assert.equal(signedIn.searchParams.has("error"), false);
+  const issuedCookie = signedIn.searchParams
+    .get("cookie")
+    ?.match(/__Secure-shopsure\.session_token=[^;]+/)?.[0];
+  assert.ok(issuedCookie);
+  const restored = await call("/api/auth/get-session", undefined, issuedCookie);
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).user.id, userId);
+  assert.equal(
+    (await call("/api/auth/sign-out", {}, issuedCookie)).status,
+    200,
+  );
+  const revoked = await call("/api/auth/get-session", undefined, issuedCookie);
+  assert.equal(revoked.status, 200);
+  assert.equal(await revoked.json(), null);
+
   const otherCookie = await signIn(other);
   providerEmail = other.credentials.email;
   const conflicting = await callback(await start(otherCookie));

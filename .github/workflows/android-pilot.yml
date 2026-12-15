@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$GITHUB_REF_NAME" in
-            integration/pilot-recovery-20261214|qa/dr214-native-google-controls-20261215) ;;
+            integration/pilot-recovery-20261214|qa/dr214-native-google-controls-20261215|qa/dr214-return-nonce-20261215) ;;
             *) echo "HTTPS Google QA is restricted to the reviewed engineering branches." >&2; exit 1 ;;
           esac
           test "$APK_PACKAGE" = com.shopsure.pilotci
