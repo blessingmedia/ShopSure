@@ -13,6 +13,7 @@ import { readConfig } from "../src/config.js";
 import { openDatabase, transaction } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
 import { exerciseExchangeRates } from "./exercise-exchange-rates.js";
+import { exerciseGoogleOwnership } from "./exercise-google-ownership.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const rehearseRuntimeRole = process.env.SHOPSURE_TEST_RUNTIME_ROLE === "1";
@@ -500,6 +501,23 @@ test(
           }
           await assertRegistered(await signup(input));
           assert.equal((await usersWithEmail(input.email)).rowCount, 1);
+        },
+      );
+
+      await registration.test(
+        "Google sign-in honors the enrolled customer and existing link",
+        async (google) => {
+          registrationPeer++;
+          const input = account("google-customer");
+          await assertRegistered(await signup(input));
+          const { rows } = await usersWithEmail(input.email);
+          await exerciseGoogleOwnership(google, {
+            pool: runtimePool,
+            request,
+            cookiesFrom,
+            email: input.email,
+            userId: rows[0].id,
+          });
         },
       );
 
