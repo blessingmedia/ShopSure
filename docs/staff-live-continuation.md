@@ -704,3 +704,51 @@ Both V2 staff login pages remained signed out in the new browser session.
 Linear reached its login page via the browser without desktop redirect.
 DR-194 awaits authorized staff sessions and DR-214 awaits the isolated HTTPS
 target and owner-verified linking. Payments remain paused. No status changed.
+
+
+### 15 December — engineering takeover and local DR-214 proxy recovery
+
+GitHub comparison confirmed integration/pilot-recovery-20261214 exactly at
+`8ca770e3460d678360fc6480e3a78f2a3f148e2f` before this documentation-only
+checkpoint. The expected repository root is on the older dirty
+`ops/database-completion-20261119` branch; preserve its payment-recovery
+changes. The registered worktree list is not exhaustive: independent local
+checkouts under `.local-demo/dec14` (qa/pilot-dec14, `f849796`) and
+`.local-demo/dec15-native-proxy` (qa/dr214-native-proxy-20261215,
+`018a79b25d7fb6018377d44e9bc24aad174bfc14`) were found. The latter preserves
+`2369eef061b0d6c95a67a11f2bc50fa59bc9df03` and its no-cache/duplicate-query
+follow-up, two untracked local test harnesses and existing identity.js
+status (no content diff ignoring line endings). Do not overwrite these
+checkouts. The base app.js blob matches integration at 8ca770e.
+
+- DR-194: Both exact Investor V2 Operations /operations and Control /control
+  URLs displayed their respective sign-in forms in the connected browser.
+  Both remained signed out after the managed-login handoff timed out.
+  No DNS failure, authenticated landing, role navigation, logout or expiry
+  acceptance was established. Linear evidence comment recorded.
+- Samsung SM-S928N connected; installed V2 v1.0.0 code 3 SHA-256
+  `9f4b5a7a2d5d25252481ae7472346f4aaa2a68f8b1fb59c53c9fb6d020717834`
+  and pilotci v1.0.0 code 1 SHA-256
+  `ec7d7aae4cc674a24fa4acb86447d2bb0df0300c028ad2d50137db110406da3d`
+  match the previously recorded signed artifacts/origins. The V2 app was
+  foreground with customer sign-in and Google/Apple controls visible.
+  No provider consent or new APK install.
+- DR-214: Ran the existing local Expo state harness against disposable
+  PGlite; scoped proxy checks passed and server-issued OAuth state minted a
+  browser state cookie. This is synthetic, not restricted PostgreSQL 18.7,
+  genuine consent, independent security approval, or signed-device linking.
+  The proxy is still unpushed; explicit authenticated customer linking is
+  not exposed by the current allowlist. Require independent review,
+  isolated HTTPS origin and exact registered callback, ownership and
+  membership checks at linking and completion, genuine consent/cancellation,
+  conflict/replay/restart/sign-out before promotion. Linear evidence added.
+- Git fetch failed with permission denied on FETCH_HEAD and direct Git
+  network access failed. Local checkout writes are outside this session's
+  managed writable root. GitHub and Linear connectors work; no source
+  changes, deployment, OAuth secret access, production mutation, or
+  payment activity. Cloudflare security-audit runtime isolation controls
+  are not fully available; no full audit or security qualification claimed.
+  DR-184/196 still require wrong-centre/assignment and connected acceptance;
+  DR-207/187 and DR-208/185/186 require device/staff acceptance; DR-213
+  requires live Control verification. All release gates and NO-GO remain.
+
