@@ -12,6 +12,7 @@ import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { openDatabase, transaction } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
+import { exerciseExpoAuthProxy } from "./exercise-expo-auth-proxy.js";
 import { exerciseExchangeRates } from "./exercise-exchange-rates.js";
 import { exerciseGoogleOwnership } from "./exercise-google-ownership.js";
 
@@ -213,6 +214,10 @@ test(
               : body,
       });
     const enrolledCustomers = [];
+    await t.test(
+      "Expo browser handoff respects the configured Google client",
+      () => exerciseExpoAuthProxy(runtimePool),
+    );
     await t.test("controlled customer registration", async (registration) => {
       const capabilityPath = "/api/auth/registration";
       const signupPath = "/api/auth/sign-up/email";
