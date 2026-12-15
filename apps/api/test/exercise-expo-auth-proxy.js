@@ -80,7 +80,10 @@ export async function exerciseExpoAuthProxy(pool) {
       "x-shopsure-request": "1",
       "expo-origin": "shopsure://",
     },
-    body: JSON.stringify({ provider: "google", callbackURL: "shopsure://oauth" }),
+    body: JSON.stringify({
+      provider: "google",
+      callbackURL: "shopsure://oauth",
+    }),
   });
   assert.equal(started.status, 200);
   const { url: issuedUrl, redirect } = await started.json();
