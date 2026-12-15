@@ -54,6 +54,18 @@ if [[ "$1" == "--prepare" ]]; then
 fi
 
 apk=$1
+aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+test -x "$aapt"
+manifest="$("$aapt" dump xmltree "$apk" AndroidManifest.xml)"
+if grep -E 'android:scheme.*"shopsure-pilotci"' <<< "$manifest" >/dev/null; then
+  export PILOT_NATIVE_SCHEME=shopsure-pilotci
+elif grep -E 'android:scheme.*"shopsure"' <<< "$manifest" >/dev/null; then
+  export PILOT_NATIVE_SCHEME=shopsure
+else
+  echo "Expected an existing ShopSure pilot callback scheme" >&2
+  exit 1
+fi
+export TRUSTED_ORIGINS="$PILOT_NATIVE_SCHEME://"
 {
   read -r BETTER_AUTH_SECRET
   read -r PROVISION_PASSWORD
@@ -65,7 +77,7 @@ if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 || "$studio" == 1 ]]; then
 fi
 if [[ "$studio" == 1 ]]; then
   export PILOT_CATALOGUE_DETAILS_ENABLED=true
-  export TRUSTED_ORIGINS=shopsure://,https://operator.example
+  export TRUSTED_ORIGINS="$TRUSTED_ORIGINS,https://operator.example"
   export TURNSTILE_SECRET_KEY=isolated-studio-fixture
 fi
 node --input-type=module - > "$scratch/api.log" 2>&1 <<'JS' &
@@ -221,7 +233,7 @@ tap() {
   "$adb" shell input tap "$x" "$y"
 }
 open_customer_screen() {
-  "$adb" shell am start -W -a android.intent.action.VIEW -d "shopsure://$1" "$package" >/dev/null
+  "$adb" shell am start -W -a android.intent.action.VIEW -d "$PILOT_NATIVE_SCHEME://$1" "$package" >/dev/null
 }
 
 sign_in() {

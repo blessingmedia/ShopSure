@@ -4,12 +4,16 @@ import {
 } from "@shopsure/core/services/api-request.js";
 import { expoClient, storageAdapter } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/client";
+import Constants from "expo-constants";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 const traceNetwork =
   __DEV__ && process.env.EXPO_PUBLIC_SHOPSURE_HTTP_TRACE === "1";
-const authScheme = "shopsure";
+const authScheme =
+  Constants.expoConfig?.scheme === "shopsure-pilotci"
+    ? "shopsure-pilotci"
+    : "shopsure";
 const authStoragePrefix = "shopsure-live";
 
 export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;

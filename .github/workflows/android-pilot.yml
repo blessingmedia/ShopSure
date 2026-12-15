@@ -70,6 +70,10 @@ jobs:
           import { readFileSync, writeFileSync } from "node:fs";
           const config = JSON.parse(readFileSync("app.json", "utf8"));
           config.expo.android.package = process.env.APK_PACKAGE;
+          if (process.env.APK_PACKAGE === "com.shopsure.pilotci") {
+            config.expo.scheme = "shopsure-pilotci";
+            config.expo.android.versionCode = 2;
+          }
           if (process.env.APK_PACKAGE === "com.shopsure.investor") config.expo.name = "ShopSure Investor";
           if (process.env.APK_PACKAGE === "com.shopsure.investorv2") {
             config.expo.name = "ShopSure Investor V2";
@@ -130,6 +134,14 @@ jobs:
             unzip -p app-release.apk assets/index.android.bundle > "$RUNNER_TEMP/investor.bundle"
             grep -aFq "$EXPO_PUBLIC_API_URL" "$RUNNER_TEMP/investor.bundle"
             "$tools/aapt" dump xmltree app-release.apk AndroidManifest.xml > "$RUNNER_TEMP/app-manifest.txt"
+            if [ "$APK_PACKAGE" = com.shopsure.pilotci ]; then
+              grep -F "versionCode='2'" <<< "$badging"
+              grep -F 'android:scheme' "$RUNNER_TEMP/app-manifest.txt" | grep -F '"shopsure-pilotci"'
+              if grep -F 'android:scheme' "$RUNNER_TEMP/app-manifest.txt" | grep -Fq '"shopsure"'; then
+                echo "QA APK still handles the shared release scheme" >&2
+                exit 1
+              fi
+            fi
             security_id="$(sed -n 's/.*networkSecurityConfig[^=]*=@\(0x[0-9a-f]*\).*/\1/p' "$RUNNER_TEMP/app-manifest.txt")"
             test -n "$security_id"
             "$tools/aapt2" dump resources app-release.apk > "$RUNNER_TEMP/app-resources.txt"
@@ -169,6 +181,9 @@ jobs:
           PY
             sha256sum app-release.apk
             "$tools/apksigner" verify --print-certs app-release.apk > "$RUNNER_TEMP/signer.txt"
+            if [ "$APK_PACKAGE" = com.shopsure.pilotci ]; then
+              grep -Fq 'SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' "$RUNNER_TEMP/signer.txt"
+            fi
             if [ "$APK_PACKAGE" = com.shopsure.investorv2 ]; then
               grep -Fq 'SHA-256 digest: be93e8c0bc7397eda707df95fbc28c1e0a6ea101013cb9953dedd9e50e9a575d' "$RUNNER_TEMP/signer.txt"
             fi
@@ -238,7 +253,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$manager"
-          "$manager" --sdk_root="$ANDROID_HOME" emulator platform-tools "system-images;android-35;google_apis;x86_64"
+          "$manager" --sdk_root="$ANDROID_HOME" emulator platform-tools "build-tools;37.0.0" "system-images;android-35;google_apis;x86_64"
           echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
           df -h .
       - name: Verify the Android pilot flow against PostgreSQL 18.7

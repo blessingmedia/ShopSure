@@ -515,11 +515,11 @@ export function createApp({
     app.get("/api/staff/invitations", (c) => c.json({ enabled: true }));
     app.post("/api/staff/invitations/redeem", async (c) => {
       const origin = c.req.header("origin");
+      const nativeOrigin = origin ?? c.req.header("expo-origin");
       const native =
-        config.origins.includes("shopsure://") &&
-        (origin === "shopsure://" ||
-          (origin === undefined &&
-            c.req.header("expo-origin") === "shopsure://"));
+        (nativeOrigin === "shopsure://" ||
+          nativeOrigin === "shopsure-pilotci://") &&
+        config.origins.includes(nativeOrigin);
       if (origin !== config.STAFF_OPERATOR_ORIGIN && !native)
         throw new HttpError(403, "access_denied");
       if (

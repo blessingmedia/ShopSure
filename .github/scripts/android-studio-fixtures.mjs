@@ -16,6 +16,7 @@ const {
   BETTER_AUTH_SECRET,
   AUTH_SIGNUP_PILOT_SECRET: enrollmentSecret,
   PROVISION_PASSWORD: password,
+  PILOT_NATIVE_SCHEME: nativeScheme,
 } = process.env;
 const [command, id] = process.argv.slice(2);
 
@@ -24,6 +25,7 @@ if (
   NODE_ENV !== "test" ||
   PAYNOW_MODE !== "disabled" ||
   BETTER_AUTH_URL !== api ||
+  !["shopsure", "shopsure-pilotci"].includes(nativeScheme) ||
   (BETTER_AUTH_SECRET?.length ?? 0) < 32 ||
   !enrollmentSecret ||
   enrollmentSecret.length < 32 ||
@@ -80,7 +82,7 @@ async function json(path, options) {
 async function signIn(email, staff = false) {
   const headers = staff
     ? { Origin: operator }
-    : { "Expo-Origin": "shopsure://" };
+    : { "Expo-Origin": `${nativeScheme}://` };
   const response = await request(
     staff ? "/api/auth/staff/sign-in/email" : "/api/auth/sign-in/email",
     {
@@ -119,7 +121,7 @@ async function approve(pickupSiteId) {
     (
       await json("/api/auth/sign-up/email", {
         method: "POST",
-        headers: { "Expo-Origin": "shopsure://" },
+        headers: { "Expo-Origin": `${nativeScheme}://` },
         json: {
           name: "Studio fixture retailer",
           email: applicantEmail,

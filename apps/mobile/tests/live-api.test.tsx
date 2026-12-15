@@ -5,6 +5,12 @@ import {
 
 const mockGetCookie = jest.fn();
 const mockSetItemAsync = jest.fn();
+const mockExpoClient = jest.fn((_options: unknown) => ({}));
+
+jest.mock("expo-constants", () => ({
+  __esModule: true,
+  default: { expoConfig: { scheme: "shopsure-pilotci" } },
+}));
 
 jest.mock("@shopsure/core/services/api-request.js", () => ({
   ...jest.requireActual("@shopsure/core/services/api-request.js"),
@@ -14,7 +20,7 @@ jest.mock("better-auth/client", () => ({
   createAuthClient: () => ({ getCookie: mockGetCookie }),
 }));
 jest.mock("@better-auth/expo/client", () => ({
-  expoClient: () => ({}),
+  expoClient: (options: unknown) => mockExpoClient(options),
   storageAdapter: () => ({ setItemAsync: mockSetItemAsync }),
 }));
 
@@ -25,6 +31,9 @@ beforeAll(() => {
   process.env.EXPO_PUBLIC_API_URL = "https://example.invalid";
   try {
     ({ signOutLiveSession } = require("../src/live-api"));
+    expect(mockExpoClient).toHaveBeenCalledWith(
+      expect.objectContaining({ scheme: "shopsure-pilotci" }),
+    );
   } finally {
     if (originalOrigin === undefined) delete process.env.EXPO_PUBLIC_API_URL;
     else process.env.EXPO_PUBLIC_API_URL = originalOrigin;
@@ -72,7 +81,7 @@ it("revokes the authenticated session before clearing its native cookie", async 
       method: "POST",
       headers: expect.objectContaining({
         Cookie: "shopsure.session_token=fixture",
-        "expo-origin": "shopsure://",
+        "expo-origin": "shopsure-pilotci://",
       }),
     }),
   );

@@ -96,3 +96,27 @@ test("investor mode rejects incomplete or unsafe production config", () => {
     assert.throws(() => readConfig({ ...investor, ...values }), Error, reason);
   }
 });
+
+test("QA native origin requires explicit opt-in outside protected releases", () => {
+  const qaOrigin = "shopsure-pilotci://";
+  assert.deepEqual(readConfig(base).origins, ["shopsure://"]);
+  assert.deepEqual(
+    readConfig({ ...base, TRUSTED_ORIGINS: qaOrigin }).origins,
+    [qaOrigin],
+  );
+  assert.throws(() =>
+    readConfig({ ...base, TRUSTED_ORIGINS: qaOrigin + "auth/return" }),
+  );
+  const protectedOrigins = investor.TRUSTED_ORIGINS + "," + qaOrigin;
+  assert.throws(() =>
+    readConfig({ ...investor, TRUSTED_ORIGINS: protectedOrigins }),
+  );
+  assert.throws(() =>
+    readConfig({
+      ...investor,
+      INVESTOR_DEMO_ENABLED: "false",
+      INTERNAL_RELEASE_ENABLED: "true",
+      TRUSTED_ORIGINS: protectedOrigins,
+    }),
+  );
+});

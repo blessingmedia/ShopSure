@@ -119,13 +119,21 @@ export function readConfig(env = process.env) {
     return url.origin;
   }
   config.BETTER_AUTH_URL = webOrigin(config.BETTER_AUTH_URL);
+  const allowQaNativeOrigin =
+    config.INTERNAL_RELEASE_ENABLED === "false" &&
+    config.INVESTOR_DEMO_ENABLED === "false";
   config.origins = [
     ...new Set(
       config.TRUSTED_ORIGINS.split(",")
         .map((value) => value.trim())
         .filter(Boolean),
     ),
-  ].map((value) => (value === "shopsure://" ? value : webOrigin(value)));
+  ].map((value) =>
+    value === "shopsure://" ||
+    (allowQaNativeOrigin && value === "shopsure-pilotci://")
+      ? value
+      : webOrigin(value),
+  );
   config.staffOrigins = {
     control: webOrigin(config.STAFF_CONTROL_ORIGIN),
     operator: webOrigin(config.STAFF_OPERATOR_ORIGIN),
