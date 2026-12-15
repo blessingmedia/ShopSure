@@ -4,6 +4,8 @@ import {
 } from "@shopsure/core/services/api-request.js";
 
 const mockGetCookie = jest.fn();
+const mockGoogleSignIn = jest.fn();
+const mockGoogleLink = jest.fn();
 const mockSetItemAsync = jest.fn();
 const mockExpoClient = jest.fn((_options: unknown) => ({}));
 
@@ -16,8 +18,13 @@ jest.mock("@shopsure/core/services/api-request.js", () => ({
   ...jest.requireActual("@shopsure/core/services/api-request.js"),
   requestJson: jest.fn(),
 }));
+jest.mock("react-native", () => ({ Platform: { OS: "android" } }));
 jest.mock("better-auth/client", () => ({
-  createAuthClient: () => ({ getCookie: mockGetCookie }),
+  createAuthClient: () => ({
+    getCookie: mockGetCookie,
+    signIn: { social: mockGoogleSignIn },
+    linkSocial: mockGoogleLink,
+  }),
 }));
 jest.mock("@better-auth/expo/client", () => ({
   expoClient: (options: unknown) => mockExpoClient(options),
@@ -25,18 +32,24 @@ jest.mock("@better-auth/expo/client", () => ({
 }));
 
 let signOutLiveSession: typeof import("../src/live-api").signOutLiveSession;
+let beginGoogleSignIn: typeof import("../src/live-api").beginGoogleSignIn;
+let beginGoogleLink: typeof import("../src/live-api").beginGoogleLink;
 
 beforeAll(() => {
   const originalOrigin = process.env.EXPO_PUBLIC_API_URL;
+  const originalGoogleFlag = process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA;
+  process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA = "1";
   process.env.EXPO_PUBLIC_API_URL = "https://example.invalid";
   try {
-    ({ signOutLiveSession } = require("../src/live-api"));
+    ({ signOutLiveSession, beginGoogleSignIn, beginGoogleLink } = require("../src/live-api"));
     expect(mockExpoClient).toHaveBeenCalledWith(
       expect.objectContaining({ scheme: "shopsure-pilotci" }),
     );
   } finally {
     if (originalOrigin === undefined) delete process.env.EXPO_PUBLIC_API_URL;
     else process.env.EXPO_PUBLIC_API_URL = originalOrigin;
+    if (originalGoogleFlag === undefined) delete process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA;
+    else process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA = originalGoogleFlag;
   }
 });
 
@@ -92,4 +105,31 @@ it("revokes the authenticated session before clearing its native cookie", async 
     }),
   );
   expect(mockSetItemAsync).toHaveBeenCalledWith("shopsure-live_cookie", "{}");
+});
+
+it("starts Google sign-in with the isolated callback and keeps enrollment closed", async () => {
+  mockGoogleSignIn.mockResolvedValueOnce({ data: {} });
+  await beginGoogleSignIn();
+  expect(mockGoogleSignIn).toHaveBeenCalledWith({
+    provider: "google",
+    callbackURL: "shopsure-pilotci://oauth",
+    errorCallbackURL: "shopsure-pilotci://oauth",
+    requestSignUp: false,
+  });
+});
+
+it("uses API state to confirm a link after the browser returns", async () => {
+  mockGoogleLink.mockResolvedValue({ data: {} });
+  jest.mocked(requestJson).mockResolvedValueOnce({ linked: false });
+  await expect(beginGoogleLink()).resolves.toBe(false);
+  jest.mocked(requestJson).mockResolvedValueOnce({ linked: true });
+  await expect(beginGoogleLink()).resolves.toBe(true);
+  expect(mockGoogleLink).toHaveBeenCalledWith(
+    {
+      provider: "google",
+      callbackURL: "shopsure-pilotci://oauth",
+      errorCallbackURL: "shopsure-pilotci://oauth",
+    },
+    { headers: { "x-shopsure-request": "1" } },
+  );
 });

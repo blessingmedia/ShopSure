@@ -42,25 +42,27 @@ export function PasswordField({ visible, onToggle, ...props }: TextInputProps & 
     </Pressable>} />;
 }
 
-// DR-214: visible branded placeholders, disabled until verified OAuth integration.
-export function AuthSocialOptions() {
+export function AuthSocialOptions({
+  onGoogle,
+  busy = false,
+}: { onGoogle?: () => void; busy?: boolean } = {}) {
   const t = useTokens();
   return <View style={{ gap: 8 }}>
-    {(["Google", "Apple"] as const).map(provider => (
-      <Pressable key={provider} disabled accessible accessibilityRole="button" accessibilityLabel={"Continue with " + provider}
-        accessibilityState={{ disabled: true }}
+    {onGoogle && (
+      <Pressable disabled={busy} onPress={onGoogle} accessible accessibilityRole="button" accessibilityLabel="Continue with Google"
+        accessibilityState={{ disabled: busy }}
         style={{ minHeight: 44, borderWidth: 1, borderColor: t.border, backgroundColor: t.card, opacity: 0.75, borderRadius: 10, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 12 }}>
         <View style={{ width: 24, alignItems: "center" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {provider === "Google" ? <GoogleMark /> : <Ionicons name="logo-apple" size={22} color={t.foreground} />}
+          <GoogleMark />
         </View>
-        <View style={{ flex: 1 }}><Text style={{ fontFamily: "Inter-SemiBold", fontSize: 14, color: t.muted, textAlign: "center" }}>Continue with {provider}</Text></View>
+        <View style={{ flex: 1 }}><Text style={{ fontFamily: "Inter-SemiBold", fontSize: 14, color: t.foreground, textAlign: "center" }}>Continue with Google</Text></View>
         <View style={{ width: 24 }} />
       </Pressable>
-    ))}
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 }}>
+    )}
+    {onGoogle && <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 }}>
       <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
       <Label meta>OR</Label>
       <View style={{ flex: 1, height: 1, backgroundColor: t.border }} />
-    </View>
+    </View>}
   </View>;
 }

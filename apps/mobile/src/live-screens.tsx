@@ -8,7 +8,7 @@ import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
 import { BagLine, PriceRow } from "./bag-ui";
 import { EmptyBag } from "./empty-bag";
-import { apiOrigin, liveRequest } from "./live-api";
+import { apiOrigin, beginGoogleLink, googleQaEnabled, liveRequest, readGoogleLink } from "./live-api";
 import { LivePilotCheckout } from "./live-pilot-checkout";
 import { pilotStatus } from "./live-pilot-fulfilment";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -703,6 +703,51 @@ export function LiveProfile() {
  return <SignedInProfile/>;
 }
 export function LiveAccount(){return <SignedInProfile accountOnly/>;}
+
+function GoogleAccountLink() {
+  const [linked, setLinked] = useState<boolean | null>(null);
+  const [pending, setPending] = useState(true);
+  const [error, setError] = useState("");
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+
+  const run = useCallback(async (link: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    setError("");
+    try {
+      const confirmed = await (link ? beginGoogleLink() : readGoogleLink());
+      if (!mounted.current) return;
+      setLinked(confirmed);
+      if (link && !confirmed) setError("Google linking was not completed.");
+    } catch {
+      if (mounted.current) setError("Google account status could not be confirmed.");
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setPending(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    void run(false);
+    return () => { mounted.current = false; };
+  }, [run]);
+
+  return (
+    <Card spacing="compact">
+      <Label strong>Google account</Label>
+      {linked === true && <Label>Google is linked.</Label>}
+      {pending && linked === null && <Skeleton />}
+      {!!error && <Notice message={error} retry={pending ? undefined : () => void run(false)} />}
+      {linked === false && (
+        <Button title={pending ? "Checking Google..." : "Link Google account"}
+          variant="secondary" disabled={pending} onPress={() => void run(true)} />
+      )}
+    </Card>
+  );
+}
 function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
   const shop = useLiveShop()!;
   const tokens = useTokens();
@@ -764,6 +809,7 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
       {profile.value && (
         <>
           <AccountHero name={profile.value.name} email={profile.value.email} onEdit={!accountOnly?()=>router.push("/account"):undefined}/>
+          {accountOnly && googleQaEnabled && <GoogleAccountLink />}
           {accountOnly&&shop.profileEdit&&
             (draft === undefined ? (
               <Button

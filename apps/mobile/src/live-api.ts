@@ -17,6 +17,14 @@ const authScheme =
 const authStoragePrefix = "shopsure-live";
 
 export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;
+export const googleQaEnabled =
+  process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA === "1" &&
+  Platform.OS === "android" &&
+  authScheme === "shopsure-pilotci" &&
+  typeof apiOrigin === "string" &&
+  apiOrigin.startsWith("https://");
+
+const googleReturn = "shopsure-pilotci://oauth";
 export const liveAuth = apiOrigin
   ? createAuthClient({
       baseURL: apiOrigin,
@@ -31,6 +39,42 @@ export const liveAuth = apiOrigin
       ],
     })
   : null;
+
+export async function beginGoogleSignIn() {
+  if (!googleQaEnabled || !liveAuth) throw new Error("Google sign-in is unavailable.");
+  const result = await liveAuth.signIn.social({
+    provider: "google",
+    callbackURL: googleReturn,
+    errorCallbackURL: googleReturn,
+    requestSignUp: false,
+  });
+  if (result.error) throw new Error("Google sign-in could not be confirmed.");
+}
+
+export async function readGoogleLink() {
+  if (!googleQaEnabled) return false;
+  const status = await liveRequest<{ linked: boolean }>(
+    "/api/auth/google-link",
+    "GET",
+    undefined,
+    { headers: { "expo-origin": authScheme + "://" } },
+  );
+  return status.linked === true;
+}
+
+export async function beginGoogleLink() {
+  if (!googleQaEnabled || !liveAuth) throw new Error("Google linking is unavailable.");
+  const result = await liveAuth.linkSocial(
+    {
+      provider: "google",
+      callbackURL: googleReturn,
+      errorCallbackURL: googleReturn,
+    },
+    { headers: { "x-shopsure-request": "1" } },
+  );
+  if (result.error) throw new Error("Google linking could not be confirmed.");
+  return readGoogleLink();
+}
 
 export async function liveRequest<T>(
   path: string,

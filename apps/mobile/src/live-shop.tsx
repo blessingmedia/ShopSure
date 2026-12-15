@@ -12,7 +12,7 @@ import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-u
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { liveAuth, liveRequest, signOutLiveSession } from "./live-api";
+import { beginGoogleSignIn, googleQaEnabled, liveAuth, liveRequest, signOutLiveSession } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
 import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
@@ -701,6 +701,22 @@ export function LiveCustomerGate({
     }
   }
 
+  async function signInWithGoogle() {
+    if (lock.current || !googleQaEnabled) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await beginGoogleSignIn();
+      await restore(true);
+    } catch {
+      setError("Google sign-in could not be confirmed. If your account is not linked yet, sign in with email and link Google under Account details.");
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     if (!liveAuth || lock.current) return;
     lock.current = true;
@@ -767,7 +783,7 @@ export function LiveCustomerGate({
                   <Label>{registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
                 </View>
                 {registering ? <Field label="Name" value={name} onChangeText={setName}
-                  autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions />}
+                  autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions busy={busy} onGoogle={googleQaEnabled ? () => void signInWithGoogle() : undefined} />}
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
                 {registering && <Field label="Enrollment code" value={enrollmentCode}
