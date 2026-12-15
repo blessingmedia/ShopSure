@@ -43,13 +43,13 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
   }
 
   async function readCatalogue(options) {
-    const { limit, after, id } = options;
+    const { limit, after, id, category } = options;
     const sharePage = !after && !id && limit >= 1 && limit <= searchPageLimit;
-    const shareKey = sharePage ? limit : id;
+    const shareKey = sharePage ? `page:${limit}:${category ?? ""}` : id;
     if (sharePage) {
-      const saved = firstPages.get(limit);
+      const saved = firstPages.get(shareKey);
       if (saved?.expiresAt > clock()) return saved.rows;
-      firstPages.delete(limit);
+      firstPages.delete(shareKey);
     }
     const pending = catalogueRequests.get(shareKey);
     if (pending?.generation === generation && pending.waiters < maxWaiters) {
@@ -69,7 +69,7 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
           readGeneration === generation &&
           Buffer.byteLength(JSON.stringify(rows)) <= maxResponseBytes
         ) {
-          firstPages.set(limit, { rows, expiresAt: clock() + 5000 });
+          firstPages.set(shareKey, { rows, expiresAt: clock() + 5000 });
         }
         return rows;
       })
@@ -97,7 +97,12 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
     ) {
       throw new HttpError(400, "invalid_search");
     }
-    const key = JSON.stringify([query, limit, options.after ?? null]);
+    const key = JSON.stringify([
+      query,
+      limit,
+      options.after ?? null,
+      options.category ?? null,
+    ]);
     const now = clock();
     const seconds = (now - lastRefill) / 1000;
     tokens = Math.min(
@@ -142,6 +147,7 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
       query,
       limit,
       after: options.after,
+      category: options.category,
       variantLimit: searchVariantLimit,
     })
       .then((rows) => {

@@ -34,7 +34,7 @@ export function CurrencySwitch() {
         backgroundColor: t.card, borderWidth: 1, borderColor: t.border, opacity: pressed ? 0.72 : 1,
       })}>
       <Text style={{ color: t.foreground, fontSize: 13, fontFamily: "Inter-SemiBold" }}>{state.currency === "ZWG" ? "ZiG" : "USD"}</Text>
-      <Ionicons name="chevron-down" size={14} color={t.muted} accessible={false} />
+      <Ionicons name="chevron-down" size={14} color={t.muted} aria-hidden />
     </Pressable>
     <Modal visible={open} transparent animationType="none" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: t.overlay, justifyContent: "flex-end" }}>

@@ -1,0 +1,55 @@
+ShopSure Investor V2 issue updates
+2 December 2026, Harare time
+
+The dated evidence updates were posted to all nine existing ShopSure issues. The signed Android build and both dashboards are live. Full investor acceptance remains open for the items below.
+
+Qualification branch
+https://github.com/blessingmedia/ShopSure/tree/release/shopsure-investor-v2-qualification
+
+Restricted PostgreSQL 18.7 rehearsal for the deployed review schema
+https://github.com/blessingmedia/ShopSure/actions/runs/46843005415
+
+DR-196
+V1 and V2 imported the verified 2 December RBZ PDF through the existing synchronization transaction. V2 reported a fresh effective rate of 40.27717364 using the approved 51.63% premium. The isolated V2 rate version reached the Android Bag and a confirmed order. Scheduled HTML requests still encounter an upstream verification challenge. The source receipt and durable repair criteria are in docs/rbz-source-recovery.md. Live Control override and restoration remain open.
+
+DR-205
+Live V2 audit evidence confirms controlled customer registration and superadmin-issued enrollment. Existing email/password and assisted recovery are retained. Repeat access and shopping continuity on the final APK before closing.
+
+DR-207
+Live V2 audit evidence confirms a synthetic application, two document uploads and submissions, a staff request for changes, and staff approval. The approved account opened blue Studio on the exact installed build and kept shopping access. A new continuous application-and-review rehearsal with a private dashboard screenshot remains open.
+
+DR-208
+Live V2 PostgreSQL and the public API agree on 19 active retailer-created listings. PostgreSQL stores 39 photos. The public API returned 6 Women, 5 Men, 2 Jewelry, 2 Bags, 1 Shoes and 3 Accessories listings. Three existing listings passed the new staff review workflow after resubmission from the Samsung. Operations reviewed both photos and variant stock for Ochre Weekend Set, Emerald Tailored Blazer and Pleated Maxi Dress. All three returned to the public catalogue. The pending dress was absent from guest search before approval.
+
+The fourth reviewed listing, Black Top Handle Bag QA, was created from scratch in blue Studio on the signed Samsung build using labelled synthetic inventory. The retailer picked and uploaded two distinct project-owned images on the handset, set the Black one-size variant to three units, and submitted the USD 38 listing. Guest search returned an empty result for the listing while it was pending. Operations reviewed both photos and the stock and approved the listing. A separate guest request returned the product and both public photo URLs returned HTTP 200. PostgreSQL recorded creation, two photo additions with distinct digests, submission and approval for product cf592fb7-b253-4760-a1e5-3ce73e69c067. The submission and approval both recorded revision 234f7e82-c78b-4d37-b75d-6c864386793f. All four published reviews have matching submission and approval revisions. There were zero pending listings at the final check. The isolated suite demonstrates concurrency, corrections, rejection, photo controls and stock preservation.
+
+On the Samsung over Wi-Fi, customer search found the handbag in stock at ZiG 1530.53. Product details displayed both gallery photos, and selecting the second thumbnail displayed photo 2 of 2. A cold app relaunch retained authorized Studio access and the shopper found the same listing again. The on-device product detail screenshot is Samsung-V2-approved-handbag.png in the local qualification evidence folder.
+
+DR-185
+The catalogue review controls are deployed. Operations approved and published four retailer submissions using the managed staff sign-in and the new controls. The restricted PostgreSQL rehearsal verified revision matching, private photos, protected mutations and concurrent review decisions. The same review path still needs live Control acceptance.
+
+DR-201
+On the exact physical Samsung build, the storefront showed live inventory. Selecting Slate / White and M, adding to Bag, increasing quantity to two and switching to ZiG led to a signed and confirmed no-money collection order. Operations displayed the same order. PostgreSQL verified order 0d2616ed-b7b4-4fac-a092-8b65f0c411b9, the owner-matched audit event, the stored signature and the 370550 minor-unit total with rate version 5ea79591-10da-4c42-9369-22221815b1c7. Guest-to-sign-in continuity and failure recovery on the exact release remain open.
+The responsive rehearsal from the reserved frontend was selectively integrated at 50d3e58456a9df6ed4102611fc9cc6cb0692b2de. The original trace showed a development warning overlay intercepting Review quote. Decorative icons now use cross-platform accessibility attributes, and animations select the driver by platform. The eight targeted Screen Lab journeys all passed at 320, 360, 393 and 412 logical pixels in both themes. Each run captured six screens from guest arrival to confirmation and asserted no live API requests. The hosted run passed 132 native tests, 16 currency browser checks, 8 guest browser checks and 152 Screen Lab checks, plus native typecheck, lint and Android export. The existing signed Samsung build and the physical connected checkout were verified separately. The rehearsal source changes are newer than that APK.
+https://github.com/blessingmedia/ShopSure/actions/runs/46875262116
+
+DR-202
+The Samsung installed and launched signed HTTPS ARM64 package com.shopsure.investorv2, version 1.0.0, code 3. Downloaded and installed base APK SHA-256 both matched d78d030fdcd9527839f82926d358baa8764697cc3d148785cf63752ad4e4088d. Signer SHA-256 was be93e8c0bc7397eda707df95fbc28c1e0a6ea101013cb9953dedd9e50e9a575d. Source 414df19f780b7e69184a6041bfa652af21d7cf58. Wi-Fi passed. The handset established a validated cellular default network, but the app showed a timeout. HTTPS from the phone also timed out against the API, the Cloudflare Pages dashboard and Android's independent connectivity endpoint. Retest with a working mobile-data connection. Original radio settings were restored.
+https://github.com/blessingmedia/ShopSure/actions/runs/46842069102/artifacts/15583704828
+
+DR-210
+The V2-only IP allowlist was removed after authenticated staff access, protected-route checks and the restricted PostgreSQL rehearsal. Post-cutover checks returned 200 for the public catalogue, 401 for anonymous catalogue administration and 403 for an untrusted browser origin. The restricted runtime role lacks RLS bypass, and PostgreSQL has no published port. Isolated sessions verified role-specific idle expiry, the eight-hour absolute limit, and revocation. The gated container is retained for rollback.
+
+DR-211
+Live V2 API source 414df19f780b7e69184a6041bfa652af21d7cf58 uses image sha256:4c07b128cb9a5901b103354ac50e9679e8a44e7aaab2f1901c5d6dc18cac02e4. The additive review schema is from 9c80e0d20a4e9f1221c51a61da7cf575f8ee08ec. The V2 Pages dashboard source is a773faaca3d61259219d12d59b5324e721d5694e. Operations deployment c90479b4 and Control deployment 4d943327 are live. Paynow stays disabled.
+
+The retained gated V2 fallback container uses the same API source and image as the current release. The stopped pre-review container uses source 0f226a230a651e72737dae087ca4c61d664dd586 and image sha256:dc782b409bfe03b1b7fd60a999f53b72c2aaef1938838dc60013c2f13fbf3397. That image stayed ready after the schema migration. Restore the gated V2 route before resuming a pre-policy image. These identities were checked without switching live traffic.
+
+The separate Investor V1 API remains healthy on source 1d43710c3a974e5ebf46214460553bc325c4a278 and image sha256:bd506a319cda5663baa43dbbdbf2b4f31e566b376f6bdb39791ecda8163f65c5. Its public rate endpoint returned HTTP 200.
+
+V2 Operations: https://shopsure-investor-v2-operations.pages.dev/
+V2 Control: https://shopsure-investor-v2-control.pages.dev/
+V2 HTTPS API: https://shopsure-investor-v2-api.54llhf.easypanel.host/
+
+Recording sequence
+Start in the real catalogue. Browse and select a size and colour, add to Bag, review the signed quote and confirm a clearly stated no-money order. Show that order in Operations. In a separate approved synthetic onboarding rehearsal, submit the retailer application from Me, privately review it in Operations, refresh the account, open blue Studio, upload two product photos, submit the listing and publish the reviewed revision from staff catalogue. Return to shopping and discover the approved item. Keep credentials, enrollment codes and verification documents out of the recording.

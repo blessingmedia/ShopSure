@@ -18,8 +18,51 @@ const statuses = {
   pilot_in_transit: "In transit",
   pilot_ready_for_pickup: "Ready for pickup",
   pilot_released: "Collected",
+  pilot_delivered: "Delivered",
   pilot_canceled: "Canceled",
 };
+
+export function PilotFulfilmentFilters({
+  reference,
+  setReference,
+  status,
+  setStatus,
+  onSearch,
+}) {
+  return (
+    <form onSubmit={onSearch} className="mb-3 flex flex-wrap items-end gap-2">
+      <label className="grid gap-1 text-xs">
+        Order reference
+        <Input
+          value={reference}
+          maxLength={36}
+          pattern="[A-Fa-f0-9]{8}(?:\x2d[A-Fa-f0-9]{4}\x2d[A-Fa-f0-9]{4}\x2d[A-Fa-f0-9]{4}\x2d[A-Fa-f0-9]{12})?"
+          title="Enter the eight-character order reference or the full order ID"
+          onChange={(event) => setReference(event.target.value)}
+        />
+      </label>
+      <div className="grid gap-1 text-xs">
+        Status
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger size="sm" aria-label="Order status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All statuses</SelectItem>
+            {Object.entries(statuses).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <Button type="submit" size="sm">
+        Search orders
+      </Button>
+    </form>
+  );
+}
 
 function PilotOrder({ order, couriers, role, save, refresh }) {
   const [courierId, setCourierId] = useState("");
@@ -37,13 +80,13 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
         pilot_in_transit: ["receive", "Receive at centre"],
         pilot_ready_for_pickup: ["release", "Release pickup"],
       };
-  const [action, label] =
-    (order.method === "pickup" && actionByStatus[order.status]) || [];
+  const [action, label] = actionByStatus[order.status] || [];
+  const awaitingStudio = action === "pack" && order.retailer_ready === false;
   const courier = couriers.find(({ id }) => id === order.courier_id);
 
   async function submit(event) {
     event.preventDefault();
-    if (!action || lock.current || needsRefresh) return;
+    if (!action || awaitingStudio || lock.current || needsRefresh) return;
     lock.current = true;
     setPending(true);
     setFailure("");
@@ -69,7 +112,11 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
         <span className="font-medium">{order.id.slice(0, 8)}</span>
         <Badge
           variant={
-            ["pilot_ready_for_pickup", "pilot_released"].includes(order.status)
+            [
+              "pilot_ready_for_pickup",
+              "pilot_released",
+              "pilot_delivered",
+            ].includes(order.status)
               ? "success-light"
               : order.status === "pilot_canceled"
                 ? "destructive-light"
@@ -82,6 +129,16 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
           {order.method === "pickup" ? "Pickup" : "Delivery"}
         </span>
       </div>
+      {action === "pack" && order.retailer_ready === true && (
+        <div>
+          <Badge variant="success-light">Ready in Studio</Badge>
+        </div>
+      )}
+      {awaitingStudio && (
+        <p className="text-xs text-muted-foreground">
+          Waiting for the retailer to mark the order ready.
+        </p>
+      )}
       {(order.centre_name || courier) && (
         <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
           {order.centre_name && <span>{order.centre_name}</span>}
@@ -134,7 +191,10 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
             type="submit"
             size="sm"
             disabled={
-              pending || needsRefresh || (action === "assign" && !courierId)
+              pending ||
+              needsRefresh ||
+              awaitingStudio ||
+              (action === "assign" && !courierId)
             }
           >
             {pending ? "Saving…" : label}
@@ -162,19 +222,37 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
   );
 }
 
-export function PilotFulfilment({ orders, couriers, role, save, refresh }) {
+export function PilotFulfilment({
+  orders,
+  couriers,
+  role,
+  save,
+  refresh,
+  clearFilters,
+}) {
   if (!orders.length)
     return (
       <div className="staff-record-message">
         <Empty
-          title="No pilot orders to display"
+          title={
+            clearFilters
+              ? "No matching pilot orders"
+              : "No pilot orders to display"
+          }
           action={
-            <Button type="button" size="sm" variant="outline" onClick={refresh}>
-              Refresh
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={clearFilters ?? refresh}
+            >
+              {clearFilters ? "Clear filters" : "Refresh"}
             </Button>
           }
         >
-          Pilot orders visible to your role will appear here.
+          {clearFilters
+            ? "Check the reference or try another status."
+            : "Pilot orders visible to your role will appear here."}
         </Empty>
       </div>
     );

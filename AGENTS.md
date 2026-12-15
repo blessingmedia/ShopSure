@@ -13,21 +13,41 @@ This project uses an existing design system: ReUI on shadcn/ui. Keep its look. G
 Managed by the ReUI installer. Edits between the markers are replaced on the next run.
 <!-- END:reui-agent-rules -->
 
-## ShopSure integration boundaries
+## ShopSure engineering contract
 
-ShopSure is an existing React 18/Vite/Tailwind 3 prototype. ReUI is additive: reuse
-the installed primitives for new work, and keep the established commerce,
-SmartHandoff, Collect, authorization and native-dialog contracts intact. The
-user explicitly requested visual improvements without overriding product rules.
-Do not migrate frameworks or replace working workflows to satisfy a style rule.
-Customer authentication is demo-only until a real identity backend is configured;
-never describe a local demo login or an unconnected Google button as real OAuth.
-Never invent signup, churn, payment or revenue records for the dashboard.
+ShopSure is one monorepo: React Native/Expo (Android and iOS), React/Vite
+Operations and Control workspaces, shared contracts, Hono and Better Auth,
+and PostgreSQL 18.7. Connected functionality and isolated acceptance exist;
+real-user pilot and production qualification remain NO-GO. Demo/test states
+must be explicit; never invent signups, revenue, payments or successful writes.
 
-## Progress backup
-
-For every ShopSure coding task, read and apply
-`.agents/skills/github-checkpoint/SKILL.md`. The user authorizes regular scoped
-commits and pushes to this repository's GitHub remote. Push coherent feature
-checkpoints during implementation; verify and push the completed work before
-handoff. Preserve unrelated changes and exclude secrets/runtime state.
+- Canonical candidate: `integration/pilot-recovery-20261214`. Do not advance
+  `main` until candidate qualification, deployment/protection review and
+  explicit owner authorization. No force-push or remote branch deletion.
+- Target permanent worktrees under the existing aiDo development parent:
+  `ShopSure` (full engineering) and `ShopSure-ui` (linked worktree,
+  `feat/mobile-ui-refinement`). Preserve unrelated changes and unique work;
+  the current physical consolidation is not yet complete.
+- Engineering owns authorization, data, integrations, contracts and functional
+  wiring; frontend refinement owns presentation. Sync at checked functional
+  milestones. Preserve green customer, blue Studio, Orders/collection codes,
+  accessible light/dark, no Shop delivery banner, Me delivery preferences,
+  self-purchase default and scoped alternate-recipient snapshot. All commerce
+  remains mediated by ShopSure; no direct customer–retailer contact.
+- QA identity target: `com.shopsure.pilotci` with its authorized test signer
+  and increasing versionCode; retain accepted Investor V2 separately. Verify
+  backend origin, callback scheme, signing and source before any in-place
+  upgrade. Google Sign-In remains gated under DR-214; Apple deferred. Android
+  and iOS support and Google Play publication are required, subject to gates.
+- Read [engineering loop](docs/engineering-loop.md), [current continuation](docs/staff-live-continuation.md)
+  and the existing [Linear project](https://linear.app/docbennyt/project/shopsure-c82de49dcc7f)
+  and contracts. Apply `.agents/skills/github-checkpoint/SKILL.md` for every
+  coding task. Use focused tests, independent security review as required,
+  exact PostgreSQL/device/deployment evidence, scoped commits/pushes and
+  issue-specific Linear updates. Use existing code and skills first.
+- No secrets, private identity records, signing keys, backups or runtime
+  configuration in public Git. No destructive cleanup before preservation
+  and consolidated approval; no broad recursive Git clean. No production DDL,
+  grants, deployment, public rollout, payments or other provider substitution
+  without exact approval. Paynow remains paused. No bypass of sandbox or
+  permissions. Record unavailable gates and proceed with independent work.

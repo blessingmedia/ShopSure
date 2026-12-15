@@ -9,6 +9,11 @@ export default defineConfig(({ mode }) => {
   if (workspace && !["operator", "control"].includes(workspace)) {
     throw new Error("Invalid VITE_SHOPSURE_WORKSPACE");
   }
+  if (env.VITE_API_BASE_URL && !workspace) {
+    throw new Error(
+      "VITE_API_BASE_URL requires a live VITE_SHOPSURE_WORKSPACE",
+    );
+  }
   if (workspace) {
     const title =
       workspace === "control" ? "ShopSure Control" : "ShopSure Operations";

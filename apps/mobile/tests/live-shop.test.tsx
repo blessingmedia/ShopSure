@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Alert, Text } from "react-native";
+import { Alert, AppState, Text, type AppStateStatus } from "react-native";
 import {
   fireEvent,
   render,
@@ -9,9 +9,13 @@ import {
 } from "@testing-library/react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
-import { liveAuth, liveRequest } from "../src/live-api";
+import { chooseImageUpload } from "../src/customer-photo";
+import { liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
+import { LiveDeliveryPreferences } from "../src/live-delivery";
+import { LiveNotifications } from "../src/live-notifications";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
+import { LiveStudioOrders } from "../src/live-studio-orders";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
 import {
@@ -25,10 +29,13 @@ import {
   LiveProductDetail,
 } from "../src/live-screens";
 import { Button } from "../src/ui";
+import { CurrencyProvider } from "../src/display-currency";
 
+let mockQuery: string[] | undefined;
+let mockCatalogueCategory: string | undefined;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
-  useLocalSearchParams: () => ({ id: "product" }),
+  useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory, query: mockQuery }),
   useFocusEffect: (callback: () => void) =>
     require("react").useEffect(callback, [callback]),
 }));
@@ -39,13 +46,26 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("../src/live-api", () => ({
   liveRequest: jest.fn(),
+  signOutLiveSession: jest.fn(),
   liveAuth: {
     getCookie: jest.fn(() => ""),
     getSession: jest.fn(),
-    signOut: jest.fn(),
     signIn: { email: jest.fn() },
   },
 }));
+
+jest.mock("../src/customer-photo", () => ({
+  ...jest.requireActual("../src/customer-photo"),
+  chooseImageUpload: jest.fn(),
+}));
+
+beforeEach(() => {
+  jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
+});
+
+afterEach(() => {
+  jest.mocked(AppState.addEventListener).mockRestore?.();
+});
 
 function Probe() {
   const shop = useLiveShop()!;
@@ -71,6 +91,179 @@ function Probe() {
   );
 }
 
+it("loads connected Categories from the catalogue API and links to the selected category", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer" } as never;
+    if (path === "/api/catalogue/categories") return ["Bags"] as never;
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><LiveBrowse mode="categories" /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Bags" }));
+
+  expect(request).toHaveBeenCalledWith(
+    "/api/catalogue/categories", "GET", undefined, expect.objectContaining({ signal: expect.anything() }),
+  );
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/search", params: { category: "Bags" } });
+});
+
+it("shows recovery if startup fails and restores guest shopping after Retry", async () => {
+  let online = false;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: online ? 401 : 0 } as never);
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><Text>Connected shopping</Text></LiveCustomerGate>);
+  expect(await screen.findByRole("header", { name: "ShopSure couldn’t connect" })).toBeTruthy();
+  expect(screen.queryByText("Connected shopping")).toBeNull();
+  online = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Connected shopping")).toBeTruthy();
+  expect(screen.queryByText("ShopSure couldn’t connect")).toBeNull();
+});
+
+it("rejects malformed category rows and retries without invented categories", async () => {
+  let valid = false;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path === "/api/catalogue/categories") return (valid ? ["Bags"] : [null]) as never;
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><LiveBrowse mode="categories" /></LiveCustomerGate>);
+  expect(await screen.findByText("Couldn’t load categories.")).toBeTruthy();
+  valid = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Bags" })).toBeTruthy();
+});
+
+it("shows a retryable connection error for a malformed catalogue instead of a false empty result", async () => {
+  let valid = false;
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path.startsWith("/api/catalogue?")) return (valid ? [] : {}) as never;
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
+  expect(await screen.findByText("Couldn’t load products")).toBeTruthy();
+  expect(screen.queryByText("No styles to show yet")).toBeNull();
+  valid = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("No styles to show yet")).toBeTruthy();
+});
+
+it("ignores repeated query parameters and withholds Retry during a search cooldown", async () => {
+  jest.useFakeTimers();
+  mockCatalogueCategory = "Bags";
+  mockQuery = ["a", "b"];
+  let attempts = 0;
+  try {
+    jest.mocked(liveRequest).mockImplementation(async (path) => {
+      if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+      if (path === "/api/catalogue?limit=12&category=Bags" && !attempts++)
+        throw new ApiFailure({ status: 429, retryAt: new Date().getTime() + 1000 } as never);
+      return [] as never;
+    });
+    await render(<LiveCustomerGate><LiveBrowse mode="search" /></LiveCustomerGate>);
+    await act(async () => { await jest.advanceTimersByTimeAsync(250); });
+    expect(screen.getByText("Search is busy. Retry will be available shortly.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    await act(async () => { await jest.advanceTimersByTimeAsync(1000); });
+    expect(attempts).toBe(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(250); });
+    expect(attempts).toBe(2);
+    expect(screen.getByText("No matching styles")).toBeTruthy();
+  } finally {
+    mockCatalogueCategory = undefined;
+    mockQuery = undefined;
+    jest.useRealTimers();
+  }
+});
+
+it("returns to the same colour and size on sign-in, writes once on explicit add, clears on sign-out", async () => {
+  const product = {
+    id: "product",
+    name: "Tee",
+    price_minor: 125,
+    image_key: null,
+    variants: [
+      { id: "red-m", colour: "Red", size: "M", inStock: true },
+      { id: "blue-m", colour: "Blue", size: "M", inStock: true },
+      { id: "blue-s", colour: "Blue", size: "S", inStock: true },
+    ],
+  };
+  let signedIn = false;
+  const writes: unknown[] = [];
+  jest.mocked(liveAuth!.signIn.email).mockImplementation(async () => {
+    signedIn = true;
+    return { data: {}, error: null } as never;
+  });
+  jest.mocked(signOutLiveSession).mockImplementation(async () => {
+    signedIn = false;
+  });
+  jest.mocked(liveRequest).mockImplementation(async (path, method, body) => {
+    if (path === "/api/me") {
+      if (!signedIn) throw new ApiFailure({ status: 401 } as never);
+      return { role: "customer" } as never;
+    }
+    if (path === "/api/catalogue/product") return product as never;
+    if (path === "/api/cart" && method === "PUT") {
+      writes.push(body);
+      return [{ variant_id: "blue-m", quantity: 1 }] as never;
+    }
+    return [] as never;
+  });
+  function SignOut() {
+    const shop = useLiveShop()!;
+    return shop.guest ? null : (
+      <Button title="Sign out" onPress={() => void shop.signOut()} />
+    );
+  }
+  await render(
+    <LiveCustomerGate>
+      <LiveProductDetail />
+      <SignOut />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "Blue" }));
+  await fireEvent.press(screen.getByRole("button", { name: "M" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
+  await fireEvent.changeText(
+    screen.getByLabelText("Email"),
+    "guest@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Password"),
+    "fixture-password",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+  expect(screen.getByText("Tee")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Blue", selected: true }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "M", selected: true }),
+  ).toBeTruthy();
+  const add = screen.getByRole("button", { name: "Add to bag" });
+  expect(add).toBeEnabled();
+  expect(writes).toHaveLength(0);
+  await fireEvent.press(add);
+  expect(writes).toEqual([{ variantId: "blue-m", quantity: 1 }]);
+  expect(await screen.findByText("Bag updated.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+  expect(
+    await screen.findByRole("button", { name: "Blue", selected: false }),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add to bag" })).toBeDisabled();
+  expect(screen.queryByText("Bag updated.")).toBeNull();
+});
+
 it("shows confirmed product bag feedback outside the scrollable detail", async () => {
   jest.mocked(liveRequest).mockImplementation(async (path, method) => {
     if (path === "/api/me") return { role: "customer" } as never;
@@ -78,6 +271,8 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
       return {
         id: "product",
         name: "Published tee",
+        category: "Women",
+        description: "A synthetic tee with a crew neck.",
         price_minor: 125,
         image_key: null,
         variants: [{ id: "variant", size: "M", inStock: true }],
@@ -87,29 +282,260 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
       return [{ variant_id: "variant", quantity: 1 }] as never;
     return [] as never;
   });
-  await render(
-    <LiveCustomerGate>
-      <LiveProductDetail />
-    </LiveCustomerGate>,
-  );
-  await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+  const errors = jest.spyOn(console, "error");
+  try {
+    await render(
+      <LiveCustomerGate>
+        <LiveProductDetail />
+      </LiveCustomerGate>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+    expect(errors.mock.calls.some(([message]) => String(message).includes("same key"))).toBe(false);
+  } finally {
+    errors.mockRestore();
+  }
+  expect(screen.getByText("Women")).toBeTruthy();
+  expect(screen.getByText(/A synthetic tee with a crew neck/)).toBeTruthy();
   expect(screen.queryByText("Bag updated.")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
   expect(await screen.findByText("Bag updated.")).toBeTruthy();
-  const footer = screen.getByRole("button", { name: "Add to bag" }).parent;
-  expect(footer).not.toBeNull();
+  const footer = screen.getByRole("button", { name: "Add to bag" }).parent
+    ?.parent?.parent;
+  expect(footer).toBeTruthy();
   expect(within(footer!).getByText("Bag updated.")).toBeTruthy();
   expect(
     within(footer!).getByRole("button", { name: "View bag" }),
   ).toBeTruthy();
 });
 
-it("opens the selected order detail from the live order history", async () => {
+it("reconciles an interrupted wishlist save before showing a saved heart", async () => {
+  const path = "/api/account/wishlist";
+  const product = {
+    id: "product",
+    name: "Published tee",
+    price_minor: 125,
+    image_key: null,
+    variants: [{ id: "variant", size: "M", inStock: true }],
+  };
+  const saved = [{ ...product, active: true }];
+  let signedIn = false;
+  let savedOnServer = false;
+  let resolveRefresh!: (products: typeof saved) => void;
+  const refresh = new Promise<typeof saved>((resolve) => {
+    resolveRefresh = resolve;
+  });
+  jest.mocked(liveAuth!.signIn.email).mockImplementation(async () => {
+    signedIn = true;
+    return { data: {}, error: null } as never;
+  });
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (url, method) => {
+    if (url === "/api/me") {
+      if (!signedIn) throw new ApiFailure({ status: 401 } as never);
+      return { role: "customer", wishlist: true } as never;
+    }
+    if (url === "/api/catalogue/product") return product as never;
+    if (url === "/api/catalogue") return [product] as never;
+    if (url === path) return (savedOnServer ? await refresh : []) as never;
+    if (url === `${path}/product` && method === "PUT") {
+      savedOnServer = true;
+      throw new ApiFailure({ status: 0, mutation: true } as never);
+    }
+    return [] as never;
+  });
+  const wishlistCalls = () =>
+    request.mock.calls.filter(([url]) => url.startsWith(path));
+  await render(
+    <LiveCustomerGate>
+      <LiveProductDetail />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Save to wishlist" }),
+  );
+  expect(await screen.findByLabelText("Email")).toBeTruthy();
+  expect(wishlistCalls()).toEqual([]);
+  expect(
+    screen.queryByRole("button", {
+      name: "Remove Published tee from wishlist",
+    }),
+  ).toBeNull();
+  await fireEvent.changeText(
+    screen.getByLabelText("Email"),
+    "customer@example.test",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Password"),
+    "fixture password",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+
+  const save = () =>
+    screen.getByRole("button", { name: "Save Published tee to wishlist" });
+  const remove = { name: "Remove Published tee from wishlist" };
+  expect(save()).toBeEnabled();
+  await fireEvent.press(save());
+  expect(
+    wishlistCalls().map(([url, method, body]) => [url, method, body]),
+  ).toEqual([
+    [path, undefined, undefined],
+    [`${path}/product`, "PUT", { saved: true }],
+    [path, undefined, undefined],
+  ]);
+  expect(save()).toBeDisabled();
+  expect(screen.queryByRole("button", remove)).toBeNull();
+  await act(() => resolveRefresh(saved));
+  expect(await screen.findByRole("button", remove)).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: "Save Published tee to wishlist" }),
+  ).toBeNull();
+});
+
+it("keeps the last confirmed delivery town until a conflicted save is reconciled", async () => {
+  const path = "/api/account/preferences";
+  let conflicted = false;
+  let resolveRefresh!: (result: { delivery_town: string }) => void;
+  const reconciliation = new Promise<{ delivery_town: string }>((resolve) => {
+    resolveRefresh = resolve;
+  });
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (url, method) => {
+    if (url === "/api/me") {
+      return { role: "customer", delivery_preferences: true } as never;
+    }
+    if (url !== path) return [] as never;
+    if (method === "PUT") {
+      conflicted = true;
+      throw new ApiFailure({
+        status: 409,
+        code: "preferences_changed",
+        mutation: true,
+      } as never);
+    }
+    return (
+      conflicted ? await reconciliation : { delivery_town: "Harare" }
+    ) as never;
+  });
+  const town = (name: string) => screen.getByRole("button", { name });
+  await render(
+    <LiveCustomerGate>
+      <LiveDeliveryPreferences />
+    </LiveCustomerGate>,
+  );
+  expect(
+    await screen.findByRole("button", { name: "Harare", selected: true }),
+  ).toBeEnabled();
+  await fireEvent.press(town("Norton"));
+  expect(request.mock.calls.filter(([url]) => url === path)).toEqual([
+    [path],
+    [path, "PUT", { delivery_town: "Norton", expected_town: "Harare" }],
+    [path],
+  ]);
+  expect(
+    screen.getByRole("button", { name: "Harare", selected: true }),
+  ).toBeDisabled();
+  expect(town("Norton")).toBeDisabled();
+  expect(town("Gweru")).toBeDisabled();
+  await act(() => resolveRefresh({ delivery_town: "Gweru" }));
+  expect(
+    await screen.findByRole("button", { name: "Gweru", selected: true }),
+  ).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: "Norton", selected: true }),
+  ).toBeNull();
+  expect(
+    screen.getByText(
+      "Check the refreshed delivery preference before changing it again.",
+    ),
+  ).toBeTruthy();
+});
+
+it("keeps an interrupted notification read unconfirmed until an account refresh", async () => {
+  const path = "/api/account/notifications";
+  const entries = [
+    {
+      id: "17",
+      action: "retailer_application_approved",
+      subject_id: "application",
+      occurred_at: "2026-11-30T07:00:00Z",
+      read: false,
+    },
+    {
+      id: "16",
+      action: "pilot_order_confirmed",
+      subject_id: "order",
+      occurred_at: "2026-11-30T06:00:00Z",
+      read: false,
+    },
+  ];
+  const serverRead = new Set<string>();
+  let resolveRefresh!: (result: typeof entries) => void;
+  const refresh = new Promise<typeof entries>((resolve) => {
+    resolveRefresh = resolve;
+  });
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (url, method) => {
+    if (url === "/api/me")
+      return { role: "customer", notifications: true } as never;
+    if (url === path)
+      return (serverRead.has("16") ? await refresh : entries) as never;
+    if (url === `${path}/17/read` && method === "PUT") {
+      serverRead.add("17");
+      return { read: true } as never;
+    }
+    if (url === `${path}/16/read` && method === "PUT") {
+      serverRead.add("16");
+      throw new ApiFailure({ status: 0, mutation: true } as never);
+    }
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveNotifications />
+    </LiveCustomerGate>,
+  );
+  const mark = { name: "Mark as read" };
+  expect(await screen.findByText("Retailer application approved")).toBeTruthy();
+  expect(screen.getByText("Pilot order confirmed")).toBeTruthy();
+  const initialControls = screen.getAllByRole("button", mark);
+  expect(initialControls).toHaveLength(2);
+  await fireEvent.press(initialControls[0]);
+  expect(request).toHaveBeenCalledWith(`${path}/17/read`, "PUT", {});
+  await fireEvent.press(screen.getByRole("button", mark));
+  expect(request).toHaveBeenCalledWith(`${path}/16/read`, "PUT", {});
+  expect(screen.getByRole("button", mark)).toBeDisabled();
+  expect(
+    screen.getByText(
+      "Read status could not be confirmed. Refresh notifications before trying again.",
+    ),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Refresh notifications" }),
+  );
+  expect(screen.getByRole("button", mark)).toBeDisabled();
+  expect(request.mock.calls.filter(([url]) => url === path)).toEqual([
+    [path],
+    [path],
+  ]);
+  await act(() =>
+    resolveRefresh(
+      entries.map((entry) => ({ ...entry, read: serverRead.has(entry.id) })),
+    ),
+  );
+  expect(screen.queryByRole("button", mark)).toBeNull();
+  expect(screen.getByText("Pilot order confirmed")).toBeTruthy();
+});
+
+it("refreshes live order history and opens the selected order", async () => {
   const id = "d0000000-0000-4000-8000-000000000002";
+  let status = "pilot_ready_for_pickup";
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me") return { role: "customer" } as never;
     if (path === "/api/orders")
-      return [{ id, status: "ready_for_pickup", total_minor: 125 }] as never;
+      return [{ id, status, total_minor: 125 }] as never;
     return [] as never;
   });
   await render(
@@ -117,6 +543,10 @@ it("opens the selected order detail from the live order history", async () => {
       <LiveOrders />
     </LiveCustomerGate>,
   );
+  expect(await screen.findByText("Ready for pickup")).toBeTruthy();
+  status = "pilot_released";
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh orders" }));
+  expect(await screen.findByText("Collected")).toBeTruthy();
   await fireEvent.press(
     await screen.findByRole("button", { name: "View order d0000000" }),
   );
@@ -209,6 +639,71 @@ it("shows the checkout preview returned by the server without placing an order",
   expect(liveRequest).toHaveBeenCalledWith("/api/checkout/preview");
 });
 
+it("switches Me to Studio on confirmed access and returns to the application when access is revoked", async () => {
+  let approved = false;
+  let onAppState: ((state: AppStateStatus) => void) | undefined;
+  const remove = jest.fn();
+  const listener = jest
+    .spyOn(AppState, "addEventListener")
+    .mockImplementation((_event, callback) => {
+      onAppState = callback;
+      return { remove };
+    });
+  jest.mocked(liveAuth!.getSession).mockResolvedValueOnce({
+    data: {
+      user: { name: "Fixture applicant", email: "customer@example.test" },
+    },
+    error: null,
+  } as never);
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/studio/access") {
+      if (approved) return { retailer_id: "fixture", catalogue: true } as never;
+      throw new ApiFailure({ status: 403, code: "retailer_approval_required" });
+    }
+    return [] as never;
+  });
+
+  try {
+    const view = await render(
+      <LiveCustomerGate>
+        <LiveProfile />
+      </LiveCustomerGate>,
+    );
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Retailer Application" }),
+    );
+    expect(router.push).toHaveBeenLastCalledWith("/pilot-retailer");
+    expect(
+      screen.queryByRole("button", { name: "Retailer Studio" }),
+    ).toBeNull();
+
+    approved = true;
+    await act(async () => onAppState!("active"));
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Retailer Studio" }),
+    );
+    expect(router.push).toHaveBeenLastCalledWith("/pilot-studio");
+    expect(
+      screen.queryByRole("button", { name: "Retailer Application" }),
+    ).toBeNull();
+
+    approved = false;
+    await act(async () => onAppState!("active"));
+    expect(
+      await screen.findByRole("button", { name: "Retailer Application" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Retailer Studio" }),
+    ).toBeNull();
+    await view.unmount();
+    expect(remove).toHaveBeenCalled();
+  } finally {
+    listener.mockRestore();
+  }
+});
+
 it("saves a retailer draft, submits the known revision, and shows review status", async () => {
   const draft = {
     id: "application",
@@ -241,10 +736,13 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     "Fixture applicant",
   );
   await fireEvent.press(
-    screen.getByRole("button", { name: "I am 18 or older" }),
+    screen.getByRole("checkbox", { name: "I am 18 or older", checked: false }),
   );
   await fireEvent.press(
-    screen.getByRole("button", { name: "I agree to private staff review" }),
+    screen.getByRole("checkbox", {
+      name: "I agree to private staff review",
+      checked: false,
+    }),
   );
   await fireEvent.press(
     screen.getByRole("button", { name: "Save application" }),
@@ -254,7 +752,7 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     screen.getByRole("button", { name: "Submit for review" }),
   );
   expect(await screen.findByText("Awaiting review")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Open Studio" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retailer Studio" })).toBeNull();
   expect(liveRequest).toHaveBeenCalledWith(
     "/api/retailer/application/submit",
     "POST",
@@ -384,8 +882,12 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
   );
   await fireEvent.changeText(screen.getByLabelText("Town"), "Gweru");
   await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
-  expect(await screen.findByTestId("price-total")).toHaveTextContent("US$4.50");
-  expect(screen.getByTestId("price-shipping")).toHaveTextContent("US$3.25");
+  expect(
+    within(await screen.findByTestId("price-total")).getByText("US$4.50"),
+  ).toBeTruthy();
+  expect(
+    within(screen.getByTestId("price-shipping")).getByText("US$3.25"),
+  ).toBeTruthy();
   await fireEvent.press(
     screen.getByRole("button", { name: "Confirm order" }),
   );
@@ -393,17 +895,157 @@ it("reviews a server-quoted delivery and retries the same pilot confirmation aft
     await screen.findByText(/Order confirmation could not be checked/),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "View orders" }));
+  expect(router.push).toHaveBeenCalledWith("/orders");
   await fireEvent.press(
     screen.getByRole("button", { name: "Retry confirmation" }),
   );
-  expect(await screen.findByText("Order confirmed")).toBeTruthy();
+  expect(await screen.findByText("Order reference order")).toBeTruthy();
   expect(confirmationBodies).toHaveLength(2);
   expect(confirmationBodies[0]).toEqual(confirmationBodies[1]);
   expect(confirmationBodies[0]).toMatchObject({
     quote_id: "quote",
     idempotency_key: "quote",
+    expires_at: 1,
+    quote_signature: "signature",
   });
   expect(confirmationBodies[0]).not.toHaveProperty("total_minor");
+});
+
+it("requires another explicit confirmation after the server replaces a locked ZiG quote", async () => {
+  const pickup_site = { id: "centre", name: "Town Collection" };
+  const item = {
+    variant_id: "tee",
+    name: "Demo tee",
+    size: "M",
+    quantity: 1,
+    unit_minor: 125,
+  };
+  const confirmations: object[] = [];
+  let quoted = 0;
+  let latestQuote: object;
+  jest.mocked(liveRequest).mockImplementation(async (path, _, body) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    if (path === "/api/checkout/preview")
+      return {
+        currency: "USD",
+        subtotal_minor: 125,
+        pickup_site,
+        items: [item],
+      } as never;
+    if (path === "/api/checkout/pilot/quote") {
+      expect(body).toMatchObject({
+        currency: "ZWG",
+        details: { method: "pickup" },
+      });
+      const { details } = body as { details: object };
+      const amount = ++quoted === 1 ? 5000 : 5250;
+      latestQuote = {
+        currency: "ZWG",
+        subtotal_minor: amount,
+        shipping_minor: 0,
+        total_minor: amount,
+        recipient: details,
+        pickup_site,
+        items: [{ ...item, unit_minor: amount, line_minor: amount }],
+        quote_id: "quote-" + quoted,
+        rate_version: "rate-" + quoted,
+        expires_at: 123 + quoted,
+        quote_signature: "signature-" + quoted,
+      };
+      return latestQuote as never;
+    }
+    if (path === "/api/checkout/pilot/confirm") {
+      confirmations.push(body!);
+      if (confirmations.length === 1)
+        throw new ApiFailure({
+          status: 409,
+          code: "pilot_quote_changed",
+          mutation: true,
+        });
+      return { ...latestQuote, id: "order" } as never;
+    }
+    return [] as never;
+  });
+
+  await render(
+    <CurrencyProvider
+      readRate={async () => ({
+        version: "rate-1",
+        zwgPerUsd: "40.00000000",
+        expiresAt: new Date().getTime() + 60000,
+        allowStaleDisplay: true,
+        quoteAvailable: true,
+      })}
+    >
+      <LiveCustomerGate>
+        <LiveCheckout />
+      </LiveCustomerGate>
+    </CurrencyProvider>,
+  );
+  await fireEvent.changeText(
+    await screen.findByLabelText("Recipient name"),
+    "Fixture customer",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Contact phone"),
+    "+263 771 234 567",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "ZiG" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
+  expect(
+    within(await screen.findByTestId("price-total")).getByText("ZiG 50.00"),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm order" }),
+  );
+  expect(
+    await screen.findByText(/order details or price changed/),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Confirm order" }),
+  ).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
+  expect(
+    within(await screen.findByTestId("price-total")).getByText("ZiG 52.50"),
+  ).toBeTruthy();
+  expect(confirmations).toHaveLength(1);
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm order" }),
+  );
+  expect(await screen.findByText("Order reference order")).toBeTruthy();
+  expect(confirmations).toMatchObject([
+    {
+      quote_id: "quote-1",
+      idempotency_key: "quote-1",
+      expires_at: 124,
+      quote_signature: "signature-1",
+    },
+    {
+      quote_id: "quote-2",
+      idempotency_key: "quote-2",
+      expires_at: 125,
+      quote_signature: "signature-2",
+    },
+  ]);
+});
+
+it("offers order history from an empty pilot bag after restart", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveBag />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "View orders" }),
+  );
+  expect(router.push).toHaveBeenCalledWith("/orders");
 });
 
 it("opens an owned draft and keeps publication disabled until two photos are present", async () => {
@@ -436,6 +1078,135 @@ it("opens an owned draft and keeps publication disabled until two photos are pre
   ).toBeDisabled();
   expect(screen.getByRole("button", { name: "Add photo" })).toBeEnabled();
   expect(screen.getByLabelText("Stock · M")).toHaveProp("value", "1");
+});
+
+it("edits Studio details and replaces the selected photo before publishing", async () => {
+  const productsPath = "/api/retailer/products";
+  const productPath = `${productsPath}/draft`;
+  const expectedRevision = "3abc36e6-31a3-4fd2-aac3-92a887e1df11";
+  const originalKeys = ["cover", "side", "rear"];
+  const editedDetails = {
+    name: "Fixture shoulder bag",
+    description: "Synthetic bag with an adjustable strap.",
+    category: "Bags",
+    base_minor: 620,
+  };
+  let product = {
+    id: "draft",
+    name: "Fixture bag",
+    base_minor: 500,
+    price_minor: 725,
+    category: null as string | null,
+    description: null as string | null,
+    details_revision: expectedRevision,
+    active: false,
+    variants: [{ id: "bag", size: null, stock: 2 }],
+    photo_keys: originalKeys,
+  };
+  const upload = { mime: "image/png", bytes: new ArrayBuffer(8) };
+  const choose = jest.mocked(chooseImageUpload);
+  choose.mockClear();
+  choose.mockResolvedValueOnce(upload);
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path, method) => {
+    if (path === "/api/me") {
+      return {
+        role: "customer",
+        pilot_retailer: true,
+        pilot_catalogue_details: true,
+      } as never;
+    }
+    if (path === productsPath) return [product] as never;
+    if (path === `${productPath}/details` && method === "PUT") {
+      product = {
+        ...product,
+        ...editedDetails,
+        details_revision: "6dfaec50-4215-40fc-ae9a-d5bd98750032",
+        price_minor: 998,
+      };
+      return product as never;
+    }
+    if (path === `${productPath}/gallery` && method === "PUT") {
+      product = { ...product, photo_keys: ["cover", "rear", "side"] };
+      return { photo_keys: product.photo_keys } as never;
+    }
+    if (path === `${productPath}/photo/side` && method === "PUT") {
+      product = { ...product, photo_keys: ["cover", "rear", "replacement"] };
+      return { photo_keys: product.photo_keys } as never;
+    }
+    if (path === `${productPath}/publication` && method === "PUT") {
+      product = { ...product, active: true };
+      return product as never;
+    }
+    return [] as never;
+  });
+
+  await render(
+    <LiveCustomerGate>
+      <LiveRetailerStudio />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Manage Fixture bag" }),
+  );
+  const publish = () => screen.getByRole("button", { name: "Publish product" });
+  expect(screen.getByText("Retailer base price: US$5.00")).toBeTruthy();
+  expect(screen.getByText("Customer-facing price")).toBeTruthy();
+  expect(screen.getByText("US$7.25")).toBeTruthy();
+  expect(publish()).toBeDisabled();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Edit product details" }),
+  );
+  const name = screen.getByLabelText("Product name");
+  const basePrice = screen.getByLabelText("Base price in US cents");
+  const save = () =>
+    screen.getByRole("button", { name: "Save product details" });
+  expect(name).toHaveProp("value", "Fixture bag");
+  expect(basePrice).toHaveProp("value", "500");
+  expect(save()).toBeDisabled();
+  await fireEvent.changeText(name, editedDetails.name);
+  await fireEvent.changeText(basePrice, "620");
+  await fireEvent.press(screen.getByRole("button", { name: "Bags" }));
+  expect(save()).toBeDisabled();
+  await fireEvent.changeText(
+    screen.getByLabelText("Product description"),
+    editedDetails.description,
+  );
+  expect(publish()).toBeDisabled();
+  await fireEvent.press(save());
+  expect(request).toHaveBeenCalledWith(`${productPath}/details`, "PUT", {
+    ...editedDetails,
+    expected_revision: expectedRevision,
+  });
+  expect(await screen.findByText("US$9.98")).toBeTruthy();
+  expect(screen.getByText(editedDetails.description)).toBeTruthy();
+  expect(publish()).toBeEnabled();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Next photo" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Move later" }));
+  expect(request).toHaveBeenCalledWith(`${productPath}/gallery`, "PUT", {
+    keys: ["cover", "rear", "side"],
+    expected_keys: originalKeys,
+  });
+  expect(screen.getByRole("button", { name: "Move later" })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Replace photo" }));
+  expect(choose).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    `${productPath}/photo/side`,
+    "PUT",
+    undefined,
+    { upload },
+  );
+  expect(
+    request.mock.calls.some(([path]) => path === "/api/catalogue/draft"),
+  ).toBe(false);
+  expect(publish()).toBeEnabled();
+  await fireEvent.press(publish());
+  expect(request).toHaveBeenCalledWith(`${productPath}/publication`, "PUT", {
+    active: true,
+  });
+  expect(await screen.findByRole("button", { name: "Unpublish" })).toBeTruthy();
 });
 
 it("creates separate Studio variants with the same size and different colours", async () => {
@@ -524,7 +1295,7 @@ it("confirms pilot cancellation and keeps the order in history state", async () 
         ?.find(({ text }) => text === "Cancel order")
         ?.onPress?.(),
     );
-    expect(await screen.findByText("Pilot order canceled")).toBeTruthy();
+    expect(await screen.findByText("Order cancelled")).toBeTruthy();
     expect(screen.getByText("No payment was taken.")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Cancel pilot order" }),
@@ -635,7 +1406,7 @@ it.each([
     "pilot_assigned",
     "Dispatch to centre",
     "dispatch",
-    "In transit to pickup centre",
+    "In transit",
   ],
   [
     "pickup_operator",
@@ -697,6 +1468,63 @@ it.each([
     ).toBe(false);
   },
 );
+
+it("removes a confirmed delivery destination even when the queue refresh fails", async () => {
+  const request = jest.mocked(liveRequest);
+  let delivered = false;
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "deliverer", pilot_fulfilment: true } as never;
+    if (path === "/api/pilot/fulfilment/pilot-order") {
+      delivered = true;
+      return {} as never;
+    }
+    if (delivered) throw new Error("Queue offline");
+    return {
+      orders: [
+        {
+          id: "pilot-order",
+          status: "pilot_in_transit",
+          method: "delivery",
+          items: [],
+          centre_id: null,
+          destination: {
+            street: "Fixture Street",
+            area: "Fixture Area",
+            town: "Gweru",
+          },
+        },
+      ],
+    } as never;
+  });
+  await render(
+    <LiveCustomerGate
+      staffWorkspace={(staff) => <LivePilotStaffWorkspace {...staff} />}
+    >
+      <Text>Customer routes</Text>
+    </LiveCustomerGate>,
+  );
+  expect(
+    await screen.findByText("Fixture Street, Fixture Area, Gweru"),
+  ).toBeTruthy();
+  await fireEvent.changeText(
+    screen.getByLabelText("Delivery code"),
+    "ab0123456789cdef",
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm delivery" }),
+  );
+  expect(await screen.findByText("Delivered")).toBeTruthy();
+  expect(screen.queryByText("Fixture Street, Fixture Area, Gweru")).toBeNull();
+  expect(request).toHaveBeenCalledWith(
+    "/api/pilot/fulfilment/pilot-order",
+    "POST",
+    {
+      action: "deliver",
+      code: "AB0123456789CDEF",
+    },
+  );
+});
 
 it("uses the pilot code endpoint only while a pilot pickup is ready", async () => {
   let status = "pilot_ready_for_pickup";
@@ -803,7 +1631,7 @@ it("renders confirmed catalogue and bag despite an unrelated orders failure and 
   request.mockImplementation(async (path, method) => {
     if (path === "/api/me") return { role: "customer" } as never;
     if (path.startsWith("/api/catalogue"))
-      return [{ name: "Published tee" }] as never;
+      return [{ id: "product", name: "Published tee", price_minor: 125, variants: [] }] as never;
     if (path === "/api/orders")
       return new Promise((_, reject) => {
         failOrders = reject;
@@ -833,6 +1661,41 @@ it("renders confirmed catalogue and bag despite an unrelated orders failure and 
   expect(writes).toBe(1);
   await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
   expect(await screen.findByText("Confirmed bag: 1")).toBeTruthy();
+});
+
+it("keeps a withdrawn item removable and disables pilot checkout", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_checkout: true } as never;
+    if (path === "/api/cart")
+      return [
+        {
+          variant_id: "fixture",
+          name: "Fixture tee",
+          size: "M",
+          quantity: 1,
+          unit_minor: 500,
+          withdrawn: true,
+        },
+      ] as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveBag />
+    </LiveCustomerGate>,
+  );
+  expect(
+    await screen.findByText("This item is no longer available."),
+  ).toBeTruthy();
+  expect(screen.getByText("Remove unavailable items before checking out.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Continue to checkout" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Increase quantity" }),
+  ).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Remove Fixture tee" }),
+  ).toBeEnabled();
 });
 
 it("offers one bag refresh after an unconfirmed write and keeps the confirmed line", async () => {
@@ -877,17 +1740,30 @@ it("offers one bag refresh after an unconfirmed write and keeps the confirmed li
   expect(screen.queryByText(/could not confirm the change/)).toBeNull();
 });
 
-it("clears the previous customer's bag across sign-out and sign-in", async () => {
+it("clears the previous customer's profile and bag across sign-out and sign-in", async () => {
   const auth = liveAuth!;
   let customer = "first";
-  jest.mocked(auth.signOut).mockImplementation(async () => {
+  jest.mocked(signOutLiveSession).mockImplementation(async () => {
     customer = "";
-    return { data: {} } as never;
   });
   jest.mocked(auth.signIn.email).mockImplementation(async () => {
     customer = "second";
     return { data: {} } as never;
   });
+  jest.mocked(auth.getSession).mockImplementation(
+    async () =>
+      ({
+        data: customer
+          ? {
+              user: {
+                name: customer + " customer",
+                email: customer + "@example.test",
+              },
+            }
+          : null,
+        error: null,
+      }) as never,
+  );
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me") {
       if (!customer) throw new ApiFailure({ status: 401 } as never);
@@ -902,7 +1778,11 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
     return (
       <>
         <Text>{shop.bag.value?.[0]?.name}</Text>
-        {shop.guest ? <Button title="Open sign in" onPress={() => shop.openSignIn()} /> : <Button title="Sign out" onPress={() => void shop.signOut()} />}
+        {shop.guest ? (
+          <Button title="Open sign in" onPress={() => shop.openSignIn()} />
+        ) : (
+          <LiveAccount />
+        )}
       </>
     );
   }
@@ -912,8 +1792,10 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
     </LiveCustomerGate>,
   );
   expect(await screen.findByText("first customer's item")).toBeTruthy();
+  expect(await screen.findByText("first@example.test")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
   expect(screen.queryByText("first customer's item")).toBeNull();
+  expect(screen.queryByText("first@example.test")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
   await fireEvent.changeText(
     screen.getByLabelText("Email"),
@@ -925,60 +1807,342 @@ it("clears the previous customer's bag across sign-out and sign-in", async () =>
   );
   await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText("second customer's item")).toBeTruthy();
+  expect(await screen.findByText("second@example.test")).toBeTruthy();
   expect(screen.queryByText("first customer's item")).toBeNull();
+  expect(screen.queryByText("first@example.test")).toBeNull();
 });
+
+it.each([
+  { status: 200, committed: true, outcome: "succeeds" },
+  { status: 0, committed: true, outcome: "commits and loses its response" },
+  {
+    status: 503,
+    committed: true,
+    outcome: "commits and receives a server error",
+  },
+  {
+    status: 0,
+    committed: false,
+    outcome: "loses its connection before commit",
+  },
+])(
+  "keeps the chosen product when account enrollment $outcome",
+  async ({ status, committed }) => {
+    const input = {
+      name: "New Pilot Customer",
+      email: "pilot-customer@example.test",
+      password: "fixture-password",
+      code: "fixture-enrollment-code",
+    };
+    const product = {
+      id: "product",
+      name: "Published pilot tee",
+      price_minor: 125,
+      image_key: null,
+      variants: [{ id: "variant", size: "M", inStock: true }],
+    };
+    let registered = false;
+    let signedIn = false;
+    const signIn = jest.mocked(liveAuth!.signIn.email);
+    signIn.mockClear();
+    signIn.mockImplementation(async ({ email, password }) => {
+      expect({ email, password }).toEqual({
+        email: input.email,
+        password: input.password,
+      });
+      if (!registered) return { data: null, error: { status: 401 } } as never;
+      signedIn = true;
+      return { data: {}, error: null } as never;
+    });
+    const request = jest.mocked(liveRequest);
+    request.mockClear();
+    request.mockImplementation(async (path, method, body) => {
+      if (path === "/api/me") {
+        if (!signedIn) throw new ApiFailure({ status: 401 } as never);
+        return { role: "customer" } as never;
+      }
+      if (path === "/api/auth/registration") return { enabled: true } as never;
+      if (path === "/api/auth/sign-up/email") {
+        expect(method).toBe("POST");
+        expect(body).toEqual(input);
+        registered = committed;
+        if (status !== 200) {
+          throw new ApiFailure({ status, mutation: true } as never);
+        }
+        return { ok: true } as never;
+      }
+      if (path === "/api/catalogue/product") return product as never;
+      if (path === "/api/catalogue") return [product] as never;
+      if (path === "/api/cart" && method === "PUT") {
+        return [{ variant_id: "variant", quantity: 1 }] as never;
+      }
+      return [] as never;
+    });
+
+    await render(
+      <LiveCustomerGate>
+        <LiveProductDetail />
+      </LiveCustomerGate>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "M" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Create a pilot account" }),
+    );
+    await fireEvent.changeText(screen.getByLabelText("Name"), input.name);
+    await fireEvent.changeText(screen.getByLabelText("Email"), input.email);
+    await fireEvent.changeText(
+      screen.getByLabelText("Password"),
+      input.password,
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Enrollment code"),
+      input.code,
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Create account" }),
+    );
+
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(
+      request.mock.calls.filter(([path]) => path === "/api/auth/sign-up/email"),
+    ).toHaveLength(1);
+    expect(
+      request.mock.calls.some(
+        ([path, method]) => path === "/api/cart" && method === "PUT",
+      ),
+    ).toBe(false);
+    if (!committed) {
+      expect(
+        await screen.findByText(/Account creation could not be confirmed/),
+      ).toBeTruthy();
+      expect(screen.getByLabelText("Enrollment code")).toBeTruthy();
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Keep browsing" }),
+      );
+      expect(screen.getByText("Published pilot tee")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Add to bag" })).toBeEnabled();
+      return;
+    }
+
+    expect(screen.queryByLabelText("Enrollment code")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Save to wishlist" }),
+    ).toBeNull();
+    expect(screen.getByText("Published pilot tee")).toBeTruthy();
+    const addToBag = screen.getByRole("button", { name: "Add to bag" });
+    expect(addToBag).toBeEnabled();
+    await fireEvent.press(addToBag);
+    expect(await screen.findByText("Bag updated.")).toBeTruthy();
+    expect(request).toHaveBeenCalledWith(
+      "/api/cart",
+      "PUT",
+      { variantId: "variant", quantity: 1 },
+      { headers: { "X-ShopSure-Cart-Quantity": "0" } },
+    );
+  },
+);
 
 it("renders the public catalogue for guests without reading or writing the account bag", async () => {
   const request = jest.mocked(liveRequest);
   request.mockClear();
   request.mockImplementation(async (path) => {
     if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
-    if (path.startsWith("/api/catalogue")) return [{
-      id: "public-product", name: "Published guest style", price_minor: 725,
-      image_key: null, variants: [{ id: "variant", size: "M", inStock: true }],
-    }] as never;
+    if (path === "/api/auth/registration") return { enabled: false } as never;
+    if (path.startsWith("/api/catalogue"))
+      return [
+        {
+          id: "public-product",
+          name: "Published guest style",
+          price_minor: 725,
+          image_key: null,
+          variants: [{ id: "variant", size: "M", inStock: true }],
+        },
+      ] as never;
     throw Error("Unexpected protected request: " + path);
   });
   function GuestProbe() {
     const shop = useLiveShop()!;
-    return <>
-      <Text>{shop.catalogue.value?.[0]?.name}</Text>
-      <Button title="Add variant" onPress={() => void shop.changeBag("variant", 1)} />
-      <Button title="Refresh bag" onPress={() => void shop.refreshBag()} />
-      <Button title="Open sign in" onPress={() => shop.openSignIn("Sign in to save your styles.")} />
-    </>;
+    return (
+      <>
+        <Text>{shop.catalogue.value?.[0]?.name}</Text>
+        <Button
+          title="Add variant"
+          onPress={() => void shop.changeBag("variant", 1)}
+        />
+        <Button title="Refresh bag" onPress={() => void shop.refreshBag()} />
+        <Button
+          title="Open sign in"
+          onPress={() => shop.openSignIn("Sign in to save your styles.")}
+        />
+      </>
+    );
   }
-  await render(<LiveCustomerGate><GuestProbe /></LiveCustomerGate>);
+  await render(
+    <LiveCustomerGate>
+      <GuestProbe />
+    </LiveCustomerGate>,
+  );
   expect(await screen.findByText("Published guest style")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
   await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
   await fireEvent.press(screen.getByRole("button", { name: "Open sign in" }));
   expect(await screen.findByLabelText("Email")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Create a pilot account" }),
+  ).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Keep browsing" }));
   expect(screen.queryByLabelText("Email")).toBeNull();
   expect(screen.getByText("Published guest style")).toBeTruthy();
-  expect(request.mock.calls.every(([path]) => path === "/api/me" || path.startsWith("/api/catalogue"))).toBe(true);
+  expect(
+    request.mock.calls.every(
+      ([path]) =>
+        path === "/api/me" ||
+        path === "/api/auth/registration" ||
+        path.startsWith("/api/catalogue"),
+    ),
+  ).toBe(true);
 });
 
+it("offers live guest categories and continues filtered results with the server cursor", async () => {
+  const request = jest.mocked(liveRequest);
+  const products = Array.from({ length: 13 }, (_, index) => ({
+    id: `bag-${index}`, name: `Market Bag ${index}`, price_minor: 725,
+    image_key: null, variants: [{ id: `option-${index}`, size: null, inStock: true }],
+  }));
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path === "/api/catalogue/categories") return ["Bags"] as never;
+    if (path === "/api/catalogue?limit=12&category=Bags") return products.slice(0, 12) as never;
+    if (path === "/api/catalogue?limit=12&category=Bags&after=bag-11") return products.slice(12) as never;
+    return [] as never;
+  });
+  const home = await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Bags" }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/search", params: { category: "Bags" } });
+  await home.unmount();
+  mockCatalogueCategory = "Bags";
+  try {
+    await render(<LiveCustomerGate><LiveBrowse mode="search" /></LiveCustomerGate>);
+    await fireEvent.press(await screen.findByRole("button", { name: "Show more products" }));
+    expect(await screen.findByText("13 styles found")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show more products" })).toBeNull();
+    expect(request.mock.calls.filter(([path]) => path === "/api/catalogue?limit=12&category=Bags&after=bag-11")).toHaveLength(1);
+  } finally {
+    mockCatalogueCategory = undefined;
+  }
+});
 
 it("retailer preview reads the actual published customer price without changing its base", async () => {
   const request = jest.mocked(liveRequest);
   request.mockClear();
-  request.mockImplementation(async path => {
-    if (path === "/api/me") return { role: "customer", pilot_retailer: true } as never;
-    if (path === "/api/retailer/products") return [{
-      id: "published", name: "Published fixture", base_minor: 125,
-      active: true, variants: [], photo_keys: [],
-    }] as never;
-    if (path === "/api/catalogue/published") return {
-      id: "published", name: "Published fixture", price_minor: 199,
-      image_key: null, variants: [],
-    } as never;
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/products")
+      return [
+        {
+          id: "published",
+          name: "Published fixture",
+          base_minor: 125,
+          active: true,
+          variants: [],
+          photo_keys: [],
+        },
+      ] as never;
+    if (path === "/api/catalogue/published")
+      return {
+        id: "published",
+        name: "Published fixture",
+        price_minor: 199,
+        image_key: null,
+        variants: [],
+      } as never;
+    return [] as never;
+  });
+  await render(
+    <LiveCustomerGate>
+      <LiveRetailerStudio />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Manage Published fixture" }),
+  );
+  expect(await screen.findByText("US$1.99")).toBeTruthy();
+  expect(screen.getByText("Retailer base price: US$1.25")).toBeTruthy();
+  expect(
+    request.mock.calls.every(([, method]) => !method || method === "GET"),
+  ).toBe(true);
+});
+
+it("reconciles Studio readiness after an interrupted confirmation without repeating the write", async () => {
+  const request = jest.mocked(liveRequest);
+  const id = "a37f201d-0000-4000-8000-000000000000";
+  const path = "/api/retailer/studio/orders";
+  const item = { name: "Emerald Tailored Blazer", size: "M", colour: "Emerald", quantity: 1 };
+  let ready = false;
+  let saves = 0;
+  request.mockImplementation(async (route, method) => {
+    if (route === "/api/me") {
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    }
+    if (route === path) return { orders: [{ id, items: [item], ready }] } as never;
+    if (route === path + "/" + id + "/readiness" && method === "POST") {
+      saves += 1;
+      ready = true;
+      throw new ApiFailure({ status: 503, mutation: true } as never);
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveStudioOrders /></LiveCustomerGate>);
+  expect(await screen.findByText("Order A37F201D")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Mark ready for pickup" }));
+  expect(await screen.findByText(/could not confirm readiness/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mark ready for pickup" })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh orders" }));
+  expect(await screen.findByText("Ready for ShopSure pickup")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Mark ready for pickup" })).toBeNull();
+  expect(saves).toBe(1);
+});
+
+it("keeps Studio Orders reachable when the independent catalogue request fails", async () => {
+  jest.mocked(router.push).mockClear();
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") {
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    }
+    if (path === "/api/retailer/products") throw new Error("Catalogue connection lost.");
     return [] as never;
   });
   await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
-  await fireEvent.press(await screen.findByRole("button", { name: "Manage Published fixture" }));
-  expect(await screen.findByText("US$1.99")).toBeTruthy();
-  expect(screen.getByText("Retailer base price: US$1.25")).toBeTruthy();
-  expect(request.mock.calls.every(([, method]) => !method || method === "GET")).toBe(true);
+  expect(await screen.findByText("Catalogue connection lost.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Orders", exact: true }));
+  expect(router.push).toHaveBeenCalledWith("/pilot-studio-orders");
+});
+
+it("clears Studio order details when retailer approval is withdrawn", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path, method) => {
+    if (path === "/api/me") {
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    }
+    if (path === "/api/retailer/studio/orders") {
+      return { orders: [{ id: "new-order", ready: false, items: [
+        { name: "Emerald Tailored Blazer", quantity: 1 },
+      ] }] } as never;
+    }
+    if (method === "POST" && path.endsWith("/readiness")) {
+      throw new ApiFailure({
+        status: 403,
+        code: "retailer_approval_required",
+        message: "Retailer approval is required.",
+      } as never);
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveStudioOrders /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Mark ready for pickup" }));
+  expect(await screen.findByText("Retailer approval is required.")).toBeTruthy();
+  expect(screen.queryByText(/Emerald Tailored Blazer/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Mark ready for pickup" })).toBeNull();
 });

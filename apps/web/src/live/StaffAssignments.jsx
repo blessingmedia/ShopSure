@@ -33,13 +33,22 @@ const columns = [
   },
 ];
 
-export function StaffAssignments({ data, refresh, save, read, update }) {
+export function StaffAssignments({
+  data,
+  refresh,
+  save,
+  read,
+  update,
+  governance,
+}) {
   const [selectedId, setSelectedId] = useState(null);
   const selected = data.assignments.find(({ id }) => id === selectedId);
   if (data.assignments.length === 0) {
     return (
       <Empty
-        title="No scoped staff assignments"
+        title={
+          governance ? "No staff assignments" : "No scoped staff assignments"
+        }
         action={
           <Button type="button" size="sm" variant="outline" onClick={refresh}>
             Refresh assignments
@@ -53,7 +62,7 @@ export function StaffAssignments({ data, refresh, save, read, update }) {
       <RecordList
         rows={data.assignments}
         columns={columns}
-        label="Scoped staff assignments"
+        label={governance ? "Staff assignments" : "Scoped staff assignments"}
         selected={selectedId}
         onSelect={setSelectedId}
       />
@@ -78,6 +87,7 @@ function AssignmentForm({ assignment, data, save, read, update }) {
   const [busy, setBusy] = useState("");
   const [failure, setFailure] = useState(null);
   const [reviewed, setReviewed] = useState(false);
+  const scoped = ["retailer", "pickup_operator"].includes(assignment.role);
   const lock = useRef(false);
   const coolingDown = useRetryAfter(failure?.retryAt);
   const requiresRead =
@@ -87,7 +97,9 @@ function AssignmentForm({ assignment, data, save, read, update }) {
   const scopes = role === "retailer" ? data.retailers : data.centres;
   const scope = scopes.find(({ id }) => id === scopeId);
   const changed =
-    scope && (role !== assignment.role || scopeId !== assignment.scopeId);
+    scoped &&
+    scope &&
+    (role !== assignment.role || scopeId !== assignment.scopeId);
 
   async function submit(revoke = false) {
     if (lock.current || blocked || (!revoke && !changed)) return;
@@ -172,9 +184,14 @@ function AssignmentForm({ assignment, data, save, read, update }) {
   const recovery = failure && (
     <div className="grid gap-2">
       <p role="alert" className="text-sm">
-        {failure.code === "staff_scope_not_found"
-          ? "That scope is no longer available. Choose another scope."
-          : failure.message}
+        {{
+          staff_scope_not_found:
+            "That scope is no longer available. Choose another scope.",
+          staff_centre_in_use:
+            "This centre has active pickup work. Assign another operator before removing this assignment.",
+          staff_courier_in_use:
+            "This courier has active deliveries. Resolve those orders before revoking access.",
+        }[failure.code] ?? failure.message}
       </p>
       {failure.status === 401 && (
         <a
@@ -214,63 +231,69 @@ function AssignmentForm({ assignment, data, save, read, update }) {
         {assignment.name} · {staffRoleLabels[assignment.role]} ·{" "}
         {assignment.scopeName ?? "Unassigned"}
       </p>
-      <p className="text-xs text-muted-foreground">
-        {reviewed
-          ? "Review the current assignment above before saving."
-          : "Saving a new assignment signs this staff member out."}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Select
-          value={role}
-          onValueChange={(value) => {
-            setRole(value);
-            setScopeId("");
-          }}
-          disabled={Boolean(busy)}
-        >
-          <SelectTrigger size="sm" aria-label="Staff role">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="retailer">Retailer</SelectItem>
-            <SelectItem value="pickup_operator">Pickup operator</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={scopeId}
-          onValueChange={setScopeId}
-          disabled={Boolean(busy) || scopes.length === 0}
-        >
-          <SelectTrigger size="sm" aria-label="Staff scope">
-            <SelectValue
-              placeholder={
-                role === "retailer"
-                  ? "Select a retailer"
-                  : "Select a pickup centre"
-              }
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {scopes.map((item) => (
-              <SelectItem key={item.id} value={item.id}>
-                {item.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {scoped && (
+        <p className="text-xs text-muted-foreground">
+          {reviewed
+            ? "Review the current assignment above before saving."
+            : "Saving a new assignment signs this staff member out."}
+        </p>
+      )}
+      {scoped && (
+        <div className="flex flex-wrap gap-2">
+          <Select
+            value={role}
+            onValueChange={(value) => {
+              setRole(value);
+              setScopeId("");
+            }}
+            disabled={Boolean(busy)}
+          >
+            <SelectTrigger size="sm" aria-label="Staff role">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="retailer">Retailer</SelectItem>
+              <SelectItem value="pickup_operator">Pickup operator</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={scopeId}
+            onValueChange={setScopeId}
+            disabled={Boolean(busy) || scopes.length === 0}
+          >
+            <SelectTrigger size="sm" aria-label="Staff scope">
+              <SelectValue
+                placeholder={
+                  role === "retailer"
+                    ? "Select a retailer"
+                    : "Select a pickup centre"
+                }
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {scopes.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {!confirming && recovery}
       <span role="status" className="sr-only">
         {busy}
       </span>
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={Boolean(busy) || blocked || !changed}
-        >
-          {busy === "Saving assignment…" ? busy : "Save assignment"}
-        </Button>
+        {scoped && (
+          <Button
+            type="submit"
+            size="sm"
+            disabled={Boolean(busy) || blocked || !changed}
+          >
+            {busy === "Saving assignment…" ? busy : "Save assignment"}
+          </Button>
+        )}
         <AlertDialog
           open={confirming}
           onOpenChange={(open) => {

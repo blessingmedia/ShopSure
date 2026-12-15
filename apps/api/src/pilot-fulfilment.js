@@ -6,6 +6,28 @@ import { HttpError } from "./identity.js";
 
 const staff = ["admin", "superadmin"];
 export const pilotFulfilmentRoles = [...staff, "deliverer", "pickup_operator"];
+const orderReference = /^[a-f0-9]{8}$/i;
+const fullReference = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+export const pilotFulfilmentQuery = z.strictObject({
+  paged: z.literal("1"),
+  status: z
+    .enum([
+      "pilot_confirmed",
+      "pilot_packed",
+      "pilot_assigned",
+      "pilot_in_transit",
+      "pilot_ready_for_pickup",
+      "pilot_released",
+      "pilot_delivered",
+      "pilot_canceled",
+    ])
+    .optional(),
+  reference: z
+    .string()
+    .regex(/^[a-f0-9]{8}(?:(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?$/i)
+    .optional(),
+  after: z.string().regex(fullReference).optional(),
+});
 export const pilotFulfilmentAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pack") }),
   z.strictObject({
@@ -18,6 +40,10 @@ export const pilotFulfilmentAction = z.discriminatedUnion("action", [
     action: z.literal("release"),
     code: z.string().regex(/^[0-9a-fA-F]{16}$/),
   }),
+  z.strictObject({
+    action: z.literal("deliver"),
+    code: z.string().regex(/^[0-9a-fA-F]{16}$/),
+  }),
 ]);
 
 const transitions = {
@@ -26,8 +52,9 @@ const transitions = {
   dispatch: [["deliverer"], "pilot_assigned", "pilot_in_transit"],
   receive: [["pickup_operator"], "pilot_in_transit", "pilot_ready_for_pickup"],
   release: [["pickup_operator"], "pilot_ready_for_pickup", "pilot_released"],
+  deliver: [["deliverer"], "pilot_in_transit", "pilot_delivered"],
 };
-const fields = `id, status, 'pickup' as method, items, centre_id, courier_id,
+const fields = `id, status, method, items, centre_id, courier_id,
   (select s.name from shopsure.pickup_sites s where s.id=centre_id) as centre_name`;
 
 function staffTransaction(pool, actor, run) {
@@ -45,12 +72,40 @@ function staffTransaction(pool, actor, run) {
   });
 }
 
-export function listPilotFulfilment(pool, actor) {
+export function listPilotFulfilment(
+  pool,
+  actor,
+  filters,
+  studioFulfilment = false,
+) {
+  if (filters && !staff.includes(actor.role))
+    throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
-    const { rows: orders } = await db.query(
-      `select ${fields} from shopsure.pilot_pickups
-       order by (status in ('pilot_released','pilot_canceled')), id limit 100`,
-    );
+    const pageSize = 25;
+    const studioStaff = studioFulfilment && staff.includes(actor.role);
+    const projection = studioStaff
+      ? `${fields}, (select s.ready from shopsure.pilot_studio_orders s
+           where s.id=pilot_pickups.id) as retailer_ready`
+      : fields;
+    const queuePriority = studioStaff
+      ? `case when status='pilot_packed' then 0
+              when status='pilot_confirmed' and exists (
+                select 1 from shopsure.pilot_studio_orders s
+                where s.id=pilot_pickups.id and s.ready
+              ) then 1 else 2 end,`
+      : "";
+    const orders = filters
+      ? await searchOrders(db, filters, pageSize, projection)
+      : (
+          await db.query(
+            `select ${projection}, case when method='delivery' and status='pilot_in_transit'
+              and courier_id=$1 then delivery_address end as destination
+             from shopsure.pilot_pickups
+             order by (status in ('pilot_released','pilot_delivered','pilot_canceled')),
+               ${queuePriority} id limit 100`,
+            [actor.role === "deliverer" ? actor.userId : null],
+          )
+        ).rows;
     const couriers = staff.includes(actor.role)
       ? (
           await db.query(
@@ -60,8 +115,43 @@ export function listPilotFulfilment(pool, actor) {
           )
         ).rows
       : [];
-    return { orders, couriers };
+    return {
+      orders: (filters ? orders.slice(0, pageSize) : orders).map(
+        ({ destination, ...order }) =>
+          destination ? { ...order, destination } : order,
+      ),
+      couriers,
+      ...(filters && {
+        next_cursor: orders[pageSize] ? orders[pageSize - 1].id : null,
+      }),
+    };
   });
+}
+
+async function searchOrders(
+  db,
+  { status, reference, after },
+  pageSize,
+  projection,
+) {
+  const conditions = [];
+  const parameters = [];
+  if (status) conditions.push(`status=$${parameters.push(status)}`);
+  if (after) conditions.push(`id>$${parameters.push(after)}::uuid`);
+  if (reference && orderReference.test(reference)) {
+    const lower = parameters.push(`${reference}-0000-0000-0000-000000000000`);
+    const upper = parameters.push(`${reference}-ffff-ffff-ffff-ffffffffffff`);
+    conditions.push(`id between $${lower}::uuid and $${upper}::uuid`);
+  } else if (reference) {
+    conditions.push(`id=$${parameters.push(reference)}::uuid`);
+  }
+  const { rows } = await db.query(
+    `select ${projection} from shopsure.pilot_pickups
+     ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
+     order by id limit $${parameters.push(pageSize + 1)}`,
+    parameters,
+  );
+  return rows;
 }
 
 export function lockPilotOrder(db, id) {
@@ -71,7 +161,14 @@ export function lockPilotOrder(db, id) {
   );
 }
 
-export function advancePilotFulfilment(pool, secret, actor, id, input) {
+export function advancePilotFulfilment(
+  pool,
+  secret,
+  actor,
+  id,
+  input,
+  studioFulfilment = false,
+) {
   const [roles, from, to] = transitions[input.action];
   if (!roles.includes(actor.role)) throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
@@ -83,10 +180,12 @@ export function advancePilotFulfilment(pool, secret, actor, id, input) {
       [id],
     );
     if (!order) throw new HttpError(404, "order_not_found");
+    if (input.action === "deliver" && order.method !== "delivery")
+      throw new HttpError(409, "pilot_order_transition_conflict");
     if (order.status !== from && order.status !== to)
       throw new HttpError(409, "pilot_order_transition_conflict");
     if (
-      input.action === "release" &&
+      (input.action === "release" || input.action === "deliver") &&
       !timingSafeEqual(
         Buffer.from(input.code, "hex"),
         Buffer.from(pickupCode(secret, order.id), "hex"),
@@ -97,6 +196,19 @@ export function advancePilotFulfilment(pool, secret, actor, id, input) {
       if (input.action === "assign" && order.courier_id !== input.courier_id)
         throw new HttpError(409, "pilot_order_transition_conflict");
       return order;
+    }
+    if (
+      studioFulfilment &&
+      (input.action === "pack" || input.action === "assign")
+    ) {
+      const {
+        rows: [studio],
+      } = await db.query(
+        "select ready from shopsure.pilot_studio_orders where id=$1",
+        [id],
+      );
+      if (studio && !studio.ready)
+        throw new HttpError(409, "pilot_studio_not_ready");
     }
     if (input.action === "assign") {
       const { rowCount } = await db.query(
@@ -120,6 +232,13 @@ export function advancePilotFulfilment(pool, secret, actor, id, input) {
       order.id,
     );
     return changed;
+  }).catch((error) => {
+    if (
+      error.code === "P0001" &&
+      error.constraint === "pilot_studio_ready_before_pack"
+    )
+      throw new HttpError(409, "pilot_studio_not_ready");
+    throw error;
   });
 }
 
@@ -128,11 +247,15 @@ export function readPilotPickupCode(pool, secret, customerId, id) {
     const {
       rows: [order],
     } = await db.query(
-      "select id,status from shopsure.pilot_pickups where id=$1 and customer_id=$2",
+      "select id,status,method from shopsure.pilot_pickups where id=$1 and customer_id=$2",
       [id, customerId],
     );
     if (!order) throw new HttpError(404, "order_not_found");
-    if (order.status !== "pilot_ready_for_pickup")
+    const ready =
+      order.method === "delivery"
+        ? "pilot_in_transit"
+        : "pilot_ready_for_pickup";
+    if (order.status !== ready)
       throw new HttpError(409, "pilot_pickup_not_ready");
     return { code: pickupCode(secret, order.id) };
   });

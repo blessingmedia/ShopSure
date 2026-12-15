@@ -318,7 +318,7 @@ function ProductDetail() {
                       name="checkmark"
                       size={12}
                       color={t.onPrimary}
-                      accessible={false}
+                      aria-hidden
                     />
                   </View>
                 )}
@@ -354,7 +354,7 @@ function ProductDetail() {
                 name="help-circle-outline"
                 size={18}
                 color={t.primary}
-                accessible={false}
+                aria-hidden
               />
               <Text
                 style={{
@@ -446,7 +446,7 @@ function ProductDetail() {
             name="checkmark-circle"
             size={20}
             color={t.primary}
-            accessible={false}
+            aria-hidden
           />
           <Text
             style={{

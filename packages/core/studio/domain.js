@@ -7,6 +7,14 @@ export const listingStatuses = [
   "Rejected",
   "Archived",
 ];
+export const listingCategories = [
+  "Women",
+  "Men",
+  "Jewelry",
+  "Bags",
+  "Shoes",
+  "Accessories",
+];
 export const lowStockVariants = (p) =>
   p.variants.filter(
     (v) =>
@@ -26,14 +34,7 @@ export function validateListing(
   input,
   user,
   target = "Draft",
-  allowedCategories = [
-    "Women",
-    "Men",
-    "Jewelry",
-    "Bags",
-    "Shoes",
-    "Accessories",
-  ],
+  allowedCategories = listingCategories,
 ) {
   if (user?.role !== "retailer" || input.sellerId !== user.sellerId)
     throw Error("You can edit only your own listings.");

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Panel } from "../control/ControlUI";
 import { useTheme } from "../theme/ThemeProvider";
+import { ExchangeRateSettings } from "./ExchangeRateSettings";
 
 const accountPath = "/api/staff/account";
 const timestamp = new Intl.DateTimeFormat(undefined, {
@@ -240,6 +241,7 @@ function Appearance() {
 
 export function WorkspaceSettings({
   api,
+  exchangeRates,
   version,
   roleLabel,
   onSignOut,
@@ -301,6 +303,7 @@ export function WorkspaceSettings({
         </>
       )}
       <Appearance />
+      {exchangeRates && <ExchangeRateSettings api={api} />}
     </div>
   );
 }

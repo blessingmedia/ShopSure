@@ -65,7 +65,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const { currency, quoteAvailable, refresh } = useMoney();
   const [chosenCurrency, setChosenCurrency] = useState<DisplayCurrency | null>(null);
   const quoteCurrency = chosenCurrency ?? (quoteAvailable ? currency : "USD");
-  const { sendPilotCheckout, refreshBag, catalogue } = useLiveShop()!;
+  const { sendPilotCheckout, refreshBag, catalogue, deliveryPreferencesEnabled, deliveryPreferences } = useLiveShop()!;
   function photoFor(variantId:string){const key=catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
@@ -84,10 +84,14 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
   const lock = useRef(false);
   const townEdited = useRef(false);
   useEffect(() => {
+    if (deliveryPreferencesEnabled) {
+      if (!townEdited.current && deliveryPreferences.value) setTown(deliveryPreferences.value.delivery_town ?? "");
+      return;
+    }
     let active = true;
     void readDeliveryTown().then(value=>{if(active&&!townEdited.current&&value)setTown(value);}).catch(()=>{});
     return ()=>{active=false;};
-  }, []);
+  }, [deliveryPreferencesEnabled, deliveryPreferences.value]);
 
   async function submit() {
     if (lock.current || receipt) return;
@@ -150,7 +154,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
         { if(quote){setPreviousTotal({minor:quote.total_minor,currency:quote.currency});setReconfirm(true);} setChosenCurrency(quote?.currency ?? quoteCurrency); setQuote(undefined); void refresh(true); }
       setError(
         outcomeUnknown
-          ? "Order confirmation could not be checked. Retry to check the same order."
+          ? "Order confirmation could not be checked. Retry to check the same order or view your orders."
           : (messages[apiFailure?.code ?? ""] ??
               "Checkout could not be completed. Please retry."),
       );
@@ -175,10 +179,11 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
       <Button title={pending?(quote?"Confirming…":"Getting quote…"):action} accessibilityLabel={action} shape="pill"
         disabled={pending||(!review&&(!canQuote||(quoteCurrency==="ZWG"&&!quoteAvailable)))}
         onPress={()=>receipt?router.replace({pathname:"/order/[id]",params:{id:receipt.id}}):void submit()}/>
+      {unknown && !receipt && <Button title="View orders" variant="outline" disabled={pending} onPress={() => router.push("/orders")}/>}
       {quote&&!receipt&&!unknown&&<Button title="Edit details" variant="outline" disabled={pending} onPress={()=>{setQuote(undefined);setError("");}}/>}
     </>}>
     <CheckoutProgress step={receipt?3:quote?2:1}/>
-    {receipt&&<Card><Heading>Order confirmed</Heading><Label>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}
+    {receipt&&<Card><Label strong>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}
     {review?<>
       {!receipt&&<Heading>Review your order</Heading>}
       {!receipt&&reconfirm&&<Notice message={previousTotal&&previousTotal.currency===review.currency&&previousTotal.minor!==review.total_minor?"Your total has changed from "+recordedMoney(previousTotal.minor,previousTotal.currency)+". Review the new total before confirming.":"Your quote has been refreshed. Please review and confirm again."}/>}

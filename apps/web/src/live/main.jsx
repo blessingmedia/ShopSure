@@ -2,11 +2,16 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { requestJson } from "@shopsure/core/services/api-request.js";
 import { toast, Toaster } from "sonner";
 import { StaffAssignments } from "./StaffAssignments";
+import {
+  StaffInvitationIssue,
+  StaffInvitationRedeem,
+} from "./StaffInvitations";
 import { SystemHealth } from "./SystemHealth";
 import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
 import { RetailerApplicationReview } from "./RetailerApplicationReview";
-import { PilotFulfilment } from "./PilotFulfilment";
+import { PilotListingStatus, PilotProductReview } from "./PilotProductReview";
+import { PilotFulfilment, PilotFulfilmentFilters } from "./PilotFulfilment";
 import { PilotPickupCentres } from "./PilotPickupCentres";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
@@ -109,6 +114,8 @@ async function api(path, body, captchaToken) {
       throw new Error("Enter a display name between 1 and 80 characters.");
     if (error.error === "demo_order_stage_conflict")
       throw new Error("This demo order has changed. Refresh and try again.");
+    if (error.error === "pilot_product_changed")
+      throw new Error("This listing has changed. Reload it before reviewing.");
     if (error.error === "invalid_demo_collection_code")
       throw new Error("The collection code is incorrect or expired.");
     if (error.error === "demo_order_already_collected")
@@ -131,7 +138,7 @@ async function api(path, body, captchaToken) {
   }
 }
 
-function Region({ heading, path, children, version, summary }) {
+function Region({ heading, path, children, version, summary, toolbar }) {
   const [request, setRequest] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -162,6 +169,7 @@ function Region({ heading, path, children, version, summary }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="staff-record-content">
+          {toolbar}
           {request.loading && (
             <div role="status">
               <span className="sr-only">Loading {heading}</span>
@@ -396,7 +404,11 @@ function Workspace() {
       <WorkspaceStartup title={title} error={sessionError} onRetry={refresh} />
     );
 
-  if (!account) return <WorkspaceLogin variant={variant} onSignIn={signIn} />;
+  if (!account) {
+    if (!control && window.location.pathname === "/staff-invitation")
+      return <StaffInvitationRedeem request={api} />;
+    return <WorkspaceLogin variant={variant} onSignIn={signIn} />;
+  }
 
   if (!accepted.includes(account.role)) {
     return (
@@ -570,7 +582,8 @@ function Workspace() {
             </Region>
           );
         }
-        if (control && section === "audit") return auditRegion;
+        if (control && section === "audit")
+          return <AuditDirectory version={version} />;
         if (section === "retailers")
           return (
             <div className="grid gap-6">
@@ -580,33 +593,34 @@ function Workspace() {
                   ["approved", "Approved retailers"],
                   ["suspended", "Suspended retailers"],
                 ].map(([accessState, heading]) => (
-                  <Region
+                  <RetailerApplicationQueue
                     key={heading}
                     heading={heading}
-                    path={
-                      "/api/admin/retailer-applications" +
-                      (accessState ? `?status=${accessState}` : "")
-                    }
+                    accessState={accessState}
                     version={version}
-                  >
-                    {(rows, refreshQueue) => (
-                      <RetailerApplicationReview
-                        rows={rows}
-                        apiOrigin={apiOrigin}
-                        decide={api}
-                        onReviewed={() => setVersion((value) => value + 1)}
-                        refresh={refreshQueue}
-                        accessState={accessState}
-                        label={heading}
-                      />
-                    )}
-                  </Region>
+                    onReviewed={() => setVersion((value) => value + 1)}
+                  />
                 ))}
               <RetailerDirectory version={version} />
             </div>
           );
         if (section === "catalogue")
-          return <SampleCatalogue version={version} />;
+          return (
+            <div className="grid gap-6">
+              {account.pilot_catalogue && (
+                <Region
+                  heading="Pilot listings"
+                  path="/api/admin/pilot-products"
+                  version={version}
+                >
+                  {(rows, refresh) => (
+                    <PilotListingControls rows={rows} refresh={refresh} />
+                  )}
+                </Region>
+              )}
+              <SampleCatalogue version={version} />
+            </div>
+          );
         if (section === "demo-orders")
           return (
             <DemoOrderDirectory
@@ -631,34 +645,47 @@ function Workspace() {
                 )}
               </Region>
               <Region
-                heading="Scoped staff assignments"
+                heading={
+                  account.staff_invitations
+                    ? "Staff assignments"
+                    : "Scoped staff assignments"
+                }
                 path="/api/admin/staff-access"
                 version={version}
               >
                 {(data, refresh, updateData) => (
-                  <StaffAssignments
-                    data={data}
-                    refresh={refresh}
-                    save={(id, body) =>
-                      api(
-                        "/api/admin/staff-access/" + encodeURIComponent(id),
-                        body,
-                      )
-                    }
-                    read={() => api("/api/admin/staff-access")}
-                    update={(assignment) =>
-                      updateData((current) => ({
-                        ...current,
-                        assignments: assignment.revoked
-                          ? current.assignments.filter(
-                              ({ id }) => id !== assignment.id,
-                            )
-                          : current.assignments.map((row) =>
-                              row.id === assignment.id ? assignment : row,
-                            ),
-                      }))
-                    }
-                  />
+                  <div className="grid gap-6">
+                    <StaffAssignments
+                      data={data}
+                      governance={account.staff_invitations === true}
+                      refresh={refresh}
+                      save={(id, body) =>
+                        api(
+                          "/api/admin/staff-access/" + encodeURIComponent(id),
+                          body,
+                        )
+                      }
+                      read={() => api("/api/admin/staff-access")}
+                      update={(assignment) =>
+                        updateData((current) => ({
+                          ...current,
+                          assignments: assignment.revoked
+                            ? current.assignments.filter(
+                                ({ id }) => id !== assignment.id,
+                              )
+                            : current.assignments.map((row) =>
+                                row.id === assignment.id ? assignment : row,
+                              ),
+                        }))
+                      }
+                    />
+                    {account.staff_invitations === true && (
+                      <StaffInvitationIssue
+                        request={api}
+                        centres={data.centres}
+                      />
+                    )}
+                  </div>
                 )}
               </Region>
               <DemoOperatorForm />
@@ -704,7 +731,11 @@ function Workspace() {
         if (section === "orders" || (!control && section === "shipments"))
           return (
             <div className="grid gap-6">
-              {pilotOrders}
+              {pilotFulfilment && account.pilot_fulfilment_search ? (
+                <PilotFulfilmentQueue role={account.role} version={version} />
+              ) : (
+                pilotOrders
+              )}
               {orderRegion(section, navigate)}
             </div>
           );
@@ -714,6 +745,7 @@ function Workspace() {
           return (
             <WorkspaceSettings
               api={api}
+              exchangeRates={control && account.exchange_rates === true}
               version={version}
               roleLabel={staffRoleLabels[account.role]}
               onSignOut={signOut}
@@ -750,6 +782,122 @@ const sampleCatalogueColumns = [
     render: (row) => money.format((row.base_minor + row.markup_minor) / 100),
   },
 ];
+
+const pilotListingColumns = [
+  { key: "name", title: "Product" },
+  { key: "retailer", title: "Retailer" },
+  {
+    key: "active",
+    title: "Status",
+    render: (row) => <PilotListingStatus listing={row} />,
+  },
+];
+
+function PilotListingControls({ rows, refresh }) {
+  const [selected, select] = useState("");
+  const [reviewing, setReviewing] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const lock = useRef(false);
+  const listing = rows.find(({ id }) => id === selected);
+  async function change() {
+    if (lock.current || !listing) return;
+    lock.current = true;
+    setPending(true);
+    setError("");
+    try {
+      await api("/api/admin/pilot-products/" + listing.id + "/moderation", {
+        blocked: !listing.blocked,
+        expected_active: listing.active,
+      });
+      refresh();
+    } catch {
+      setError("Refresh to check the current listing status before retrying.");
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
+  return (
+    <div className="grid gap-4">
+      <RecordList
+        rows={rows}
+        columns={pilotListingColumns}
+        label="Pilot listings"
+        selected={selected}
+        onSelect={select}
+        emptyAction={
+          <Button type="button" size="sm" variant="outline" onClick={refresh}>
+            Refresh listings
+          </Button>
+        }
+      />
+      {listing && (
+        <div className="grid gap-2">
+          <p className="text-sm">{listing.name}</p>
+          {listing.blocked && (
+            <p className="text-sm">
+              Restoration returns the listing to draft for the retailer to
+              submit again.
+            </p>
+          )}
+          {error ? (
+            <div className="grid gap-2">
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={refresh}
+                >
+                  Refresh listings
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {(listing.review_state === "pending_review" ||
+                (listing.active && listing.review_revision)) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setReviewing(listing)}
+                >
+                  {listing.active ? "View approved listing" : "Review listing"}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={change}
+              >
+                {pending
+                  ? "Saving…"
+                  : listing.blocked
+                    ? "Restore as draft"
+                    : "Withdraw listing"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      {reviewing && (
+        <PilotProductReview
+          listing={reviewing}
+          origin={apiOrigin}
+          request={api}
+          refresh={refresh}
+          close={() => setReviewing(null)}
+        />
+      )}
+    </div>
+  );
+}
 
 function SampleCatalogue({ version }) {
   const [selected, setSelected] = useState(null);
@@ -1377,6 +1525,175 @@ const demoOrderColumns = [
   },
 ];
 
+function PilotFulfilmentQueue({ role, version }) {
+  const [reference, setReference] = useState("");
+  const [status, setStatus] = useState("all");
+  const [filters, setFilters] = useState(null);
+  const [searchVersion, setSearchVersion] = useState(0);
+  const [cursors, setCursors] = useState([null]);
+  const after = cursors.at(-1);
+  const query = new URLSearchParams({ paged: "1", ...filters });
+  if (after) query.set("after", after);
+  const path = filters
+    ? `/api/pilot/fulfilment?${query}`
+    : "/api/pilot/fulfilment";
+
+  function clearFilters() {
+    setReference("");
+    setStatus("all");
+    setFilters(null);
+    setCursors([null]);
+  }
+
+  return (
+    <Region
+      key={`${path}:${searchVersion}`}
+      heading="Pilot fulfilment"
+      path={path}
+      version={version}
+      toolbar={
+        <PilotFulfilmentFilters
+          reference={reference}
+          setReference={setReference}
+          status={status}
+          setStatus={setStatus}
+          onSearch={(event) => {
+            event.preventDefault();
+            setFilters({
+              ...(reference && { reference }),
+              ...(status !== "all" && { status }),
+            });
+            setCursors([null]);
+            setSearchVersion((value) => value + 1);
+          }}
+        />
+      }
+    >
+      {({ orders, couriers, next_cursor }, refresh) => (
+        <div className="grid gap-3">
+          <PilotFulfilment
+            orders={orders}
+            couriers={couriers}
+            role={role}
+            save={api}
+            refresh={refresh}
+            clearFilters={
+              filters && Object.keys(filters).length ? clearFilters : undefined
+            }
+          />
+          {(after || next_cursor) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!after}
+                onClick={() => setCursors((pages) => pages.slice(0, -1))}
+              >
+                Previous page
+              </Button>
+              <span role="status" className="text-sm">
+                Page {cursors.length}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!next_cursor}
+                onClick={() => setCursors((pages) => [...pages, next_cursor])}
+              >
+                Next page
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Region>
+  );
+}
+
+function RetailerApplicationQueue({
+  heading,
+  accessState,
+  version,
+  onReviewed,
+}) {
+  const [cursors, setCursors] = useState([null]);
+  const after = cursors.at(-1);
+  const query = new URLSearchParams({ paged: "1" });
+  if (accessState) query.set("status", accessState);
+  if (after) query.set("after", after);
+  const path = `/api/admin/retailer-applications?${query}`;
+
+  return (
+    <Region key={path} heading={heading} path={path} version={version}>
+      {({ items, next_cursor }, refresh) => (
+        <div className="grid gap-3">
+          {items.length ? (
+            <RetailerApplicationReview
+              rows={items}
+              apiOrigin={apiOrigin}
+              decide={api}
+              onReviewed={() => {
+                setCursors([null]);
+                onReviewed();
+              }}
+              refresh={refresh}
+              accessState={accessState}
+              label={heading}
+            />
+          ) : (
+            <div className="staff-record-message">
+              <Empty
+                title={`No ${heading.toLowerCase()} to display`}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={refresh}
+                  >
+                    Refresh
+                  </Button>
+                }
+              >
+                New records will appear here as they are recorded.
+              </Empty>
+            </div>
+          )}
+          {(after || next_cursor) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!after}
+                aria-label={`Previous page of ${heading.toLowerCase()}`}
+                onClick={() => setCursors((pages) => pages.slice(0, -1))}
+              >
+                Previous page
+              </Button>
+              <span role="status" className="text-sm">
+                Page {cursors.length}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!next_cursor}
+                aria-label={`Next page of ${heading.toLowerCase()}`}
+                onClick={() => setCursors((pages) => [...pages, next_cursor])}
+              >
+                Next page
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Region>
+  );
+}
+
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
   const retailerPath = "/api/admin/retailers";
@@ -1482,6 +1799,139 @@ const auditColumns = [
     ),
   },
 ];
+
+const fullAuditColumns = [
+  { ...auditColumns[0], title: "Action" },
+  auditColumns[1],
+  {
+    key: "subject_id",
+    title: "Subject reference",
+    render: (event) => <span className="break-all">{event.subject_id}</span>,
+  },
+  {
+    key: "actor_id",
+    title: "Actor reference",
+    render: (event) => (
+      <span className="break-all">{event.actor_id ?? "—"}</span>
+    ),
+  },
+];
+
+function AuditDirectory({ version }) {
+  const pageSize = 6;
+  const [filters, setFilters] = useState({});
+  const [cursors, setCursors] = useState([""]);
+  const query = new URLSearchParams({
+    limit: String(pageSize + 1),
+    ...filters,
+  });
+  const cursor = cursors.at(-1);
+  if (cursor) query.set("before", cursor);
+  const path = "/api/admin/audit?" + query;
+
+  function apply(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setFilters(
+      Object.fromEntries(
+        [...fields]
+          .map(([name, value]) => [
+            name,
+            name === "since" && value ? value + "T00:00:00Z" : value.trim(),
+          ])
+          .filter(([, value]) => value),
+      ),
+    );
+    setCursors([""]);
+  }
+
+  return (
+    <div className="grid gap-4">
+      <form
+        className="grid gap-3"
+        onSubmit={apply}
+        onReset={() => {
+          setFilters({});
+          setCursors([""]);
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="grid gap-2 text-sm">
+            Exact audit action
+            <Input
+              name="action"
+              placeholder="demo_order_packed"
+              maxLength={80}
+              pattern="[a-z][a-z0-9_]{0,79}"
+              title="Start with a lowercase letter. Use lowercase letters, numbers or underscores."
+            />
+          </label>
+          <label className="grid gap-2 text-sm">
+            Exact subject reference
+            <Input name="subject" maxLength={128} />
+          </label>
+          <label className="grid gap-2 text-sm">
+            Exact actor reference
+            <Input name="actor" maxLength={128} />
+          </label>
+          <label className="grid gap-2 text-sm">
+            From date (UTC)
+            <Input name="since" type="date" max="9999-12-31" />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm">
+            Apply filters
+          </Button>
+          <Button type="reset" size="sm" variant="outline">
+            Reset filters
+          </Button>
+        </div>
+      </form>
+      <Region key={path} heading="Audit events" path={path} version={version}>
+        {(events) => {
+          const rows = events.slice(0, pageSize);
+          const next = events.length > pageSize ? rows.at(-1).id : null;
+          return (
+            <div className="grid gap-3">
+              <RecordList
+                rows={rows}
+                columns={fullAuditColumns}
+                label="Audit events"
+                paginate={false}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!cursor}
+                  onClick={() =>
+                    setCursors((previous) => previous.slice(0, -1))
+                  }
+                >
+                  Previous page
+                </Button>
+                <span className="text-sm" role="status">
+                  Page {cursors.length}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!next}
+                  onClick={() => setCursors((previous) => [...previous, next])}
+                >
+                  Next page
+                </Button>
+              </div>
+            </div>
+          );
+        }}
+      </Region>
+    </div>
+  );
+}
 
 function OverviewCounts({ version }) {
   return (

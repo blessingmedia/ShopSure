@@ -1,101 +1,281 @@
-# ShopSure live MVP continuation
+# ShopSure — current engineering continuation
 
-Verified 2026-11-23 (Africa/Harare). Repository `blessingmedia/ShopSure`. Release branch `ops/staff-live-data-20261123` contains this handoff and the [staff checkpoint](staff-live-data-checkpoint.md). DR-185 code is `422cf890033af1ef4b548963041a052ac314da87` on `ops/dr-185-staff-catalogue-20261123`.
+**15 December 2026 (Africa/Harare): NO-GO.** This is the single current checkpoint.
+All pre-consolidation history (including exact evidence, issue history, images,
+release and rollback references) is preserved in immutable Git history at
+[351cba3 / previous continuation](https://github.com/blessingmedia/ShopSure/blob/351cba3d65382e158078b933320d83562baf53c7/docs/staff-live-continuation.md).
+Read [engineering loop](engineering-loop.md) and [Linear P-DR-6](https://linear.app/docbennyt/project/shopsure-c82de49dcc7f).
 
-- **Production** Easypanel API last verified at `de8e502`. [Operations](https://shopsure-operator.pages.dev/) and [Control](https://shopsure-control.pages.dev/) publish `dc0b51a` as Pages `0be93792` and `01314917`. Prior Pages rollback references are `a129a43e` and `0f93bafb`. Chromium verified the WebP covers the login panel at 390 px and 1440 px on each host.
-- **Database** DbGate confirmed live PostgreSQL 18.7 `shopsure_db` with 7 applied migrations, 24 unpublished sample products, 12 demo orders and 0 real orders. The latest recorded collection evidence is 1 Avondale pickup operator, 1 collection and 1 audit row for Demo 921D2E66. Preserve both existing administrator assignments. Migration 007 digest is `4413b8afae57130908236da3df2026149c2492d08b21efc69567bee88f74c021`.
-- **Linear** DR-180 through DR-183 are Done. [DR-185](https://linear.app/docbennyt/issue/DR-185) remains In Progress pending the release gate and authenticated production acceptance. DR-186 follows for stock adjustment. DR-189 and DR-192 remain open. Keep DR-196 open until the deployed cross-workspace demo passes.
-- **Candidate** Catalogue handlers are in `apps/api/src/sample-catalogue.js` and `app.js`. Shared forms are in `apps/web/src/live/SampleCatalogueEditor.jsx`. The existing catalogue GET and base-price POST remain. The candidate adds catalogue POST, retailer-options GET, and POST handlers for product name, archive, and variants. It stores demo-only SKU, size, colour and variant pricing, and preserves order history.
-- **Tests** The PostgreSQL 18.7 commerce integration suite, populated 007-to-008 lock timeout and retry, two production-configured builds, and six mocked browser checks passed. Current API readiness is HTTP 200. The live DB still has no 008 product metadata.
-- **Resume** Establish an independently stored encrypted production backup and restore it on isolated PostgreSQL 18.7. Rehearse the exact `008_staff_sample_catalogue.sql` on the restore and obtain production approval for SHA-256 `ff6aa40079c9cc06a205250fc8288b83d83bd1ef9b4b9d2cfd0eb184c24750e0`. Easypanel showed only Local Disk and no backup actions. After approval, apply the additive migration, promote the tested API and both Pages bundles, then prove authenticated cross-workspace writes against DbGate. The [checkpoint](staff-live-data-checkpoint.md) records the release and rollback details.
+## Canonical source and recovery
 
-The owner deferred independent backup storage until December 2026 and plans to use Contabo's backup service. Confirm the selected backup is suitable for encrypted PostgreSQL recovery and rehearse a full restore before promoting migration 008. An existing-schema sample product rename is a separate release.
+- Candidate branch `integration/pilot-recovery-20261214`; exact combined tested
+  source/test checkpoint `59ffaea22aa1c5509dc80c82622a87aaf18207bd` was
+  fast-forwarded and remote-verified. Its application runtime is unchanged from
+  independently reviewed `6b7c385782cfc82fc3989dd2951b58e273d993f2`, which combines
+  the previously verified source/documentation parent
+  `351cba3d65382e158078b933320d83562baf53c7` and exact independently reviewed
+  proxy parent `ef01b5d803b3d7e16c4530a855a0b7900f3ec925`. Application bytes match the proxy parent; the tested combined checkpoint
+  changes exactly three test files (profile isolation, server-issued OAuth state,
+  DR-184 unauthorized assignment). Use `git rev-parse HEAD` and confirm remote.
+  No provider flags changed. No production promotion or rollout.
+- Main stays `c92336d2824d87c70f54394c212f6dcb041776bb`; before recovery
+  integration was 314 ahead/0 behind. Reserved frontend stays
+  `5950fc5d0bda56188366db1e62eaf21099f84a4a` (2 unique/153 behind before
+  recovery); Android UI parity `8c81a141c89ef09caa460c799f1ce5efb4986fad`
+  (10 unique/153 behind). It includes demo preview/build/UI work: review
+  selectively, never carry demo role wiring into connected releases.
+- Local 54 heads scanned: 32 ancestors, 22 divergent, of which five have
+  no unmatched cherry patches; remaining historical commits include DB shadow
+  experiments/architecture, production backports, audit browsing, Android
+  build/profile and rollback references. Preserve all; no blind merge or
+  branch deletion. Cached 63 origin tracking refs at prior baseline: 34
+  ancestors, 29 divergent; live GitHub branch inventory 63 before combined QA
+  branch creation. Individual remaining divergent implementations need actual
+  reconciliation before retirement; direct fetch unavailable. The category-tile
+  contrast implementation from frontend 3bbdf58 is already present in canonical
+  source; the frontend journey launcher is also present (fixture-only). Preview
+  demo role wiring must remain separate; do not reintroduce it. Visual acceptance
+  and frontend synchronization await qualified local worktrees. Investor V2 release `5132add499e8f44204047740aa54d468927301f3`
+  and qualification `5e2bc4797be57e0f08b568e3a8b2396e1a5fe83e` are ancestors.
+- Original ShopSure root `ops/database-completion-20261119` at `ac534bd`:
+  dirty 5 tracked + 3 untracked groups including payment-recovery.js,
+  SQL candidate and research. These are not present as identical implementation
+  on integration; preserve and review as legacy experiments with Paynow paused,
+  do not merge or publish unknown private data. No reset/stash.
+- `.local-demo/dec14` `f8497964054000abd92298127ce0109b9eb97c82`: API
+  src/migrations/tools and shared core Git blobs exactly matched 351cba3.
+  `.local-demo/dec14-mobile` `57e57ca`: six of eight changes are identical
+  normalized blobs at 351cba3; two older payment test files differ because
+  canonical tests add cases (currency and signed-poll protection). Keep until
+  comparing the full test delta. `.local-demo/dec14-review` also exists.
+- `.local-demo/dec15-native-proxy` `018a79b25d7fb6018377d44e9bc24aad174bfc14`:
+  app.js, identity.js and exercise-expo-auth-proxy.js blobs match ef01b5d
+  exactly. Local integration-test patch is the same five added lines;
+  remote base also has newer Google ownership tests. identity.js status is
+  line-ending-only. Two untracked local PGlite harnesses remain preserved;
+  their nonportable paths should not enter public Git. Recover the server-issued
+  state test into the portable existing PG harness: recovered at `eac3bfd`,
+  formatted at `7c7744392c9ebc548f2457cce32bd837f033fbb4`, passed [CI 49533926444](https://github.com/blessingmedia/ShopSure/actions/runs/49533926444)
+  and [PG18.7 49533926389](https://github.com/blessingmedia/ShopSure/actions/runs/49533926389),
+  incorporated at 59ffaea. No provider request/callback occurred.
+- Local ShopSure-mobile-account `067c0de` includes an uncommitted profile
+  and Bag cross-account test. Recovered the assertions against the latest
+  connected Account UI into test-only branch
+  [qa/dr202-profile-isolation-recovery-20261215](https://github.com/blessingmedia/ShopSure/tree/qa/dr202-profile-isolation-recovery-20261215),
+  commit `4ee09c75c446fdd59c1a02fe4bcece310767f330` (one file, 20 additions/
+  2 deletions). [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49530815061)
+  passed; incorporated into combined verified checkpoint 59ffaea. Local original
+  remains untouched.
 
-**Latest release** Existing-schema sample product renaming is live on API, Operations and Control at `a7e6c4b`, replacing the production revisions reported above. Pages deployments are `03b728a8` and `71a4927c`. Control save and refresh plus DbGate persistence passed. The Operations admin still needs an authenticated production check. The available pickup-operator session correctly returned 403. The detailed checkpoint records rollback references. DR-185 remains In Progress while the December backup and migration gates are open.
+## Worktree inventory and execution
 
-## Schema 007 release candidate and Android verification
+20 registered linked entries plus independent/nested source and artifact
+directories were identified. Physical consolidation is **not done**.
+Logical sizes (MiB, measured excluding reparse traversal and including nested
+children in ShopSure): ShopSure 8624; ShopSure-ui 2253; live-dashboard 1484;
+registration 1189; registration-artifacts 111; db-architecture 319;
+db-release 1; mobile-account 319; search-overnight 319; staff-overnight 322;
+external ss213 337, ssqa 1206, ssv2-qualification 1251 and Kilo 166.
+Total measured top-level ShopSure-related logical size ~17902 MiB. C: free
+~7.21 GiB before; last measurement 5.41 GiB free (5,810,573,312 bytes);
+no project cleanup performed, zero reclaimed, system-space change not attributed.
+Preserve the
+QA evidence directory (~842 MiB), accepted artifacts, dumps, private .env files,
+debug/signing material and any database/upload volumes. Four external registered
+worktrees returned Git dubious-ownership (do not disable safety check).
 
-Verified 2026-11-23 (Africa/Harare). The candidate is on `ops/dr-198-197-live-feedback` at `c2d7b1b989077b6cb52600e38ffa1a304aed0749`. The [candidate CI run](https://github.com/blessingmedia/ShopSure/actions/runs/45180245074) passed. The production release branch remains `ops/staff-live-data-20261123`.
+PowerShell/Git/Node 24.22.1/npm 11.19.1/ADB 37.0.0 available; GitHub and Linear
+connectors work. Managed sandbox denies writing the existing ShopSure root and
+`.git/FETCH_HEAD`. Direct Git networking to github.com:443 failed. Managed
+browser relay connected, previous V2 sign-in pages signed out. The repo-local
+dependency toolchain ran one focused passing native account Bag test in
+dec14-mobile (1 passed, 48 deliberately skipped). Native PostgreSQL 18.7
+`initdb` created a fresh temp-only cluster, but `pg_ctl` refused restricted
+token creation (87/3); no server or DB test started; scratch removed. No
+sandbox bypass, extra clone, cleanup, worktree move, or deployment.
 
-- Production API was last identified as `a7e6c4b` and returned ready. Cloudflare confirmed Operations `03b728a8-e286-4078-a240-ef03aef8d35a` and Control `71a4927c-3546-4b80-a7fe-d523c659438b` at `a7e6c4b`. Current rollback references for the next release are those same Pages deployments and API revision. The prior rollback is API `de8e502`, Operations `0be93792` and Control `01314917`.
-- The production public catalogue returned one published item, Demo cotton tee, with USD 125 minor units and in-stock M and L variants. The last independent DbGate check is still PostgreSQL 18.7 with migrations 001–007. The staff release candidate remains undeployed.
-- The candidate adds backwards-compatible API errors, shared product and retailer rename recovery, atomic audited adjustments for unpublished sample stock, PostgreSQL overview metrics, measured Control health, and Control-only retailer and pickup-operator assignment management. Administrator and superadmin assignments are protected. Set `APP_REVISION` to the full deployed source SHA for the health panel. Request counters measure from process start. Older open demo orders use a 48-hour age threshold measured from creation. Host disk pressure has no instrumented source.
-- Both dashboard builds and 32 Chromium tests with intercepted API responses passed. The compact light and dark rename conflict screens were visually reviewed. Axe, keyboard focus, reduced-motion settings, rate-limit cooldown and retained draft checks passed. Isolated PostgreSQL 18.7 verified rename concurrency and preserved order snapshots, single audit events, a stock adjustment racing a reservation, shared dashboard totals, health RBAC, and scoped staff session revocation. Expo typecheck, native lint, 84 tests and Android export with the production API URL passed.
-- Linear DR-185, DR-186, DR-189, DR-190, DR-192, DR-197, DR-198, DR-199 and DR-200 are In Progress. DR-182 and DR-183 were already Done. DR-195 and DR-196 remain open. The candidate still needs an authenticated Operations administrator and Easypanel release access for production acceptance. The VPS SSH endpoint rejected the available key.
-- Start with the already-deployed Operations rename. Sign in as the Operations admin, rename an unpublished sample, reload in Operations and Control, and check the persisted name, actor audit and unchanged order snapshot in DbGate. Once that passes, promote the candidate API before the matching Pages bundles and repeat the authenticated mutation and DB checks. Keep the unpublished samples private.
-- The exact staged migration 008 still hashes to `ff6aa40079c9cc06a205250fc8288b83d83bd1ef9b4b9d2cfd0eb184c24750e0` with LF normalization. An independent backup, isolated PostgreSQL 18.7 recovery, rehearsal of those exact bytes and explicit production approval are required. The December backup target does not grant approval.
-- A USB-connected Samsung SM-S928N on Android 17 ran the mobile candidate through Expo Go 58 against the production API. After the owner signed in as a customer, the phone displayed Demo cotton tee at USD 1.25 and reported M and L in stock. Adding one M produced a confirmed bag update. The item survived an explicit refresh and a full Expo Go process restart, which also restored the customer session. The test item was removed and a fresh read showed the bag empty again. These were live cart requests through the existing API. Independent DbGate evidence for the cart and physical-device fault injection remain outstanding.
+## Android inventory and QA policy
 
-## Main Android marketplace continuation
+Samsung SM-S928N connected and installed APK bytes directly hashed and
+signatures verified using Android build-tools. All 1.0.0:
+| Package / versionCode | SHA-256 | Signer |
+|---|---|---|
+| com.shopsure.investorv2 / 3 | 9f4b5a7a2d5d25252481ae7472346f4aaa2a68f8b1fb59c53c9fb6d020717834 | V2 |
+| com.shopsure.pilotci / 1 | ec7d7aae4cc674a24fa4acb86447d2bb0df0300c028ad2d50137db110406da3d | QA |
+| com.shopsure.uipreview / 1 | 0d41888e23bb838608084d1031847b2c680abd370ba2c235d4608ba1e8c6f6d1 | QA |
+| com.shopsure.demo / 1 | a5b38d88fda2764c2b7065ea46f4185f40476a75d71ab1a287259b9aebe5fe7e | QA |
 
-Candidate branch `ops/dr-201-live-native-tabs` is based on the recorded mobile checkpoint `01e0520427f9ebd031ef9ad57ca16bbd74b43fd8`. Continue from the latest commit on that branch. The [route matrix](mobile-live-acceptance.md) records the current live and demo data sources.
+V2 signer SHA-256 be93e8c0bc7397eda707df95fbc28c1e0a6ea101013cb9953dedd9e50e9a575d,
+SHA-1 faaa9516849daf94da69d637b7099455121c9ed3; QA signer SHA-256
+fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c,
+SHA-1 5e8f16062ea3cd2c4a0d547876baa6f38cabf625. V2 and pilotci hashes match the
+previously tested artifacts. V2 compiled HTTPS origin
+https://shopsure-investor-v2-api.54llhf.easypanel.host; archived build associated
+with 414df19f, exact compiled source previously unproven. pilotci artifact
+[ca8c754](https://github.com/blessingmedia/ShopSure/actions/runs/49227403663/artifacts/16723514526)
+targets isolated loopback 127.0.0.1:38417 through ADB reverse. No reverse active.
+Preview/demo exact source/origin not re-established. All four retained, no
+fresh install/uninstall or user-flow acceptance in this pass.
 
-- `dcad4e7c6a23709b6913eefaaaba552145afe629` connects the existing Shop, product and Bag screens to production data with customer-scoped session recovery, independent reads and cart reconciliation. It also closes provider checkout, reconciliation and callback entry points in the API release candidate. `fc1f3667eb7d3306a98be53e8969837d00fd80c1` adds 12-item catalogue pages, cancellable search and published-only detail reads. `75bf946bd3c00986cf5f18ec82f1099eb373acde` adds read-only customer order details and the existing ownership-checked collection-code endpoint. The original prototype remains in source and in the explicitly selected demo build.
-- The Samsung used the main branded tabs against production. It selected size M, added and changed quantity, recovered a populated bag after a process restart and an explicit Retry, and cleared it afterwards. It retained confirmed Bag state when offline, reported an unconfirmed removal and required refresh on reconnect. The user's production order history returned an empty list. No eligible order was available for populated detail testing. Native typecheck, native lint and 85 tests passed. Both the [main tab CI run](https://github.com/blessingmedia/ShopSure/actions/runs/45193248140) and the [catalogue paging CI run](https://github.com/blessingmedia/ShopSure/actions/runs/45194816575) passed. Isolated PostgreSQL 18.7 verified public catalogue visibility, paging and search, and the production-mode provider gate. Independent production cart SQL is pending.
-- `a7cee8afc6fd858f0c610185b0f83e5ef1cb9c8c` consolidates the offline recovery control. Its [CI run](https://github.com/blessingmedia/ShopSure/actions/runs/45198928332) passed. Native typecheck and lint passed and the suite now has 86 passing tests. Source `6931cca63d408ac3d6fbb46e5153764a099fd96f` protects native cart writes when another client changes a confirmed quantity. The version-neutral request header lets the existing client use the legacy production API while the server candidate remains unreleased. PostgreSQL 18.7 verified concurrent authenticated updates returned 200 and 409. The current production API does not enforce the new condition.
-- Linear DR-201 through DR-205 are In Progress. The source checkpoints, device evidence and open criteria are recorded on the issues. The candidate has not been promoted. Production remains at the API and Pages revisions above. The latest independent database migration check remains 007.
-- `bf7b8777ae2a5ce6d19a37136afe001ee7f9f731` uses the existing native two-column FlatList for live browse, with stable product keys and one accessible action per card. Native typecheck, lint and 86 tests passed. The original design branch remains on GitHub at `origin/feat/native-customer-excellence` (`3df71761cf8127de8ff1310582460b7edf177119`).
-- Source checkpoint `6fc8fa199bbbd2e83476c53672def40c310bc51b` adds regression coverage that the prior customer’s Bag is cleared on sign-out and remains absent after another account signs in. The [full CI run](https://github.com/blessingmedia/ShopSure/actions/runs/45241389118) passed, including 87 native tests. A physical account switch remains open. The route matrix records the measured Expo Go request timings and the separate release performance gaps.
-- Resume DR-203 by installing the standalone test APK on the Samsung. The [hosted build](https://github.com/blessingmedia/ShopSure/actions/runs/45236988339) passed and [uploaded the APK](https://github.com/blessingmedia/ShopSure/actions/runs/45236988339/artifacts/14852745360). The APK uses source `a73b42d289a0f17f9c2e6f1426d0d2214b9d3d7c` on the verification branch, with the same application code as `bf7b877`. It is 55,322,276 bytes, targets ARM64 and uses the test signature. Hosted SHA-256 is `c83c79fe086afbf2ea50f9596f1b2654342a7e4053437f92a885d69fe3cb015d`. The local long checkout hit a Windows Ninja path error after SDK installation. ADB no longer sees the Samsung, so APK install, virtualized-grid acceptance and release performance are open. The GitHub artifact is retained for three days and can be rebuilt by the verification workflow.
-- Verify authenticated deployment and database sessions before promoting DR-204 and the schema-007 staff candidate. For DR-201, independently read the cart rows in DbGate during a populated and then cleared real-device bag check. Continue DR-202 route checks using scoped identities. Migration 008 remains gated by the exact backup, restore, rehearsal and approval requirements above.
+Canonical isolated QA target pilotci preserves the tested signer, stable package,
+data and isolated backend; next versionCode >1. It needs a distinct validated
+callback scheme and registered QA OAuth identity/HTTPS origin before genuine
+consent. Preserve V2 as accepted release; it has the existing dedicated
+Google registration. Independent manifest review confirmed both V2 and pilotci
+currently register shopsure://. Do not initiate OAuth with ambiguous routing.
 
-## Release verification resumed
+## Functional evidence and next action
 
-- DR-203. ADB reconnected to the authorized Samsung SM-S928N on Android 17 with ARM64. Package Manager showed no existing ShopSure package. The 55,322,276-byte APK matched the recorded checksum, Android Debug test signature and `com.shopsure.demo` package. A fresh install completed after the user handled Play Protect. The authenticated app loaded the live Shop, confirmed cart writes and restored the signed-in session and quantity two after a process restart. An offline removal kept the last confirmed values and required a read after reconnect. An online removal cleared the test Bag. Release measurements and caveats are in the [route matrix](mobile-live-acceptance.md). The [separate x86_64 emulator run](https://github.com/blessingmedia/ShopSure/actions/runs/45249595517) builds the same application source for a signed-out emulator comparison.
-- DR-204. The live readiness and catalogue routes returned 200. The empty unsigned callback returned 503 and anonymous checkout returned 401. These responses do not prove authenticated production protection. The exact runtime revision cannot be inspected without Easypanel. The last recorded source and rollback reference are `a7e6c4b`. A minimal release branch, `ops/dr-204-production-payment-guard` at `b8d2926`, backports only the tested guard and hides provider URLs. Its PostgreSQL 18.7 suite passed production-mode sign-in, three blocked payment routes, provider non-invocation, unchanged SQL payment/order state and available catalogue/cart reads. The [targeted release check](https://github.com/blessingmedia/ShopSure/actions/runs/45252047421) passed a fresh PostgreSQL run and the production Docker image smoke test. Full legacy CI still reports the formatting failure already present on `a7e6c4b`. The backport is undeployed. There are no changes to the migration ledger or dashboards.
-- DR-201. Source `c5770e01fbbef76b20e16d20c0e5238588823350` passed isolated PostgreSQL 18.7 with two distinct Better Auth sessions racing on the same customer's cart and a separate authorized fixture customer seeing an empty cart. SQL confirmed ownership and quantity. Authenticated production concurrency, DbGate reads and the physical two-account walkthrough remain open.
-- DR-205. Source `4ea80d0` connects each existing native order card to its detail route. Native typecheck, lint and four focused tests passed. Isolated PostgreSQL 18.7 confirmed the owning customer could request the ready order's collection code, the other account could neither list the order nor retrieve its code, and the code endpoint denied retrieval after release. A populated order walkthrough on the phone remains open.
-- DR-200. The standalone Samsung recording exposed the product confirmation underneath the fixed purchase footer. Source `3df6e5ceb053a500a9951a27e4042d11fb2a72ab` puts confirmed feedback and recovery in the visible action region, using the existing screen and notice. The focused test verifies the confirmed label and View bag action are beside Add to bag. [Full CI](https://github.com/blessingmedia/ShopSure/actions/runs/45254234106) passed with 89 native tests. The [updated ARM64 build](https://github.com/blessingmedia/ShopSure/actions/runs/45254317282) uses verification source `8caf4a4` and is separate from the APK already profiled on the phone. Before upgrading, confirm the test-key digest still matches the installed ShopSure APK.
-- No issues were marked Done in this pass. Continue with the DR-204 backport through authenticated Easypanel and read-only SQL in DbGate, then the physical two-account check for DR-201. DR-203 still needs frame-accurate tap-to-feedback and confirmed update timing, representative list scroll, per-request release measurements and broader network conditions. The schema-007 staff candidate stays separate. Migration 008 still requires the recorded backup, restore, rehearsal and separate approval.
+- DR-184: prior restricted native PG18.7 + Samsung replay proved Studio
+  readiness/recovery, Operations API pack/assign, scoped courier dispatch,
+  Collect receive/release and wrong code, duplicate release prevention, seven
+  audit transitions, customer Collected. Exact reported backend source matches
+  351cba3 as above. New hosted restricted PG18.7
+  [run 49502727112](https://github.com/blessingmedia/ShopSure/actions/runs/49502727112)
+  and proxy [run 49515343001](https://github.com/blessingmedia/ShopSure/actions/runs/49515343001)
+  both log successful scoped pickup handoffs and Studio readiness; source
+  asserts wrong-centre receive/release 404 and invalid courier assignment
+  409. Combined restricted PG18.7 run [49534423647](https://github.com/blessingmedia/ShopSure/actions/runs/49534423647)
+  explicitly exercised assignment as buyer, deliverer, correct and wrong-centre
+  operators: all 403, order stayed packed/unassigned; valid staff assignment
+  and audit sequence then passed. Restore and 26 + 11 checks passed, zero
+  failures/skips. This is CI fixture evidence, not actual staff/handset
+  wrong-centre or unauthorized assignment acceptance. **Next** use approved isolated
+  restricted PG18.7 runtime and matched pilotci, test unauthorized assignment,
+  wrong centre and cross-role controls, then shared connected staff and device
+  acceptance; no production fixture mutations. DR-194 follows.
+- DR-194 correct [Operations](https://shopsure-investor-v2-operations.pages.dev/operations)
+  and [Control](https://shopsure-investor-v2-control.pages.dev/control) previously
+  rendered sign-in; owner-managed authorized login, landing/reload, role routes,
+  native handoff, expiration and logout remain unverified.
+- DR-214 exact proxy ef01b5d passed [CI 49515341615](https://github.com/blessingmedia/ShopSure/actions/runs/49515341615)
+  (141 native tests, formatting, API, Chromium, image and secret scan) and
+  restricted PG18.7 run 49515343001 (Expo browser handoff test passed).
+  Independent read-only review approved gated source integration, not enablement:
+  exact redirect origin/path/client/callback, duplicates outside authorization URL,
+  no-cache, customer-only membership and implicit linking disabled. No confirmed
+  bypass; inner security-critical duplicate params, server-issued state/cookie,
+  cross-browser login-CSRF, stale/replay/mismatch, owned explicit linking,
+  current membership at completion, app-return/cancel/session and HTTPS log
+  redaction remain unqualified. Pinned Better Auth and Expo 1.7.26.
+  Google/Apple off; no genuine consent, production config changes or independent
+  full security audit. Local synthetic state harness prior pass remains useful
+  but not provider acceptance. Recovered portable server-issued state test
+  passed and was integrated at 59ffaea. State cookie issuance/redirect checks
+  do not prove callback integrity, consumption/replay or real consent.
+- DR-196/209 previously isolated alternate-recipient Gweru delivered USD 14.25
+  including USD 3.25 shipping; Harare preference persisted buyer-only; snapshot
+  and duplicate-delivery protection verified. DR-207/187 and DR-208/185/186
+  prior restricted DB applicant-review and catalogue moderation/withdrawal;
+  device/staff portions remain. Keep exact historical evidence link above.
 
-## Catalogue hardening checkpoint
+## Combined exact-candidate gate
 
-- DR-191 and DR-206 are In Progress. Source `74ef2f23cd2b4c33570217cb6d60bfde1485f22d` adds native search request deduplication and bounded server admission, timeout and caching for search, browse and detail. Control shows measured API memory, recent DB-read percentiles and rejection counts. The [search evidence](search-hardening.md) records PostgreSQL 18.7 plans through 100,000 products, controlled overload, the cache decision and remaining acceptance.
-- The isolated public workload reached 100 simulated users with 569 successful requests, 31 search 429s and zero sampled pool waiting. The 200-user stage crossed the rejection budget and stopped. A separate burst returned controlled 429s and recovered. This does not establish Contabo or production capacity.
-- The updated Android test release `8caf4a4` from [build 45254317282](https://github.com/blessingmedia/ShopSure/actions/runs/45254317282) matched the installed test signer and SHA-256 `95d98c869f2e646ed974f238e8cc77f536f4fa81fc9f6e42ba624b50e150b08e`. The Samsung accepted the in-place upgrade and restored the customer session. Confirmation and View bag were visible beside Add to bag. View bag opened the right item, process restart kept that line, and cleanup restored an empty Bag. The phone locked before additional updated-device checks. This APK predates the new search work.
-- The live readiness endpoint returned ready. Connected tools exposed no authorized Easypanel or DbGate session. The last identified live revision and rollback reference remain `a7e6c4b`. Resume production safety by verifying the running image and schema-007 ledger, then promote the narrow DR-204 guard and check authenticated endpoints and SQL. Search, registry telemetry and capacity work remain isolated. Keep the 008 gates unchanged.
+[Full CI 49534423601](https://github.com/blessingmedia/ShopSure/actions/runs/49534423601)
+and [restricted PG18.7 49534423647](https://github.com/blessingmedia/ShopSure/actions/runs/49534423647)
+passed on 59ffaea; native 141/141 (8 suites), unit sets 116 + 18,
+PG runtime 26 + fresh marketplace 11, zero failures/skips in runtime-role.
+Chromium, format, type/lint, exports, API image and secret scan passed. Independent
+read-only reviewer approved exact test-only diff after CI, noted optional mock
+cleanup; no change to rules, runtime, configs, dependencies or deployment. Ref
+fast-forwarded with expected prior SHA and verified. This is a tested engineering
+candidate, not full pilot release acceptance. Active DR-184/194/214 and DR-195/202
+remain In Progress; staff login handoff timed out. Next executable action remains
+isolated connected DR-184 acceptance from a write-capable authorized session;
+then qualify staff and continue Google linking/callback state and device flow.
 
-## Live preflight and scoped order detail, 24 November 2026
+## Release and recovery references (historical, reverify before use)
 
-- **Source** `ops/dr-201-live-native-tabs` at `69e078d3c09550aebf784c26acf050ffa9177f99` before this handoff. DR-205's existing Android detail now reads one authenticated customer-owned order, preserves its last confirmed snapshot through connection failure and requires a confirmed refresh before offering a pickup-code request again. Older API revisions use the authenticated history fallback if they lack the detail route. Isolated PostgreSQL 18.7 confirmed saved snapshots and ownership, equal 404s for unavailable and non-owned orders, invalid-ID validation and denial of signed-out and retailer access. Native typecheck, lint, 10 focused tests and local Android JS export passed. [CI for the exact source](https://github.com/blessingmedia/ShopSure/actions/runs/45291211087) was still running at the checkpoint. A populated-order Samsung walkthrough and production API rollout are open.
-- **Search and capacity** DR-206 source `5ec0c503c80d8260b270f15280e4035ba7aed6db` separates successful and rejected request latency and applies the p99 threshold to successes. The 1,000-product reporting smoke verified both paths and HTTP 200 recovery. The [search evidence](search-hardening.md) records the counts and percentile measurements. DR-191 and DR-206 stay In Progress pending production capacity preflight and separate search rollout.
-- **Production** Chrome confirmed HTTP 200 from liveness, readiness and catalogue, which returned one public product. The endpoints exposed no revision. Easypanel and DbGate were unavailable through the shared tabs, and ADB listed no connected device. Payment guard `b8d29265cce61d892d054c85b0c821553b529004`, the cart concurrency guard, hardened search and scoped order details were not deployed in this pass. The last recorded API source is `a7e6c4b`. Latest recorded Pages revisions are `03b728a8` and `71a4927c`, with rollback references `0be93792` and `01314917`. PostgreSQL 18.7 and migrations 001–007 are the last independent production record. The active API image, exact rollback image and live migration ledger must be rechecked in Easypanel and DbGate.
-- **Next** Open the authenticated Easypanel ShopSure API service and the read-only DbGate editor. Verify the running digest and source, payment configuration without credential values, rollback image and migration ledger. Match the narrow DR-204 candidate to that source before promotion. After authenticated guard and SQL checks, coordinate the Samsung and the two authorized customer identities for the independent DR-201 cart check. Linear received evidence comments on DR-205 and DR-206. DR-201, DR-204, DR-205 and DR-206 remain In Progress.
+Accepted V2 release/qualification refs above; V2 pinned API image
+sha256:dc782b409bfe03b1b7fd60a999f53b72c2aaef1938838dc60013c2f13fbf3397
+and fallback sha256:24dce866224f226e996ed88f03ad1c1558f00fb61e0b049705e23a200a87e0e1
+from recorded V2 rehearsal, no live recheck. General fallback source
+76084602d23a82ce723eea90d35c234dc8cb1b21 [rollback evidence](https://github.com/blessingmedia/ShopSure/blob/76084602d23a82ce723eea90d35c234dc8cb1b21/docs/recovery.md).
+See [recovery](recovery.md), [staff checkpoint](staff-live-data-checkpoint.md),
+and immutable prior continuation for production deployment IDs, exact source,
+schema and rollback tests. Do not infer current runtime from branch names.
+DR-195/202 remain open. No destructive cleanup approval requested until
+write-capable reconciliation and exact safe inventory. No main advance,
+production migration, payment activation, provider substitution or real-user
+release. Paynow paused; Google gated; Apple deferred.
 
-## DR-204 production release, 24 November 2026
+### 15 December — canonical checkout recovered and QA callback build
 
-- **API release** Easypanel runs `ef900b37d5c2ecbef699536010a8c9aedf6ad91c` from `ops/staff-live-data-20261123`, with OCI manifest list `sha256:b35111f4c92a2856d116a492ddc59e4bcf8bd56bab5364bf6fdc0026c55c7c7d`. Easypanel failed to sync the separate guard branch before building it. The deployed commit applies the guard to the existing source branch. The API tree and dependencies matched the [verified candidate](https://github.com/blessingmedia/ShopSure/actions/runs/45252047421), and the running container's two changed API files matched the candidate checksums. The release used the existing Dockerfile and runtime settings. Operations and Control Pages are still recorded as `03b728a8` and `71a4927c`.
-- **Production checks** Liveness, readiness, catalogue, Control superadmin identity and audit returned HTTP 200. Checkout and reconciliation from the same authenticated Control session, anonymous checkout and an unsigned synthetic callback all returned HTTP 503 `sandbox_unavailable`. The running guard exits before provider processing. Isolated PostgreSQL 18.7 tests with a provider spy confirmed zero calls. DbGate independently showed zero commerce orders and zero provider-linked orders before and after the probes. The PostgreSQL 18.7 ledger had migrations 001–007, all matching the candidate checksums. DR-204 remains In Progress for authenticated customer-session and Bag verification.
-- **Rollback** The previous runtime had the API bytes of `a7e6c4b` on source `e87d41006b7789a8e9d696524898c8f00758a3f3`, with build manifest list `sha256:96387dcc945fb45052536cf210440fc8ddebe0909520f85f921bcedec6e21b4d`. Revert `ef900b3` on the existing Easypanel Git branch and redeploy to recover that API source. Keep the provider disabled and preserve the database and Pages deployments.
-- **Search** Source `5bcc2139ab6b97d6a8d77e040bc342592c16f2ae` on `ops/dr-191-production-search` ports only the search and catalogue read protection and tests onto the new production API. Four focused tests and the isolated PostgreSQL 18.7 commerce test passed. Production admission limits are pending. [Resource measurements](search-hardening.md) are point-in-time observations. The order detail scope on `69e078d` passed [full CI](https://github.com/blessingmedia/ShopSure/actions/runs/45291211087) and awaits a separate release.
-- **Next** Unlock the USB-connected Samsung and use the authorized customer accounts to verify the DR-204 customer-session and Bag path and independently read the owned test cart row through add, change, restart and removal for DR-201. The production cart concurrency guard is still pending. Then continue the search release with trusted-proxy review, a representative isolated soak, and a bounded production smoke. This pass applied no schema changes.
+Fetched the canonical integration into the existing authorized
+`.local-demo/dec14` checkout using Git's OpenSSL TLS backend after the
+Schannel credential error. Preserved `qa/pilot-dec14` at f849796 and the
+dirty historical primary worktree. The current clean local branch
+`local/canonical-pilot-20261215` fast-forwarded to
+`c893127506b894130f266f69e9110d7dbfe48d19`. ShopSure-ui is still blocked
+by Git ownership checks under the sandbox identity. No folder retirement.
 
-### Follow-up on the connected Samsung
+DR-214 independent review approved `9340f67b`. The integrated formatting
+follow-up `c893127` sets pilotci versionCode 2 and `shopsure-pilotci`
+in the Expo build and client. API trust for the new origin is exact,
+opt-in and rejected under protected Investor/internal modes. Legacy APK
+smoke replay remains supported. Build checks enforce the prior pilotci
+certificate and reject the old shared scheme in the new pilotci manifest.
+CI 49549923217 and restricted PostgreSQL run 49549923245 passed.
+The installed v1 pilotci and Investor V2 APK hashes still match the durable
+records. The old scheme resolves to three packages on Samsung, and the new
+scheme has zero handlers before the update.
 
-- The phone became available during the release. The installed standalone `8caf4a4` app used the production customer session on API `ef900b3`. Add and increase on the published Demo cotton tee size M confirmed at quantities one and two. Independent DbGate SQL identified the same customer owner and size M at each step. Force-stop and relaunch restored the session and quantity two. Removing the line returned the app to an empty Bag and DbGate confirmed that the fixture row was gone. The production cart scope check and cleanup passed.
-- The populated Bag and the `shopsure://checkout` deep link both kept checkout unavailable. Android Back returned to the populated Bag. The production direct API checks were authenticated as Control superadmin where applicable. The direct customer-session API probe still remains open for DR-204. For DR-201, the remaining gates are the separate cart concurrency rollout and a physical two-account walkthrough using authorized identities. Both existing Linear issues received the device evidence and remain In Progress.
-- **Cart concurrency candidate** `ops/dr-201-production-cart-guard` at `3871f380fbce726fdca01a450ce4a1f7fae41522` backports the confirmed-quantity precondition to live API source `ef900b3`. It checks the precondition under the existing PostgreSQL cart lock. The isolated PostgreSQL 18.7 suite verified two authenticated sessions for the same customer racing on one cart, one HTTP 200 and one HTTP 409, a separate customer seeing an empty cart, and independent SQL ownership and cleanup. Legacy clients may omit the header. This candidate is unreleased.
-- **Resume** Coordinate a second authorized customer and a second session for the first production concurrency and account separation check, then release and verify the narrow cart candidate. Continue the separate search candidate after the proxy and isolated soak review. Keep the existing Pages releases and migration-008 gate.
+ARM64 workflow 49549923257 failed resolving the published Foojay plugin
+before compilation. Retried once. Physical v2 APK and intent acceptance
+are pending. The Google Cloud profile active in this browser is HHG Institute,
+which lacks project access. Resume with the authorized Dr BenIT profile,
+approved isolated HTTPS origin, explicit customer-owned linking and a secure
+verified app return. The current QA build targets loopback. Google remains gated.
 
-## Database role and no-money checkout candidates, 24 November 2026
+DR-194 sign-in forms reached on both exact Investor V2 addresses. Both remained
+signed out. Seven local staff route and Google session regression checks passed
+at b1a30e5. Linear browser sign-in is required. No release disposition change.
 
-- DR-210 recovered the local runtime-role commit and pushed cart RLS at `b22e2a713dd2ff35f0b4c01ed766afde2d2fef87`. The [isolated PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/45403567239) and [full CI](https://github.com/blessingmedia/ShopSure/actions/runs/45403567012) passed. Runtime cannot assume table ownership or bypass RLS by role. Cart ownership defaults to deny without transaction-local context; Hono authenticates the actor. The shared runtime credential itself can set the custom context and remains trusted. Production runtime role and RLS inventory, other sensitive tables and the full pilot audit remain open.
-- DR-209 pushed Android recipient, contact, fulfilment, review, no-money confirmation and owned order history at `7c66294f44dedf01c1cf6f05d14357d889be49d2`. [PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/45405521219), native typecheck/lint and 16 focused tests passed. Pilot routes require test mode, explicit enablement and disabled Paynow. The SQL candidate is outside automated migrations. Physical Android acceptance, approved delivery policy and scoped staff fulfilment remain open.
-- No production release was made. DR-195 records the 18 December backup target against the 15 December pilot. Keep new sensitive workflows gated until independent recovery, exact rehearsal and owner approval. Original main worktree payment-recovery edits and the separate DR-209 account-isolation test edit were preserved.
+ARM64 retry succeeded on [run 49549923257](https://github.com/blessingmedia/ShopSure/actions/runs/49549923257).
+[Artifact 16883768662](https://github.com/blessingmedia/ShopSure/actions/runs/49549923257/artifacts/16883768662)
+was built from `c893127506b894130f266f69e9110d7dbfe48d19`. Verified package
+`com.shopsure.pilotci`, 1.0.0 (2), ARM64, loopback `http://127.0.0.1:38417`,
+SHA-256 `915183357e78c1c08578d9c52898be5e45edacfa91b35c7057a2d481dc660ccd`
+and pinned QA signer `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+Installed on SM-S928N with adb install -r. Installed bytes matched.
+Android resolved `shopsure-pilotci://` solely to pilotci and removed pilotci
+from `shopsure://` resolution. Investor V2 installed hash stayed
+`9f4b5a7a2d5d25252481ae7472346f4aaa2a68f8b1fb59c53c9fb6d020717834`.
+The workflow emulator smoke was skipped for this ARM64 artifact. This verifies
+installed callback routing for the test package. Genuine consent, customer-owned
+linking, verified return security and signed HTTPS acceptance still require a
+separate qualification. No provider grant was attempted. Paynow paused.
 
-## Retailer pilot, customer profile and order cancellation, 24 November 2026
+### 15 December — Samsung single-app setup
 
-- DR-207 and DR-208 now have isolated Android application and approved Studio flows, an Operations/Control review queue, and public product galleries. Source `e5531eaec2c61f036b70476239c46b0b338ac02b` passed [PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/45410670848) and [full CI](https://github.com/blessingmedia/ShopSure/actions/runs/45410670576). Review uses one synthetic verification image and removes it from the application on final decision. Publication requires two distinct validated photos in PostgreSQL. Native product creation uses size variants. Approved document types and retention, colour variants, staff catalogue acceptance and real-device acceptance remain open.
-- DR-205 profile editing uses Better Auth with the existing identity schema and checks persisted state after an ambiguous save. DR-209 source `928db5b52e3c9ab628d4008aaaabd1c456f98c9d` adds owner-only cancellation, one stock release and an immutable history snapshot. Native typecheck, lint, ReUI checks and 20 focused tests passed. [PostgreSQL run](https://github.com/blessingmedia/ShopSure/actions/runs/45411785906) and [full CI](https://github.com/blessingmedia/ShopSure/actions/runs/45411785992) track that exact source.
-- For disposable PostgreSQL 18.7, apply the existing migrations through 007, then `apps/api/tools/runtime-role.sql`, `pilot-checkout.sql`, `pilot-retailer.sql` and `pilot-catalogue.sql` from the same tools directory. Checkout uses `NODE_ENV=test`, `PILOT_CHECKOUT_ENABLED=true` and `PAYNOW_MODE=disabled`. Retailer features require test mode plus `PILOT_RETAILER_ENABLED=true`, with `PILOT_CATALOGUE_ENABLED=true` for Studio catalogue. Use synthetic data and the restricted runtime login.
-- Samsung became visible over ADB. Automatic execution review rejected the host database bootstrap and localhost Expo launch before either started. Authorized Easypanel and DbGate sessions were unavailable. The next isolated slice is scoped staff, courier and collection fulfilment for no-money orders. Production launch remains gated on the live role/policy inventory, independent backup and isolated PostgreSQL 18.7 restore, exact rehearsal, explicit approval and the integrated security audit. The 18 December backup target is later than the 15 December pilot.
+Per owner direction, kept the currently verified engineering app
+`com.shopsure.pilotci` 1.0.0 (2) on SM-S928N. Archived and verified the
+three removed APKs locally before uninstalling them for Android user 0 with
+data retention. Removed `com.shopsure.investorv2`, `com.shopsure.demo`
+and `com.shopsure.uipreview`. ADB confirmed only pilotci is installed and
+only it resolves `shopsure-pilotci://`. The archived Investor V2 APK retains
+the previous verified hash. This operation did not change any APK source,
+deployed host or signing material.
 
-## Integrated no-money pickup candidate
+Pilotci exists for engineering acceptance on loopback and uses the QA signer.
+Before sending a production-track build to testers, settle the stable
+distribution application ID and signing identity and attach the approved
+HTTPS test backend. Use the same application ID and signing lineage with
+increasing version codes for Android updates. Prefer the Google Play testing
+track for full-build auto-updates and qualify any over-the-air JS/asset
+channel independently for compatible native runtime versions.
+No distribution or auto-update channel activated in this session.
 
-- Application source `9b3c4521c7b20b0470a49658877bce30b167376c` passed [PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/45459545190) with the restricted login. One synthetic retailer application, two validated photographs, a size/colour option, a buyer checkout and staff/courier/centre handoffs reached release. The buyer saw the released order. The rehearsal also verified cancellation before packing, one audit event under concurrent release, unchanged snapshots, cross-role denial, reviewer access, and suspension with listing withdrawal.
-- Operations and Control use the existing workspace surfaces. Native Courier and Collect open only for the appropriate authenticated role. Existing Chromium fixtures and native tests cover the interfaces. [Integrated CI](https://github.com/blessingmedia/ShopSure/actions/runs/45459544863) covers the application source. The [Android emulator run](https://github.com/blessingmedia/ShopSure/actions/runs/45459899500) builds a separate x86_64 test package and checks role switching and restart against a disposable PostgreSQL 18.7 backend. The Samsung journey and a complete commercial journey on an installed build remain open.
-- Disposable rehearsal order is current migrations through 007, then `runtime-role.sql`, `pilot-checkout.sql`, `pilot-fulfilment.sql`, `pilot-retailer.sql`, and `pilot-catalogue.sql` under `apps/api/tools`. Apply with the fixture administrator and run the API as the restricted login. Pickup is the implemented fulfilment path. The delivery quote path still uses isolated fixture rates and has no last-mile handoff.
-- Before any production change, record the live application revision, database version, migration ledger, role grants and RLS inventory. Restore an independent backup to isolated PostgreSQL 18.7, compare the ledger, rehearse the exact candidate and retain the checked previous application image. A production schema or grant change requires explicit approval. For a pilot failure, stop traffic to the candidate, preserve orders and audit evidence, and return traffic to the approved prior application. Restore data only through the separately approved recovery procedure. DR-195 records the 18 December backup target after the 15 December pilot.
-
-- DR-188 centre maintenance and the canonical audit ID fix passed at `df88cd94a02e2c2cd19710d2116853375a523cb6`. Operations can create, rename, close and reopen a centre. Active retailer or operator assignments and open orders block closure. Closed centres remain in history and are excluded from assignment pickers. [Database rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/45463386644) · [Full CI](https://github.com/blessingmedia/ShopSure/actions/runs/45463386566)
-- The focused DR-210 checks covered customer cart/order scope, staff and courier pickup scope, transaction context cleanup, replay, stock transitions, private-document routes and product visibility after suspension. Better Auth and legacy commerce tables retain their existing shared runtime grants. Carry their live grant inventory and the full source audit into pilot sign-off. The Android retry at `6df00432a4f3b4e5bc7b2edfe82c4c29a602b0f3` frees runner disk and limits the test APK network rule to loopback. [Android run](https://github.com/blessingmedia/ShopSure/actions/runs/45483465677)
+DR-194 hosted acceptance update in Dr BenIT Chrome. Operations V2 session
+was authenticated and survived refresh. Direct `/operations` returned the
+authenticated **Page not found** panel. Root loaded Marketplace activity
+and Review orders. The link opened `/orders`, which still showed Orders
+and the signed-in session after reload. The owner's Control V2 screenshot
+shows Platform overview at the root while their session was authenticated.
+The accessible Control tab showed sign-in at both root and `/control`,
+so its authenticated bookmark could not be independently accepted.
+All three canonical staff workspace path tests passed locally. The
+existing source handles both legacy native bookmarks. Qualify that revision
+on the hosted pair before closing DR-194. Google Auth Platform in the
+authorized profile showed ShopSure with Testing and External audience.
+No OAuth or deployment settings changed.

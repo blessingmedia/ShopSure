@@ -4,6 +4,7 @@ export async function readSystemHealth({
   revision,
   requests,
   search,
+  exchangeRates,
 }) {
   const started = performance.now();
   const database = await pool
@@ -44,5 +45,6 @@ export async function readSystemHealth({
     requests: { ...requests },
     processMemoryRss: process.memoryUsage.rss(),
     search,
+    ...(exchangeRates && { exchangeRates: await exchangeRates() }),
   };
 }

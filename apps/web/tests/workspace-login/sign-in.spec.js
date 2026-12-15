@@ -75,7 +75,8 @@ async function mockApi(page, state) {
     (url) => url.pathname.startsWith("/api/"),
     async (route) => {
       const request = route.request();
-      const path = new URL(request.url()).pathname;
+      const url = new URL(request.url());
+      const path = url.pathname;
       const headers = {
         "access-control-allow-origin": request.headers().origin,
         "access-control-allow-credentials": "true",
@@ -95,8 +96,12 @@ async function mockApi(page, state) {
         return account
           ? reply(200, {
               role: account,
+              ...(state.exchange && { exchange_rates: true }),
               ...(state.pilotRetailer && { pilot_retailer: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
+              ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
+              ...(state.pilotListings && { pilot_catalogue: true }),
+              ...(state.staffInvitations && { staff_invitations: true }),
             })
           : reply(401, { error: "unauthenticated" });
       }
@@ -147,7 +152,51 @@ async function mockApi(page, state) {
         state.revocations = (state.revocations ?? 0) + 1;
         return reply(200, { ok: true });
       }
+      if (path.startsWith("/api/admin/exchange-rates") && state.exchange) {
+        const exchange = state.exchange;
+        if (request.method() === "GET")
+          return state.exchangeUnavailable
+            ? reply(503, {})
+            : reply(200, exchange);
+        const input = request.postDataJSON();
+        if (path.endsWith("/refresh")) return reply(200, exchange);
+        if (input.expectedRevision !== exchange.settings.revision)
+          return reply(409, { code: "exchange_revision_changed" });
+        const effectiveRate =
+          input.mode === "manual"
+            ? input.manualRate + ".00000000"
+            : "40.00090378";
+        if (path.endsWith("/preview"))
+          return reply(200, {
+            effectiveRate,
+            exampleZwgMinor: Math.round(Number(effectiveRate) * 100),
+          });
+        state.exchangeWrites = (state.exchangeWrites ?? 0) + 1;
+        exchange.settings.mode = input.mode;
+        exchange.settings.revision = String(
+          Number(exchange.settings.revision) + 1,
+        );
+        exchange.settings.manual_rate = input.manualRate;
+        exchange.settings.override_reason = input.overrideReason;
+        exchange.rate.effectiveRate = effectiveRate;
+        if (state.loseExchangeResponse)
+          return route.abort("internetdisconnected");
+        return reply(200, exchange);
+      }
       if (path === "/api/orders") return reply(200, state.orders ?? []);
+      if (path === "/api/admin/pilot-products" && state.pilotListings)
+        return reply(200, state.pilotListings);
+      if (
+        path === "/api/admin/pilot-products/fixture-listing/moderation" &&
+        state.pilotListings
+      ) {
+        const { blocked, expected_active } = request.postDataJSON();
+        const row = state.pilotListings[0];
+        if (row.active !== expected_active)
+          return reply(409, { code: "pilot_product_changed" });
+        Object.assign(row, { blocked, active: false });
+        return reply(200, row);
+      }
       if (path === "/api/pilot/centres" && state.centres) {
         if (request.method() === "GET")
           return reply(200, { centres: state.centres });
@@ -166,11 +215,16 @@ async function mockApi(page, state) {
         Object.assign(centre, { name, active });
         return reply(200, centre);
       }
-      if (path === "/api/pilot/fulfilment" && state.pilotFulfilment)
+      if (path === "/api/pilot/fulfilment" && state.pilotFulfilment) {
+        const query = Object.fromEntries(url.searchParams);
+        state.fulfilmentQueries?.push(query);
         return reply(200, {
-          orders: [state.pilotOrder],
           couriers: [{ id: "fixture-courier", name: "Fixture courier" }],
+          ...(query.paged === "1"
+            ? state.pilotOrderSearch(query)
+            : { orders: [state.pilotOrder] }),
         });
+      }
       if (
         path === "/api/pilot/fulfilment/fixture-order" &&
         state.pilotFulfilment
@@ -187,15 +241,19 @@ async function mockApi(page, state) {
         }[body.action];
         return reply(200, state.pilotOrder);
       }
-      if (path === "/api/admin/audit") return reply(200, state.events ?? []);
       if (path === "/api/admin/retailer-applications") {
-        const filter = new URL(request.url()).searchParams.get("status");
-        return reply(
-          200,
+        const filter = url.searchParams.get("status");
+        const rows =
           (filter
             ? state.accessRows?.filter(({ status }) => status === filter)
-            : state.applications) ?? [],
-        );
+            : state.applications) ?? [];
+        if (url.searchParams.get("paged") !== "1") return reply(200, rows);
+        const start =
+          url.searchParams.get("after") === "fixture-page-two" ? 10 : 0;
+        return reply(200, {
+          items: rows.slice(start, start + 10),
+          next_cursor: rows.length > start + 10 ? "fixture-page-two" : null,
+        });
       }
       if (path === "/api/admin/retailer-applications/fixture-access/access") {
         const body = request.postDataJSON();
@@ -234,6 +292,22 @@ async function mockApi(page, state) {
         state.decision = request.postDataJSON();
         state.applications = [];
         return reply(200, { status: state.decision.status });
+      }
+      if (path === "/api/admin/audit") {
+        const filters = Object.fromEntries(url.searchParams);
+        (state.auditReads ??= []).push(filters);
+        return reply(
+          200,
+          (state.events ?? [])
+            .filter(
+              (event) =>
+                (!filters.action || event.action === filters.action) &&
+                (!filters.subject || event.subject_id === filters.subject) &&
+                (!filters.actor || event.actor_id === filters.actor) &&
+                (!filters.before || BigInt(event.id) < BigInt(filters.before)),
+            )
+            .slice(0, Number(filters.limit ?? 100)),
+        );
       }
       if (path === "/api/admin/retailers")
         return reply(200, [
@@ -452,6 +526,7 @@ async function mockApi(page, state) {
                   scopeName: "First centre",
                   scopeId: "first",
                   version: "1",
+                  ...state.staffAssignment,
                 },
               ],
           centres: [
@@ -464,6 +539,8 @@ async function mockApi(page, state) {
         const input = request.postDataJSON();
         state.staffChange = input;
         if (input.role === "revoke") {
+          if (state.staffRevokeError)
+            return reply(409, { code: state.staffRevokeError });
           state.staffRevoked = true;
           return reply(200, { id: "fixture-staff", revoked: true });
         }
@@ -473,6 +550,30 @@ async function mockApi(page, state) {
           scopeId: input.scopeId,
           version: "2",
         });
+      }
+      if (
+        path === "/api/admin/staff-invitations" &&
+        request.method() === "POST" &&
+        state.issuedInvitation
+      ) {
+        state.invitationIssues.push(request.postDataJSON());
+        return reply(201, state.issuedInvitation);
+      }
+      if (
+        path === "/api/staff/invitations" &&
+        request.method() === "GET" &&
+        state.invitationRedemptions
+      )
+        return state.invitationsUnavailable
+          ? reply(404, { code: "not_found" })
+          : reply(200, { enabled: true });
+      if (
+        path === "/api/staff/invitations/redeem" &&
+        request.method() === "POST" &&
+        state.invitationRedemptions
+      ) {
+        state.invitationRedemptions.push(request.postDataJSON());
+        return reply(200, { ok: true });
       }
       if (path === "/api/admin/access-summary")
         return reply(200, [{ id: "superadmin", assignments: 3 }]);
@@ -549,6 +650,110 @@ test("restores a slow authenticated deep link and navigates without mounting sig
       document: window.workspaceDocument,
     })),
   ).toEqual({ login: false, document: "original" });
+});
+
+test("Control previews exchange policy and reconciles a lost save response", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "control");
+  const state = {
+    account: "superadmin",
+    exchangeUnavailable: true,
+    profile: {
+      name: "Control Staff",
+      email: "control@example.test",
+      session: {
+        startedAt: "2026-11-19T08:00:00Z",
+        expiresAt: "2026-11-26T08:00:00Z",
+      },
+    },
+    exchange: {
+      settings: {
+        revision: "1",
+        mode: "automatic",
+        premium_percent: "51.63",
+        freshness_days: 1,
+        anomaly_percent: "20.00",
+        rbz_mid: "26.3806",
+        publication_date: "2026-11-27",
+        sync_status: "ok",
+        last_success_at: "2026-11-27T12:00:00Z",
+      },
+      rate: { effectiveRate: "40.00090378", availability: "available" },
+      history: [
+        {
+          id: "fixture",
+          effective_rate: "40.00090378",
+          mode: "automatic",
+          effective_at: "2026-11-27T12:00:00Z",
+          publication_date: "2026-11-27",
+        },
+      ],
+    },
+  };
+  await mockApi(page, state);
+  await page.goto("/settings");
+  const rates = page.getByRole("region", {
+    name: "Exchange rates",
+    exact: true,
+  });
+  await expect(rates.getByRole("alert")).toBeVisible();
+  state.exchangeUnavailable = false;
+  await rates.getByRole("button", { name: "Retry" }).click();
+  await expect(rates.getByText("USD 1.00 = ZiG 40.00")).toBeVisible();
+  const auto = rates.getByRole("switch", {
+    name: "Set exchange rate automatically",
+  });
+  await expect(auto).toBeChecked();
+  await auto.click();
+  await rates.getByLabel("Manual ZiG per USD").fill("42");
+  await rates.getByLabel("Override reason").fill("Isolated commercial review");
+  await rates.getByRole("button", { name: "Save changes" }).click();
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation.getByText(/USD 1.00 = ZiG 42.00/)).toBeVisible();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  expect(state.exchangeWrites).toBeUndefined();
+  await rates.getByRole("button", { name: "Save changes" }).click();
+  state.loseExchangeResponse = true;
+  await confirmation.getByRole("button", { name: "Confirm changes" }).click();
+  await expect(rates.getByRole("alert")).toContainText("outcome is unknown");
+  await expect(
+    rates.getByRole("button", { name: "Save changes" }),
+  ).toBeDisabled();
+  await rates.getByRole("button", { name: "Reload current values" }).click();
+  await expect(rates.getByText("USD 1.00 = ZiG 42.00")).toBeVisible();
+  await expect(auto).not.toBeChecked();
+  expect(state.exchangeWrites).toBe(1);
+  state.loseExchangeResponse = false;
+  await auto.click();
+  await rates.getByRole("button", { name: "Save changes" }).click();
+  await expect(confirmation.getByText(/USD 1.00 = ZiG 40.00/)).toBeVisible();
+  await confirmation.getByRole("button", { name: "Confirm changes" }).click();
+  await expect(
+    rates.getByText("Exchange-rate settings updated."),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    rates.getByRole("heading", { name: "Exchange-rate history" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  const audit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(audit.violations.map(({ id }) => id)).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await rates
+      .getByRole("heading", { name: "Exchange rates", exact: true })
+      .scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: ".local-demo/control-exchange-rates-mobile.png",
+      animations: "disabled",
+    });
+  }
 });
 
 test("settings saves a profile, controls real session actions and keeps appearance after reload", async ({
@@ -787,7 +992,7 @@ test("restored dashboard navigation uses the role's live data panels", async ({
     ).toBeVisible();
   } else {
     await page.getByRole("button", { name: "Ready for pickup" }).click();
-    expect(state.fulfillment).toEqual({ action: "ready" });
+    await expect.poll(() => state.fulfillment).toEqual({ action: "ready" });
     await expect(
       nav.getByRole("link", { name: "Retailers", exact: true }),
     ).toHaveCount(0);
@@ -1158,6 +1363,29 @@ test("submits with Enter once, restores the session and logs out", async ({
   ).toBeVisible();
 });
 
+test("legacy mobile bookmark opens Overview after sign-in and refresh", async ({
+  page,
+}, info) => {
+  const variant = workspaces[info.project.name];
+  const alias = `/${info.project.name}`;
+  const overview = page.getByRole("heading", {
+    name: variant.overview,
+    level: 1,
+  });
+  await mockApi(page, { calls: [], role: variant.role });
+  await page.goto(alias);
+  await fill(page);
+  await page.getByLabel("Password", { exact: true }).press("Enter");
+  await expect(overview).toBeVisible();
+  await page.reload();
+  await expect(overview).toBeVisible();
+  const other = info.project.name === "control" ? "/operations" : "/control";
+  await page.goto(other);
+  await expect(
+    page.getByRole("heading", { name: "Page not found", level: 1 }),
+  ).toBeVisible();
+});
+
 test("focuses generic credentials errors and denies a role outside the workspace", async ({
   page,
 }) => {
@@ -1438,6 +1666,52 @@ test("staff can suspend retailer access and reinstate a suspended retailer", asy
   ]);
 });
 
+test("staff can reach a newer approved retailer and return to the previous page", async ({
+  page,
+}, info) => {
+  await mockApi(page, {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    pilotRetailer: true,
+    accessRows: Array.from({ length: 11 }, (_, index) => ({
+      id: `queue-${index}`,
+      shop_name: `Queue shop ${index}`,
+      legal_name: "Fixture applicant",
+      revision: "approved-revision",
+      status: "approved",
+    })),
+  });
+  await page.goto("/retailers");
+  const next = page.getByRole("button", {
+    name: "Next page of approved retailers",
+  });
+  const previous = page.getByRole("button", {
+    name: "Previous page of approved retailers",
+  });
+  const earliest = page.getByRole("button", {
+    name: "Queue shop 0",
+    exact: true,
+  });
+  const latest = page.getByRole("button", {
+    name: "Queue shop 10",
+    exact: true,
+  });
+  await expect(earliest).toBeVisible();
+  await expect(latest).toHaveCount(0);
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(earliest).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await latest.click();
+  await expect(
+    page.getByRole("button", { name: "Suspend access" }),
+  ).toBeVisible();
+  await previous.click();
+  await expect(earliest).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Suspend access" }),
+  ).toHaveCount(0);
+});
+
 test("staff can create and edit a centre and sees why an assigned centre stays open", async ({
   page,
 }, info) => {
@@ -1476,7 +1750,308 @@ test("staff can create and edit a centre and sees why an assigned centre stays o
   );
 });
 
+test("Control offers only revocation for a courier and explains an active assignment", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "control", "Control manages staff access");
+  const state = {
+    account: "superadmin",
+    staffInvitations: true,
+    staffAssignment: {
+      name: "Fixture courier",
+      role: "deliverer",
+      scopeName: null,
+      scopeId: null,
+      version: "42",
+    },
+    staffRevokeError: "staff_courier_in_use",
+  };
+  await mockApi(page, state);
+  await page.goto("/roles");
+  const courier = page.getByRole("button", { name: "Fixture courier" });
+  await courier.click();
+  await expect(page.getByRole("combobox", { name: "Staff role" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("combobox", { name: "Staff scope" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "Save assignment" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Revoke staff access" }).click();
+  const confirmation = page.getByRole("alertdialog");
+  await confirmation.getByRole("button", { name: "Revoke access" }).click();
+  await expect(confirmation.getByRole("alert")).toContainText(
+    "This courier has active deliveries.",
+  );
+  expect(state.staffChange).toEqual({ role: "revoke", expectedVersion: "42" });
+  expect(state.staffRevoked).toBeUndefined();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(courier).toBeVisible();
+});
+
+test("Control creates a staff invitation and displays its code for manual sharing", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "control", "Control issues invitations");
+  const email = "new-staff@example.invalid";
+  const code = "A".repeat(43);
+  const state = {
+    account: "superadmin",
+    staffInvitations: true,
+    invitationIssues: [],
+    issuedInvitation: {
+      id: "a1880000-0000-4000-8000-000000000001",
+      code,
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+  };
+  const requestUrls = [];
+  page.on("request", (request) => requestUrls.push(request.url()));
+  await mockApi(page, state);
+  await page.goto("/roles");
+  await expect(
+    page.getByText("Create staff invitation", { exact: true }),
+  ).toBeVisible();
+  const role = page.getByRole("combobox", { name: "Invitation role" });
+  await expect(role).toContainText("Choose a role");
+  await page.getByRole("textbox", { name: "Staff email" }).fill(email);
+  await role.click();
+  await page
+    .getByRole("option", { name: "Administrator", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  const codeField = page.getByRole("textbox", { name: "Invitation code" });
+  await expect(codeField).toHaveValue(code);
+  await expect(codeField).not.toBeEditable();
+  expect(state.invitationIssues).toEqual([{ email, role: "admin" }]);
+  await expect(
+    page.getByRole("link", { name: "Open the invitation page" }),
+  ).toHaveAttribute("href", /\/staff-invitation$/);
+  expect(requestUrls.some((url) => url.includes(code))).toBe(false);
+  expect(page.url()).not.toContain(code);
+  await expect(page.getByText(/invitation (?:was )?sent/i)).toHaveCount(0);
+});
+
+test("signed-out Operations accepts an invitation and returns to staff sign-in", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Operations accepts invitations",
+  );
+  const fields = {
+    email: "invited-person@example.invalid",
+    code: "A".repeat(43),
+    name: "Invited fixture operator",
+    password: "Fixture password for invitation 42!",
+  };
+  const state = { invitationRedemptions: [], calls: [] };
+  await mockApi(page, state);
+  await page.goto("/staff-invitation");
+  await page.getByLabel("Staff email", { exact: true }).fill(fields.email);
+  await page.getByLabel("Invitation code", { exact: true }).fill(fields.code);
+  await page.getByLabel("Full name", { exact: true }).fill(fields.name);
+  await page.getByLabel("New password", { exact: true }).fill(fields.password);
+  await page.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(page.getByText(/Invitation accepted/)).toBeVisible();
+  expect(state.invitationRedemptions).toEqual([fields]);
+  expect(state.calls).toEqual([]);
+  expect(page.url()).not.toContain(fields.code);
+  await page.getByRole("link", { name: "Back to Operations sign-in" }).click();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  expect(state.calls).toEqual([]);
+});
+
+test("Operations leaves invitation fields unavailable when the API returns 404", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Operations accepts invitations",
+  );
+  const state = { invitationRedemptions: [], invitationsUnavailable: true };
+  await mockApi(page, state);
+  await page.goto("/staff-invitation");
+  await expect(
+    page.getByText("Staff invitations are unavailable in this workspace."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Accept invitation" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Invitation code")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Back to Operations sign-in" }),
+  ).toBeVisible();
+  expect(state.invitationRedemptions).toEqual([]);
+});
+
+test("staff withdraws a pilot listing and restores it as draft", async ({
+  page,
+}, info) => {
+  const state = {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    pilotListings: [
+      {
+        id: "fixture-listing",
+        name: "Fixture listing",
+        retailer: "Fixture shop",
+        active: true,
+        blocked: false,
+      },
+      {
+        id: "other-listing",
+        name: "Other listing",
+        retailer: "Fixture shop",
+        active: true,
+        blocked: false,
+      },
+    ],
+  };
+  await mockApi(page, state);
+  await page.goto("/catalogue");
+  await page
+    .getByRole("button", { name: "Fixture listing", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Withdraw listing", exact: true })
+    .click();
+  await expect(
+    page.getByRole("cell", { name: "Withdrawn", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "Published", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Fixture listing", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Restore as draft", exact: true })
+    .click();
+  await expect(
+    page.getByRole("cell", { name: "Draft", exact: true }),
+  ).toBeVisible();
+});
+
 test.describe("pilot fulfilment workspace", () => {
+  test("staff applies search filters, follows order cursors and clears an empty result", async ({
+    page,
+  }, info) => {
+    const control = info.project.name === "control";
+    const firstId = "a1840000-0000-4000-8000-000000000025";
+    const lastId = "a1840000-0000-4000-8000-000000000026";
+    const packed = (id, name) => ({
+      id,
+      method: "pickup",
+      status: "pilot_packed",
+      items: [{ name, quantity: 1 }],
+    });
+    const state = {
+      account: control ? "superadmin" : "admin",
+      pilotFulfilment: true,
+      pilotOrder: {
+        id: "fixture-order",
+        method: "pickup",
+        status: "pilot_confirmed",
+        items: [{ name: "Priority fixture order", quantity: 1 }],
+      },
+      fulfilmentQueries: [],
+      pilotOrderSearch: ({ reference, status, after }) => {
+        if (reference !== "A1840000" || status !== "pilot_packed")
+          return { orders: [], next_cursor: null };
+        return after === firstId
+          ? {
+              orders: [packed(lastId, "Later search order")],
+              next_cursor: null,
+            }
+          : {
+              orders: [packed(firstId, "First search order")],
+              next_cursor: firstId,
+            };
+      },
+    };
+    await mockApi(page, state);
+    await page.goto(control ? "/orders" : "/shipments");
+    await expect(page.getByText(/Priority fixture order/)).toBeVisible();
+    expect(state.fulfilmentQueries).toEqual([{}]);
+
+    const reference = page.getByRole("textbox", { name: "Order reference" });
+    const status = page.getByRole("combobox", { name: "Order status" });
+    const apply = page.getByRole("button", { name: "Search orders" });
+    await reference.fill("A1840000");
+    await status.click();
+    await page.getByRole("option", { name: "Packed", exact: true }).click();
+    expect(state.fulfilmentQueries).toEqual([{}]);
+    await apply.click();
+    await expect(page.getByText(/First search order/)).toBeVisible();
+    await expect(page.getByText(/Priority fixture order/)).toHaveCount(0);
+    const previous = page.getByRole("button", { name: "Previous page" });
+    const next = page.getByRole("button", { name: "Next page" });
+    await expect(previous).toBeDisabled();
+    await next.click();
+    await expect(page.getByText(/Later search order/)).toBeVisible();
+    await expect(page.getByText(/First search order/)).toHaveCount(0);
+    await expect(next).toBeDisabled();
+    await previous.click();
+    await expect(page.getByText(/First search order/)).toBeVisible();
+    await reference.fill("DEADBEEF");
+    await apply.click();
+    await expect(page.getByText("No matching pilot orders")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.getByText(/Priority fixture order/)).toBeVisible();
+    await expect(reference).toHaveValue("");
+    await expect(status).toContainText("All statuses");
+
+    const query = { paged: "1", reference: "A1840000", status: "pilot_packed" };
+    expect(state.fulfilmentQueries).toEqual([
+      {},
+      query,
+      { ...query, after: firstId },
+      query,
+      { ...query, reference: "DEADBEEF" },
+      {},
+    ]);
+  });
+
+  test("requires Studio readiness before packing a connected order", async ({
+    page,
+  }, info) => {
+    const state = {
+      account: info.project.name === "control" ? "superadmin" : "admin",
+      pilotFulfilment: true,
+      pilotOrder: {
+        id: "fixture-order",
+        method: "pickup",
+        status: "pilot_confirmed",
+        retailer_ready: false,
+        items: [{ name: "Fixture tee", quantity: 1 }],
+      },
+      pilotActions: [],
+    };
+    await mockApi(page, state);
+    await page.goto("/orders");
+    const pack = page.getByRole("button", { name: "Mark packed" });
+
+    await expect(pack).toBeDisabled();
+    await expect(
+      page.getByText("Waiting for the retailer to mark the order ready."),
+    ).toBeVisible();
+    expect(state.pilotActions).toEqual([]);
+
+    state.pilotOrder.retailer_ready = true;
+    await page.reload();
+    await expect(page.getByText("Ready in Studio")).toBeVisible();
+    await expect(pack).toBeEnabled();
+
+    delete state.pilotOrder.retailer_ready;
+    await page.reload();
+    await expect(pack).toBeEnabled();
+    await expect(page.getByText("Ready in Studio")).toHaveCount(0);
+  });
+
   for (const pickup of [false, true]) {
     test(
       pickup
@@ -1506,6 +2081,9 @@ test.describe("pilot fulfilment workspace", () => {
         await expect(
           page.getByRole("heading", { name: "Pilot fulfilment" }),
         ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Search orders" }),
+        ).toHaveCount(0);
         await expect(page.getByText(/Fixture tee/)).toBeVisible();
         if (pickup) {
           await page.getByRole("button", { name: "Receive at centre" }).click();
@@ -1857,4 +2435,109 @@ test("staff can find demo orders by reference, product and stage", async ({
   }
   expect(state.demoReads).toBe(1);
   expect(state.demoAction).toBeUndefined();
+});
+
+test("Control audit browser uses exact server filters and bigint page cursors", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const subject = "00000000-0000-4000-8000-000000009999";
+  const actor = "staff-fixture-actor";
+  const state = {
+    account: control ? "superadmin" : "admin",
+    events: [
+      {
+        id: "9007199254741008",
+        action: "demo_order_packed",
+        subject_id: subject,
+        actor_id: "other-fixture-actor",
+        occurred_at: "2026-11-23T09:00:00Z",
+      },
+      ...Array.from({ length: 8 }, (_, index) => ({
+        id: String(9007199254741007n - BigInt(index)),
+        action: "demo_order_packed",
+        subject_id: subject,
+        actor_id: actor,
+        occurred_at: "2026-11-23T08:00:00Z",
+      })),
+    ],
+  };
+  await mockApi(page, state);
+  await page.addInitScript(() =>
+    localStorage.setItem("shopsure-ui-theme", "dark"),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/audit");
+  if (!control) {
+    await expect(
+      page.getByRole("heading", { name: "Page not found", level: 1 }),
+    ).toBeVisible();
+    expect(state.auditReads).toBeUndefined();
+    return;
+  }
+
+  const action = page.getByLabel("Exact audit action");
+  const apply = page.getByRole("button", { name: "Apply filters" });
+  const next = page.getByRole("button", { name: "Next page" });
+  const previous = page.getByRole("button", { name: "Previous page" });
+  const articles = page.getByRole("article");
+  await expect(articles).toHaveCount(6);
+  expect(state.auditReads).toEqual([{ limit: "7" }]);
+  await expect(
+    page.getByText("other-fixture-actor", { exact: true }).last(),
+  ).toBeVisible();
+
+  await action.fill("INVALID ACTION");
+  await apply.click();
+  expect(state.auditReads).toHaveLength(1);
+  await action.fill("demo_order_packed");
+  await page.getByLabel("Exact subject reference").fill(subject);
+  await page.getByLabel("Exact actor reference").fill(actor);
+  await action.press("Enter");
+  await expect(
+    page.getByText("other-fixture-actor", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel("From date (UTC)").fill("2026-11-24");
+  await apply.click();
+  const filters = {
+    limit: "7",
+    action: "demo_order_packed",
+    subject,
+    actor,
+    since: "2026-11-24T00:00:00Z",
+  };
+  await expect.poll(() => state.auditReads.at(-1)).toEqual(filters);
+  expect(state.auditReads.at(-1)).toEqual(filters);
+  const audit = await new AxeBuilder({ page })
+    .include('form:has(input[name="action"])')
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  expect(audit.violations).toEqual([]);
+  if (process.env.SHOPSURE_CAPTURE_DASHBOARD) {
+    await page.screenshot({
+      path: info.outputPath("audit-filters.png"),
+      animations: "disabled",
+    });
+  }
+
+  await next.click();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(articles).toHaveCount(2);
+  await expect(next).toBeDisabled();
+  expect(state.auditReads.at(-1)).toEqual({
+    ...filters,
+    before: "9007199254741002",
+  });
+  await previous.click();
+  await expect(articles).toHaveCount(6);
+  expect(state.auditReads.at(-1)).toEqual(filters);
+
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(action).toHaveValue("");
+  await expect(
+    page.getByText("other-fixture-actor", { exact: true }).last(),
+  ).toBeVisible();
+  expect(state.auditReads.at(-1)).toEqual({ limit: "7" });
+  await page.goto("/");
+  await expect.poll(() => state.auditReads.at(-1)).toEqual({});
 });

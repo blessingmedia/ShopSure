@@ -2,15 +2,17 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { AccountHero } from "./profile-ui";
+import { CatalogueGridSkeleton, ShoppingEmpty } from "./discovery-ui";
 import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { liveAuth, liveRequest } from "./live-api";
+import { liveAuth, liveRequest, signOutLiveSession } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
 import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
@@ -21,6 +23,8 @@ export type LiveProduct = {
   name: string;
   price_minor: number;
   image_key: string | null;
+  description?: string | null;
+  category?: string | null;
   photo_keys?: string[];
   variants: {
     id: string;
@@ -30,20 +34,32 @@ export type LiveProduct = {
     inStock: boolean;
   }[];
 };
+export async function readCataloguePage(path: string, signal?: AbortSignal) {
+  const rows = await liveRequest<LiveProduct[]>(path, "GET", undefined, { signal });
+  if (!Array.isArray(rows) || !rows.every((item) =>
+    typeof item?.id === "string" && item.id && typeof item.name === "string" &&
+    Number.isSafeInteger(item.price_minor) && item.price_minor >= 0 &&
+    Array.isArray(item.variants) && item.variants.every((variant) => typeof variant?.inStock === "boolean")
+  )) throw new Error("Couldn't read the product list. Try again.");
+  return rows;
+}
+
 export type LiveLine = {
   variant_id: string;
   name: string;
   size: string | null;
   colour?: string | null;
   quantity: number;
+  withdrawn?: true;
   unit_minor: number;
-  withdrawn?: boolean;
 };
+export type SavedProduct = { id: string; name: string; active: boolean; price_minor: number | null; image_key: string | null };
 export type LiveOrder = {
   id: string;
   status: string;
   currency?: "USD" | "ZWG";
   total_minor: number;
+  method?: "pickup" | "delivery";
   subtotal_minor?: number;
   shipping_minor?: number;
   items?:
@@ -106,7 +122,7 @@ function useRead<T>(
   return { value, setValue, loading, error, refresh, reading: inFlight };
 }
 
-function useLiveStore(onExpired: () => void, guest: boolean) {
+function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: boolean, deliveryPreferencesEnabled: boolean) {
   function revoke(failure: unknown) {
     if (!guest && failure instanceof ApiFailure && [401, 403].includes(failure.status))
       onExpired();
@@ -114,7 +130,7 @@ function useLiveStore(onExpired: () => void, guest: boolean) {
 
   const catalogue = useRead(
     () =>
-      liveRequest<LiveProduct[]>("/api/catalogue?limit=" + cataloguePageSize),
+      readCataloguePage("/api/catalogue?limit=" + cataloguePageSize),
     revoke,
   );
   const [moreLoading, setMoreLoading] = useState(false);
@@ -142,7 +158,7 @@ function useLiveStore(onExpired: () => void, guest: boolean) {
     setMoreLoading(true);
     setMoreError("");
     try {
-      const next = await liveRequest<LiveProduct[]>(
+      const next = await readCataloguePage(
         "/api/catalogue?limit=" +
           cataloguePageSize +
           "&after=" +
@@ -161,6 +177,65 @@ function useLiveStore(onExpired: () => void, guest: boolean) {
     }
   }
   const bag = useRead(() => liveRequest<LiveLine[]>("/api/cart"), revoke);
+  const deliveryPreferences = useRead(() => liveRequest<{ delivery_town: string | null }>("/api/account/preferences"), revoke);
+  const deliveryLock = useRef(false);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const [deliveryError, setDeliveryError] = useState("");
+  async function refreshDelivery() {
+    if (!deliveryPreferencesEnabled || deliveryLock.current) return;
+    setDeliveryError("");
+    await deliveryPreferences.refresh();
+  }
+  async function saveDeliveryTown(town: string | null) {
+    if (!deliveryPreferencesEnabled || !deliveryPreferences.value || deliveryPreferences.error || deliveryPreferences.reading.current || deliveryLock.current) return;
+    deliveryLock.current = true;
+    setDeliveryBusy(true);
+    setDeliveryError("");
+    try {
+      const result = await liveRequest<{ delivery_town: string | null }>("/api/account/preferences", "PUT", {
+        delivery_town: town, expected_town: deliveryPreferences.value.delivery_town,
+      });
+      deliveryPreferences.setValue(result);
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) revoke(failure);
+      else if (failure instanceof ApiFailure && (failure.outcomeUnknown || failure.status === 409)) {
+        if (await deliveryPreferences.refresh()) setDeliveryError("Check the refreshed delivery preference before changing it again.");
+      } else setDeliveryError((failure as Error).message);
+    } finally {
+      deliveryLock.current = false;
+      setDeliveryBusy(false);
+    }
+  }
+  const wishlist = useRead(() => liveRequest<SavedProduct[]>("/api/account/wishlist"), revoke);
+  const wishlistLock = useRef(false);
+  const [wishlistBusy, setWishlistBusy] = useState(false);
+  const [wishlistError, setWishlistError] = useState("");
+  async function refreshWishlist() {
+    if (wishlistLock.current) return;
+    setWishlistError("");
+    if (wishlistEnabled) await wishlist.refresh();
+  }
+  async function changeWishlist(id: string, saved: boolean) {
+    if (!wishlistEnabled || wishlistLock.current || wishlist.reading.current || wishlist.error || !wishlist.value) return;
+    wishlistLock.current = true;
+    setWishlistBusy(true);
+    setWishlistError("");
+    try {
+      await liveRequest("/api/account/wishlist/" + encodeURIComponent(id), "PUT", { saved });
+      await wishlist.refresh();
+    } catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 401) revoke(failure);
+      else if (failure instanceof ApiFailure && failure.outcomeUnknown) {
+        if (await wishlist.refresh()) setWishlistError("The request was interrupted. Check the refreshed wishlist before trying again.");
+      }
+      else setWishlistError(failure instanceof ApiFailure && failure.code === "wishlist_limit"
+        ? "Your wishlist can hold up to 100 products. Remove one and try again."
+        : (failure as Error).message);
+    } finally {
+      wishlistLock.current = false;
+      setWishlistBusy(false);
+    }
+  }
   const orders = useRead(() => liveRequest<LiveOrder[]>("/api/orders"), revoke);
   const checkout = useRead(async () => {
     try {
@@ -332,8 +407,12 @@ function useLiveStore(onExpired: () => void, guest: boolean) {
 
   useEffect(() => {
     void refreshCatalogue();
-    if (!guest) void refreshBag();
   }, []);
+  useEffect(() => {
+    if (!guest) void refreshBag();
+  }, [guest]);
+  useEffect(() => { if (wishlistEnabled) void refreshWishlist(); }, [wishlistEnabled]);
+  useEffect(() => { if (deliveryPreferencesEnabled) void refreshDelivery(); }, [deliveryPreferencesEnabled]);
   return {
     catalogue: { ...catalogue, refresh: refreshCatalogue },
     loadMoreCatalogue,
@@ -342,6 +421,18 @@ function useLiveStore(onExpired: () => void, guest: boolean) {
     hasMoreCatalogue:
       !endOfCatalogue && (catalogue.value?.length ?? 0) >= cataloguePageSize,
     bag,
+    wishlistEnabled,
+    deliveryPreferencesEnabled,
+    deliveryPreferences,
+    deliveryBusy,
+    deliveryError,
+    refreshDelivery,
+    saveDeliveryTown,
+    wishlist,
+    wishlistBusy,
+    wishlistError,
+    refreshWishlist,
+    changeWishlist,
     orders,
     checkout,
     sendPilotCheckout,
@@ -365,7 +456,10 @@ const LiveStore = createContext<
       pilotCheckout: boolean;
       pilotFulfilment: boolean;
       pilotRetailer: boolean;
+      studioDetails: boolean;
+      studioFulfilment: boolean;
       profileEdit: boolean;
+      notificationsEnabled: boolean;
     })
   | null
 >(null);
@@ -380,7 +474,12 @@ function CustomerStore({
   pilotCheckout,
   pilotFulfilment,
   pilotRetailer,
+  studioDetails,
+  studioFulfilment,
+  wishlistEnabled,
+  deliveryPreferencesEnabled,
   profileEdit,
+  notificationsEnabled,
 }: {
   children: React.ReactNode;
   guest: boolean;
@@ -390,9 +489,19 @@ function CustomerStore({
   pilotCheckout: boolean;
   pilotFulfilment: boolean;
   pilotRetailer: boolean;
+  studioDetails: boolean;
+  studioFulfilment: boolean;
+  wishlistEnabled: boolean;
+  deliveryPreferencesEnabled: boolean;
   profileEdit: boolean;
+  notificationsEnabled: boolean;
 }) {
-  const state = useLiveStore(onExpired, guest);
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const state = useLiveStore(() => { if (active.current) onExpired(); }, guest, wishlistEnabled, deliveryPreferencesEnabled);
   return (
     <LiveStore.Provider
       value={{
@@ -403,7 +512,10 @@ function CustomerStore({
         pilotCheckout,
         pilotFulfilment,
         pilotRetailer,
+        studioDetails,
+        studioFulfilment,
         profileEdit,
+        notificationsEnabled,
       }}
     >
       {children}
@@ -432,17 +544,29 @@ export function LiveCustomerGate({
   >("loading");
   const [email, setEmail] = useState("");
   const [signInReason, setSignInReason] = useState<string | null>(null);
+  const [storeEpoch, setStoreEpoch] = useState(0);
+  const [registrationAvailable, setRegistrationAvailable] = useState(false);
+  const [checkingRegistration, setCheckingRegistration] = useState(false);
+  const [registrationCheckFailed, setRegistrationCheckFailed] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [name, setName] = useState("");
+  const [enrollmentCode, setEnrollmentCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [pilotCheckout, setPilotCheckout] = useState(false);
   const [pilotFulfilment, setPilotFulfilment] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
+  const [studioDetails, setStudioDetails] = useState(false);
+  const [studioFulfilment, setStudioFulfilment] = useState(false);
+  const [wishlistEnabled, setWishlistEnabled] = useState(false);
+  const [deliveryPreferencesEnabled, setDeliveryPreferencesEnabled] = useState(false);
   const [profileEdit, setProfileEdit] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
-  async function restore() {
+  async function restore(interactive = false) {
     setError("");
     try {
       const {
@@ -450,18 +574,33 @@ export function LiveCustomerGate({
         pilot_checkout,
         pilot_fulfilment,
         pilot_retailer,
+        pilot_catalogue_details,
+        pilot_studio_fulfilment,
+        wishlist,
+        delivery_preferences,
         profile_edit,
+        notifications,
       } = await liveRequest<{
         role: string;
         pilot_checkout?: boolean;
         pilot_fulfilment?: boolean;
         pilot_retailer?: boolean;
+        pilot_catalogue_details?: boolean;
+        pilot_studio_fulfilment?: boolean;
+        wishlist?: boolean;
+        delivery_preferences?: boolean;
         profile_edit?: boolean;
+        notifications?: boolean;
       }>("/api/me");
       setPilotCheckout(pilot_checkout === true);
       setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
+      setStudioDetails(pilot_catalogue_details === true);
+      setStudioFulfilment(pilot_studio_fulfilment === true);
+      setWishlistEnabled(wishlist === true);
+      setDeliveryPreferencesEnabled(delivery_preferences === true);
       setProfileEdit(profile_edit === true);
+      setNotificationsEnabled(notifications === true);
       if (role === "customer") { setSignInReason(null); setPhase("customer"); }
       else if (
         pilot_fulfilment === true &&
@@ -471,13 +610,14 @@ export function LiveCustomerGate({
         setPhase(role);
       else setPhase("denied");
     } catch (failure) {
+      if (interactive) throw failure;
       if (failure instanceof ApiFailure && failure.status === 401)
         setPhase("signed-out");
       else if (failure instanceof ApiFailure && failure.status === 403)
         setPhase("denied");
       else {
         setPhase("offline");
-        setError((failure as Error).message);
+        setError("Check your Wi-Fi or mobile data, then try again.");
       }
     }
   }
@@ -485,26 +625,76 @@ export function LiveCustomerGate({
     void restore();
   }, []);
 
+  async function checkRegistration() {
+    setRegistrationAvailable(false);
+    setRegistrationCheckFailed(false);
+    setCheckingRegistration(true);
+    try {
+      const capability = await liveRequest<{ enabled: boolean }>("/api/auth/registration");
+      setRegistrationAvailable(capability?.enabled === true);
+    } catch (failure) {
+      setRegistrationCheckFailed(!(failure instanceof ApiFailure && failure.status === 404));
+    } finally {
+      setCheckingRegistration(false);
+    }
+  }
+
+  function setRegistrationMode(value: boolean) {
+    setRegistering(value);
+    setError("");
+    setName("");
+    setEnrollmentCode("");
+    setPassword("");
+    setShowPassword(false);
+  }
+
   async function signIn() {
     if (lock.current || !liveAuth || !email.trim() || !password) return;
     lock.current = true;
     setBusy(true);
     setError("");
     try {
+      let uncertain = false;
+      if (registering) {
+        try {
+          const result = await liveRequest<{ ok: boolean }>(
+            "/api/auth/sign-up/email",
+            "POST",
+            { name: name.trim(), email: email.trim(), password, code: enrollmentCode.trim() },
+          );
+          uncertain = result?.ok !== true;
+        } catch (failure) {
+          if (!(failure instanceof ApiFailure) || !failure.outcomeUnknown) throw failure;
+          uncertain = true;
+        }
+      }
       const result = await liveAuth.signIn.email({
         email: email.trim(),
         password,
+        fetchOptions: { timeout: 12000 },
       });
-      if (result.error)
-        throw new Error(
-          "Sign-in could not be confirmed. Check your details and connection.",
-        );
-      setPassword("");
-      await restore();
-    } catch {
-      setError(
-        "Sign-in could not be confirmed. Check your details and connection.",
-      );
+      if (result.error) {
+        setError(registering
+          ? uncertain
+            ? "Account creation could not be confirmed. Retry or sign in with the same details."
+            : "Sign-in could not be confirmed. Check your password or try signing in again."
+          : "Sign-in could not be confirmed. Check your details and connection.");
+        return;
+      }
+      await restore(true);
+      setRegistrationMode(false);
+    } catch (failure) {
+      const code = failure instanceof ApiFailure ? failure.code : undefined;
+      if (registering && code === "registration_denied")
+        setError("Check the enrollment code issued for this email address.");
+      else if (registering && code === "invalid_input")
+        setError("Check your name, email, enrollment code and password length.");
+      else if (registering && code === "registration_limited")
+        setError("Too many registration attempts. Wait a minute before retrying.");
+      else if (registering)
+        setError("Account creation could not be confirmed. Retry or sign in with the same details.");
+      else
+        setError("Sign-in could not be confirmed. Check your details and connection.");
     } finally {
       lock.current = false;
       setBusy(false);
@@ -517,10 +707,10 @@ export function LiveCustomerGate({
     setPassword("");
     setPhase("loading");
     try {
-      const result = await liveAuth.signOut();
-      if (result.error) throw new Error();
+      await signOutLiveSession();
       setError("");
       setSignInReason(null);
+      setStoreEpoch((epoch) => epoch + 1);
       setPhase("signed-out");
     } catch {
       setPhase("offline");
@@ -535,45 +725,66 @@ export function LiveCustomerGate({
     const closeSignIn = () => {
       if (busy) return;
       setSignInReason(null);
-      setPassword("");
-      setError("");
-      setShowPassword(false);
+      setRegistrationMode(false);
     };
+    const title = registering ? "Create account" : "Sign in";
+    const canSubmit = Boolean(email.trim() && password &&
+      (!registering || (name.trim() && enrollmentCode.trim() && password.length >= 12)));
     return (
       <>
         <CustomerStore
-          key={phase}
+          key={storeEpoch}
           guest={guest}
           openSignIn={(reason = "Sign in to save your style and follow your orders.") => {
             setError("");
             setSignInReason(reason);
+            void checkRegistration();
           }}
-          onExpired={() => { setSignInReason(null); setPhase("signed-out"); }}
+          onExpired={() => {
+            setSignInReason(null);
+            setStoreEpoch((epoch) => epoch + 1);
+            setPhase("signed-out");
+          }}
           signOut={signOut}
           pilotCheckout={!guest && pilotCheckout}
           pilotFulfilment={!guest && pilotFulfilment}
           pilotRetailer={!guest && pilotRetailer}
+          studioDetails={!guest && studioDetails}
+          studioFulfilment={!guest && studioFulfilment}
+          wishlistEnabled={!guest && wishlistEnabled}
+          deliveryPreferencesEnabled={!guest && deliveryPreferencesEnabled}
           profileEdit={!guest && profileEdit}
+          notificationsEnabled={!guest && notificationsEnabled}
         >
           {children}
         </CustomerStore>
         {guest && (
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
-            <Screen title="Sign in" back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
+            <Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
               <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
                 <View style={{ gap: 4 }}>
-                  <Heading>Welcome back.</Heading>
-                  <Label>{signInReason}</Label>
+                  <Heading>{registering ? "Create your ShopSure account" : "Welcome back."}</Heading>
+                  <Label>{registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
                 </View>
-                <AuthSocialOptions />
+                {registering ? <Field label="Name" value={name} onChangeText={setName}
+                  autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions />}
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
+                {registering && <Field label="Enrollment code" value={enrollmentCode}
+                  onChangeText={setEnrollmentCode} autoCapitalize="none" autoCorrect={false}
+                  secureTextEntry editable={!busy} />}
                 <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}
-                  placeholder="Enter password" autoComplete="current-password" editable={!busy}
-                  onSubmitEditing={() => void signIn()} />
+                  placeholder="Enter password" autoComplete={registering ? "new-password" : "current-password"} editable={!busy}
+                  onSubmitEditing={() => { if (canSubmit) void signIn(); }} />
+                {registering && <Label meta>Use 12 to 128 characters. Email verification and automated password reset are unavailable in this pilot.</Label>}
                 {!!error && <Notice message={error} />}
-                <Button title={busy ? "Signing in..." : "Sign in"}
-                  disabled={busy || !email.trim() || !password} onPress={() => void signIn()} />
+                <Button title={busy ? (registering ? "Creating account..." : "Signing in...") : title}
+                  disabled={busy || !canSubmit} onPress={() => void signIn()} />
+                {checkingRegistration && <Skeleton />}
+                {!registering && registrationCheckFailed && <Notice message="Account enrollment status is unavailable." retry={() => void checkRegistration()} />}
+                {(registering || registrationAvailable) && <AuthLink
+                  title={registering ? "Back to sign in" : "Create a pilot account"}
+                  disabled={busy} onPress={() => setRegistrationMode(!registering)} />}
                 <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
               </View>
             </Screen>
@@ -592,13 +803,21 @@ export function LiveCustomerGate({
   }
 
   return (
-    <Screen title="ShopSure" back={false}>
-      {phase === "loading" && <Skeleton />}
-      {!!error && (
-        <Notice
-          message={error}
-          retry={phase === "offline" ? () => void restore() : undefined}
-        />
+    <Screen title="ShopSure" back={false} density="compact">
+      {phase === "loading" && <CatalogueGridSkeleton />}
+      {phase === "offline" && (
+        <Card>
+          <ShoppingEmpty
+            kind="connection"
+            title="ShopSure couldn’t connect"
+            description={error || "Check your Wi-Fi or mobile data, then try again."}
+            action="Retry"
+            onPress={() => {
+              setPhase("loading");
+              void restore();
+            }}
+          />
+        </Card>
       )}
       {phase === "denied" && (
         <Card>

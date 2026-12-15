@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import { listingCategories } from "../../../packages/core/studio/domain.js";
 import { createCatalogueSearch } from "./catalogue-search.js";
 import {
   audit,
@@ -17,6 +18,14 @@ import {
   updateCart,
 } from "./commerce.js";
 import { transaction } from "./db.js";
+import { registerCustomerWishlist } from "./customer-wishlist.js";
+import { registerCustomerPreferences } from "./customer-preferences.js";
+import { registerCustomerNotifications } from "./customer-notifications.js";
+import {
+  changeCustomerEnrollment,
+  consumeRegistrationAttempt,
+  registerCustomer,
+} from "./customer-registration.js";
 import {
   advanceDemoOrder,
   collectDemoOrder,
@@ -25,8 +34,10 @@ import {
   listDemoOrders,
 } from "./demo-orders.js";
 import {
+  checkStaffSession,
   createAuth,
   HttpError,
+  isStaffRole,
   membership,
   requireIdentity,
   staffAuthBasePath,
@@ -34,12 +45,18 @@ import {
 } from "./identity.js";
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
-import { pilotCheckoutEnabled } from "./config.js";
+import {
+  internalRelease,
+  pilotCheckoutEnabled,
+  pilotEnvironmentEnabled,
+  pilotStaffInvitationsEnabled,
+} from "./config.js";
 import {
   advancePilotFulfilment,
   listPilotCentres,
   listPilotFulfilment,
   pilotFulfilmentAction,
+  pilotFulfilmentQuery,
   pilotFulfilmentRoles,
   readPilotPickupCode,
   savePilotCentre,
@@ -53,7 +70,7 @@ import {
   cancelPilotOrder,
   confirmPilotCheckout,
   pilotConfirmation,
-  pilotDetails,
+  pilotQuoteInput,
   pilotOrders,
   quotePilotCheckout,
 } from "./pilot-checkout.js";
@@ -61,7 +78,15 @@ import {
   registerPilotRetailer,
   requirePilotRetailer,
 } from "./pilot-retailer.js";
-import { insertProvisionedAccount } from "./provision-account.js";
+import {
+  listPilotStudioOrders,
+  markPilotStudioOrderReady,
+} from "./pilot-studio-fulfilment.js";
+import {
+  insertProvisionedAccount,
+  lockProvisioningEmail,
+  transactionProvisioningAuth,
+} from "./provision-account.js";
 import {
   adjustSampleStock,
   listSampleCatalogue,
@@ -70,7 +95,24 @@ import {
   stockReasons,
 } from "./sample-catalogue.js";
 import { changeStaffAccess, scopedRoles, staffAccess } from "./staff-access.js";
+import {
+  issueStaffInvitation,
+  redeemStaffInvitation,
+  staffInvitationInput,
+  staffRedemptionInput,
+} from "./staff-invitations.js";
 import { readSystemHealth } from "./system-health.js";
+import {
+  fxPolicy,
+  fxReview,
+  getExchangeRate,
+  getExchangeSettings,
+  previewExchangePolicy,
+  readExchangeHealth,
+  reviewExchangePublication,
+  saveExchangePolicy,
+  synchronizeExchangeRate,
+} from "./exchange-rates.js";
 import { createLocalStorage, maxUploadBytes } from "./storage.js";
 
 const roles = [
@@ -109,6 +151,14 @@ const displayNameInput = z.strictObject({
     .min(1)
     .max(80)
     .regex(/^[^\p{Cc}]+$/u),
+});
+const registrationInput = displayNameInput.extend({
+  email: z.string().trim().max(254).toLowerCase().pipe(z.email()),
+  password: z.string().min(12).max(128),
+  code: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{43}$/),
 });
 const handoffStart = z.strictObject({ state: z.uuid() });
 const handoffRedeem = z.strictObject({
@@ -153,6 +203,8 @@ export function createApp({
   config,
   pool,
   fetcher,
+  exchangeFetcher,
+  exchangeNow = () => new Date(),
   peerIp = () => "127.0.0.1",
   log = console.log,
 }) {
@@ -189,16 +241,47 @@ export function createApp({
     return headers;
   }
   const identity = (c, allowed) =>
-    requireIdentity(auth, pool, authHeaders(c), allowed);
+    requireIdentity(
+      auth,
+      pool,
+      authHeaders(c),
+      allowed,
+      explicitMembership,
+      internal,
+    );
   const paymentSandbox =
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
   const pilotCheckout = pilotCheckoutEnabled(config);
+  const staffInvitations = pilotStaffInvitationsEnabled(config);
+  const internal = internalRelease(config);
+  // A restored Google session must not regain customer access by default
+  // after its explicit membership is removed.
+  const explicitMembership =
+    internal || staffInvitations || !!config.socialProviders.google;
+  const exchangeEnabled = config.EXCHANGE_RATES_ENABLED === "true";
+  const holidays = config.RBZ_PUBLIC_HOLIDAYS;
+  const exchangeRate = (db = pool, lock) =>
+    getExchangeRate(db, exchangeEnabled, exchangeNow, holidays, lock);
   const pilotRetailer =
-    config.NODE_ENV === "test" && config.PILOT_RETAILER_ENABLED === "true";
+    pilotEnvironmentEnabled(config) && config.PILOT_RETAILER_ENABLED === "true";
   const pilotCatalogue =
     pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
+  const studioDetails =
+    pilotCatalogue &&
+    (internal || config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
+  const catalogueReview =
+    pilotCatalogue &&
+    (internal ||
+      (config.NODE_ENV === "test" &&
+        config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
+  const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
+  const customerNotifications = customerState && pilotCheckout && pilotRetailer;
+  const studioFulfilment =
+    pilotCheckout &&
+    pilotCatalogue &&
+    config.PILOT_STUDIO_FULFILMENT_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -266,7 +349,9 @@ export function createApp({
         (pilotRetailer &&
           /^\/api\/retailer\/application\/document\/[^/]+$/.test(c.req.path)) ||
         (pilotCatalogue &&
-          /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)));
+          /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)) ||
+        (studioDetails &&
+          /^\/api\/retailer\/products\/[^/]+\/photo\/[^/]+$/.test(c.req.path)));
     return (upload ? imageBody : smallBody)(c, next);
   });
 
@@ -275,6 +360,37 @@ export function createApp({
     try {
       await pool.query("select poll_url from shopsure.orders limit 0");
       await pool.query("select id from shopsure_auth.session limit 0");
+      if (catalogueReview)
+        await pool.query(
+          "select pilot_review_state from shopsure.products limit 0",
+        );
+      if (staffInvitations)
+        await pool.query("select id from shopsure.staff_invitations limit 0");
+      if (studioFulfilment)
+        await pool.query(
+          "select id,items,ready,closed from shopsure.pilot_studio_orders limit 0",
+        );
+      if (internal && config.AUTH_ALLOW_SIGNUP === "true")
+        await pool.query(
+          "select id from shopsure.customer_enrollments limit 0",
+        );
+      if (customerState) {
+        await pool.query(
+          "select customer_id from shopsure.customer_wishlist limit 0",
+        );
+        await pool.query(
+          "select delivery_town from shopsure.customer_preferences limit 0",
+        );
+        if (customerNotifications)
+          await pool.query(
+            "select audit_id from shopsure.customer_notification_reads limit 0",
+          );
+      }
+      if (studioDetails) {
+        await pool.query(
+          "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
+        );
+      }
       await storage.ready();
       return c.json({ status: "ready" });
     } catch {
@@ -309,6 +425,8 @@ export function createApp({
       pool,
       headers,
       Object.keys(staffWorkspace),
+      explicitMembership,
+      internal,
     );
     const destination = staffWorkspace[actor.role];
     if (
@@ -351,29 +469,161 @@ export function createApp({
       throw new HttpError(429, "handoff_limited");
     }
     if (!result.ok) throw new HttpError(400, "invalid_handoff");
-    const { user } = await result.json();
-    const { role } = await membership(pool, user.id);
+    const { user, session } = await result.json();
+    const { role } = await membership(pool, user.id, explicitMembership);
     if (staffWorkspace[role] !== destination)
       throw new HttpError(403, "handoff_denied");
+    if (internal) await checkStaffSession(pool, { session, user }, role, false);
     for (const cookie of result.headers.getSetCookie())
       c.header("Set-Cookie", cookie, { append: true });
     return c.json({ ok: true });
   });
 
-  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  app.get("/api/auth/registration", (c) =>
+    c.json({ enabled: config.AUTH_ALLOW_SIGNUP === "true" }),
+  );
+
+  app.post("/api/auth/sign-up/email", async (c) => {
+    if (config.AUTH_ALLOW_SIGNUP !== "true")
+      throw new HttpError(404, "not_found");
+    if (!(await consumeRegistrationAttempt(pool, peerIp(c) || "unknown"))) {
+      c.header("Retry-After", "60");
+      throw new HttpError(429, "registration_limited");
+    }
+    await registerCustomer(pool, config, await json(c, registrationInput));
+    return c.json({ ok: true });
+  });
+
+  if (internal && config.AUTH_ALLOW_SIGNUP === "true") {
+    app.post("/api/admin/customer-enrollments", async (c) => {
+      const actor = await controlActor(c);
+      const input = await json(
+        c,
+        z.strictObject({
+          email: registrationInput.shape.email,
+          action: z.enum(["issue", "revoke", "recover"]),
+        }),
+      );
+      return c.json(
+        await changeCustomerEnrollment(pool, actor.userId, input),
+        input.action === "revoke" ? 200 : 201,
+      );
+    });
+  }
+
+  if (staffInvitations) {
+    app.get("/api/staff/invitations", (c) => c.json({ enabled: true }));
+    app.post("/api/staff/invitations/redeem", async (c) => {
+      const origin = c.req.header("origin");
+      const nativeOrigin = origin ?? c.req.header("expo-origin");
+      const native =
+        (nativeOrigin === "shopsure://" ||
+          nativeOrigin === "shopsure-pilotci://") &&
+        config.origins.includes(nativeOrigin);
+      if (origin !== config.STAFF_OPERATOR_ORIGIN && !native)
+        throw new HttpError(403, "access_denied");
+      if (
+        !(await consumeRegistrationAttempt(
+          pool,
+          peerIp(c) || "unknown",
+          "staff-invitation",
+        ))
+      ) {
+        c.header("Retry-After", "60");
+        throw new HttpError(429, "invitation_limited");
+      }
+      await redeemStaffInvitation(
+        pool,
+        config,
+        await json(c, staffRedemptionInput),
+      );
+      return c.json({ ok: true });
+    });
+    app.post("/api/admin/staff-invitations", async (c) => {
+      const actor = await controlActor(c);
+      const input = await json(c, staffInvitationInput);
+      return c.json(await issueStaffInvitation(pool, actor.userId, input), 201);
+    });
+  }
+
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     // Only the supported interactive auth endpoints are public.
     const endpoint = c.req.path.slice("/api/auth/".length);
     const allowed =
       c.req.method === "GET" ? ["get-session"] : ["sign-in/email", "sign-out"];
-    if (c.req.method === "POST" && config.AUTH_ALLOW_SIGNUP === "true")
-      allowed.push("sign-up/email");
     const providers = Object.keys(config.socialProviders);
     if (providers.length) {
       if (c.req.method === "POST") allowed.push("sign-in/social");
       if (c.req.method === "GET")
         allowed.push(...providers.map((provider) => `callback/${provider}`));
     }
+    if (
+      c.req.method === "GET" &&
+      endpoint === "expo-authorization-proxy" &&
+      config.socialProviders.google
+    ) {
+      const query = new URL(c.req.url).searchParams;
+      const targets = query.getAll("authorizationURL");
+      const target = targets.length === 1 ? URL.parse(targets[0]) : null;
+      const clientIds = target?.searchParams.getAll("client_id");
+      const callbacks = target?.searchParams.getAll("redirect_uri");
+      if (
+        !target ||
+        query.getAll("oauthState").length > 1 ||
+        target.origin !== "https://accounts.google.com" ||
+        target.pathname !== "/o/oauth2/v2/auth" ||
+        target.username ||
+        target.password ||
+        target.hash ||
+        clientIds.length !== 1 ||
+        clientIds[0] !== config.socialProviders.google.clientId ||
+        callbacks.length !== 1 ||
+        callbacks[0] !== config.BETTER_AUTH_URL + "/api/auth/callback/google"
+      )
+        throw new HttpError(400, "invalid_input");
+      c.header("Cache-Control", "no-store");
+      c.header("Referrer-Policy", "no-referrer");
+      allowed.push(endpoint);
+    }
     if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
+    if (internal && endpoint === "get-session") {
+      const headers = authHeaders(c);
+      const current = await auth.api.getSession({
+        headers,
+        query: { disableRefresh: true },
+      });
+      if (current) {
+        const { role } = await membership(pool, current.user.id, true);
+        if (isStaffRole(role)) {
+          try {
+            await checkStaffSession(pool, current, role, false);
+          } catch (error) {
+            if (error instanceof HttpError && error.status === 401)
+              return c.json(null);
+            throw error;
+          }
+          return auth.api.getSession({
+            headers,
+            query: { disableRefresh: true },
+            asResponse: true,
+          });
+        }
+      }
+    }
+    if (internal && endpoint === "sign-in/email") {
+      const body = await c.req.raw
+        .clone()
+        .json()
+        .catch(() => null);
+      const email = registrationInput.shape.email.safeParse(body?.email);
+      if (!email.success) throw new HttpError(400, "invalid_input");
+      return transaction(pool, async (db) => {
+        await lockProvisioningEmail(db, email.data);
+        return transactionProvisioningAuth(db, config).handler(
+          new Request(c.req.raw, { headers: authHeaders(c) }),
+        );
+      });
+    }
     // Forward the existing body without attempting to consume it.
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
   });
@@ -384,9 +634,12 @@ export function createApp({
         limit: z.coerce.number().int().min(1).max(100).optional(),
         after: z.uuid().optional(),
         query: z.string().max(80).trim().optional(),
+        category: z.enum(listingCategories).optional(),
       }),
       c.req.query(),
     );
+    if (options.category && !studioDetails)
+      throw new HttpError(404, "category_unavailable");
     if (options.query) {
       return c.body(await search.read(options), 200, {
         "Content-Type": "application/json; charset=UTF-8",
@@ -394,9 +647,26 @@ export function createApp({
     }
     return c.json(await search.readCatalogue(options));
   });
+
+  app.get("/api/catalogue/categories", async (c) => {
+    if (!studioDetails) throw new HttpError(404, "category_unavailable");
+    const { rows } = await pool.query(
+      `select distinct pilot_category from shopsure.products
+       where active and pilot_category is not null and exists (
+         select 1 from shopsure.variants v where v.product_id=products.id
+           and (not products.requires_size or nullif(trim(v.size),'') is not null)
+       )`,
+    );
+    const active = new Set(rows.map(({ pilot_category }) => pilot_category));
+    return c.json(listingCategories.filter((category) => active.has(category)));
+  });
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
-    const [product] = await search.readCatalogue({ id, limit: 1 });
+    const [product] = await search.readCatalogue({
+      id,
+      limit: 1,
+      includeDetails: studioDetails,
+    });
     if (!product) throw new HttpError(404, "product_not_found");
     if (pilotCatalogue) {
       const { rows } = await pilotPhotoKeys(pool, id, true);
@@ -413,23 +683,59 @@ export function createApp({
     c.header("Cache-Control", "private, no-store");
     return c.json({
       role: actor.role,
+      ...(exchangeEnabled &&
+        actor.role === "superadmin" && { exchange_rates: true }),
       ...(pilotCheckout &&
         (actor.role === "customer" ||
           pilotFulfilmentRoles.includes(actor.role)) && {
           pilot_fulfilment: true,
         }),
+      ...(pilotCheckout &&
+        admins.includes(actor.role) && {
+          pilot_fulfilment_search: true,
+        }),
+      ...(staffInvitations &&
+        actor.role === "superadmin" && { staff_invitations: true }),
       ...(actor.role === "customer" && { profile_edit: true }),
+      ...(customerState &&
+        actor.role === "customer" && {
+          wishlist: true,
+          delivery_preferences: true,
+        }),
+      ...(customerNotifications &&
+        actor.role === "customer" && { notifications: true }),
       ...(pilotCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
       ...(pilotRetailer &&
         (actor.role === "customer" || admins.includes(actor.role)) && {
           pilot_retailer: true,
         }),
+      ...(studioFulfilment &&
+        (actor.role === "customer" || actor.role === "retailer") && {
+          pilot_studio_fulfilment: true,
+        }),
+      ...(pilotCatalogue &&
+        admins.includes(actor.role) && { pilot_catalogue: true }),
+      ...(studioDetails &&
+        actor.role === "customer" && { pilot_catalogue_details: true }),
     });
   });
+  if (customerState) {
+    registerCustomerWishlist(app, { pool, identity, json, validated });
+    registerCustomerPreferences(app, { pool, identity, json });
+  }
+  if (customerNotifications)
+    registerCustomerNotifications(app, { pool, identity, json, validated });
   app.post("/api/account/profile", async (c) => {
     const headers = authHeaders(c);
-    await requireIdentity(auth, pool, headers, ["customer"]);
+    await requireIdentity(
+      auth,
+      pool,
+      headers,
+      ["customer"],
+      explicitMembership,
+      internal,
+    );
     const { name } = await json(c, displayNameInput);
     await auth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
@@ -441,17 +747,35 @@ export function createApp({
       json,
       validated,
       invalidate: search.invalidate,
+      catalogueReview,
     });
     app.get("/api/retailer/studio/access", async (c) => {
       const actor = await identity(c, ["customer", "retailer"]);
       return c.json({
         retailer_id: await requirePilotRetailer(pool, actor),
         ...(pilotCatalogue && { catalogue: true }),
+        ...(studioFulfilment && { orders: true }),
       });
+    });
+  }
+  if (studioFulfilment) {
+    app.get("/api/retailer/studio/orders", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      return c.json({ orders: await listPilotStudioOrders(pool, actor) });
+    });
+    app.post("/api/retailer/studio/orders/:id/readiness", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      const id = validated(z.uuid(), c.req.param("id"));
+      await json(c, emptyObject);
+      return c.json(await markPilotStudioOrderReady(pool, actor, id));
     });
   }
   if (pilotCatalogue) {
     registerPilotCatalogue(app, {
+      studioDetails,
+      catalogueReview,
       pool,
       identity,
       json,
@@ -463,11 +787,19 @@ export function createApp({
   async function staffAccount(c) {
     const workspace = staffOrigin(c);
     const headers = authHeaders(c);
-    const current = await auth.api.getSession({ headers });
+    const current = await auth.api.getSession({
+      headers,
+      ...(internal && { query: { disableRefresh: true } }),
+    });
     if (!current) throw new HttpError(401, "authentication_required");
-    const { role } = await membership(pool, current.user.id);
+    const { role } = await membership(
+      pool,
+      current.user.id,
+      explicitMembership,
+    );
     if (staffWorkspace[role] !== workspace)
       throw new HttpError(403, "access_denied");
+    if (internal) await checkStaffSession(pool, current, role);
     return { current, role, headers };
   }
 
@@ -486,13 +818,15 @@ export function createApp({
   app.post("/api/staff/account", async (c) => {
     const { headers } = await staffAccount(c);
     const { name } = await json(c, displayNameInput);
-    await auth.api.updateUser({ headers, body: { name } });
+    const workspaceAuth = internal ? staffAuth : auth;
+    await workspaceAuth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
   });
   app.post("/api/staff/account/sign-out-others", async (c) => {
     const { headers } = await staffAccount(c);
     await json(c, emptyObject);
-    await auth.api.revokeOtherSessions({ headers });
+    const workspaceAuth = internal ? staffAuth : auth;
+    await workspaceAuth.api.revokeOtherSessions({ headers });
     return c.json({ ok: true });
   });
 
@@ -545,7 +879,15 @@ export function createApp({
     });
     app.get("/api/pilot/fulfilment", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);
-      return c.json(await listPilotFulfilment(pool, actor));
+      const query = c.req.query();
+      if (Object.values(c.req.queries()).some((values) => values.length !== 1))
+        throw new HttpError(400, "invalid_input");
+      const filters = Object.keys(query).length
+        ? validated(pilotFulfilmentQuery, query)
+        : undefined;
+      return c.json(
+        await listPilotFulfilment(pool, actor, filters, studioFulfilment),
+      );
     });
     app.post("/api/pilot/fulfilment/:id", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);
@@ -558,6 +900,7 @@ export function createApp({
           actor,
           id,
           input,
+          studioFulfilment,
         ),
       );
     });
@@ -581,7 +924,8 @@ export function createApp({
           pool,
           config.BETTER_AUTH_SECRET,
           actor.userId,
-          await json(c, pilotDetails),
+          await json(c, pilotQuoteInput),
+          exchangeRate,
         ),
       );
     });
@@ -593,6 +937,9 @@ export function createApp({
         config.BETTER_AUTH_SECRET,
         actor.userId,
         await json(c, pilotConfirmation),
+        exchangeRate,
+        exchangeEnabled,
+        studioFulfilment,
       );
       return c.json(order, created ? 201 : 200);
     });
@@ -743,6 +1090,9 @@ export function createApp({
         revision: config.APP_REVISION,
         requests,
         search: search.metrics(),
+        ...(exchangeEnabled && {
+          exchangeRates: () => readExchangeHealth(pool, exchangeRate),
+        }),
       }),
     );
   });
@@ -884,9 +1234,52 @@ export function createApp({
     return identity(c, ["superadmin"]);
   }
 
+  app.get("/api/exchange-rate", async (c) => c.json(await exchangeRate()));
+  if (exchangeEnabled) {
+    const path = "/api/admin/exchange-rates";
+    const current = () => getExchangeSettings(pool, exchangeNow, holidays);
+    app.get(path, async (c) => {
+      await controlActor(c);
+      return c.json(await current());
+    });
+    app.post(path + "/preview", async (c) => {
+      await controlActor(c);
+      return c.json(await previewExchangePolicy(pool, await json(c, fxPolicy)));
+    });
+    app.post(path, async (c) => {
+      const actor = await controlActor(c);
+      await saveExchangePolicy(pool, actor.userId, await json(c, fxPolicy));
+      return c.json(await current());
+    });
+    app.post(path + "/refresh", async (c) => {
+      const actor = await controlActor(c);
+      await json(c, emptyObject);
+      if (
+        !(await synchronizeExchangeRate(pool, {
+          actor: actor.userId,
+          fetcher: exchangeFetcher,
+          now: exchangeNow,
+          log,
+        }))
+      ) {
+        c.header("Retry-After", "60");
+        throw new HttpError(429, "exchange_refresh_limited");
+      }
+      return c.json(await current());
+    });
+    app.post(path + "/review", async (c) => {
+      const actor = await controlActor(c);
+      await reviewExchangePublication(
+        pool,
+        actor.userId,
+        await json(c, fxReview),
+      );
+      return c.json(await current());
+    });
+  }
   app.get("/api/admin/staff-access", async (c) => {
     await controlActor(c);
-    return c.json(await staffAccess(pool));
+    return c.json(await staffAccess(pool, staffInvitations));
   });
 
   app.post("/api/admin/staff-access/:id", async (c) => {
@@ -904,7 +1297,9 @@ export function createApp({
         }),
       ]),
     );
-    return c.json(await changeStaffAccess(pool, actor.userId, id, input));
+    return c.json(
+      await changeStaffAccess(pool, actor.userId, id, input, staffInvitations),
+    );
   });
   app.get("/api/admin/access-summary", async (c) => {
     await identity(c, ["superadmin"]);
@@ -931,6 +1326,7 @@ export function createApp({
       );
       if (!lock.acquired)
         throw new HttpError(409, "staff_provisioning_in_progress");
+      await lockProvisioningEmail(db, demoOperatorEmail);
       const current = await db.query(
         "select 1 from shopsure.memberships where user_id=$1 and role='superadmin' for share",
         [actor.userId],
@@ -949,8 +1345,8 @@ export function createApp({
       );
       if (existing.rowCount) throw new HttpError(409, "demo_operator_exists");
       await insertProvisionedAccount(
-        createAuth(pool, config, { provisioning: true }),
         db,
+        config,
         {
           name: "ShopSure Demo Pickup Operator",
           email: demoOperatorEmail,
@@ -1028,7 +1424,8 @@ export function createApp({
     const { minor } = await json(c, markup);
     await transaction(pool, async (db) => {
       const { rowCount } = await db.query(
-        "update shopsure.products set markup_minor=$2 where id=$1",
+        `update shopsure.products set markup_minor=$2 where id=$1
+         ${catalogueReview ? "and not pilot_catalogue" : ""}`,
         [id, minor],
       );
       if (!rowCount) throw new HttpError(404, "product_not_found");
@@ -1043,7 +1440,8 @@ export function createApp({
     if (c.req.header("x-shopsure-request") !== "1")
       throw new HttpError(415, "unsupported_image");
     const product = await pool.query(
-      "select 1 from shopsure.products where id=$1",
+      `select 1 from shopsure.products where id=$1
+       ${catalogueReview ? "and not pilot_catalogue" : ""}`,
       [id],
     );
     if (!product.rowCount) throw new HttpError(404, "product_not_found");
@@ -1113,7 +1511,9 @@ export function createApp({
           ...errorPayload(
             c,
             error.code,
-            messages[error.status] ??
+            (error.code === "pilot_product_blocked"
+              ? "Staff withdrew this listing. Contact ShopSure before publishing."
+              : messages[error.status]) ??
               "ShopSure could not complete this request.",
           ),
           ...(error.fieldErrors && { fieldErrors: error.fieldErrors }),

@@ -27,13 +27,77 @@ export function SearchSuggestions({onSelect}:{onSelect:(term:string)=>void}){
   </View>
  </View>;
 }
-export function ShoppingEmpty({kind="catalogue",title,description,action,onPress,secondary}:{kind?:"catalogue"|"wishlist"|"orders";title:string;description:string;action:string;onPress:()=>void;secondary?:{title:string;onPress:()=>void}}){
- const t=useTokens();
- const icon=kind==="orders"?"receipt-outline":kind==="wishlist"?"heart-outline":"search-outline";
- return <View style={{alignItems:"center",gap:12,paddingVertical:28,paddingHorizontal:12}}>
-  <View style={{width:88,height:88,borderRadius:44,backgroundColor:t.accent,alignItems:"center",justifyContent:"center"}}><Ionicons name={icon} size={40} color={t.primary}/><View style={{position:"absolute",right:2,bottom:2,width:27,height:27,borderRadius:14,backgroundColor:t.card,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:t.border}}><Ionicons name="sparkles-outline" size={15} color={t.primary}/></View></View>
-  <Text accessibilityRole="header" style={{fontSize:20,lineHeight:26,textAlign:"center",fontFamily:"Inter-SemiBold",color:t.foreground}}>{title}</Text>
-  <Text style={{fontSize:14,lineHeight:21,textAlign:"center",color:t.muted,fontFamily:"Inter-Regular",maxWidth:300}}>{description}</Text>
-  <View style={{alignSelf:"stretch",maxWidth:300,gap:8,marginTop:4}}><Button title={action} shape="pill" onPress={onPress}/>{secondary&&<Button title={secondary.title} variant="outline" shape="pill" onPress={secondary.onPress}/>}</View>
- </View>;
+export function CatalogueGridSkeleton() {
+  const { accent } = useTokens();
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel="Loading products" style={{ flexDirection: "row", gap: 10 }}>
+      {[0, 1].map((column) => (
+        <View key={column} style={{ flex: 1, gap: 8 }}>
+          <View style={{ aspectRatio: 0.83, borderRadius: 12, backgroundColor: accent }} />
+          <View style={{ width: "80%", height: 14, borderRadius: 4, backgroundColor: accent }} />
+          <View style={{ width: "45%", height: 14, borderRadius: 4, backgroundColor: accent }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const shoppingStateIcons = {
+  catalogue: "storefront-outline",
+  search: "search-outline",
+  connection: "cloud-offline-outline",
+  wishlist: "heart-outline",
+  orders: "receipt-outline",
+} as const;
+
+export function ShoppingEmpty({
+  kind = "catalogue",
+  title,
+  description,
+  action,
+  onPress,
+  secondary,
+}: {
+  kind?: keyof typeof shoppingStateIcons;
+  title: string;
+  description: string;
+  action: string;
+  onPress: () => void;
+  secondary?: { title: string; onPress: () => void };
+}) {
+  const t = useTokens();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{ alignItems: "center", gap: 16, paddingVertical: 28, paddingHorizontal: 12 }}
+    >
+      <View
+        style={{
+          width: 64,
+          height: 64,
+          borderRadius: 32,
+          backgroundColor: t.accent,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Ionicons name={shoppingStateIcons[kind]} size={30} color={t.primary} aria-hidden />
+      </View>
+      <View style={{ alignItems: "center", gap: 6, maxWidth: 300 }}>
+        <Text
+          accessibilityRole="header"
+          style={{ fontSize: 20, lineHeight: 26, textAlign: "center", fontFamily: "Inter-SemiBold", color: t.foreground }}
+        >
+          {title}
+        </Text>
+        <Text style={{ fontSize: 14, lineHeight: 21, textAlign: "center", color: t.muted, fontFamily: "Inter-Regular" }}>
+          {description}
+        </Text>
+      </View>
+      <View style={{ alignSelf: "stretch", maxWidth: 300, gap: 8 }}>
+        <Button title={action} shape="pill" onPress={onPress} />
+        {secondary && <Button title={secondary.title} variant="outline" shape="pill" onPress={secondary.onPress} />}
+      </View>
+    </View>
+  );
 }

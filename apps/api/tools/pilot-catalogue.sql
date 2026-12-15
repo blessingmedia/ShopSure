@@ -6,6 +6,8 @@ alter table shopsure.variants drop constraint variants_product_id_size_key;
 create unique index pilot_variant_options on shopsure.variants
   (product_id, lower(size), lower(colour)) nulls not distinct;
 alter table shopsure.products add column pilot_catalogue boolean not null default false;
+alter table shopsure.products add column pilot_blocked boolean not null default false;
+alter table shopsure.products add check (not (active and pilot_blocked));
 create table shopsure.pilot_product_photos (
   key uuid primary key,
   product_id uuid not null references shopsure.products(id),
@@ -58,5 +60,20 @@ grant update (position) on shopsure.pilot_product_photos to shopsure_runtime;
 grant insert (id, retailer_id, name, requires_size, base_minor, markup_minor, pilot_catalogue)
   on shopsure.products to shopsure_runtime;
 grant insert (id, product_id, size, colour, stock) on shopsure.variants to shopsure_runtime;
+grant update (pilot_blocked) on shopsure.products to shopsure_runtime;
+
+-- Public media can read published photos. Draft galleries require the retailer
+-- scope resolved by the API and set locally on its Studio transaction.
+alter table shopsure.pilot_product_photos enable row level security;
+alter table shopsure.pilot_product_photos force row level security;
+create policy public_product_photos on shopsure.pilot_product_photos for select to shopsure_runtime
+  using (exists (
+    select 1 from shopsure.products p where p.id=product_id and p.active
+  ));
+create policy studio_product_photos on shopsure.pilot_product_photos to shopsure_runtime
+  using (exists (
+    select 1 from shopsure.products p where p.id=product_id
+      and p.retailer_id=(select nullif(current_setting('shopsure.studio_retailer_id', true), '')::uuid)
+  ));
 
 commit;

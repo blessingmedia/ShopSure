@@ -1,11 +1,20 @@
-import { requestJson } from "@shopsure/core/services/api-request.js";
-import { expoClient } from "@better-auth/expo/client";
+import {
+  ApiFailure,
+  requestJson,
+} from "@shopsure/core/services/api-request.js";
+import { expoClient, storageAdapter } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/client";
+import Constants from "expo-constants";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 const traceNetwork =
   __DEV__ && process.env.EXPO_PUBLIC_SHOPSURE_HTTP_TRACE === "1";
+const authScheme =
+  Constants.expoConfig?.scheme === "shopsure-pilotci"
+    ? "shopsure-pilotci"
+    : "shopsure";
+const authStoragePrefix = "shopsure-live";
 
 export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;
 export const liveAuth = apiOrigin
@@ -13,9 +22,9 @@ export const liveAuth = apiOrigin
       baseURL: apiOrigin,
       plugins: [
         expoClient({
-          scheme: "shopsure",
+          scheme: authScheme,
           cookiePrefix: "shopsure",
-          storagePrefix: "shopsure-live",
+          storagePrefix: authStoragePrefix,
           storage: SecureStore,
           disableCache: true,
         }),
@@ -39,7 +48,7 @@ export async function liveRequest<T>(
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
-  const publicRead = method === "GET" && (path === "/api/exchange-rate" || /^\/api\/catalogue(?:\/[^/?]+)?(?:\?|$)/.test(path));
+  const publicRead = method === "GET" && (path === "/api/exchange-rate" || path === "/api/auth/registration" || /^\/api\/catalogue(?:\/[^/?]+)?(?:\?|$)/.test(path));
   // Only the loopback Playwright lab uses intercepted HTTP without native SecureStore.
   const browserLab = __DEV__ && Platform.OS === "web" &&
     process.env.EXPO_PUBLIC_SHOPSURE_SCREEN_LAB === "1" &&
@@ -74,4 +83,34 @@ export async function liveRequest<T>(
     },
     body: upload?.bytes ?? (body && JSON.stringify(body)),
   });
+}
+
+export async function signOutLiveSession() {
+  if (Platform.OS === "web") {
+    const result = await liveAuth?.signOut();
+    if (!result || result.error) throw new Error("Sign-out was not confirmed.");
+    return;
+  }
+  // Expo's sign-out hook clears its cookie before sending the request.
+  // Keep it available for recovery until the server confirms revocation.
+  const result = await liveRequest<{ success: boolean }>(
+    "/api/auth/sign-out",
+    "POST",
+    { disableRedirect: true },
+    { headers: { "expo-origin": `${authScheme}://` } },
+  );
+  if (result?.success !== true) throw new Error("Sign-out was not confirmed.");
+  try {
+    await liveRequest("/api/me");
+    throw new Error("The server session is still active.");
+  } catch (failure) {
+    if (!(failure instanceof ApiFailure) || failure.status !== 401)
+      throw failure;
+  }
+  await storageAdapter(SecureStore).setItemAsync(
+    `${authStoragePrefix}_cookie`,
+    "{}",
+  );
+  if (await liveAuth?.getCookie())
+    throw new Error("The session cookie was not cleared.");
 }

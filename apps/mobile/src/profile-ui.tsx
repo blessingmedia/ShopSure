@@ -37,10 +37,10 @@ export function AccountHero({name,email,onSignIn,onEdit}:{name?:string;email?:st
   </View></>}
  </View>;
 }
-export function ProfileRow({title,icon,onPress,detail,count}:{title:string;icon:Icon;onPress:()=>void;detail?:string;count?:number}){
+export function ProfileRow({title,icon,onPress,detail,count,disabled=false}:{title:string;icon:Icon;onPress:()=>void;detail?:string;count?:number;disabled?:boolean}){
  const t=useTokens();
- return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={count?count+" updates":undefined} onPress={onPress}
-  style={({pressed})=>({minHeight:48,flexDirection:"row",alignItems:"center",gap:10,opacity:pressed?0.65:1})}>
+ return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={count?count+" updates":undefined} accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
+  style={({pressed})=>({minHeight:48,flexDirection:"row",alignItems:"center",gap:10,opacity:disabled?0.55:pressed?0.65:1})}>
   <Ionicons name={icon} size={21} color={t.primary}/><Text style={{flex:1,color:t.foreground,fontSize:14,fontFamily:"Inter-Medium"}}>{title}</Text>
   {!!detail&&<Text style={{maxWidth:"35%",fontSize:12,color:t.muted,textAlign:"right"}}>{detail}</Text>}
   {!!count&&<View style={{minWidth:20,height:20,borderRadius:10,paddingHorizontal:4,backgroundColor:t.primary,alignItems:"center",justifyContent:"center"}}><Text style={{color:t.onPrimary,fontSize:11,fontFamily:"Inter-SemiBold"}}>{count>99?"99+":count}</Text></View>}

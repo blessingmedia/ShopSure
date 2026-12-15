@@ -1,31 +1,36 @@
 name: Isolated Android pilot
+run-name: ${{ inputs.apk_run_id && format('Android smoke replay of run {0}', inputs.apk_run_id) || 'Isolated Android pilot' }}
 on:
   workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Earlier Android pilot build to use for a smoke replay
+        type: string
+        required: false
   push:
-    branches: [ops/dr-201-live-native-tabs]
+    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification, integration/android-pilot-20261205, integration/pilot-recovery-20261214]
     paths:
       [
         .github/workflows/android-pilot.yml,
         .github/scripts/android-pilot-smoke.sh,
+        .github/scripts/android-studio-fixtures.mjs,
+        apps/mobile/src/live-shop.tsx,
+        apps/mobile/src/live-retailer-studio.tsx,
+        packages/core/services/api-request.js,
       ]
 
 permissions:
   contents: read
 
 jobs:
-  android:
+  build:
+    if: ${{ !inputs.apk_run_id }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    services:
-      postgres:
-        image: postgres:18.7
-        env:
-          POSTGRES_DB: shopsure_test
-          POSTGRES_PASSWORD: fixture-only
-        ports: [5432/tcp]
-        options: --health-cmd "pg_isready -U postgres -d shopsure_test" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
-      EXPO_PUBLIC_API_URL: http://127.0.0.1:38417
+      EXPO_PUBLIC_API_URL: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'https://shopsure-investor-v2-api.54llhf.easypanel.host' || github.ref_name == 'qa/shopsure-investor-release' && 'https://shopsure-investor-api.54llhf.easypanel.host' || 'http://127.0.0.1:38417' }}
+      PILOT_ABI: ${{ (github.ref_name == 'qa/shopsure-investor-release' || github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification' || github.ref_name == 'integration/android-pilot-20261205' || github.ref_name == 'integration/pilot-recovery-20261214') && 'arm64-v8a' || 'x86_64' }}
+      APK_PACKAGE: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'com.shopsure.investorv2' || github.ref_name == 'qa/shopsure-investor-release' && 'com.shopsure.investor' || 'com.shopsure.pilotci' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,7 +52,9 @@ jobs:
         run: |
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           if [ -z "$manager" ]; then
-            curl -fLsS --max-time 180 --retry 2 +              https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip +              -o "$RUNNER_TEMP/android-tools.zip"
+            curl -fLsS --max-time 180 --retry 2 \
+              https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip \
+              -o "$RUNNER_TEMP/android-tools.zip"
             echo "e025545c62a8e64c7559119566a569fb1dec5f60  $RUNNER_TEMP/android-tools.zip" | sha1sum -c -
             unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
             manager="$RUNNER_TEMP/android-tools/cmdline-tools/bin/sdkmanager"
@@ -56,19 +63,27 @@ jobs:
           yes | "$manager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
           set -o pipefail
           "$manager" --sdk_root="$ANDROID_HOME" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
-          echo "PILOT_SDK_MANAGER=$manager" >> "$GITHUB_ENV"
-          echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
       - name: Generate a separate test package
         working-directory: apps/mobile
         run: |
           node --input-type=module - <<'JS'
           import { readFileSync, writeFileSync } from "node:fs";
           const config = JSON.parse(readFileSync("app.json", "utf8"));
-          config.expo.android.package = "com.shopsure.pilotci";
+          config.expo.android.package = process.env.APK_PACKAGE;
+          if (process.env.APK_PACKAGE === "com.shopsure.pilotci") {
+            config.expo.scheme = "shopsure-pilotci";
+            config.expo.android.versionCode = 2;
+          }
+          if (process.env.APK_PACKAGE === "com.shopsure.investor") config.expo.name = "ShopSure Investor";
+          if (process.env.APK_PACKAGE === "com.shopsure.investorv2") {
+            config.expo.name = "ShopSure Investor V2";
+            config.expo.android.versionCode = 3;
+          }
           writeFileSync("app.json", JSON.stringify(config));
           JS
           npx --no-install expo prebuild --platform android --no-install
           python - <<'PY'
+          import os
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           original = manifest.read_text()
@@ -76,27 +91,175 @@ jobs:
           manifest.write_text(original.replace('<application ', '<application android:networkSecurityConfig="@xml/pilot_network_security" ', 1))
           xml = manifest.parent / 'res/xml/pilot_network_security.xml'
           xml.parent.mkdir(parents=True, exist_ok=True)
-          xml.write_text('''<network-security-config>
+          if os.environ['EXPO_PUBLIC_API_URL'].startswith('https://'):
+              xml.write_text('<network-security-config><base-config cleartextTrafficPermitted="false"/></network-security-config>')
+          else:
+              xml.write_text('''<network-security-config>
             <base-config cleartextTrafficPermitted="false"/>
             <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config>
           </network-security-config>''')
           PY
       - name: Assemble test-signed release APK
+        if: ${{ env.APK_PACKAGE != 'com.shopsure.investorv2' }}
         working-directory: apps/mobile/android
-        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures="$PILOT_ABI" --no-daemon
+      - name: Assemble Investor V2 with the internal release signer
+        if: ${{ env.APK_PACKAGE == 'com.shopsure.investorv2' }}
+        working-directory: apps/mobile/android
+        env:
+          SIGNER: ${{ secrets.SHOPSURE_INVESTOR_V2_ANDROID_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.SHOPSURE_INVESTOR_V2_ANDROID_PASSWORD }}
+        run: |
+          test -n "$SIGNER" && test -n "$SIGNING_PASSWORD"
+          umask 077
+          signer="$RUNNER_TEMP/shopsure-v2.p12"
+          trap 'rm -f "$signer"' EXIT
+          printf '%s' "$SIGNER" | base64 --decode > "$signer"
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures="$PILOT_ABI" --no-daemon \
+            -Pandroid.injected.signing.store.file="$signer" \
+            -Pandroid.injected.signing.store.password="$SIGNING_PASSWORD" \
+            -Pandroid.injected.signing.key.alias=shopsure-investor-v2 \
+            -Pandroid.injected.signing.key.password="$SIGNING_PASSWORD"
+      - name: Inspect the physical-device APK
+        if: ${{ env.PILOT_ABI == 'arm64-v8a' }}
+        working-directory: apps/mobile/android/app/build/outputs/apk/release
+        shell: bash
+        run: |
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          badging="$("$tools/aapt" dump badging app-release.apk)"
+          {
+            printf 'Source SHA: %s\nBackend: %s\n' "$GITHUB_SHA" "$EXPO_PUBLIC_API_URL"
+            grep -F "package: name='$APK_PACKAGE'" <<< "$badging"
+            grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
+            unzip -p app-release.apk assets/index.android.bundle > "$RUNNER_TEMP/investor.bundle"
+            grep -aFq "$EXPO_PUBLIC_API_URL" "$RUNNER_TEMP/investor.bundle"
+            "$tools/aapt" dump xmltree app-release.apk AndroidManifest.xml > "$RUNNER_TEMP/app-manifest.txt"
+            if [ "$APK_PACKAGE" = com.shopsure.pilotci ]; then
+              grep -F "versionCode='2'" <<< "$badging"
+              grep -F 'android:scheme' "$RUNNER_TEMP/app-manifest.txt" | grep -F '"shopsure-pilotci"'
+              if grep -F 'android:scheme' "$RUNNER_TEMP/app-manifest.txt" | grep -Fq '"shopsure"'; then
+                echo "QA APK still handles the shared release scheme" >&2
+                exit 1
+              fi
+            fi
+            security_id="$(sed -n 's/.*networkSecurityConfig[^=]*=@\(0x[0-9a-f]*\).*/\1/p' "$RUNNER_TEMP/app-manifest.txt")"
+            test -n "$security_id"
+            "$tools/aapt2" dump resources app-release.apk > "$RUNNER_TEMP/app-resources.txt"
+            security_path="$(awk -v id="$security_id" '$1 == "resource" { matched = ($2 == id && $3 == "xml/pilot_network_security") } matched && $2 == "(file)" { print $3; exit }' "$RUNNER_TEMP/app-resources.txt")"
+            test -n "$security_path"
+            "$tools/aapt" dump xmltree app-release.apk "$security_path" > "$RUNNER_TEMP/network-security.txt"
+            python - "$RUNNER_TEMP/network-security.txt" "$EXPO_PUBLIC_API_URL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          elements = []
+          properties = {}
+          domains = []
+          for line in Path(sys.argv[1]).read_text().splitlines():
+              element = re.match(r"\s*E: ([\w-]+)", line)
+              if element:
+                  elements.append(element[1])
+                  continue
+              attribute = re.match(r"\s*A: ([\w-]+)=.*?(0x[0-9a-fA-F]+)$", line)
+              if attribute:
+                  properties[elements[-1], attribute[1]] = int(attribute[2], 16)
+              domain = re.match(r'\s*C: "([^"]+)"', line)
+              if domain:
+                  domains.append(domain[1])
+
+          assert properties.get(("base-config", "cleartextTrafficPermitted")) == 0
+          if sys.argv[2].startswith("https://"):
+              assert elements == ["network-security-config", "base-config"]
+              assert not domains
+          else:
+              assert sys.argv[2] == "http://127.0.0.1:38417"
+              assert elements == ["network-security-config", "base-config", "domain-config", "domain"]
+              assert properties.get(("domain-config", "cleartextTrafficPermitted")) in (1, 0xffffffff)
+              assert properties.get(("domain", "includeSubdomains")) == 0
+              assert domains == ["127.0.0.1"], "Unexpected packaged domain list"
+          PY
+            sha256sum app-release.apk
+            "$tools/apksigner" verify --print-certs app-release.apk > "$RUNNER_TEMP/signer.txt"
+            if [ "$APK_PACKAGE" = com.shopsure.pilotci ]; then
+              grep -Fq 'SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' "$RUNNER_TEMP/signer.txt"
+            fi
+            if [ "$APK_PACKAGE" = com.shopsure.investorv2 ]; then
+              grep -Fq 'SHA-256 digest: be93e8c0bc7397eda707df95fbc28c1e0a6ea101013cb9953dedd9e50e9a575d' "$RUNNER_TEMP/signer.txt"
+            fi
+            cat "$RUNNER_TEMP/signer.txt"
+          } > app-release-metadata.txt
+          cat app-release-metadata.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: shopsure-isolated-pilot-x86_64
-          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          name: ${{ env.APK_PACKAGE == 'com.shopsure.investorv2' && 'shopsure-investor-v2-arm64' || github.ref_name == 'qa/shopsure-investor-release' && 'shopsure-investor-arm64' || env.PILOT_ABI == 'arm64-v8a' && 'shopsure-isolated-pilot-arm64' || 'shopsure-isolated-pilot-x86_64' }}
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            apps/mobile/android/app/build/outputs/apk/release/app-release-metadata.txt
           if-no-files-found: error
-          retention-days: 3
-      - name: Install emulator after assembly
-        run: |
-          rm -rf apps/mobile/android/app/build/intermediates apps/mobile/android/app/build/tmp
-          "$PILOT_SDK_MANAGER" --sdk_root="$ANDROID_HOME" emulator platform-tools "system-images;android-35;google_apis;x86_64"
-          df -h .
-      - name: Verify Android role switching against PostgreSQL 18.7
+          retention-days: ${{ env.PILOT_ABI == 'arm64-v8a' && 30 || 3 }}
+  smoke:
+    needs: build
+    if: ${{ !cancelled() && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && github.ref_name != 'integration/android-pilot-20261205' && github.ref_name != 'integration/pilot-recovery-20261214' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_DB: shopsure_test
+          POSTGRES_PASSWORD: fixture-only
+        ports: [5432/tcp]
+        options: --health-cmd "pg_isready -U postgres -d shopsure_test" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify actual pilot identity provisioning
         env:
           PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: bash .github/scripts/android-pilot-smoke.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          PILOT_STUDIO_SMOKE: ${{ github.ref_name == 'feat/dr-208-studio-product-lifecycle' && '1' || '0' }}
+        run: bash .github/scripts/android-pilot-smoke.sh --prepare
+      - name: Verify the imported app artifact's run
+        if: ${{ inputs.apk_run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_RUN_ID: ${{ inputs.apk_run_id }}
+        run: |
+          [[ "$APK_RUN_ID" =~ ^[0-9]+$ && "$APK_RUN_ID" != "$GITHUB_RUN_ID" ]]
+          run_path="repos/$GITHUB_REPOSITORY/actions/runs"
+          expected_workflow="$(gh api "$run_path/$GITHUB_RUN_ID" --jq .workflow_id)"
+          source_run="$(gh api "$run_path/$APK_RUN_ID" --jq '[.workflow_id,.head_branch,.head_sha] | @tsv')"
+          read -r workflow branch apk_sha <<< "$source_run"
+          [[ "$workflow" == "$expected_workflow" && "$branch" == "$GITHUB_REF_NAME" && "$apk_sha" =~ ^[0-9a-f]{40}$ ]]
+          printf 'APK source `%s`, smoke source `%s`.\n' "$apk_sha" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@v4
+        with:
+          name: shopsure-isolated-pilot-x86_64
+          path: ${{ runner.temp }}/pilot-apk
+          github-token: ${{ inputs.apk_run_id && github.token || '' }}
+          run-id: ${{ inputs.apk_run_id || github.run_id }}
+      - name: Install the emulator and system image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$manager"
+          "$manager" --sdk_root="$ANDROID_HOME" emulator platform-tools "build-tools;37.0.0" "system-images;android-35;google_apis;x86_64"
+          echo "ANDROID_AVDMANAGER=$(dirname "$manager")/avdmanager" >> "$GITHUB_ENV"
+          df -h .
+      - name: Verify the Android pilot flow against PostgreSQL 18.7
+        env:
+          PILOT_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          PILOT_PG_CONTAINER: ${{ job.services.postgres.id }}
+          PILOT_REGISTRATION_SMOKE: ${{ github.ref_name == 'feat/dr-205-pilot-registration' && '1' || '0' }}
+          PILOT_STUDIO_SMOKE: ${{ github.ref_name == 'feat/dr-208-studio-product-lifecycle' && '1' || '0' }}
+        run: bash .github/scripts/android-pilot-smoke.sh "$RUNNER_TEMP/pilot-apk/app-release.apk"

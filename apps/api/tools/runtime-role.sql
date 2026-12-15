@@ -12,11 +12,12 @@ grant select on shopsure_auth."user", shopsure_auth.account, shopsure_auth.sessi
   shopsure_auth.verification, shopsure_auth."rateLimit" to shopsure_runtime;
 grant select on shopsure_migrations.applied to shopsure_runtime;
 
-grant insert on shopsure.audit to shopsure_runtime;
+grant insert (actor_id, action, subject_id) on shopsure.audit to shopsure_runtime;
 grant usage on sequence shopsure.audit_id_seq to shopsure_runtime;
 grant insert, delete on shopsure.cart_items to shopsure_runtime;
 grant update (quantity) on shopsure.cart_items to shopsure_runtime;
-grant insert, update, delete on shopsure.memberships to shopsure_runtime;
+grant insert (user_id, role, retailer_id, pickup_site_id),
+  update (role, retailer_id, pickup_site_id), delete on shopsure.memberships to shopsure_runtime;
 grant insert on shopsure.orders, shopsure.order_items,
   shopsure.demo_orders, shopsure.demo_order_collections to shopsure_runtime;
 grant update (status, provider_reference, payment_url, poll_url) on shopsure.orders to shopsure_runtime;

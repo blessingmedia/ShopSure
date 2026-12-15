@@ -31,15 +31,39 @@ const accessChange = z.discriminatedUnion("action", [
   revision.extend({ action: z.literal("suspend"), reason: text(400) }),
   revision.extend({ action: z.literal("reinstate") }),
 ]);
-const reviewQueue = z.strictObject({
-  status: z.enum(["submitted", "approved", "suspended"]).default("submitted"),
-});
+const reviewQueue = z
+  .strictObject({
+    status: z.enum(["submitted", "approved", "suspended"]).default("submitted"),
+    paged: z.literal("1").optional(),
+    after: z
+      .string()
+      .max(80)
+      .transform((value) => value.split("~"))
+      .pipe(
+        z.tuple([
+          z.iso
+            .datetime({ precision: 6 })
+            .refine((value) => !value.startsWith("0000")),
+          z.uuid(),
+        ]),
+      )
+      .optional(),
+  })
+  .refine(({ paged, after }) => paged || !after);
 const editable = "status in ('draft','changes_requested')";
 const detail =
   "id, shop_name, legal_name, status, reason, retailer_id, revision, updated_at, verification_image is not null as has_document";
 
 function onboarding(pool, actor, run) {
   return transaction(pool, async (db) => {
+    if (actor.role !== "customer") {
+      const { rowCount } = await db.query(
+        `select 1 from shopsure.memberships where user_id=$1 and role=$2
+         and ($2 <> 'retailer' or retailer_id=$3::uuid) for share`,
+        [actor.userId, actor.role, actor.retailerId ?? null],
+      );
+      if (!rowCount) throw new HttpError(403, "access_denied");
+    }
     const setting =
       actor.role === "customer"
         ? "shopsure.applicant_id"
@@ -51,7 +75,7 @@ function onboarding(pool, actor, run) {
 
 export function registerPilotRetailer(
   app,
-  { pool, identity, json, validated, invalidate },
+  { pool, identity, json, validated, invalidate, catalogueReview = false },
 ) {
   const applicant = (c) => identity(c, ["customer"]);
   const reviewer = (c) => identity(c, ["admin", "superadmin"]);
@@ -80,23 +104,21 @@ export function registerPilotRetailer(
     } = await json(c, application);
     return c.json(
       await onboarding(pool, actor, async (db) => {
+        const values = [actor.userId, shop_name, legal_name, randomUUID()];
         const {
           rows: [record],
-        } = await db.query(
-          `insert into shopsure.retailer_applications as a(id,user_id,shop_name,legal_name,revision)
-         values($1,$2,$3,$4,$5) on conflict(user_id) do update
-         set shop_name=excluded.shop_name, legal_name=excluded.legal_name, revision=excluded.revision,
-             consent_at=now(), updated_at=now()
-         where a.${editable} and a.revision=$6 returning ${detail}`,
-          [
-            randomUUID(),
-            actor.userId,
-            shop_name,
-            legal_name,
-            randomUUID(),
-            current ?? null,
-          ],
-        );
+        } = current
+          ? await db.query(
+              `update shopsure.retailer_applications
+               set shop_name=$2, legal_name=$3, revision=$4, consent_at=now(), updated_at=now()
+               where user_id=$1 and revision=$5 and ${editable} returning ${detail}`,
+              [...values, current],
+            )
+          : await db.query(
+              `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id)
+               values($1,$2,$3,$4,$5) on conflict(user_id) do nothing returning ${detail}`,
+              [...values, randomUUID()],
+            );
         if (!record) throw new HttpError(409, "application_locked");
         return record;
       }),
@@ -108,6 +130,14 @@ export function registerPilotRetailer(
     const current = validated(z.uuid(), c.req.param("revision"));
     if (c.req.header("x-shopsure-request") !== "1")
       throw new HttpError(415, "image_required");
+    const draft = await onboarding(pool, actor, (db) =>
+      db.query(
+        `select 1 from shopsure.retailer_applications
+         where user_id=$1 and revision=$2 and ${editable}`,
+        [actor.userId, current],
+      ),
+    );
+    if (!draft.rowCount) throw new HttpError(409, "application_changed");
     const { main } = await processImage(
       Buffer.from(await c.req.arrayBuffer()),
       c.req.header("content-type"),
@@ -156,15 +186,35 @@ export function registerPilotRetailer(
 
   app.get(staffPath, async (c) => {
     const actor = await reviewer(c);
-    const { status } = validated(reviewQueue, c.req.query());
+    const { status, paged, after } = validated(reviewQueue, c.req.query());
+    const pageSize = 10;
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const { rows } = await db.query(
-          `select ${detail} from shopsure.retailer_applications
-         where status=$2 and user_id<>$1 order by updated_at,id limit 50`,
-          [actor.userId, status],
+          `select ${detail},
+            to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_time
+           from shopsure.retailer_applications
+           where status=$2 and user_id<>$1
+             and ($3::timestamptz is null or (updated_at,id) > ($3::timestamptz,$4::uuid))
+           order by updated_at,id limit $5`,
+          [
+            actor.userId,
+            status,
+            after?.[0] ?? null,
+            after?.[1] ?? null,
+            paged ? pageSize + 1 : 50,
+          ],
         );
-        return rows;
+        const items = (paged ? rows.slice(0, pageSize) : rows).map(
+          ({ cursor_time, ...row }) => row,
+        );
+        if (!paged) return items;
+        const last = rows[pageSize - 1];
+        return {
+          items,
+          next_cursor:
+            rows.length > pageSize ? `${last.cursor_time}~${last.id}` : null,
+        };
       }),
     );
   });
@@ -259,6 +309,22 @@ export function registerPilotRetailer(
         [record.retailer_id, suspend],
       );
       if (suspend) {
+        if (catalogueReview) {
+          const { rows } = await db.query(
+            `update shopsure.products set active=false, pilot_review_state='withdrawn',
+             pilot_review_revision=null,pilot_review_reason=null where retailer_id=$1
+             and pilot_catalogue and (active or pilot_review_state='pending_review') returning id`,
+            [record.retailer_id],
+          );
+          for (const product of rows) {
+            await audit(
+              db,
+              actor.userId,
+              "pilot_product_unpublished",
+              product.id,
+            );
+          }
+        }
         await db.query(
           "update shopsure.products set active=false where retailer_id=$1 and active",
           [record.retailer_id],
@@ -308,6 +374,10 @@ export function withPilotRetailer(pool, actor, run) {
       [retailerId ?? null],
     );
     if (!rowCount) throw new HttpError(403, "retailer_approval_required");
+    await db.query(
+      "select set_config('shopsure.studio_retailer_id', $1, true)",
+      [retailerId],
+    );
     return run(db, retailerId);
   });
 }

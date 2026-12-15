@@ -3,6 +3,7 @@ import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 
 export const openStatuses = ["paid", "packed", "ready_for_pickup", "released"];
+export const customerPriceMinorSql = "p.base_minor + p.markup_minor";
 const publicOrder = "id, status, total_minor, created_at";
 
 export async function catalogue(
@@ -13,17 +14,22 @@ export async function catalogue(
     query = "",
     id = null,
     variantLimit = null,
+    includeDetails = false,
+    category = null,
   } = {},
 ) {
   const { rows } = await pool.query(
     `
     with page as materialized (
-      select p.id, p.name, p.requires_size, p.image_key, p.base_minor + p.markup_minor as price_minor
+      select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor
+        ${includeDetails || category ? ", p.pilot_category as category" : ""}
+        ${includeDetails ? ", p.pilot_description as description" : ""}
       from shopsure.products p
       where p.active
         and ($1::uuid is null or p.id > $1)
         and ($2::text = '' or strpos(lower(p.name), lower($2)) > 0)
         and ($3::uuid is null or p.id = $3)
+        ${category ? "and p.pilot_category = $6" : ""}
         and exists (
           select 1 from shopsure.variants v where v.product_id = p.id
             and (not p.requires_size or nullif(trim(v.size),'') is not null)
@@ -44,7 +50,7 @@ export async function catalogue(
       ) v
     ) options
     order by p.id`,
-    [after, query, id, limit, variantLimit],
+    [after, query, id, limit, variantLimit, ...(category ? [category] : [])],
   );
   return rows;
 }
@@ -106,14 +112,16 @@ export async function cart(pool, customerId) {
     const { rows } = await db.query(
       `
       select v.id as variant_id,p.name,v.size,to_jsonb(v)->>'colour' as colour,
-        c.quantity,p.base_minor+p.markup_minor as unit_minor
+        c.quantity,${customerPriceMinorSql} as unit_minor,not p.active as withdrawn
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
       [customerId],
     );
-    return rows.map(({ colour, ...line }) =>
-      colour ? { ...line, colour } : line,
-    );
+    return rows.map(({ colour, withdrawn, ...line }) => ({
+      ...line,
+      ...(colour && { colour }),
+      ...(withdrawn && { withdrawn: true }),
+    }));
   });
 }
 
@@ -131,7 +139,7 @@ export async function readCheckoutCart(db, customerId, reserve = false) {
   }
   const { rows: lines } = await db.query(
     `select v.id,p.name,v.size,to_jsonb(v)->>'colour' as colour,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
-        p.base_minor+p.markup_minor as unit_minor, r.pickup_site_id, s.name as pickup_name
+        ${customerPriceMinorSql} as unit_minor, r.pickup_site_id, s.name as pickup_name
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id
       join shopsure.retailers r on r.id=p.retailer_id
@@ -302,6 +310,15 @@ export async function fulfill(pool, identity, orderId, action, code, secret) {
   const { role, from, to } = actions[action];
   if (identity.role !== role) throw new HttpError(403, "access_denied");
   return transaction(pool, async (db) => {
+    const { rowCount: authorized } = await db.query(
+      `select 1 from shopsure.memberships
+       where user_id=$1 and role=$2
+         and retailer_id is not distinct from $3::uuid
+         and pickup_site_id is not distinct from $4::uuid
+       for share`,
+      [identity.userId, role, identity.retailerId, identity.pickupSiteId],
+    );
+    if (!authorized) throw new HttpError(403, "access_denied");
     const {
       rows: [order],
     } = await db.query(

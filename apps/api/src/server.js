@@ -1,8 +1,14 @@
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { isIP } from "node:net";
 import { createApp } from "./app.js";
-import { readConfig } from "./config.js";
+import {
+  internalRelease,
+  pilotStaffInvitationsEnabled,
+  readConfig,
+} from "./config.js";
 import { openDatabase } from "./db.js";
+import { synchronizeExchangeRate } from "./exchange-rates.js";
 
 try {
   const config = readConfig();
@@ -10,15 +16,46 @@ try {
   pool.on("error", () =>
     console.error(JSON.stringify({ event: "database_connection_error" })),
   );
+  if (internalRelease(config)) {
+    const {
+      rows: [runtime],
+    } = await pool.query(`select
+      not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication)
+      and pg_has_role(current_user, 'shopsure_runtime', 'USAGE')
+      and not pg_has_role(current_user, nspowner, 'USAGE') as restricted
+      from pg_roles cross join pg_namespace
+      where rolname=current_user and nspname='shopsure'`);
+    if (!runtime?.restricted)
+      throw new Error(
+        "Internal release requires the restricted database login",
+      );
+  }
   const app = createApp({
     config,
     pool,
-    peerIp: (c) => getConnInfo(c).remote.address,
+    peerIp: (c) => {
+      const remote = getConnInfo(c).remote.address;
+      if (!internalRelease(config) || !remote) return remote;
+      const peer = remote.replace(/^::ffff:/, "");
+      if (!config.proxyIps.includes(peer)) return peer;
+      // Traefik appends the client IP in the rightmost position.
+      const forwarded = c.req
+        .header("x-forwarded-for")
+        ?.split(",")
+        .at(-1)
+        ?.trim();
+      return forwarded && isIP(forwarded) ? forwarded : peer;
+    },
   });
   const server = serve(
     {
       fetch: app.fetch,
-      hostname: "0.0.0.0",
+      hostname:
+        !internalRelease(config) &&
+        (config.AUTH_ALLOW_SIGNUP === "true" ||
+          pilotStaffInvitationsEnabled(config))
+          ? "127.0.0.1"
+          : "0.0.0.0",
       port: config.PORT,
     },
     () =>
@@ -31,7 +68,22 @@ try {
     process.exit(1);
   });
 
+  const refresh = () =>
+    synchronizeExchangeRate(pool, {
+      interval: config.RBZ_REFRESH_MINUTES,
+      now: () => new Date(),
+    }).catch(() =>
+      console.error(JSON.stringify({ event: "exchange_rate_job_failed" })),
+    );
+  let timer;
+  if (config.EXCHANGE_RATES_ENABLED === "true") {
+    void refresh();
+    timer = setInterval(refresh, 60000);
+    timer.unref();
+  }
+
   function shutdown() {
+    clearInterval(timer);
     const timeout = setTimeout(() => process.exit(1), 15000);
     timeout.unref();
     server.close(async () => {

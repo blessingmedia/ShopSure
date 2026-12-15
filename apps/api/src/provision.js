@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { pilotCheckoutEnabled, readConfig } from "./config.js";
 import { openDatabase, transaction } from "./db.js";
-import { createAuth } from "./identity.js";
-import { insertProvisionedAccount } from "./provision-account.js";
+import {
+  insertProvisionedAccount,
+  lockProvisioningEmail,
+} from "./provision-account.js";
 
 const inputs = z.object({
   PROVISION_NAME: z.string().trim().min(1).max(80),
@@ -45,9 +47,9 @@ try {
   if ((role === "pickup_operator") !== Boolean(pickupSiteId))
     throw new Error("Pickup operator requires a site ID");
   pool = openDatabase(config);
-  const auth = createAuth(pool, config);
   const result = await transaction(pool, async (db) => {
     await db.query("select pg_advisory_xact_lock(291437813)");
+    await lockProvisioningEmail(db, email);
     const existing = await db.query(
       `select u.id,m.role,m.retailer_id,m.pickup_site_id from shopsure_auth."user" u
       left join shopsure.memberships m on m.user_id=u.id where u.email=$1`,
@@ -85,7 +87,7 @@ try {
       );
       if (!result.rowCount) throw new Error("Pickup site does not exist");
     }
-    await insertProvisionedAccount(auth, db, {
+    await insertProvisionedAccount(db, config, {
       name,
       email,
       password,
@@ -101,7 +103,7 @@ try {
     JSON.stringify({
       event: "provision_failed",
       detail:
-        "Verify protected input, account uniqueness and applicable retailer. Review partial accounts manually.",
+        "Verify protected input, account uniqueness and the applicable scope.",
     }),
   );
   process.exitCode = 1;

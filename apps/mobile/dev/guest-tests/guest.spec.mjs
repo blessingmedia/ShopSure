@@ -10,11 +10,17 @@ const product = {
 test("public catalogue, guest boundaries and persisted delivery preference", async ({ page }, info) => {
   const forbidden = [], errors = [];
   page.on("pageerror", e => errors.push(e.message));
+  page.on("console", message => {
+    if (message.type() === "error" && message.text().includes("Unexpected text node"))
+      errors.push(message.text());
+  });
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (status, body) => route.fulfill({ status, json: body });
     if (path === "/api/exchange-rate") return json(200, { baseCurrency: "USD", displayCurrency: "ZWG", effectiveRate: null, rateVersion: null, effectiveAt: null, availability: "unavailable", sourceFresh: false, paymentAvailable: false });
     if (path === "/api/me") return json(401, { code: "unauthorized" });
+    if (path === "/api/auth/registration") return json(200, { enabled: false });
+    if (path === "/api/catalogue/categories") return json(200, []);
     if (path === "/api/catalogue" && route.request().method() === "GET") {
       const q = url.searchParams.get("query");
       return json(200, !q || product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : []);
@@ -48,13 +54,11 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await page.reload();
   await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
   await expect(visible("US$7.25")).toBeVisible();
-  await tab("Categories").click();
-  await expect(visible("Shop by style")).toBeVisible();
-  await tab("Trends").click();
-  await expect(visible("Styles to explore")).toBeVisible();
-  await tab("Shop").click();
+  await expect(tab("Categories")).toHaveCount(0);
+  await expect(tab("Trends")).toHaveCount(0);
+  await expect(tab("Shop")).toBeVisible();
   await button("Search products").click();
-  await page.getByLabel("Search products", { exact: true }).fill("Cotton");
+  await page.getByRole("textbox", { name: "Search products", exact: true }).fill("Cotton");
   await expect(visible("Cotton tee")).toBeVisible();
   await page.getByRole("button", { name: /Cotton tee, US\$7.25/ }).filter({ visible: true }).first().click();
   await button("Emerald").click();
@@ -67,11 +71,11 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
       await expect(page.getByText("Social sign-in is not available in this build.",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Continue with Apple"})).toBeDisabled();
   const password = page.getByLabel("Password", { exact: true });
-  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toHaveJSProperty("type", "password");
   await button("Show password").click();
-  await expect(password).toHaveAttribute("type", "text");
+  await expect(password).toHaveJSProperty("type", "text");
   await button("Hide password").click();
-  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toHaveJSProperty("type", "password");
   await snap("sign-in");
   await button("Keep browsing").click();
   await button("M").click();
