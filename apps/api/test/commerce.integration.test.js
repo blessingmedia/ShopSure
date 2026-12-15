@@ -2660,6 +2660,19 @@ test(
                 ).status,
                 409,
               );
+              for (const cookie of [
+                pilotCustomer,
+                courier.cookie,
+                centre.cookie,
+                wrongCentre.cookie,
+              ]) {
+                assert.equal(
+                  (await advance(cookie, "assign", { courier_id: courier.id }))
+                    .status,
+                  403,
+                );
+              }
+              assert.deepEqual(await listedOrder(admin), expected("packed"));
               await assertAdvance(
                 await advance(superadmin, "assign", { courier_id: courier.id }),
                 expected("assigned", courier.id),

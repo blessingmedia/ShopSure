@@ -70,4 +70,32 @@ export async function exerciseExpoAuthProxy(pool) {
     assert.equal(rejected.headers.get("Location"), null);
     assert.equal(rejected.headers.get("Set-Cookie"), null);
   }
+
+  // Recovered from the local server-issued-state harness; no provider
+  // request or callback is made.
+  const started = await app.request("/api/auth/sign-in/social", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-shopsure-request": "1",
+      "expo-origin": "shopsure://",
+    },
+    body: JSON.stringify({
+      provider: "google",
+      callbackURL: "shopsure://oauth",
+    }),
+  });
+  assert.equal(started.status, 200);
+  const { url: issuedUrl, redirect } = await started.json();
+  assert.equal(redirect, true);
+  const issued = new URL(issuedUrl);
+  assert.ok(issued.searchParams.get("state"));
+  const browser = await app.request(
+    endpoint + "?" + new URLSearchParams({ authorizationURL: issuedUrl }),
+  );
+  assert.equal(browser.status, 302);
+  assert.equal(browser.headers.get("Location"), issuedUrl);
+  assert.equal(browser.headers.get("Cache-Control"), "no-store");
+  assert.equal(browser.headers.get("Referrer-Policy"), "no-referrer");
+  assert.match(browser.headers.get("Set-Cookie") ?? "", /state/);
 }
