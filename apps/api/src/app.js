@@ -256,7 +256,10 @@ export function createApp({
   const pilotCheckout = pilotCheckoutEnabled(config);
   const staffInvitations = pilotStaffInvitationsEnabled(config);
   const internal = internalRelease(config);
-  const explicitMembership = internal || staffInvitations;
+  // A restored Google session must not regain customer access by default
+  // after its explicit membership is removed.
+  const explicitMembership =
+    internal || staffInvitations || !!config.socialProviders.google;
   const exchangeEnabled = config.EXCHANGE_RATES_ENABLED === "true";
   const holidays = config.RBZ_PUBLIC_HOLIDAYS;
   const exchangeRate = (db = pool, lock) =>
