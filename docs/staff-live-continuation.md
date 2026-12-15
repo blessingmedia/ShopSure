@@ -334,3 +334,69 @@ and PostgreSQL toolchain under the private recovery directory's
 The native Jest run passed 140 of 141 tests. The live-marketplace recovery
 test hit its 60-second timeout in the full run and passed when rerun in
 isolation with the same timeout. Local test logs are in `engineering-checks`.
+
+### 15 December - accelerated functional continuation, isolated QA gates
+
+Reverified remote canonical revision `b21a38274e5dca8b75057218d99a24e939e0f1ed`
+before this documentation checkpoint. Exactly two registered linked worktrees
+remain at the target aiDo paths: engineering integration at b21a382 and UI
+`feat/mobile-ui-refinement` at 11433b1, clean; UI is four commits ahead and
+has no tracked app/package content difference from the canonical committed
+baseline. The engineering working tree has six modified mobile source/test
+files and an untracked OAuth return route, matching the earlier e3fd3fd
+application checkpoint, plus two separate untracked Shein research documents.
+All preserved. Both worktrees have node_modules; no additional deletion or
+reclamation attempted. Previous consolidation recorded a 6,068,162,560-byte
+(5.65 GiB) free-space increase. Current free space observed 8,845,348,864 bytes;
+private recovery directory ACL denies this session enumeration, so the archived
+contents and single-app installation cannot be freshly verified. ADB lists no
+device. Repo source worktree is outside this task's writable sandbox; GitHub
+checkpoints use authorized repository connector, no local write or bypass.
+
+**DR-194:** Accepted Investor V2 source 5132add lacked the canonical workspace
+bookmark normalization. Separate `qa/dr194-investor-v2-bookmark-backport-20261215`
+[`ec9cddb2d3e68c82eff722fb6c5e0eeaaf2d9b6d`](https://github.com/blessingmedia/ShopSure/commit/ec9cddb2d3e68c82eff722fb6c5e0eeaaf2d9b6d)
+backports just the two correct overview aliases, three unit regressions and
+Chromium sign-in/reload/foreign-route coverage. A fixture-only AppState mock
+backport resolves the unrelated old native test failure. [Full CI](https://github.com/blessingmedia/ShopSure/actions/runs/49605700029)
+passed both jobs. No hosted release promotion; actual authenticated Operations,
+Control and native handoff remain unaccepted.
+
+**DR-214:** Correct Dr BenIT Chrome session independently confirmed project
+shopsure-517706, External/Testing, sole authorized test account present.
+Existing Investor V2 Web client redirect is confined to its existing API
+callback; its Android package and signer match the V2 records. No isolated QA
+registration has been created. Owner authorized distinct `shopsure-qa-api`
+in the existing Easypanel `shopsure` project, no additional costs intended.
+No confirmed approved HTTPS hostname. Historical management URL opens an
+unauthenticated HTTP login; HTTPS IP navigation failed and SSH was denied by
+the managed session. Requested a certificate-valid authenticated Easypanel
+tab and Samsung reconnect, without sharing secrets. No service created,
+provider enabled, credentials exposed, or production settings changed.
+
+Earlier Google mobile candidate e3fd3fd failed native Jest because of a native
+Expo SecureStore dependency mock. Test-only repair 50e5290 passed both CI jobs.
+Gated workflow d4e187d passed both CI jobs: manually select verified
+`SHOPSURE_QA_HTTPS_ORIGIN`, QA package/signature, ARM64, no cleartext, run-based
+monotonic versionCode for the HTTPS build. The legacy loopback versionCode 2
+workflow remains fixture-only; it is not a universal updater or tester build.
+Separate independently reviewed [`7d8a39bd8cf951141fceab4d2d2841e45161eaa9`](https://github.com/blessingmedia/ShopSure/commit/7d8a39bd8cf951141fceab4d2d2841e45161eaa9)
+on `qa/dr214-return-nonce-20261215` adds unique per-attempt browser return
+nonce, strict equal callback URLs, QA-specific production startup guard,
+production-shaped secure cookies and synthetic linked-account sign-in,
+session restoration, logout and revocation. [Restricted PG18.7](https://github.com/blessingmedia/ShopSure/actions/runs/49607811926)
+passed 27 + 11 tests with no failures/skips; [standard CI](https://github.com/blessingmedia/ShopSure/actions/runs/49607811895)
+native job passed 144/144 across eight suites, production-demo final status
+must be checked. Independent review approved source for gated QA, not physical
+consent or external distribution. Do not merge/promote or dispatch HTTPS build
+until exact gates and approved origin are confirmed. Pin the private QA
+database, distinct credentials and storage; never use the Investor V2 or
+production runtime. Apple deferred and Paynow disabled.
+
+DR-184/188 existing restricted fixture includes correct centre create/edit,
+deactivate/reactivate and in-use protection; the exact same runtime-role
+rehearsal passed. Do not duplicate working source; finish actual connected
+staff and device acceptance. Linear DR-214/194/184/188 updated, project's
+active owner direction refreshed (Dr BenIT only, isolated QA, Paynow off).
+All remain In Progress. No main change, production deployment, test APK
+installation, public signup or tester distribution; release remains NO-GO.
