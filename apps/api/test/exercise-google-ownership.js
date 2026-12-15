@@ -104,13 +104,6 @@ export async function exerciseGoogleOwnership(t, options) {
   const me = await call("/api/me", { cookie });
   assert.equal(me.status, 200);
   assert.equal((await me.json()).role, "customer");
-  const logout = await call("/api/auth/sign-out", {
-    method: "POST",
-    cookie,
-    body: {},
-  });
-  assert.equal(logout.status, 200);
-  assert.equal((await call("/api/me", { cookie })).status, 401);
   const local = await pool.query(
     'select "emailVerified" from shopsure_auth."user" where id=$1',
     [userId],
@@ -123,6 +116,21 @@ export async function exerciseGoogleOwnership(t, options) {
     [userId],
   );
   assert.deepEqual(links.rows, [{ accountId: sub }]);
+  const removed = await pool.query(
+    "delete from shopsure.memberships where user_id=$1 and role='customer'",
+    [userId],
+  );
+  assert.equal(removed.rowCount, 1);
+  const revoked = await call("/api/me", { cookie });
+  assert.equal(revoked.status, 403);
+  assert.equal((await revoked.json()).code, "access_denied");
+  const logout = await call("/api/auth/sign-out", {
+    method: "POST",
+    cookie,
+    body: {},
+  });
+  assert.equal(logout.status, 200);
+  assert.equal((await call("/api/me", { cookie })).status, 401);
   const sessions = await pool.query(
     'select id from shopsure_auth.session where "userId"=$1',
     [userId],
