@@ -557,6 +557,34 @@ export function createApp({
       if (c.req.method === "GET")
         allowed.push(...providers.map((provider) => `callback/${provider}`));
     }
+    if (
+      c.req.method === "GET" &&
+      endpoint === "expo-authorization-proxy" &&
+      config.socialProviders.google
+    ) {
+      const query = new URL(c.req.url).searchParams;
+      const targets = query.getAll("authorizationURL");
+      const target = targets.length === 1 ? URL.parse(targets[0]) : null;
+      const clientIds = target?.searchParams.getAll("client_id");
+      const callbacks = target?.searchParams.getAll("redirect_uri");
+      if (
+        !target ||
+        query.getAll("oauthState").length > 1 ||
+        target.origin !== "https://accounts.google.com" ||
+        target.pathname !== "/o/oauth2/v2/auth" ||
+        target.username ||
+        target.password ||
+        target.hash ||
+        clientIds.length !== 1 ||
+        clientIds[0] !== config.socialProviders.google.clientId ||
+        callbacks.length !== 1 ||
+        callbacks[0] !== config.BETTER_AUTH_URL + "/api/auth/callback/google"
+      )
+        throw new HttpError(400, "invalid_input");
+      c.header("Cache-Control", "no-store");
+      c.header("Referrer-Policy", "no-referrer");
+      allowed.push(endpoint);
+    }
     if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
     if (internal && endpoint === "get-session") {
       const headers = authHeaders(c);
