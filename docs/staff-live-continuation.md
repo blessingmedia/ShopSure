@@ -651,3 +651,30 @@ API 38437 through device reverse 38417. No hosted mutation.
   Investor gates. Paynow paused. Linear connector could not resolve DR-209
   and browser remained on desktop-app redirect. Carry these notes to the
   existing issues when accessible. No new Done or real-user approval.
+
+### 15 December — Samsung alternate-recipient checkout and staff host clarification
+
+- DR-184. On unlock the retained detail view on Samsung displayed order
+  74ffa3f1, Collected and the no-payment disclosure together.
+- DR-209 / DR-196. Same pilotci APK and API runtime as the previous replay,
+  fresh restricted native PostgreSQL 18.7 fixture. Selected Harare on phone,
+  added one synthetic size M item via API, restarted the app and verified
+  Harare prefilled the delivery town. Entered a different recipient, test
+  phone and Gweru address on Samsung. Verified recipient and address on
+  review and confirmation of 09feb9ed, USD 11 plus 3.25 shipping, total
+  14.25. No money taken. Authenticated fixture APIs performed fulfilment.
+  The account preference remained Harare. Alternate courier excluded,
+  Collect receive 404, wrong delivery code 409, valid delivery replay
+  returned the same state, six distinct audit events. Samsung Refresh order
+  displayed Delivered for 09feb9ed with unchanged amounts. Synthetic restore
+  matched the ledger and aggregates (9 migrations, one pilot order, zero
+  commercial orders, 14 audit rows, stock 19). Stopped fixture and reverse.
+  This does not establish a dedicated self/other selector, recipient code
+  handoff, shared deployment, or complete owner contract acceptance.
+- DR-194. The screenshot DNS error was for shopsure-operations.pages.dev.
+  The documented legacy address https://shopsure-operator.pages.dev/ loaded
+  Operations sign-in. The other screenshot shows shopsure-control.pages.dev,
+  a separate legacy Control session. Both Investor V2 pages still showed
+  sign-in here. Verify the matching pair after managed sign-in. Do not
+  treat a DNS error as a post-login routing failure. Linear browser remained
+  on the app redirect. No status change. Paynow paused.
