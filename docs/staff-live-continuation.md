@@ -245,3 +245,23 @@ The workflow emulator smoke was skipped for this ARM64 artifact. This verifies
 installed callback routing for the test package. Genuine consent, customer-owned
 linking, verified return security and signed HTTPS acceptance still require a
 separate qualification. No provider grant was attempted. Paynow paused.
+
+### 15 December — Samsung single-app setup
+
+Per owner direction, kept the currently verified engineering app
+`com.shopsure.pilotci` 1.0.0 (2) on SM-S928N. Archived and verified the
+three removed APKs locally before uninstalling them for Android user 0 with
+data retention. Removed `com.shopsure.investorv2`, `com.shopsure.demo`
+and `com.shopsure.uipreview`. ADB confirmed only pilotci is installed and
+only it resolves `shopsure-pilotci://`. The archived Investor V2 APK retains
+the previous verified hash. This operation did not change any APK source,
+deployed host or signing material.
+
+Pilotci exists for engineering acceptance on loopback and uses the QA signer.
+Before sending a production-track build to testers, settle the stable
+distribution application ID and signing identity and attach the approved
+HTTPS test backend. Use the same application ID and signing lineage with
+increasing version codes for Android updates. Prefer the Google Play testing
+track for full-build auto-updates and qualify any over-the-air JS/asset
+channel independently for compatible native runtime versions.
+No distribution or auto-update channel activated in this session.
