@@ -2,6 +2,19 @@ import { z } from "zod";
 import { isIP } from "node:net";
 import { validDate } from "./rbz-source.js";
 
+export const qaNativeOrigin = "shopsure-pilotci://";
+
+export function googleLinkEnabled(config) {
+  return (
+    !!config.socialProviders.google &&
+    config.origins.includes(qaNativeOrigin) &&
+    config.BETTER_AUTH_URL.startsWith("https://") &&
+    config.PAYNOW_MODE === "disabled" &&
+    config.INTERNAL_RELEASE_ENABLED === "false" &&
+    config.INVESTOR_DEMO_ENABLED === "false"
+  );
+}
+
 const schema = z.object({
   NODE_ENV: z
     .enum(["production", "development", "test"])
@@ -130,7 +143,7 @@ export function readConfig(env = process.env) {
     ),
   ].map((value) =>
     value === "shopsure://" ||
-    (allowQaNativeOrigin && value === "shopsure-pilotci://")
+    (allowQaNativeOrigin && value === qaNativeOrigin)
       ? value
       : webOrigin(value),
   );

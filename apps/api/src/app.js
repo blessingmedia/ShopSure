@@ -46,10 +46,12 @@ import {
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
 import {
+  googleLinkEnabled,
   internalRelease,
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
+  qaNativeOrigin,
 } from "./config.js";
 import {
   advancePilotFulfilment,
@@ -159,6 +161,12 @@ const registrationInput = displayNameInput.extend({
     .string()
     .trim()
     .regex(/^[A-Za-z0-9_-]{43}$/),
+});
+const googleLinkReturn = qaNativeOrigin + "oauth";
+const googleLinkInput = z.strictObject({
+  provider: z.literal("google"),
+  callbackURL: z.literal(googleLinkReturn),
+  errorCallbackURL: z.literal(googleLinkReturn),
 });
 const handoffStart = z.strictObject({ state: z.uuid() });
 const handoffRedeem = z.strictObject({
@@ -518,7 +526,7 @@ export function createApp({
       const nativeOrigin = origin ?? c.req.header("expo-origin");
       const native =
         (nativeOrigin === "shopsure://" ||
-          nativeOrigin === "shopsure-pilotci://") &&
+          nativeOrigin === qaNativeOrigin) &&
         config.origins.includes(nativeOrigin);
       if (origin !== config.STAFF_OPERATOR_ORIGIN && !native)
         throw new HttpError(403, "access_denied");
@@ -545,6 +553,38 @@ export function createApp({
       return c.json(await issueStaffInvitation(pool, actor.userId, input), 201);
     });
   }
+
+  async function googleLinkCustomer(c) {
+    if (!googleLinkEnabled(config)) throw new HttpError(404, "not_found");
+    if (
+      (c.req.header("origin") ?? c.req.header("expo-origin")) !== qaNativeOrigin
+    )
+      throw new HttpError(403, "origin_denied");
+    return identity(c, ["customer"]);
+  }
+
+  app.get("/api/auth/google-link", async (c) => {
+    const { userId } = await googleLinkCustomer(c);
+    const { rowCount } = await pool.query(
+      `select 1 from shopsure_auth.account
+       where "userId" = $1 and "providerId" = 'google' limit 1`,
+      [userId],
+    );
+    return c.json({ linked: rowCount === 1 });
+  });
+
+  app.post("/api/auth/link-social", async (c) => {
+    await googleLinkCustomer(c);
+    if (
+      c.req.header("x-shopsure-request") !== "1" ||
+      !/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")
+    )
+      throw new HttpError(415, "json_required");
+    const body = await c.req.raw.clone().json().catch(() => null);
+    validated(googleLinkInput, body);
+    // Better Auth owns the sensitive session check, state and code exchange.
+    return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
+  });
 
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     // Only the supported interactive auth endpoints are public.
