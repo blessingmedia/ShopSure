@@ -276,6 +276,18 @@ export function readConfig(env = process.env) {
     };
   }
   if (
+    httpsOnly &&
+    config.socialProviders.google &&
+    (!googleLinkEnabled(config) ||
+      config.origins.length !== 1 ||
+      config.AUTH_ALLOW_SIGNUP !== "false" ||
+      config.AUTH_APPLE_ENABLED !== "false" ||
+      !/^https:\/\/shopsure-(shopsure-)?qa-api\.[a-z0-9-]+\.easypanel\.host$/.test(
+        config.BETTER_AUTH_URL,
+      ))
+  )
+    throw new Error("Google requires the isolated HTTPS QA service");
+  if (
     config.PAYNOW_MODE === "sandbox" &&
     !(
       config.PAYNOW_INTEGRATION_ID &&

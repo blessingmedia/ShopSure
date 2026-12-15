@@ -9,9 +9,9 @@ export async function exerciseGoogleLink(
 ) {
   const origin = "shopsure-pilotci://";
   const returnURL = origin + "oauth";
-  const api = "https://isolated.example.invalid";
+  const api = "https://shopsure-qa-api.fixture.easypanel.host";
   const config = readConfig({
-    NODE_ENV: "test",
+    NODE_ENV: "production",
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     TRUSTED_ORIGINS: origin,
     BETTER_AUTH_URL: api,
@@ -27,10 +27,12 @@ export async function exerciseGoogleLink(
     log: () => {},
     peerIp: () => `192.0.2.${++peer}`,
   });
+  const nonceURL = (nonce) => returnURL + "?returnNonce=" + nonce;
+  const firstReturnURL = nonceURL(randomUUID());
   const body = {
     provider: "google",
-    callbackURL: returnURL,
-    errorCallbackURL: returnURL,
+    callbackURL: firstReturnURL,
+    errorCallbackURL: firstReturnURL,
   };
   const call = (path, data, cookie, appOrigin = origin) =>
     app.request(api + path, {
@@ -51,6 +53,15 @@ export async function exerciseGoogleLink(
     const response = await call("/api/auth/sign-in/email", account.credentials);
     assert.equal(response.status, 200);
     assert.equal((await response.json()).user.id, account.userId);
+    assert.ok(
+      response.headers
+        .getSetCookie()
+        .some(
+          (value) =>
+            value.startsWith("__Secure-shopsure.session_token=") &&
+            /; Secure(?:;|$)/.test(value),
+        ),
+    );
     return response.headers
       .getSetCookie()
       .map((value) => value.split(";")[0])
@@ -63,7 +74,13 @@ export async function exerciseGoogleLink(
     return (await response.json()).linked;
   };
   const start = async (cookie) => {
-    const response = await call(endpoint, body, cookie);
+    const returnNonce = randomUUID();
+    const callbackURL = nonceURL(returnNonce);
+    const response = await call(
+      endpoint,
+      { ...body, callbackURL, errorCallbackURL: callbackURL },
+      cookie,
+    );
     assert.equal(response.status, 200);
     const { url, redirect } = await response.json();
     assert.equal(redirect, true);
@@ -84,7 +101,7 @@ export async function exerciseGoogleLink(
     const stateCookie = browser.headers.getSetCookie()[0].split(";")[0];
     const state = google.searchParams.get("state");
     assert.ok(state);
-    return { stateCookie, state };
+    return { stateCookie, state, returnNonce };
   };
   const callback = async ({ stateCookie, state }, params = {}) => {
     const response = await app.request(
@@ -154,6 +171,32 @@ export async function exerciseGoogleLink(
     (await call(endpoint, { ...body, provider: "apple" }, cookie)).status,
     400,
   );
+  for (const invalid of [
+    { ...body, callbackURL: returnURL, errorCallbackURL: returnURL },
+    { ...body, errorCallbackURL: nonceURL(randomUUID()) },
+    { ...body, callbackURL: body.callbackURL + "&unexpected=1" },
+  ]) {
+    assert.equal((await call(endpoint, invalid, cookie)).status, 400);
+    assert.equal(
+      (
+        await call(
+          "/api/auth/sign-in/social",
+          { ...invalid, requestSignUp: false },
+          undefined,
+        )
+      ).status,
+      400,
+    );
+  }
+  assert.equal(
+    (
+      await call("/api/auth/sign-in/social", {
+        ...body,
+        requestSignUp: true,
+      })
+    ).status,
+    400,
+  );
   const cancelled = await start(cookie);
   assert.equal(
     (await callback(cancelled, { error: "access_denied" })).searchParams.get(
@@ -205,10 +248,11 @@ export async function exerciseGoogleLink(
     returned.protocol + "//" + returned.host + returned.pathname,
     returnURL,
   );
+  assert.equal(returned.searchParams.get("returnNonce"), approved.returnNonce);
   assert.equal(returned.searchParams.has("error"), false);
   assert.match(
     returned.searchParams.get("cookie") ?? "",
-    /^shopsure\.state=; Max-Age=0;/,
+    /^__Secure-shopsure\.state=; Max-Age=0;/,
   );
   assert.equal(await linked(cookie), true);
   const consumed = exchanges;

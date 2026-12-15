@@ -3,11 +3,17 @@ import {
   requestJson,
 } from "@shopsure/core/services/api-request.js";
 
+const nonceA = "11111111-1111-4111-8111-111111111111";
+const nonceB = "22222222-2222-4222-8222-222222222222";
+const returnURL = (nonce: string) => `shopsure-pilotci://oauth?returnNonce=${nonce}`;
+const mockRandomUUID = jest.fn();
 const mockGetCookie = jest.fn();
 const mockGoogleSignIn = jest.fn();
 const mockGoogleLink = jest.fn();
 const mockSetItemAsync = jest.fn();
 const mockExpoClient = jest.fn((_options: unknown) => ({}));
+
+jest.mock("expo-crypto", () => ({ randomUUID: mockRandomUUID }));
 
 jest.mock("expo-constants", () => ({
   __esModule: true,
@@ -61,6 +67,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRandomUUID.mockReset().mockReturnValueOnce(nonceA).mockReturnValueOnce(nonceB);
   mockGetCookie.mockResolvedValue("shopsure.session_token=fixture");
 });
 
@@ -118,8 +125,8 @@ it("starts Google sign-in with the isolated callback and keeps enrollment closed
   await beginGoogleSignIn();
   expect(mockGoogleSignIn).toHaveBeenCalledWith({
     provider: "google",
-    callbackURL: "shopsure-pilotci://oauth",
-    errorCallbackURL: "shopsure-pilotci://oauth",
+    callbackURL: returnURL(nonceA),
+    errorCallbackURL: returnURL(nonceA),
     requestSignUp: false,
   });
 });
@@ -130,12 +137,27 @@ it("uses API state to confirm a link after the browser returns", async () => {
   await expect(beginGoogleLink()).resolves.toBe(false);
   jest.mocked(requestJson).mockResolvedValueOnce({ linked: true });
   await expect(beginGoogleLink()).resolves.toBe(true);
-  expect(mockGoogleLink).toHaveBeenCalledWith(
+  expect(mockGoogleLink).toHaveBeenNthCalledWith(
+    1,
     {
       provider: "google",
-      callbackURL: "shopsure-pilotci://oauth",
-      errorCallbackURL: "shopsure-pilotci://oauth",
+      callbackURL: returnURL(nonceA),
+      errorCallbackURL: returnURL(nonceA),
     },
     { headers: { "x-shopsure-request": "1" } },
+  );
+});
+
+it("uses a different browser return nonce for each authentication attempt", async () => {
+  mockGoogleSignIn.mockResolvedValue({ data: {} });
+  await beginGoogleSignIn();
+  await beginGoogleSignIn();
+  expect(mockGoogleSignIn).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ callbackURL: returnURL(nonceA), errorCallbackURL: returnURL(nonceA) }),
+  );
+  expect(mockGoogleSignIn).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ callbackURL: returnURL(nonceB), errorCallbackURL: returnURL(nonceB) }),
   );
 });
