@@ -563,3 +563,50 @@ comments were checked in the docbennyt workspace including both new issues.
 No release disposition changed. Resume with the signed hardware and hosted
 staff gates above once the Windows command sandbox and managed login are
 available.
+
+### 15 December — DR-214 account ownership and membership removal
+
+The owner confirmed private storage of the Google web secret. Its value was
+not needed or accessed. **Paynow is paused by owner instruction until
+explicitly resumed.** Do not switch to a fallback payment provider during
+the pause. Continue the no-money workflows.
+
+After the new Windows retry the command sandbox still failed before ADB
+started. Managed networking requires the elevated Windows sandbox backend.
+Current USB status, local workspace, archive and installed APK were not
+rechecked. Keep the prior physical evidence separate.
+
+The isolated branch `qa/dr214-google-ownership-20261215` started at
+`160c514d47d80fa869c6b594fc6b3f409507f04d`. In the existing serial
+PostgreSQL registration suite a synthetic enrolled account and a pre-existing
+Google link fixture exercise Hono and Better Auth. The test generates a
+temporary signing key, supplies the corresponding public keys locally and
+prevents external fetches. It does not perform consent or create the link
+through the application.
+
+- Initial ownership checks passed at `50e42b18febed78522323b82dc9d04cec7b733c5`.
+  Unknown user, conflicting Google subject, unlinked matching email, incorrect
+  audience, issuer and expiry were refused. The existing link preserved the
+  enrolled user ID, and a new API instance restored the session.
+- [Regression run](https://github.com/blessingmedia/ShopSure/actions/runs/49501929304/job/152394285539)
+  at `526af54d94353814eb0a2bb94a458325eb63510f` removed the synthetic
+  membership. The same cookie still obtained HTTP 200 on `/api/me`.
+- Independent review approved `27810806a3445d6e63080aa49d8b627351e616c8`.
+  When Google is configured, protected API requests now require a current
+  membership. This also applies to email sessions in that configuration.
+  Sign-in, staff role rules and Google-off behavior are unchanged. The
+  membership check denies access. It does not delete a Better Auth session.
+
+[Runtime PostgreSQL rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/49502154478)
+passed with 25 and 11 checks, no skips. The restored session received 403
+after membership removal. The cookie received 401 after sign-out and the
+fixture verified zero remaining sessions. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49502154481)
+reported 45 API passes, one skip, 141 native passes, 65 Chromium passes
+and a clean change scan. The exact reviewed commit was fast-forwarded to
+the integration branch. No production or Investor configuration changes.
+
+DR-214 remains open. The synthetic test models an existing link and exercises
+the ID token endpoint only. Prove explicit customer-owned linking, Expo
+browser return, consent, replay protection and signed-device behavior on
+an approved isolated origin. Resume DR-184 and DR-194 with command access
+and the appropriate hosted logins. No real-user release approval.
