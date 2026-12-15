@@ -89,13 +89,19 @@ export function createAuth(
       databaseHooks: {
         session: {
           create: {
-            before: async (session) => {
+            before: async (session, context) => {
+              // Only email may use the pilot's operator and legacy role rules.
+              const customerOnly =
+                !staff &&
+                !!config.socialProviders.google &&
+                context?.path !== "/sign-in/email";
               const { role } = await membership(
                 membershipDatabase,
                 session.userId,
-                explicitMembership,
+                explicitMembership || customerOnly,
               );
               const pilotOperator =
+                !customerOnly &&
                 pilotCheckoutEnabled(config) &&
                 ["deliverer", "pickup_operator"].includes(role);
               const allowed = staff
