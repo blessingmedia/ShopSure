@@ -386,8 +386,8 @@ nonce, strict equal callback URLs, QA-specific production startup guard,
 production-shaped secure cookies and synthetic linked-account sign-in,
 session restoration, logout and revocation. [Restricted PG18.7](https://github.com/blessingmedia/ShopSure/actions/runs/49607811926)
 passed 27 + 11 tests with no failures/skips; [standard CI](https://github.com/blessingmedia/ShopSure/actions/runs/49607811895)
-native job passed 144/144 across eight suites, production-demo final status
-must be checked. Independent review approved source for gated QA, not physical
+passed both jobs, including native 144/144 across eight suites, production
+formatting, PostgreSQL, paired workspace Chromium tests and API image. Independent review approved source for gated QA, not physical
 consent or external distribution. Do not merge/promote or dispatch HTTPS build
 until exact gates and approved origin are confirmed. Pin the private QA
 database, distinct credentials and storage; never use the Investor V2 or
