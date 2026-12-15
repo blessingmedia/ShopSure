@@ -265,3 +265,17 @@ increasing version codes for Android updates. Prefer the Google Play testing
 track for full-build auto-updates and qualify any over-the-air JS/asset
 channel independently for compatible native runtime versions.
 No distribution or auto-update channel activated in this session.
+
+DR-194 hosted acceptance update in Dr BenIT Chrome. Operations V2 session
+was authenticated and survived refresh. Direct `/operations` returned the
+authenticated **Page not found** panel. Root loaded Marketplace activity
+and Review orders. The link opened `/orders`, which still showed Orders
+and the signed-in session after reload. The owner's Control V2 screenshot
+shows Platform overview at the root while their session was authenticated.
+The accessible Control tab showed sign-in at both root and `/control`,
+so its authenticated bookmark could not be independently accepted.
+All three canonical staff workspace path tests passed locally. The
+existing source handles both legacy native bookmarks. Qualify that revision
+on the hosted pair before closing DR-194. Google Auth Platform in the
+authorized profile showed ShopSure with Testing and External audience.
+No OAuth or deployment settings changed.
