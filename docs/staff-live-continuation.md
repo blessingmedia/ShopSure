@@ -519,3 +519,47 @@ evidence comments. DR-194 and DR-214 moved to In Progress. No new Done.
 Next device gate is DR-184 on the same approved release and restricted
 PostgreSQL 18.7 with matching audit rows, then DR-194 hosted staff landings.
 Keep the no-money boundary and preserve the installed HTTPS app.
+
+### DR-214 follow-up on 15 December
+
+Integrated `752a16b5ab6886d51dccb0e264dc0babd50f0a2a` by merging the
+isolated GitHub branch `qa/dr214-customer-session-20261215`. Local worktrees
+could not start after the pause. The only changes against the documentation
+checkpoint are `apps/api/src/identity.js` and `apps/api/test/google-session.test.js`.
+
+- [Red](https://github.com/blessingmedia/ShopSure/actions/runs/49497717536)
+  at `aa253cc44afc5c41d2b8f7da80c9dbcbcdb17ad6` showed three missing
+  rejections for social sign-in, callback and absent hook context. The email
+  control passed.
+- Independent review approved `060b4a595f4d5a8653465c68352a02e356e3dec0`
+  against the pinned Better Auth 1.7.26 endpoint context. On a Google-enabled
+  customer instance, only the email sign-in endpoint retains the previous
+  pilot role policy. Other sessions require an explicit customer membership,
+  including when context is absent. Staff and provider-off behavior are
+  unchanged. [Worker CI](https://github.com/blessingmedia/ShopSure/actions/runs/49498016348)
+  passed with 43 API passes, zero failures and one skip.
+- The scoped tests exercise the session hook only. Explicit linking can
+  complete without creating a new session. Verify ownership and membership
+  separately at link initiation and callback. The current Hono allowlist
+  also omits the Expo authorization proxy required for browser return.
+  Do not open a general auth wildcard. Confirm secure private storage of the
+  web client credentials before isolated testing. Rechecked the saved
+  Android package, SHA-1 and sole web redirect. No Google grant was attempted.
+- Two new Linear issues appeared after the original 35. DR-215 now distinguishes
+  the Expo demo, Investor V2 and CI package identities from Play distribution.
+  DR-216 records the missing iOS signing and device evidence. Neither was
+  submitted or moved to Done.
+
+[Integration CI](https://github.com/blessingmedia/ShopSure/actions/runs/49498576017)
+at `752a16b5ab6886d51dccb0e264dc0babd50f0a2a` passed. Native 141/141,
+API 43 passed and one skipped, Chromium 65 passed and seven skipped. Android
+bundle export, non-root API image health and change secret scan passed.
+[Runtime role rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/49498575974)
+restored a synthetic PostgreSQL 18.7 backup and exercised the restricted
+login successfully. No new app binary or deployed API was produced by this
+backend change. The V2 public readiness check returned ready again. The
+deployed revision and database still need authorized confirmation. Linear
+comments were checked in the docbennyt workspace including both new issues.
+No release disposition changed. Resume with the signed hardware and hosted
+staff gates above once the Windows command sandbox and managed login are
+available.
