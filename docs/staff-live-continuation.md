@@ -610,3 +610,44 @@ the ID token endpoint only. Prove explicit customer-owned linking, Expo
 browser return, consent, replay protection and signed-device behavior on
 an approved isolated origin. Resume DR-184 and DR-194 with command access
 and the appropriate hosted logins. No real-user release approval.
+
+### 15 December — native PostgreSQL 18.7 and Samsung replay
+
+Windows command execution recovered. ADB 37.0.0 saw SM-S928N. Both prior
+Investor V2 and pilotci APK hashes above matched installed bytes. GitHub
+`4fac6381577d07e0f2d0c1fe180f9dc6d66e5c39` had no newer mobile changes.
+Synced both changed API runtime files into the isolated local checkout
+(f849796) and verified their Git blob IDs against the remote. Kept unrelated
+work untouched. EDB ZIP SHA-256 matched the recorded publisher checksum.
+Used loopback-only PostgreSQL 18.7 and the restricted application login,
+API 38437 through device reverse 38417. No hosted mutation.
+
+- DR-184 pickup 74ffa3f1. API double confirm 201/200, premature pack 409,
+  buyer Studio 403. Samsung Studio readiness response dropped after server
+  200. UI showed uncertainty then recovered on refresh and restart. Authenticated
+  Operations API packed and assigned. Alternate courier excluded. Samsung
+  Courier dispatched and Collect received, rejected a wrong code visibly and
+  released correctly. Replay returned the same state and code retrieval 409.
+  Customer completed order 74ffa3f1 showed Collected and no payment. A later
+  UI dump exited 137 and phone dozed. The separate scoped read captured
+  order ID, status and disclosure. Independently checked the seven audit
+  actions once each (confirmed, studio ready, packed, assigned, in transit,
+  ready for pickup, released). Independent harness review distinguished
+  API checkout, assignment and code retrieval from handset actions. Still
+  need wrong-centre and unauthorized assignment proof and shared acceptance.
+- DR-196 delivery 143eab5a, API only. Resumed after a fixture sign-in 429.
+  USD 14.25 including Gweru shipping 3.25. Concurrent confirmation one
+  order, scoped destination in transit, wrong method 404, wrong code 409,
+  delivered replay, six distinct audit transitions. Dump and clean database
+  restore matched migration ledger and aggregate checks (9 migrations,
+  2 pilot orders, 0 commercial orders, 21 audit rows, stock 18, 1 release).
+- DR-209 after restore rehearsal. Harare saved for buyer only. Stale update
+  409 preferences_changed. Alternate recipient in Gweru quoted shipping 325
+  minor units without changing home town. Changed name after quotation
+  returned 409 pilot_quote_changed. Still require handset confirmation and
+  reconciliation with latest owner text.
+- DR-194 both hosted entry paths reached sign-in only. Need managed login,
+  landing and reload. DR-214 release button remains disabled. Do not change
+  Investor gates. Paynow paused. Linear connector could not resolve DR-209
+  and browser remained on desktop-app redirect. Carry these notes to the
+  existing issues when accessible. No new Done or real-user approval.
