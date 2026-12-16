@@ -513,3 +513,72 @@ duplicate-provider-subject check. Existing synthetic coverage exercises the
 exact duplicate-subject path. Do not weaken email ownership checks to force
 that branch live. QA handset is left signed into the original linked account.
 No protected promotion or external tester release. Paynow paused.
+
+### 16 December — controlled integration and Linear triage
+
+DR-194 remains the first hosted packet. The reviewed backport
+`ec9cddb2d3e68c82eff722fb6c5e0eeaaf2d9b6d` already passed [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49605700029)
+and 63 Chromium fixture checks. Current inventory did not identify an approved
+isolated staff pair. The Google QA API permits the native OAuth origin only.
+Qualify both real staff sign-ins, Overview bookmarks, refresh, expiry, logout
+and native handoff against a matched synthetic-staff staging API with payments
+disabled. DR-184 requires the same approved staff environment for its connected
+order transitions. Protected Investor releases were untouched.
+
+DR-214. Reviewed Google QA source and retry feedback were fast-forwarded to
+`0a3ef476da8850c63a7a227123c6ebac7eb521de` after
+[CI](https://github.com/blessingmedia/ShopSure/actions/runs/49787537439) and
+[restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/49787537376)
+passed. The retry candidate is also on the dedicated signed QA build branch at
+`8c410f9b45c3890f82cf9186f3163c000ee86915`. Existing QA v47 remains the
+accepted installed baseline. Samsung reported a single ShopSure package,
+`com.shopsure.pilotci` 1.0.0 (47). Reuse the existing real success, refusal,
+account isolation, restart, cancellation and revocation evidence. Next
+physical acceptance is the changed failure feedback and successful retry.
+The workflow form closed on both attempts with no registered dispatch for the
+verified revision. Local GitHub CLI authorization was also unavailable. Do not
+install the automatic loopback build from the canonical push.
+Google remains in Testing. Apple and public distribution remain gated.
+
+DR-204. Canonical `0618d3ee59f8a3d7fbc17239edd69f31bec6591b` adds an
+authenticated payment checkout regression for client total, amount and currency.
+All return 400 before initiating payment or changing stock, order or cart
+state. The independent review, [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49788472748),
+and [restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/49788472757)
+passed. Normal server startup still fails closed. The merchant portal required
+sign-in, so actual Test mode is unverified and no provider transaction ran.
+The existing adapter's persisted merchant trace provides a documented recovery
+path when initiation succeeds but the poll URL is lost. Qualify signed trace
+and poll, exact currency evidence and ambiguous timeout recovery in an isolated
+runner. Until that contract is verified, leave uncertain orders reserved and
+avoid automatic re-initiation or release. Keep real-money routes disabled.
+
+DR-213. The dated RBZ publication and both official HTML entry points showed
+16 December USD/ZWG interbank mid `26.3951`. The reviewed source correction
+`c44be57a86dac6be535d8f8ab4d2672c498d0ee7` uses at most three attempts
+across two fixed official URLs. It compares publication dates, retains valid
+primary data on fallback outage, prefers primary on same-date conflict and
+retains source provenance through review. Tests cover stale and regressed
+primary publications, manual override, outage behavior, version consistency
+and USD availability. Focused tests 7/7. The
+[restricted PostgreSQL rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/49789660300)
+passed 27 commerce and 11 fresh-marketplace cases, including migration/restore
+evidence. DR-195 still gates applying additive migration 010 outside the
+disposable rehearsal. Verify live HTTPS source access from the isolated API
+container, Control refresh and connected native currency journeys before
+promotion. No hosted exchange-rate activation or migration was performed.
+
+Full [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49789660143)
+passed both jobs before the canonical fast-forward.
+
+The Dr BenIT Linear project shows 37 issues, including 4 historical Done baselines, 27 In Progress and 6 Todo. The 33 active descriptions were read. Currency belongs to DR-213. DR-196 remains the cross-dashboard walkthrough.
+
+| Current disposition | Active issues and next evidence |
+| --- | --- |
+| Existing implementation requiring connected acceptance | DR-184/188/189 staff fulfilment, centre scope and revocation in isolated HTTPS. DR-194 corrected routes on both staff workspaces. DR-199/201 customer storefront, real catalogue and persistent bag on Samsung plus restricted PostgreSQL. DR-214 reviewed retry change on the next signed QA build. |
+| Essential and actionable | DR-185/186 product, variants and stock; DR-187/207 retailer approval and lifecycle; DR-190/192/193 aggregates, health and audit; DR-191/203/206 bounded catalogue and weak-network/postgres reliability; DR-197/198/200 truthful mutation feedback and durable notifications; DR-208 private photos and validated publication; DR-209 connected checkout and quote authority; DR-213 RBZ recovery and currency integration. |
+| Essential but blocked by external or release gates | DR-204 merchant Test-mode verification, isolated runner and reconciliation qualification; DR-195 matching candidate restore and rollback rehearsal; DR-210 exact integrated security evidence and staff-stage acceptance; DR-211 tester launch following the cross-role gates; DR-216 authorized iOS signing, device acceptance and later store release. |
+| Overlapping acceptance | DR-202 owns one Samsung journey record shared with DR-196, which adds the matched hosted workspaces and database evidence. DR-205 tracks missing role-specific native screens and can reuse evidence from component tickets. No issue deletion or duplicate creation. |
+| Deferred or outside this integration packet | DR-215 public Android store publication is deferred, with internal signing/update qualification still required. DR-212 optional marketplace decisions can follow essential journeys. Apple Sign-In and public branding verification remain gated by owner direction. |
+
+DR-202 has the shared evidence ownership note in Linear. Keep issue-specific acceptance and historical status. No active issue was closed in this packet.
