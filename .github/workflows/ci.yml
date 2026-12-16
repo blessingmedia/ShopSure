@@ -96,6 +96,21 @@ jobs:
           EXPO_PUBLIC_API_URL: https://api.example.invalid
       - name: Build API image
         run: docker build --file apps/api/Dockerfile --tag shopsure-api:ci .
+      - name: Qualify dated RBZ extraction inside the API image
+        run: |
+          docker run --rm -i --entrypoint node shopsure-api:ci --input-type=module - <<'JS'
+          import assert from "node:assert/strict";
+          import { fetchRbzDatedPublication } from "./apps/api/src/rbz-source.js";
+          for (const [date, mid] of [["2026-12-15", "26.4134"], ["2026-12-16", "26.3951"]]) {
+            const previousDay = date === "2026-12-15" ? "2026-12-14" : "2026-12-15";
+            const result = await fetchRbzDatedPublication(
+              fetch, new Date(date + "T10:00:00Z"), { after: previousDay },
+            );
+            assert.equal(result?.date, date);
+            assert.equal(result?.mid, mid);
+            console.log(date, mid, result.url);
+          }
+          JS
       - name: Verify health in the API image
         env:
           DATABASE_URL: postgres://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/shopsure_ci
