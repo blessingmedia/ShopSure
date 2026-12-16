@@ -479,3 +479,37 @@ handset can be switched to a separate QA customer and the authorized
 Google identity supplied at the chooser. Verify Google callback refusal,
 preserved original link and no session/user crossover before closure.
 No staff, data, release or payment settings changed on protected deployments.
+
+### 16 December — authenticated Control defect and physical Google link refusal
+
+DR-194. Dr BenIT Chrome's authenticated Control V2 `/control` showed
+Page not found and remained signed in after refresh. The root loaded
+Marketplace activity. Navigating to `/health` preserved the authenticated
+session through refresh. Operations V2 was signed out on this pass at both
+`/operations` and the root. Prior authenticated Operations reproduction
+remains valid. An independent review compared
+`ec9cddb2d3e68c82eff722fb6c5e0eeaaf2d9b6d` with accepted V2
+`5132add499e8f44204047740aa54d468927301f3`. The scoped route fix preserves
+404 for unsupported, nested and wrong-workspace paths. Exact CI
+[49605700029](https://github.com/blessingmedia/ShopSure/actions/runs/49605700029)
+passed both jobs, 116 unit, 63 Chromium and 132 native cases. The mock-auth CI
+build did not produce a protected Investor deployment. A pinned and approved
+HTTPS staging pair is needed before hosted requalification and promotion.
+
+DR-214. On the same signed Samsung QA v47, original customer signed out and
+an isolated synthetic customer signed in by email. Account details offered
+Link Google account. The attempt opened Chrome and Android logged a new
+`shopsure-pilotci://oauth` return at 12:50:11 local. It returned to the same
+synthetic customer, with Link Google account still offered. Restricted
+PostgreSQL before/after comparison showed the exact original Google mapping
+unchanged, one total link, zero links and exactly one active session for the
+synthetic customer. Its sign-out reduced its active sessions to zero. A real
+Google sign-in then restored the original linked account on Samsung.
+
+Independent review classifies this as real-device negative linking and
+account isolation. Android redacts the callback query so the exact live error
+code was not captured. Better Auth checks email compatibility before the
+duplicate-provider-subject check. Existing synthetic coverage exercises the
+exact duplicate-subject path. Do not weaken email ownership checks to force
+that branch live. QA handset is left signed into the original linked account.
+No protected promotion or external tester release. Paynow paused.
