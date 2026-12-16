@@ -139,3 +139,26 @@ test("committed catalogue changes expire cached pages and exclude older in-fligh
   assert.equal(JSON.parse(await search.read(term))[0].name, name);
   assert.equal((await search.readCatalogue(first))[0].name, name);
 });
+
+test("category discovery shares the bounded catalogue lane and invalidates", async () => {
+  let calls = 0;
+  const search = createCatalogueSearch(
+    database(async (params) => {
+      assert.deepEqual(params, []);
+      calls++;
+      return [{ pilot_category: "Women" }];
+    }),
+    () => 0,
+  );
+  const options = { categoriesOnly: true };
+  const [first, second] = await Promise.all([
+    search.readCatalogue(options),
+    search.readCatalogue(options),
+  ]);
+  assert.deepEqual(first, [{ pilot_category: "Women" }]);
+  assert.deepEqual(second, first);
+  assert.equal(calls, 1);
+  search.invalidate();
+  await search.readCatalogue(options);
+  assert.equal(calls, 2);
+});
