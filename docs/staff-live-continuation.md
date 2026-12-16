@@ -400,3 +400,30 @@ staff and device acceptance. Linear DR-214/194/184/188 updated, project's
 active owner direction refreshed (Dr BenIT only, isolated QA, Paynow off).
 All remain In Progress. No main change, production deployment, test APK
 installation, public signup or tester distribution; release remains NO-GO.
+
+### 16 December — real Google sign-in on Samsung QA v47
+
+Reconfirmed signed ARM64 `com.shopsure.pilotci` 1.0.0 (47), source
+`7d8a39bd8cf951141fceab4d2d2841e45161eaa9`. Installed SHA-256
+`c2dd70d24feb56c516beca023a381e1199e9f74e2e05848de5dda551841836de`
+matches the [HTTPS artifact](https://github.com/blessingmedia/ShopSure/actions/runs/49761252379/artifacts/16982590229).
+The app uses `https://shopsure-shopsure-qa-api.54llhf.easypanel.host`.
+Only pilotci is installed.
+
+Started Continue with Google from guest mode. Chrome reached
+accounts.google.com and returned to the authenticated ShopSure Android QA
+profile. Account details read **Google is linked**. Force-stopped and cold
+launched the same APK, then verified restored Account details and Sign out.
+Sign-out returned the app to guest mode. Cancelled a fresh Google chooser
+and verified the sign-in form stayed open with no restored session.
+Cancellation currently uses the generic Google failure notice. The cause of
+the earlier Google error was not independently established.
+
+The authorized Easypanel session showed the isolated QA API and database.
+The link was confirmed through the app's API-backed account status. The
+browser console did not return readable output for the aggregate SQL
+verification, so direct live session/account-row verification remains
+pending. Synthetic restricted PG coverage is recorded separately above.
+Hosted Operations and Control in the accessible Dr BenIT session still
+required sign-in. The protected deployment and public tester rollout gates
+remain open. Paynow remains paused.
