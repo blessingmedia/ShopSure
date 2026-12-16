@@ -5,6 +5,7 @@ import {
   fetchRbzPublication,
   parseRbzHtml,
   rbzUrl,
+  rbzHomeUrl,
 } from "../src/rbz-source.js";
 
 const fixture = readFileSync(
@@ -69,4 +70,32 @@ test("requests only the fixed HTTPS endpoint and bounds its response", async () 
     }),
   ])
     await assert.rejects(fetchRbzPublication(async () => response, now));
+});
+
+test("uses the same strict parser and tracks the official homepage source", async () => {
+  const home = "https://www.rbz.co.zw/";
+  assert.equal(rbzHomeUrl, home);
+  assert.deepEqual(
+    await fetchRbzPublication(
+      async (url, init) => {
+        assert.equal(url, home);
+        assert.equal(init.redirect, "error");
+        assert.ok(init.signal);
+        return new Response(fixture, {
+          headers: { "Content-Type": "text/html" },
+        });
+      },
+      now,
+      home,
+    ),
+    { ...expected, url: home },
+  );
+  await assert.rejects(
+    fetchRbzPublication(
+      () => assert.fail("Unexpected fetch"),
+      now,
+      home + "other",
+    ),
+    /rbz_source/,
+  );
 });

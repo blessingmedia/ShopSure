@@ -1331,6 +1331,7 @@ export function createApp({
           actor: actor.userId,
           fetcher: exchangeFetcher,
           now: exchangeNow,
+          holidays,
           log,
         }))
       ) {
