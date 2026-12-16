@@ -7,8 +7,12 @@ on:
         description: Earlier Android pilot build to use for a smoke replay
         type: string
         required: false
+      qa_https:
+        description: Build the existing pilotci package for the approved isolated HTTPS Google QA API
+        type: boolean
+        default: false
   push:
-    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification, integration/android-pilot-20261205, integration/pilot-recovery-20261214]
+    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification, integration/android-pilot-20261205, integration/pilot-recovery-20261214, qa/dr199-image-search-https-build-20261216]
     paths:
       [
         .github/workflows/android-pilot.yml,
@@ -30,11 +34,45 @@ jobs:
     env:
       EXPO_PUBLIC_API_URL: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'https://shopsure-investor-v2-api.54llhf.easypanel.host' || github.ref_name == 'qa/shopsure-investor-release' && 'https://shopsure-investor-api.54llhf.easypanel.host' || 'http://127.0.0.1:38417' }}
       PILOT_ABI: ${{ (github.ref_name == 'qa/shopsure-investor-release' || github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification' || github.ref_name == 'integration/android-pilot-20261205' || github.ref_name == 'integration/pilot-recovery-20261214') && 'arm64-v8a' || 'x86_64' }}
+      EXPO_PUBLIC_SHOPSURE_GOOGLE_QA: "0"
+      QA_VERSION_CODE: "2"
       APK_PACKAGE: ${{ (github.ref_name == 'release/shopsure-investor-v2' || github.ref_name == 'release/shopsure-investor-v2-qualification') && 'com.shopsure.investorv2' || github.ref_name == 'qa/shopsure-investor-release' && 'com.shopsure.investor' || 'com.shopsure.pilotci' }}
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ github.ref_name == 'qa/dr199-image-search-https-build-20261216' && 'f5d221b28569de7102bb26e18af9052235f49264' || github.sha }}
           persist-credentials: false
+      - name: Select explicitly approved isolated HTTPS QA origin
+        if: ${{ inputs.qa_https || github.ref_name == 'qa/dr199-image-search-https-build-20261216' }}
+        env:
+          QA_ORIGIN: ${{ vars.SHOPSURE_QA_HTTPS_ORIGIN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == 'qa/dr199-image-search-https-build-20261216' ]]; then
+            test "$(git rev-parse HEAD)" = 'f5d221b28569de7102bb26e18af9052235f49264'
+            test "$QA_ORIGIN" = 'https://shopsure-shopsure-qa-api.54llhf.easypanel.host'
+          fi
+          case "$GITHUB_REF_NAME" in
+            integration/pilot-recovery-20261214|qa/dr214-native-google-controls-20261215|qa/dr214-return-nonce-20261215|qa/dr199-image-search-https-build-20261216) ;;
+            *) echo "HTTPS Google QA is restricted to the reviewed engineering branches." >&2; exit 1 ;;
+          esac
+          test "$APK_PACKAGE" = com.shopsure.pilotci
+          # Require the exact approved generated QA service origin, not an arbitrary URL.
+          [[ "$QA_ORIGIN" =~ ^https://shopsure-(shopsure-)?qa-api\.[a-z0-9-]+\.easypanel\.host$ ]] || {
+            echo "Set SHOPSURE_QA_HTTPS_ORIGIN to the verified isolated QA service origin." >&2
+            exit 1
+          }
+          [[ "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
+          version_code=$((GITHUB_RUN_NUMBER + 2))
+          if [[ "$GITHUB_REF_NAME" == 'qa/dr199-image-search-https-build-20261216' ]]; then ((version_code > 51)); fi
+          ((version_code > 2 && version_code <= 2100000000))
+          {
+            echo "EXPO_PUBLIC_API_URL=$QA_ORIGIN"
+            echo "EXPO_PUBLIC_SHOPSURE_GOOGLE_QA=1"
+            echo "PILOT_ABI=arm64-v8a"
+            echo "QA_VERSION_CODE=$version_code"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -72,7 +110,7 @@ jobs:
           config.expo.android.package = process.env.APK_PACKAGE;
           if (process.env.APK_PACKAGE === "com.shopsure.pilotci") {
             config.expo.scheme = "shopsure-pilotci";
-            config.expo.android.versionCode = 2;
+            config.expo.android.versionCode = Number(process.env.QA_VERSION_CODE);
           }
           if (process.env.APK_PACKAGE === "com.shopsure.investor") config.expo.name = "ShopSure Investor";
           if (process.env.APK_PACKAGE === "com.shopsure.investorv2") {
@@ -127,15 +165,16 @@ jobs:
         run: |
           tools="$ANDROID_HOME/build-tools/37.0.0"
           badging="$("$tools/aapt" dump badging app-release.apk)"
+          source_sha="$(git rev-parse HEAD)"
           {
-            printf 'Source SHA: %s\nBackend: %s\n' "$GITHUB_SHA" "$EXPO_PUBLIC_API_URL"
+            printf 'Source SHA: %s\nBackend: %s\nGoogle QA: %s\n' "$source_sha" "$EXPO_PUBLIC_API_URL" "$EXPO_PUBLIC_SHOPSURE_GOOGLE_QA"
             grep -F "package: name='$APK_PACKAGE'" <<< "$badging"
             grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
             unzip -p app-release.apk assets/index.android.bundle > "$RUNNER_TEMP/investor.bundle"
             grep -aFq "$EXPO_PUBLIC_API_URL" "$RUNNER_TEMP/investor.bundle"
             "$tools/aapt" dump xmltree app-release.apk AndroidManifest.xml > "$RUNNER_TEMP/app-manifest.txt"
             if [ "$APK_PACKAGE" = com.shopsure.pilotci ]; then
-              grep -F "versionCode='2'" <<< "$badging"
+              grep -F "versionCode='$QA_VERSION_CODE'" <<< "$badging"
               grep -F 'android:scheme' "$RUNNER_TEMP/app-manifest.txt" | grep -F '"shopsure-pilotci"'
               if grep -F 'android:scheme' "$RUNNER_TEMP/app-manifest.txt" | grep -Fq '"shopsure"'; then
                 echo "QA APK still handles the shared release scheme" >&2
@@ -200,7 +239,7 @@ jobs:
           retention-days: ${{ env.PILOT_ABI == 'arm64-v8a' && 30 || 3 }}
   smoke:
     needs: build
-    if: ${{ !cancelled() && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && github.ref_name != 'integration/android-pilot-20261205' && github.ref_name != 'integration/pilot-recovery-20261214' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
+    if: ${{ !cancelled() && !inputs.qa_https && github.ref_name != 'qa/dr199-image-search-https-build-20261216' && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && github.ref_name != 'integration/android-pilot-20261205' && github.ref_name != 'integration/pilot-recovery-20261214' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
