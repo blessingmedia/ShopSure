@@ -291,6 +291,8 @@ export function createApp({
   const studioDetails =
     pilotCatalogue &&
     (internal || config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
+  const publicCatalogueCategories =
+    studioDetails || config.QA_CATALOGUE_CATEGORIES_ENABLED === "true";
   const catalogueReview =
     pilotCatalogue &&
     (internal ||
@@ -410,6 +412,8 @@ export function createApp({
         await pool.query(
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
         );
+      } else if (publicCatalogueCategories) {
+        await pool.query("select pilot_category from shopsure.products limit 0");
       }
       await storage.ready();
       return c.json({ status: "ready" });
@@ -710,7 +714,7 @@ export function createApp({
       }),
       c.req.query(),
     );
-    if (options.category && !studioDetails)
+    if (options.category && !publicCatalogueCategories)
       throw new HttpError(404, "category_unavailable");
     if (options.query) {
       return c.body(await search.read(options), 200, {
@@ -721,7 +725,8 @@ export function createApp({
   });
 
   app.get("/api/catalogue/categories", async (c) => {
-    if (!studioDetails) throw new HttpError(404, "category_unavailable");
+    if (!publicCatalogueCategories)
+      throw new HttpError(404, "category_unavailable");
     const { rows } = await pool.query(
       `select distinct pilot_category from shopsure.products
        where active and pilot_category is not null and exists (
