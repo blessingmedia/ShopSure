@@ -5,6 +5,7 @@ import Svg, { Path, Circle } from "react-native-svg";
 import { router } from "expo-router";
 import { categories } from "@shopsure/core/data/catalog.js";
 import { Button, Heading, Label, Photo, useTokens } from "./ui";
+import { LiveCategoryDiscovery } from "./category-discovery";
 
 const photos: Record<string, string> = {
   Women: "clean-dress.webp",
@@ -111,7 +112,12 @@ export function EmptyBag({ live = false }: { live?: boolean }) {
           )}
         </View>
       </View>
-      {!live && (
+      {live ? (
+        <View style={{ gap: 12 }}>
+          <Heading>Discover your style</Heading>
+          <LiveCategoryDiscovery small />
+        </View>
+      ) : (
         <View style={{ gap: 12 }}>
           <View
             style={{

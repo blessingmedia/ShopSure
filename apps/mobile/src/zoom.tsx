@@ -1,13 +1,15 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Animated, Platform, View } from "react-native";
+import { Animated, Modal, Platform, View } from "react-native";
 import {
   GestureDetector,
+  GestureHandlerRootView,
   usePanGesture,
   usePinchGesture,
 } from "react-native-gesture-handler";
 import { Image } from "expo-image";
 import { assets } from "./assets";
-import { Button, Label, Row } from "./ui";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Button, Label, Row, useTokens } from "./ui";
 export function ZoomPhoto({ name }: { name: string }) {
   const baseScale = useRef(new Animated.Value(1)).current,
     pinchScale = useRef(new Animated.Value(1)).current,
@@ -216,5 +218,24 @@ export function ZoomPhoto({ name }: { name: string }) {
         />
       </Row>
     </View>
+  );
+}
+
+export function ProductPhotoZoom({ photo, onClose }: {
+  photo: string;
+  onClose: () => void;
+}) {
+  const tokens = useTokens();
+  return (
+    <Modal visible onRequestClose={onClose}>
+      <GestureHandlerRootView unstable_forceActive style={{ flex: 1, backgroundColor: tokens.background }}>
+        <SafeAreaView style={{ flex: 1, padding: 16, gap: 12 }}>
+          <View style={{ alignItems: "flex-end" }}>
+            <Button title="Close image" variant="secondary" icon="close" onPress={onClose} />
+          </View>
+          <ZoomPhoto name={photo} />
+        </SafeAreaView>
+      </GestureHandlerRootView>
+    </Modal>
   );
 }

@@ -8,6 +8,8 @@ import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
 import { BagLine, PriceRow } from "./bag-ui";
 import { EmptyBag } from "./empty-bag";
+import { LiveCategoryDiscovery } from "./category-discovery";
+import { ProductPhotoZoom } from "./zoom";
 import { apiOrigin, beginGoogleLink, googleQaEnabled, liveRequest, readGoogleLink } from "./live-api";
 import { LivePilotCheckout } from "./live-pilot-checkout";
 import { pilotStatus } from "./live-pilot-fulfilment";
@@ -69,13 +71,17 @@ function ProductPhoto({ product }: { product: LiveProduct }) {
   );
 }
 
-function ProductGallery({ product, available }: { product: LiveProduct; available: boolean }) {
+function ProductGallery({ product, available, onZoom }: {
+  product: LiveProduct;
+  available: boolean;
+  onZoom: (photo: string) => void;
+}) {
   const keys = product.photo_keys?.length ? product.photo_keys : product.image_key ? [product.image_key] : [];
   const photos = apiOrigin ? keys.map(key => new URL("/media/" + encodeURIComponent(key) + "/thumb", apiOrigin).href) : [];
-  return <DetailGallery photos={photos} name={product.name} available={available} />;
+  return <DetailGallery photos={photos} name={product.name} available={available} onZoom={(photo) => onZoom(photo.replace(/\/thumb$/, "/main"))} />;
 }
 
-const CatalogueTile = React.memo(function CatalogueTile({
+export const CatalogueTile = React.memo(function CatalogueTile({
   product,
 }: {
   product: LiveProduct;
@@ -161,25 +167,6 @@ export function LiveBrowse({ mode }: { mode: string }) {
   useEffect(() => { setQuery(initialQuery); }, [initialQuery]);
   const [shown, setShown] = useState(cataloguePageSize);
   const [searchAttempt, setSearchAttempt] = useState(0);
-  const showCategories = mode === "home" || mode === "categories";
-  const [categories, setCategories] = useState<string[]>();
-  const [categoryError, setCategoryError] = useState(false);
-  const [categoryAttempt, setCategoryAttempt] = useState(0);
-  const retryCategories = () => setCategoryAttempt((count) => count + 1);
-  useFocusEffect(useCallback(() => {
-    if (!showCategories) return;
-    const controller = new AbortController();
-    setCategoryError(false);
-    void liveRequest<string[]>("/api/catalogue/categories", "GET", undefined, { signal: controller.signal }).then(
-      (items) => {
-        if (controller.signal.aborted) return;
-        if (Array.isArray(items) && items.every((name) => typeof name === "string" && name.trim())) setCategories(items);
-        else setCategoryError(true);
-      },
-      () => { if (!controller.signal.aborted) setCategoryError(true); },
-    );
-    return () => controller.abort();
-  }, [showCategories, categoryAttempt]));
   const recent = useRef(
     new Map<string, { products: LiveProduct[]; until: number }>(),
   );
@@ -312,7 +299,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
       back={mode === "search"}
       header={mode !== "search" ? <LiveDeliveryHeader /> : <SearchHeader label="Search products" query={query} onChange={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
       density="compact"
-      list={{
+      list={mode === "categories" ? undefined : {
         data: filtered ? matches : matches.slice(0, shown),
         renderItem: renderCatalogueTile,
         empty:
@@ -353,23 +340,9 @@ export function LiveBrowse({ mode }: { mode: string }) {
         {mode === "home" && <Heading>Discover your style</Heading>}
         {mode === "categories" && <Heading>Shop by style</Heading>}
         {mode === "trends" && <><Heading>Styles to explore</Heading><Label meta>Available picks from our catalogue.</Label></>}
-        {showCategories && <>
-          {!categories && !categoryError && (
-            <View accessibilityRole="progressbar" accessibilityLabel="Loading categories" style={{ flexDirection: "row", gap: 8 }}>
-              {[68, 52, 74].map(width => <View key={width} style={{ width, height: 44, borderRadius: 22, backgroundColor: tokens.accent }} />)}
-            </View>
-          )}
-          {!!categories?.length && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {categories.map(name => (
-                <Button key={name} title={name} variant="outline" onPress={() => router.push({ pathname: "/search", params: { category: name } })} />
-              ))}
-            </ScrollView>
-          )}
-          {categoryError && <Notice message="Couldn’t load categories." retry={retryCategories} />}
-          {!categoryError && categories?.length === 0 && <Notice message="No categories available yet." retry={retryCategories} retryLabel="Refresh categories" />}
-        </>}
-        <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>
+        {mode === "home" && <LiveCategoryDiscovery chips />}
+        {mode === "categories" && <LiveCategoryDiscovery />}
+        {mode !== "categories" && <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>}
       </View>}
       {mode === "search" && !!category && <Label strong>{category}</Label>}
       <WishlistNotice />
@@ -378,7 +351,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
       {mode === "search" && !!normalized && !term && (
         <Label meta>Enter at least two letters or numbers to search.</Label>
       )}
-      {!filtered && !!shop.catalogue.error && (
+      {mode !== "categories" && !filtered && !!shop.catalogue.error && (
         matches.length ? (
           <Notice message="Couldn’t refresh the catalogue. Showing the styles already loaded." retry={retryCatalogue} />
         ) : (
@@ -393,7 +366,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
           <ShoppingEmpty kind="connection" title="Search is unavailable" description={search.error} action="Retry" onPress={retrySearch} />
         )
       )}
-      {((!filtered && !shop.catalogue.value && !shop.catalogue.error) ||
+      {mode !== "categories" && ((!filtered && !shop.catalogue.value && !shop.catalogue.error) ||
         (filtered && !search)) && <CatalogueGridSkeleton />}
     </Screen>
   );
@@ -412,6 +385,7 @@ export function LiveProductDetail() {
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState("");
   const [chosenColour, setChosenColour] = useState("");
+  const [zoom, setZoom] = useState<string>();
   const [submittedProduct, setSubmittedProduct] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
@@ -533,7 +507,8 @@ export function LiveProductDetail() {
       )}
       {product && (
         <>
-          <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} />
+          <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} onZoom={setZoom} />
+          {zoom && <ProductPhotoZoom photo={zoom} onClose={() => setZoom(undefined)} />}
           <Heading>{product.name}</Heading>
           {product.category && <Label meta>{product.category}</Label>}
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
@@ -614,7 +589,7 @@ function SignedInBag() {
     </>:undefined}>
     <BagNotice showStatus={false}/>
     {!lines&&!hasError&&<Skeleton/>}
-    {lines?.length===0&&<EmptyBag live/>}
+    {lines?.length === 0 && !hasError && <EmptyBag live />}
     {shop.pilotCheckout && lines?.length === 0 && !hasError && <Button title="View orders" variant="outline" onPress={() => router.push("/orders")}/>}
     {!!lines?.length&&<>
       <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
@@ -638,7 +613,7 @@ function SignedInBag() {
           onOpen={p&&!line.withdrawn?()=>router.push("/product/"+p.id):undefined}/>;
       })}
     </>}
-    {lines&&!hasError&&<Button title="Refresh bag" variant="outline" disabled={blocked} onPress={()=>{void refreshCurrency();void shop.refreshBag();}}/>}
+    {!!lines?.length&&!hasError&&<Button title="Refresh bag" variant="outline" disabled={blocked} onPress={()=>{void refreshCurrency();void shop.refreshBag();}}/>}
   </Screen>;
 }
 
@@ -874,7 +849,17 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
       {!accountOnly&&<>
       <OrderShortcuts orders={shop.orders.value}/>
       {!!shop.orders.error&&<Notice message={shop.orders.error} retry={()=>void shop.orders.refresh()}/>}
-      <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Account details" icon="person-outline" onPress={()=>router.push("/account")}/>{shop.wishlistEnabled && <ProfileRow title="Wishlist" icon="heart-outline" onPress={()=>router.push("/wishlist")}/>}<ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
+      <Card spacing="compact">
+        <Label strong>Shopping</Label>
+        {shop.wishlistEnabled && <ProfileRow title="Wishlist" icon="heart-outline" onPress={() => router.push("/wishlist")} />}
+        <ProfileRow title="Delivery location" icon="location-outline" onPress={() => router.push("/preferences")} />
+        <Row><Label>Display currency</Label><CurrencySwitch /></Row>
+      </Card>
+      <Card spacing="compact">
+        <Label strong>Account & app</Label>
+        <ProfileRow title="Account details" icon="person-outline" onPress={() => router.push("/account")} />
+        <ProfileRow title="Notifications" icon="notifications-outline" onPress={() => router.push("/notifications")} />
+      </Card>
       </>}
       {!accountOnly && shop.pilotRetailer && <RetailerProfileEntry />}
       <Button title="Sign out" onPress={() => void shop.signOut()} />
