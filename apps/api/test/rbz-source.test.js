@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  fetchRbzDatedPublication,
   fetchRbzPublication,
   parseRbzHtml,
+  parseRbzPdfText,
   rbzUrl,
   rbzHomeUrl,
 } from "../src/rbz-source.js";
@@ -98,4 +100,122 @@ test("uses the same strict parser and tracks the official homepage source", asyn
     ),
     /rbz_source/,
   );
+});
+
+const datedNow = new Date("2026-12-16T08:00:00Z");
+const layout = [
+  "CURRENCY  INDICES   BID   ASK   MID RATE   BID RATE   ASK RATE   MID RATE",
+  "                                            ZWG        ZWG        ZWG",
+  "                           INTERBANK RATE",
+  "USD                 1     1     1.0000     25.8672    26.9230    26.3951",
+  "ZAR                17     17    17.0000     0.6557     0.6827     0.6692",
+  "Wednesday, 16 December 2026",
+].join("\n");
+const datedUrl =
+  "https://www.rbz.co.zw/documents/Exchange_Rates/2026/December/RATES_16_DECEMBER_2026.pdf";
+const pdf = () =>
+  new Response("%PDF-1.4 fixture", {
+    headers: { "Content-Type": "application/pdf" },
+  });
+
+test("validates the dated publication's USD base and ZiG interbank columns", () => {
+  assert.deepEqual(parseRbzPdfText(layout, "2026-12-16"), {
+    date: "2026-12-16",
+    mid: "26.3951",
+    url: datedUrl,
+  });
+  for (const invalid of [
+    layout.replace("16 December", "15 December"),
+    layout.replace("ZWG", "USD"),
+    layout.replace("1.0000", "2.0000"),
+    layout.replace("26.3951", "26.9500"),
+    layout.replace("26.3951", "NaN"),
+    layout + "\nUSD 1 1 1.0000 25.8672 26.9230 26.3951",
+  ]) {
+    assert.throws(() => parseRbzPdfText(invalid, "2026-12-16"));
+  }
+});
+
+test("downloads only the fixed dated PDF and advances to a previous date only on 404", async () => {
+  const calls = [];
+  const publication = await fetchRbzDatedPublication(
+    async (url, init) => {
+      assert.equal(init.redirect, "error");
+      assert.equal(init.headers.Accept, "application/pdf");
+      assert.ok(init.signal);
+      calls.push(url);
+      return calls.length === 1 ? new Response(null, { status: 404 }) : pdf();
+    },
+    datedNow,
+    {
+      extract: async (bytes) => {
+        assert.equal(bytes.toString(), "%PDF-1.4 fixture");
+        return layout
+          .replace("Wednesday, 16", "Tuesday, 15")
+          .replace("26.3951", "26.4134");
+      },
+    },
+  );
+  assert.deepEqual(calls, [
+    datedUrl,
+    datedUrl.replace("16_DECEMBER", "15_DECEMBER"),
+  ]);
+  assert.equal(publication.mid, "26.4134");
+
+  calls.length = 0;
+  const absent = await fetchRbzDatedPublication(
+    async (url) => {
+      calls.push(url);
+      return new Response(null, { status: 404 });
+    },
+    new Date("2027-02-01T12:00:00Z"),
+    { after: "2027-01-28" },
+  );
+  assert.equal(absent, null);
+  assert.deepEqual(calls, [
+    "https://www.rbz.co.zw/documents/Exchange_Rates/2027/February/RATES_1_FEBRUARY_2027.pdf",
+    "https://www.rbz.co.zw/documents/Exchange_Rates/2027/January/RATES_29_JANUARY_2027.pdf",
+  ]);
+  assert.equal(
+    await fetchRbzDatedPublication(
+      () => assert.fail("dated fallback cannot replace the same date"),
+      datedNow,
+      { after: "2026-12-16" },
+    ),
+    null,
+  );
+});
+
+test("rejects redirects, wrong content, oversized documents and invalid extraction", async () => {
+  for (const response of [
+    new Response(null, {
+      status: 302,
+      headers: { Location: "https://example.net" },
+    }),
+    new Response("<html>challenge</html>"),
+    new Response("fake", { headers: { "Content-Type": "application/pdf" } }),
+    new Response("%PDF-" + "x".repeat(512 * 1024), {
+      headers: { "Content-Type": "application/pdf" },
+    }),
+  ]) {
+    await assert.rejects(
+      fetchRbzDatedPublication(async () => response, datedNow, {
+        extract: () =>
+          assert.fail("invalid response cannot reach PDF extraction"),
+      }),
+    );
+  }
+  let attempts = 0;
+  await assert.rejects(
+    fetchRbzDatedPublication(
+      async () => {
+        attempts += 1;
+        return pdf();
+      },
+      datedNow,
+      { extract: async () => "unrecognizable layout" },
+    ),
+    /rbz_date/,
+  );
+  assert.equal(attempts, 1);
 });

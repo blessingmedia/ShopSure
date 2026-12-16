@@ -28,6 +28,8 @@ export async function exerciseExchangeRates({
   let beforeResponse;
   let primaryUnavailable = false;
   const fetcher = async (url) => {
+    if (url !== rbzUrl && url !== rbzHomeUrl)
+      return new Response(null, { status: 404 });
     requests.push(url);
     await beforeResponse?.();
     if (primaryUnavailable && url === rbzUrl) {

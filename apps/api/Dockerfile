@@ -13,6 +13,9 @@ COPY --chown=node:node packages/core/package.json packages/core/package.json
 COPY --chown=node:node packages/core/domain/exchange-rate.js packages/core/domain/exchange-rate.js
 COPY --chown=node:node packages/core/studio/domain.js packages/core/studio/domain.js
 COPY --chown=node:node apps/api/migrations apps/api/migrations
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends poppler-utils \
+  && rm -rf /var/lib/apt/lists/*
 RUN install -d -o node -g node -m 0750 /app/data/uploads
 USER node
 EXPOSE 3000

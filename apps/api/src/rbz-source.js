@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+
 export const rbzUrl = "https://www.rbz.co.zw/index.php/13-daily-exchange-rates";
 export const rbzHomeUrl = "https://www.rbz.co.zw/";
 const maxBytes = 512 * 1024;
@@ -89,6 +91,10 @@ export function parseRbzHtml(html, now = new Date()) {
 
   if (selected.row?.length !== 4) throw new Error("rbz_table");
   const [, bid, ask, mid] = selected.row;
+  return { date: selected.date, mid: validatedMid(bid, ask, mid), url: rbzUrl };
+}
+
+function validatedMid(bid, ask, mid) {
   const [low, high, average] = [bid, ask, mid].map(midUnits);
   if (
     average < 1000n ||
@@ -99,7 +105,7 @@ export function parseRbzHtml(html, now = new Date()) {
   ) {
     throw new Error("rbz_rate");
   }
-  return { date: selected.date, mid, url: rbzUrl };
+  return mid;
 }
 
 export async function fetchRbzPublication(
@@ -114,11 +120,14 @@ export async function fetchRbzPublication(
     signal: AbortSignal.timeout(3500),
     headers: { Accept: "text/html" },
   });
+  const bytes = await readPublicationBody(response, /^text\/html(?:\s*;|$)/i);
+  return { ...parseRbzHtml(bytes.toString("utf8"), now), url };
+}
+
+async function readPublicationBody(response, contentType) {
   if (
     !response.ok ||
-    !/^text\/html(?:\s*;|$)/i.test(
-      response.headers.get("content-type") ?? "",
-    ) ||
+    !contentType.test(response.headers.get("content-type") ?? "") ||
     Number(response.headers.get("content-length")) > maxBytes ||
     !response.body
   ) {
@@ -132,5 +141,114 @@ export async function fetchRbzPublication(
     if (bytes > maxBytes) throw new Error("rbz_size");
     chunks.push(chunk);
   }
-  return { ...parseRbzHtml(Buffer.concat(chunks).toString("utf8"), now), url };
+  return Buffer.concat(chunks);
+}
+
+const months =
+  "January February March April May June July August September October November December".split(
+    " ",
+  );
+const pdfOrigin = "https://www.rbz.co.zw/documents/Exchange_Rates";
+
+function datedPdfUrl(date) {
+  const [year, month, day] = date.split("-");
+  const monthName = months[Number(month) - 1];
+  return `${pdfOrigin}/${year}/${monthName}/RATES_${Number(day)}_${monthName.toUpperCase()}_${year}.pdf`;
+}
+
+export function parseRbzPdfText(layout, date) {
+  if (!validDate(date)) throw new Error("rbz_date");
+  const lines = layout
+    .replace(/[\t ]+/g, " ")
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+  const dates = lines
+    .map((line) =>
+      line.match(
+        /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s+(\d{1,2}) ([A-Za-z]+) (\d{4})$/i,
+      ),
+    )
+    .filter(Boolean);
+  const [year, month, day] = date.split("-");
+  if (
+    dates.length !== 1 ||
+    Number(dates[0][1]) !== Number(day) ||
+    dates[0][2].toLowerCase() !== months[Number(month) - 1]?.toLowerCase() ||
+    dates[0][3] !== year
+  )
+    throw new Error("rbz_date");
+
+  const section = lines.findIndex((line) => line === "INTERBANK RATE");
+  if (
+    section < 0 ||
+    lines.lastIndexOf("INTERBANK RATE") !== section ||
+    !/(?:^| )CURRENCY INDICES BID ASK MID RATE BID RATE ASK RATE MID RATE ZWG ZWG ZWG$/.test(
+      lines.slice(0, section).filter(Boolean).join(" "),
+    )
+  )
+    throw new Error("rbz_table");
+  const usd = lines
+    .slice(section + 1)
+    .filter((line) => /^USD(?: |$)/.test(line));
+  if (usd.length !== 1) throw new Error("rbz_table");
+  const cells = usd[0].split(" ");
+  if (
+    cells.length !== 7 ||
+    !cells.slice(1, 4).every((cell) => midUnits(cell) === 10000n)
+  )
+    throw new Error("rbz_table");
+  return { date, mid: validatedMid(...cells.slice(4)), url: datedPdfUrl(date) };
+}
+
+async function extractFirstPage(bytes) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      "pdftotext",
+      ["-f", "1", "-l", "1", "-layout", "-nopgbrk", "-enc", "UTF-8", "-", "-"],
+      {
+        timeout: 1000,
+        killSignal: "SIGKILL",
+        maxBuffer: 64 * 1024,
+        windowsHide: true,
+      },
+      (error, output) => (error ? reject(error) : resolve(output)),
+    );
+    child.stdin.on("error", reject);
+    child.stdin.end(bytes);
+  });
+}
+
+export async function fetchRbzDatedPublication(
+  fetcher,
+  now,
+  { after = "", extract = extractFirstPage } = {},
+) {
+  const cursor = new Date(publicationDay(now));
+  const signal = AbortSignal.timeout(5000);
+  let attempts = 0;
+  for (let age = 0; age <= 4 && attempts < 2; age += 1) {
+    const date = cursor.toISOString().slice(0, 10);
+    const weekday = cursor.getUTCDay();
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+    if (date <= after) break;
+    if (weekday === 0 || weekday === 6) continue;
+    attempts += 1;
+    const response = await fetcher(datedPdfUrl(date), {
+      redirect: "error",
+      signal,
+      headers: { Accept: "application/pdf" },
+    });
+    if (response.status === 404) {
+      await response.body?.cancel();
+      continue;
+    }
+    const bytes = await readPublicationBody(
+      response,
+      /^application\/pdf(?:\s*;|$)/i,
+    );
+    if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
+      throw new Error("rbz_response");
+    return parseRbzPdfText(await extract(bytes), date);
+  }
+  return null;
 }

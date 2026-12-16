@@ -10,6 +10,7 @@ import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 import {
+  fetchRbzDatedPublication,
   fetchRbzPublication,
   publicationDay,
   rbzHomeUrl,
@@ -352,6 +353,24 @@ export async function synchronizeExchangeRate(
         break;
     } catch {
       // Avoid persisting remote HTML, exceptions, or network details.
+    }
+  }
+
+  const observedAt = now();
+  const newestHtmlOrStored =
+    [publication?.date, knownDate].filter(Boolean).sort().at(-1) ?? "";
+  if (newestHtmlOrStored < publicationDay(observedAt)) {
+    try {
+      const dated = await fetchRbzDatedPublication(
+        fetcher ?? fetch,
+        observedAt,
+        {
+          after: newestHtmlOrStored,
+        },
+      );
+      if (dated) publication = dated;
+    } catch {
+      // Keep the best validated HTML result when the dated publication is unavailable.
     }
   }
 
