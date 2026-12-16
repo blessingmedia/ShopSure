@@ -582,3 +582,50 @@ The Dr BenIT Linear project shows 37 issues, including 4 historical Done baselin
 | Deferred or outside this integration packet | DR-215 public Android store publication is deferred, with internal signing/update qualification still required. DR-212 optional marketplace decisions can follow essential journeys. Apple Sign-In and public branding verification remain gated by owner direction. |
 
 DR-202 has the shared evidence ownership note in Linear. Keep issue-specific acceptance and historical status. No active issue was closed in this packet.
+
+### 16 December — isolated Android storefront qualification
+
+- Installed signed ARM64 `com.shopsure.pilotci` 1.0.0 (50) in place on Samsung
+  SM-S928N, preserving the QA package and signer. The APK uses the isolated
+  HTTPS Google QA API and `shopsure-pilotci://oauth`. Application source
+  `1f6c1af44fb2dcee4f99aeab5a6293b197c6655a`, APK SHA-256
+  `f7366b8838865a93aac3b378690d3f334026a5dc5b668147d801964948f988b3`.
+  [Verified artifact](https://github.com/blessingmedia/ShopSure/actions/runs/49865331207/artifacts/17032029274).
+  The device verified the absent delivery banner, populated Shop and Trends,
+  Women category filtering, two matching cotton hoodies, the no-results and
+  Clear search paths, product detail with photo and price, and the empty
+  Bag Explore Shop action. Left the handset on ShopSure. Existing Google QA
+  credentials and enrollment were retained. A new OAuth retry replay remains open.
+- The isolated `shopsure_qa` PostgreSQL 18.7 database contains 14 explicitly
+  labeled sample products, 34 available variants and all six catalogue
+  categories. It uses a dedicated QA upload volume with 14 approved repository
+  product photographs processed through the existing media pipeline. All 14
+  public thumbnails returned 200. Restricted runtime can read but cannot
+  modify the category column. No new role grants were required. An isolated
+  category column and index were prepared on this database only.
+- API source `de162ebf1326d9705b08a49985864d6349878edf` passed
+  [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49866636562) and
+  [restricted PG18.7](https://github.com/blessingmedia/ShopSure/actions/runs/49866636183).
+  It was independently reviewed, fast-forwarded to the engineering candidate
+  and deployed only to the existing Google HTTPS QA API. The default-off
+  category gate is limited to this approved no-payment QA configuration.
+  Public category reads share the catalogue concurrency and query timeout.
+  Hosted checks passed readiness, guest catalogue/category/search and images,
+  a filtered Shoes response, existing product details, and guest /api/me 401.
+  Rollback source is `7d8a39bd8cf951141fceab4d2d2841e45161eaa9` on
+  `qa/dr214-return-nonce-20261215`. Payments, Apple, production and Investor V2
+  were untouched.
+- DR-213 dated PDF source `02577526b98a1c3964871a84183fd79e4a95cab4`
+  passed [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49803640547),
+  [restricted PG18.7](https://github.com/blessingmedia/ShopSure/actions/runs/49803640668)
+  and [Poppler in the runtime image](https://github.com/blessingmedia/ShopSure/actions/runs/49862940041/job/153652346093).
+  The isolated VPS also fetched and parsed RBZ's official 16 December PDF and
+  returned 26.3951 ZWG per USD. Scheduled and manual refresh, migration 010
+  outside disposable acceptance and connected currency views remain open.
+- DR-194 still needs the matched Operations and Control HTTPS deployments and
+  synthetic staff qualification. The separate staging project contains API
+  and PostgreSQL service entries. Its API build setup was incomplete and an
+  authenticated pair was not qualified. The reviewed bookmark backport still
+  stands on its own exact CI. DR-204 remains gated by owner confirmation of
+  the actual Paynow merchant integration Test mode and isolated provider
+  qualification. No release gate was closed.
