@@ -427,3 +427,28 @@ pending. Synthetic restricted PG coverage is recorded separately above.
 Hosted Operations and Control in the accessible Dr BenIT session still
 required sign-in. The protected deployment and public tester rollout gates
 remain open. Paynow remains paused.
+
+### 16 December — live Google link verified in QA PostgreSQL
+
+Reconnected SM-S928N and confirmed its installed QA v47 still showed an
+authenticated customer and **Google is linked**. Independently queried the
+isolated QA database from the QA API container using its application runtime
+credentials. PostgreSQL reported version 18.7. The role has neither superuser
+nor BYPASSRLS privileges. Aggregate results were one Google-linked customer,
+zero Google-linked non-customers and one active session for a linked account.
+No identifiers, account credentials or session values were collected.
+This supersedes the prior pending live aggregate verification note.
+The existing native sign-out handler checks the API rejects the old cookie
+with HTTP 401 before clearing it. The earlier physical sign-out reached guest.
+
+[Retry feedback candidate](https://github.com/blessingmedia/ShopSure/commit/8c410f9b45c3890f82cf9186f3163c000ee86915)
+covers returning from Google without an authenticated session. The app stays
+on email sign-in, allows another attempt and no longer suggests the account is
+unlinked based solely on that result. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/49770604203)
+passed both jobs, including 145 native tests. Candidate remains on its QA
+branch. Installed v47 is unchanged and still signed in.
+
+DR-214 isolated success is verified. Live account isolation and conflict
+acceptance plus public tester release gates remain separate. The accessible
+Dr BenIT Chrome tabs for both hosted V2 staff workspaces showed sign-in.
+DR-194 backport is still separate from protected deployment. Paynow paused.
