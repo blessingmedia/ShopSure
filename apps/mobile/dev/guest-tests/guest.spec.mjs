@@ -82,9 +82,9 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await snap("product");
   await button("Save to wishlist").click();
   await expect(visible("Welcome back.")).toBeVisible();
-  await expect(page.getByRole("button",{name:"Continue with Google"})).toBeDisabled();
+  await expect(page.getByRole("button",{name:"Continue with Google"})).toHaveCount(0);
       await expect(page.getByText("Social sign-in is not available in this build.",{exact:true})).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Continue with Apple"})).toBeDisabled();
+  await expect(page.getByRole("button",{name:"Continue with Apple"})).toHaveCount(0);
   const password = page.getByLabel("Password", { exact: true });
   await expect(password).toHaveJSProperty("type", "password");
   await button("Show password").click();
@@ -99,6 +99,8 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await button("Keep browsing").click();
   await page.goto("/bag");
   await expect(visible("Your next favorite is waiting.")).toBeVisible();
+  await expect(visible("Discover your style")).toBeVisible();
+  await expect(button("Men")).toBeVisible();
   await button("Explore Shop").click();
   await expect(visible("Cotton tee")).toBeVisible();
   await page.goto("/bag");
