@@ -594,7 +594,9 @@ DR-202 has the shared evidence ownership note in Linear. Keep issue-specific acc
   The device verified the absent delivery banner, populated Shop and Trends,
   Women category filtering, two matching cotton hoodies, the no-results and
   Clear search paths, product detail with photo and price, and the empty
-  Bag Explore Shop action. Left the handset on ShopSure. Existing Google QA
+  Bag Explore Shop action. Visually checked the populated storefront and the
+  empty Bag in Android light and dark themes, restored the original dark mode,
+  and rehashed the installed APK bytes. Left the handset on ShopSure. Existing Google QA
   credentials and enrollment were retained. A new OAuth retry replay remains open.
 - The isolated `shopsure_qa` PostgreSQL 18.7 database contains 14 explicitly
   labeled sample products, 34 available variants and all six catalogue
@@ -625,7 +627,9 @@ DR-202 has the shared evidence ownership note in Linear. Keep issue-specific acc
 - DR-194 still needs the matched Operations and Control HTTPS deployments and
   synthetic staff qualification. The separate staging project contains API
   and PostgreSQL service entries. Its API build setup was incomplete and an
-  authenticated pair was not qualified. The reviewed bookmark backport still
+  authenticated pair was not qualified. Cloudflare's ShopSure account has existing
+  production and Investor pairs and managed widgets. The isolated staff pair and
+  staging-only widget require separate provisioning approval. The reviewed bookmark backport still
   stands on its own exact CI. DR-204 remains gated by owner confirmation of
   the actual Paynow merchant integration Test mode and isolated provider
   qualification. No release gate was closed.
