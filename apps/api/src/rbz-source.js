@@ -187,17 +187,24 @@ export function parseRbzPdfText(layout, date) {
     )
   )
     throw new Error("rbz_table");
-  const usd = lines
-    .slice(section + 1)
-    .filter((line) => /^USD(?: |$)/.test(line));
-  if (usd.length !== 1) throw new Error("rbz_table");
-  const cells = usd[0].split(" ");
+  const data = lines.slice(section + 1).filter(Boolean);
+  const cells = data[0]?.split(" ") ?? [];
+  if (
+    cells[0] !== "USD" ||
+    data.slice(1).some((line) => /^USD(?: |$)/.test(line))
+  )
+    throw new Error("rbz_table");
   if (
     cells.length !== 7 ||
     !cells.slice(1, 4).every((cell) => midUnits(cell) === 10000n)
   )
     throw new Error("rbz_table");
-  return { date, mid: validatedMid(...cells.slice(4)), url: datedPdfUrl(date) };
+  const [bid, ask, mid] = cells.slice(4);
+  validatedMid(bid, ask, mid);
+  const midpointError = 2n * midUnits(mid) - midUnits(bid) - midUnits(ask);
+  // Allow one unit in the official four-decimal publication precision.
+  if (midpointError < -2n || midpointError > 2n) throw new Error("rbz_rate");
+  return { date, mid, url: datedPdfUrl(date) };
 }
 
 async function extractFirstPage(bytes) {

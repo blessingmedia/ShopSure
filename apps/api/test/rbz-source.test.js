@@ -129,6 +129,11 @@ test("validates the dated publication's USD base and ZiG interbank columns", () 
     layout.replace("ZWG", "USD"),
     layout.replace("1.0000", "2.0000"),
     layout.replace("26.3951", "26.9500"),
+    layout.replace("26.3951", "26.4000"),
+    layout.replace(
+      /USD[^\n]+\n([^\n]+)/,
+      "$1\nUSD 1 1 1.0000 25.8672 26.9230 26.3951",
+    ),
     layout.replace("26.3951", "NaN"),
     layout + "\nUSD 1 1 1.0000 25.8672 26.9230 26.3951",
   ]) {
@@ -152,6 +157,8 @@ test("downloads only the fixed dated PDF and advances to a previous date only on
         assert.equal(bytes.toString(), "%PDF-1.4 fixture");
         return layout
           .replace("Wednesday, 16", "Tuesday, 15")
+          .replace("25.8672", "25.8851")
+          .replace("26.9230", "26.9417")
           .replace("26.3951", "26.4134");
       },
     },
