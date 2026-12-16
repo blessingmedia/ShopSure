@@ -47,12 +47,15 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await snap("currency");
   await button("USD").click();
   await expect(visible("US$7.25")).toBeVisible();
-  await button("Change delivery location").click();
+  await expect(button("Change delivery location")).toHaveCount(0);
+  await tab("Me").click();
+  await button("Delivery location").click();
   await button("Norton").click();
   await button("Done").click();
-  await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
   await page.reload();
-  await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
+  await button("Delivery location").click();
+  await expect(button("Norton")).toHaveAttribute("aria-selected", "true");
+  await page.goto("/");
   await expect(visible("US$7.25")).toBeVisible();
   await expect(tab("Categories")).toHaveCount(0);
   await expect(tab("Trends")).toHaveCount(0);
@@ -84,6 +87,9 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await button("Keep browsing").click();
   await page.goto("/bag");
   await expect(visible("Your next favorite is waiting.")).toBeVisible();
+  await button("Explore Shop").click();
+  await expect(visible("Cotton tee")).toBeVisible();
+  await page.goto("/bag");
   await button("Sign in to view your bag").click();
   await expect(visible("Welcome back.")).toBeVisible();
   await button("Keep browsing").click();
