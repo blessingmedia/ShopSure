@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 9adc81c2d924c20b97952e409961bd6563b1f174
+          ref: e89d5f71de92105f528636fde6175a1441d13fe9
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -23,4 +23,4 @@ jobs:
       - run: npm run setup:screen-lab -w @shopsure/mobile
       - run: npx --no-install playwright install --with-deps chromium
       - name: Replay the guest workflow at compact widths in both themes
-        run: npx --no-install playwright test --config apps/mobile/playwright.guest.config.mjs
+        run: npx --no-install playwright test --config apps/mobile/playwright.guest.config.mjs --max-failures=1
