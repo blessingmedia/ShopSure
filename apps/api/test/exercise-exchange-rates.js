@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createApp } from "../src/app.js";
 import { synchronizeExchangeRate } from "../src/exchange-rates.js";
+import { rbzHomeUrl, rbzUrl } from "../src/rbz-source.js";
 
 export async function exerciseExchangeRates({
   request,
@@ -22,11 +23,18 @@ export async function exerciseExchangeRates({
   let today = new Date("2026-11-29T10:00:00Z");
   const now = () => today;
   let html = fixture;
-  let requests = 0;
+  const requests = [];
   let beforeResponse;
-  const fetcher = async () => {
-    requests++;
+  let primaryUnavailable = false;
+  const fetcher = async (url) => {
+    requests.push(url);
     await beforeResponse?.();
+    if (primaryUnavailable && url === rbzUrl) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "https://validate.perfdrive.com/" },
+      });
+    }
     if (html === null) throw new Error("Source unreachable");
     return new Response(html, { headers: { "Content-Type": "text/html" } });
   };
@@ -107,7 +115,7 @@ export async function exerciseExchangeRates({
   assert.equal(state.history.length, 1);
   assert.ok(state.settings.last_attempt_at && state.settings.last_success_at);
   assert.equal((await control("/refresh", {})).status, 429);
-  assert.equal(requests, 1);
+  assert.deepEqual(requests, [rbzUrl]);
   await elapse();
   await payload(await control("/refresh", {}));
   assert.equal((await settings()).history.length, 1);
@@ -122,6 +130,7 @@ export async function exerciseExchangeRates({
     started.resolve();
     return release.promise;
   };
+  primaryUnavailable = true;
   const refreshing = sync();
   await started.promise;
   try {
@@ -141,9 +150,11 @@ export async function exerciseExchangeRates({
     release.resolve();
   }
   await refreshing;
+  primaryUnavailable = false;
   beforeResponse = undefined;
   state = await settings();
   assert.equal(state.settings.rbz_mid, "30.0000");
+  assert.equal(state.settings.source_url, rbzHomeUrl);
   assert.equal(state.rate.effectiveRate, "41.25000000");
   assert.equal(state.history.length, 2);
   const automatic = policy(state.settings.revision);
@@ -244,11 +255,22 @@ export async function exerciseExchangeRates({
     .replace("-11-2026", "-12-2026")
     .replace(">30</span>", ">01</span>");
   await elapse();
+  const beforeFallback = requests.length;
+  primaryUnavailable = true;
   await sync();
+  assert.deepEqual(requests.slice(beforeFallback), [rbzUrl, rbzHomeUrl]);
   state = await settings();
   assert.equal(state.settings.sync_status, "review");
+  assert.equal(state.settings.pending_source_url, rbzHomeUrl);
   assert.equal(state.rate.rateVersion, order.rate_version);
   assert.equal(state.settings.pending_mid, "23.5000");
+  const pendingRevision = state.settings.revision;
+  primaryUnavailable = false;
+  await elapse();
+  await sync();
+  state = await settings();
+  assert.equal(state.settings.revision, pendingRevision);
+  assert.equal(state.settings.pending_source_url, rbzHomeUrl);
   assert.equal(
     (await control("/review", { expectedRevision: "0" })).status,
     409,
@@ -258,6 +280,25 @@ export async function exerciseExchangeRates({
   );
   assert.equal(state.rate.effectiveRate, "32.90000000");
   assert.notEqual(state.rate.rateVersion, first);
+  assert.equal(state.settings.source_url, rbzHomeUrl);
+  assert.equal(state.settings.pending_source_url, null);
+  assert.equal(state.history[0].source_url, rbzHomeUrl);
+  const acceptedVersion = state.rate.rateVersion;
+  await elapse();
+  await sync();
+  state = await settings();
+  assert.equal(state.rate.rateVersion, acceptedVersion);
+  assert.equal(state.settings.source_url, rbzHomeUrl);
+
+  // Pre-migration pending reviews came from the original daily HTML source.
+  await pool.query(
+    "update shopsure.exchange_rate_settings set pending_mid=24, pending_date=publication_date",
+  );
+  state = await payload(
+    await control("/review", { expectedRevision: state.settings.revision }),
+  );
+  assert.equal(state.settings.source_url, rbzUrl);
+  assert.equal(state.history[0].source_url, rbzUrl);
 
   await elapse();
   html = fixture;
@@ -270,9 +311,9 @@ export async function exerciseExchangeRates({
   await elapse();
   today = new Date("2026-12-04T10:00:00Z");
   html = null;
-  const beforeOutage = requests;
+  const beforeOutage = requests.length;
   await sync();
-  assert.equal(requests - beforeOutage, 3);
+  assert.deepEqual(requests.slice(beforeOutage), [rbzUrl, rbzHomeUrl, rbzUrl]);
   state = await settings();
   assert.equal(state.rate.availability, "stale");
   assert.equal(state.settings.last_success_at, lastSuccess);

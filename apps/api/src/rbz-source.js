@@ -1,4 +1,5 @@
 export const rbzUrl = "https://www.rbz.co.zw/index.php/13-daily-exchange-rates";
+export const rbzHomeUrl = "https://www.rbz.co.zw/";
 const maxBytes = 512 * 1024;
 const harareDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Harare",
@@ -101,9 +102,14 @@ export function parseRbzHtml(html, now = new Date()) {
   return { date: selected.date, mid, url: rbzUrl };
 }
 
-export async function fetchRbzPublication(fetcher = fetch, now = new Date()) {
-  // One fixed HTTPS origin, with redirects rejected by Fetch before any follow-up request.
-  const response = await fetcher(rbzUrl, {
+export async function fetchRbzPublication(
+  fetcher = fetch,
+  now = new Date(),
+  url = rbzUrl,
+) {
+  if (url !== rbzUrl && url !== rbzHomeUrl) throw new Error("rbz_source");
+  // The two fixed HTTPS sources never follow redirects.
+  const response = await fetcher(url, {
     redirect: "error",
     signal: AbortSignal.timeout(3500),
     headers: { Accept: "text/html" },
@@ -126,5 +132,5 @@ export async function fetchRbzPublication(fetcher = fetch, now = new Date()) {
     if (bytes > maxBytes) throw new Error("rbz_size");
     chunks.push(chunk);
   }
-  return parseRbzHtml(Buffer.concat(chunks).toString("utf8"), now);
+  return { ...parseRbzHtml(Buffer.concat(chunks).toString("utf8"), now), url };
 }

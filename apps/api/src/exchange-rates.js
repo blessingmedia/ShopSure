@@ -9,7 +9,12 @@ import {
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
-import { fetchRbzPublication, publicationDay, rbzUrl } from "./rbz-source.js";
+import {
+  fetchRbzPublication,
+  publicationDay,
+  rbzHomeUrl,
+  rbzUrl,
+} from "./rbz-source.js";
 
 const settingsTable = "shopsure.exchange_rate_settings";
 const versionsTable = "shopsure.exchange_rate_versions";
@@ -255,7 +260,7 @@ async function acceptPublication(db, settings, publication, actor) {
     "update " +
       settingsTable +
       " set rbz_mid=$1, publication_date=$2, source_url=$3," +
-      " pending_mid=null, pending_date=null, revision=revision+1, sync_status='ok', sync_error=null",
+      " pending_mid=null, pending_date=null, pending_source_url=null, revision=revision+1, sync_status='ok', sync_error=null",
     [publication.mid, publication.date, publication.url],
   );
   if (settings.mode === "automatic") {
@@ -278,7 +283,11 @@ export function reviewExchangePublication(pool, actor, { expectedRevision }) {
     await acceptPublication(
       db,
       settings,
-      { mid: settings.pending_mid, date: settings.pending_date, url: rbzUrl },
+      {
+        mid: settings.pending_mid,
+        date: settings.pending_date,
+        url: settings.pending_source_url ?? rbzUrl,
+      },
       actor,
     );
     await audit(
@@ -309,10 +318,14 @@ export async function synchronizeExchangeRate(
   if (!claimed) return false;
 
   let publication;
-  for (const backoff of [0, 250, 750]) {
+  for (const [url, backoff] of [
+    [rbzUrl, 0],
+    [rbzHomeUrl, 250],
+    [rbzUrl, 750],
+  ]) {
     if (backoff) await delay(backoff);
     try {
-      publication = await fetchRbzPublication(fetcher, now());
+      publication = await fetchRbzPublication(fetcher, now(), url);
       break;
     } catch {
       // Avoid persisting remote HTML, exceptions, or network details.
@@ -347,12 +360,15 @@ export async function synchronizeExchangeRate(
       const samePending =
         date === settings.pending_date &&
         !movementExceeds(settings.pending_mid, mid, "0");
+      const pendingSource = samePending
+        ? (settings.pending_source_url ?? rbzUrl)
+        : publication.url;
       await db.query(
         "update " +
           settingsTable +
-          " set pending_mid=$1, pending_date=$2, sync_status='review', sync_error=null, " +
-          "revision=revision+$3 where singleton",
-        [mid, date, samePending ? 0 : 1],
+          " set pending_mid=$1, pending_date=$2, pending_source_url=$3, sync_status='review', sync_error=null, " +
+          "revision=revision+$4 where singleton",
+        [mid, date, pendingSource, samePending ? 0 : 1],
       );
     } else if (!sameDay || settings.pending_date) {
       await acceptPublication(db, settings, publication, null);
