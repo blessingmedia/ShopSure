@@ -13,7 +13,7 @@ export async function selectCustomerPhoto(
     const permission = await Picker.requestCameraPermissionsAsync();
     if (!permission.granted)
       throw Error(
-        "Allow camera access in Android settings to take a photo, or choose one from your gallery.",
+        "Allow camera access in your device settings, or choose a photo from your gallery.",
       );
   } else if (Platform.OS === "ios") {
     const permission = await Picker.requestMediaLibraryPermissionsAsync();

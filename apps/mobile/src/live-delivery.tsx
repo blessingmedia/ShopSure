@@ -58,7 +58,7 @@ export function LiveDeliveryHeader() {
         style={{ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: t.border, borderRadius: 10, backgroundColor: t.card }}>
         <Ionicons name="search-outline" size={19} color={t.muted} /><Label meta>Search products</Label>
       </Pressable>
-      <IconAction name="scan-outline" label="Image search" onPress={() => shop.guest ? shop.openSignIn("Sign in to search using a photo when available.") : router.push("/visual-search")} />
+      <IconAction name="scan-outline" label="Image search" onPress={() => router.push("/visual-search")} />
     </View>
   </View>;
 }

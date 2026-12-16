@@ -9,6 +9,15 @@ const product = {
 };
 test("public catalogue, guest boundaries and persisted delivery preference", async ({ page }, info) => {
   const forbidden = [], errors = [];
+  const customer = {
+    id: "00000000-0000-4000-8000-000000000010",
+    name: "QA Shopper",
+    email: "shopper@example.test",
+    emailVerified: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+  let signedIn = false;
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", message => {
     if (message.type() === "error" && message.text().includes("Unexpected text node"))
@@ -18,7 +27,12 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (status, body) => route.fulfill({ status, json: body });
     if (path === "/api/exchange-rate") return json(200, { baseCurrency: "USD", displayCurrency: "ZWG", effectiveRate: null, rateVersion: null, effectiveAt: null, availability: "unavailable", sourceFresh: false, paymentAvailable: false });
-    if (path === "/api/me") return json(401, { code: "unauthorized" });
+    if (path === "/api/me") return signedIn ? json(200, { role: "customer" }) : json(401, { code: "unauthorized" });
+    if (path === "/api/auth/sign-in/email" && route.request().method() === "POST") {
+      signedIn = true;
+      return json(200, { user: customer });
+    }
+    if (signedIn && (path === "/api/cart" || path === "/api/orders")) return json(200, []);
     if (path === "/api/auth/registration") return json(200, { enabled: false });
     if (path === "/api/catalogue/categories") return json(200, ["Men"]);
     if (path === "/api/catalogue" && route.request().method() === "GET") {
@@ -115,8 +129,19 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await expect(button("Sign in to continue")).toBeVisible();
   await page.goto("/");
   await button("Image search").click();
-  await expect(visible("Welcome back.")).toBeVisible();
-  await button("Keep browsing").click();
+  await expect(page).toHaveURL(/\/visual-search$/);
+  await expect(button("Choose photo from gallery")).toHaveCount(0);
+  const signInDialog = page.getByRole("dialog");
+  await button("Sign in to continue").click();
+  await expect(signInDialog.getByText("Welcome back.", { exact: true })).toBeVisible();
+  await signInDialog.getByRole("button", { name: "Keep browsing", exact: true }).click();
+  await expect(button("Sign in to continue")).toBeVisible();
+  await button("Sign in to continue").click();
+  await signInDialog.getByLabel("Email", { exact: true }).fill(customer.email);
+  await signInDialog.getByLabel("Password", { exact: true }).fill("browser-fixture-only");
+  await signInDialog.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(button("Choose photo from gallery")).toBeVisible();
+  await expect(page).toHaveURL(/\/visual-search$/);
   expect(forbidden).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -94,8 +94,13 @@ function PhotoFinder<T extends SearchProduct>({
       }
       if (controller.signal.aborted) return;
       if (products.length && !index.length) throw new Error("Catalogue photos could not be read. Try again.");
+      const ranked = rankVisualMatches(query, index);
+      if (index.length < products.length) {
+        setError("Some catalogue photos couldn’t load. Try again to compare more styles.");
+        if (!ranked.length) return;
+      }
       const byId = new Map(products.map(({ product }) => [product.id, product]));
-      setMatches(rankVisualMatches(query, index).flatMap(({ id }: { id: string }) => {
+      setMatches(ranked.flatMap(({ id }: { id: string }) => {
         const product = byId.get(id);
         return product ? [product] : [];
       }));
