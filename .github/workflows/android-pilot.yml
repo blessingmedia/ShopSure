@@ -1,0 +1,26 @@
+name: Isolated Android pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Earlier Android pilot build to use for a smoke replay
+        type: string
+        required: false
+      qa_https:
+        description: Build the existing pilotci package for the approved isolated HTTPS Google QA API
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  select-reviewed-branch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require a reviewed branch containing the Android build
+        shell: bash
+        run: |
+          echo "::error::Select a reviewed branch in the Run workflow branch selector. For DR-214, select qa/dr214-return-nonce-20261215 and enable qa_https."
+          exit 1
