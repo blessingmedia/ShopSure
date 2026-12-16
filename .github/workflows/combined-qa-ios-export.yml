@@ -1,0 +1,26 @@
+name: Combined QA iOS source export
+on:
+  push:
+    branches: [qa/dr213-combined-currency-browser-20261216]
+    paths: [.github/workflows/combined-qa-ios-export.yml]
+permissions:
+  contents: read
+jobs:
+  ios-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: f5d221b28569de7102bb26e18af9052235f49264
+          persist-credentials: false
+      - name: Verify pinned source
+        run: test "$(git rev-parse HEAD)" = f5d221b28569de7102bb26e18af9052235f49264
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Export iOS bundle
+        working-directory: apps/mobile
+        run: npx --no-install expo export --platform ios
