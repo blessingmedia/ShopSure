@@ -30,9 +30,10 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
     forbidden.push(route.request().method() + " " + path);
     return json(401, { code: "unauthorized" });
   });
-  const visible = text => page.getByText(text, { exact: true }).filter({ visible: true }).first();
-  const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
-  const tab = name => page.getByRole("tab", { name, exact: true }).filter({ visible: true }).first();
+  const focusedScreen = page.locator(":not([inert], [inert] *)");
+  const visible = text => page.getByText(text, { exact: true }).and(focusedScreen).filter({ visible: true }).first();
+  const button = name => page.getByRole("button", { name, exact: true }).and(focusedScreen).filter({ visible: true }).first();
+  const tab = name => page.getByRole("tab", { name, exact: true }).and(focusedScreen).filter({ visible: true }).first();
   const snap = async name => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
