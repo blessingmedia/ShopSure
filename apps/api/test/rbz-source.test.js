@@ -193,6 +193,37 @@ test("downloads only the fixed dated PDF and advances to a previous date only on
   );
 });
 
+test("revalidates the stored publication date but never falls behind it", async () => {
+  const calls = [];
+  const options = {
+    after: "2026-12-15",
+    notBefore: "2026-12-16",
+    extract: async () => layout,
+  };
+  const publication = await fetchRbzDatedPublication(
+    async (url) => {
+      calls.push(url);
+      return pdf();
+    },
+    datedNow,
+    options,
+  );
+  assert.equal(publication.mid, "26.3951");
+  assert.deepEqual(calls, [datedUrl]);
+
+  calls.length = 0;
+  const absent = await fetchRbzDatedPublication(
+    async (url) => {
+      calls.push(url);
+      return new Response(null, { status: 404 });
+    },
+    datedNow,
+    { notBefore: "2026-12-16" },
+  );
+  assert.equal(absent, null);
+  assert.deepEqual(calls, [datedUrl]);
+});
+
 test("rejects redirects, wrong content, oversized documents and invalid extraction", async () => {
   for (const response of [
     new Response(null, {

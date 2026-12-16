@@ -228,7 +228,7 @@ async function extractFirstPage(bytes) {
 export async function fetchRbzDatedPublication(
   fetcher,
   now,
-  { after = "", extract = extractFirstPage } = {},
+  { after = "", notBefore = "", extract = extractFirstPage } = {},
 ) {
   const cursor = new Date(publicationDay(now));
   const signal = AbortSignal.timeout(5000);
@@ -237,7 +237,7 @@ export async function fetchRbzDatedPublication(
     const date = cursor.toISOString().slice(0, 10);
     const weekday = cursor.getUTCDay();
     cursor.setUTCDate(cursor.getUTCDate() - 1);
-    if (date <= after) break;
+    if (date <= after || date < notBefore) break;
     if (weekday === 0 || weekday === 6) continue;
     attempts += 1;
     const response = await fetcher(datedPdfUrl(date), {

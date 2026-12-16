@@ -357,15 +357,14 @@ export async function synchronizeExchangeRate(
   }
 
   const observedAt = now();
-  const newestHtmlOrStored =
-    [publication?.date, knownDate].filter(Boolean).sort().at(-1) ?? "";
-  if (newestHtmlOrStored < publicationDay(observedAt)) {
+  if (!publication || publication.date < publicationDay(observedAt)) {
     try {
       const dated = await fetchRbzDatedPublication(
         fetcher ?? fetch,
         observedAt,
         {
-          after: newestHtmlOrStored,
+          after: publication?.date,
+          notBefore: knownDate ?? undefined,
         },
       );
       if (dated) publication = dated;
