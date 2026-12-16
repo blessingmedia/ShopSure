@@ -50,6 +50,16 @@ test("production Google is restricted to the isolated no-money QA service", () =
     TRUSTED_ORIGINS: "shopsure-pilotci://",
   };
   assert.ok(readConfig(qa).socialProviders.google);
+  assert.equal(readConfig(qa).QA_CATALOGUE_CATEGORIES_ENABLED, "false");
+  const qaCatalogue = { ...qa, QA_CATALOGUE_CATEGORIES_ENABLED: "true" };
+  const browseConfig = readConfig(qaCatalogue);
+  assert.equal(browseConfig.QA_CATALOGUE_CATEGORIES_ENABLED, "true");
+  assert.equal(browseConfig.PILOT_CATALOGUE_ENABLED, "false");
+  assert.equal(browseConfig.PILOT_CHECKOUT_ENABLED, "false");
+  assert.throws(
+    () => readConfig({ ...qaCatalogue, AUTH_GOOGLE_ENABLED: "false" }),
+    /isolated HTTPS QA/,
+  );
   for (const override of [
     { BETTER_AUTH_URL: "https://shopsure-api.fixture.easypanel.host" },
     {
@@ -65,7 +75,7 @@ test("production Google is restricted to the isolated no-money QA service", () =
     },
   ]) {
     assert.throws(
-      () => readConfig({ ...qa, ...override }),
+      () => readConfig({ ...qaCatalogue, ...override }),
       /isolated HTTPS QA/,
     );
   }
