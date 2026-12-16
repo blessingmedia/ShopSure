@@ -10,7 +10,7 @@ import {
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { chooseImageUpload } from "../src/customer-photo";
-import { liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
+import { beginGoogleSignIn, liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveDeliveryPreferences } from "../src/live-delivery";
 import { LiveNotifications } from "../src/live-notifications";
@@ -31,6 +31,7 @@ import {
 import { Button } from "../src/ui";
 import { CurrencyProvider } from "../src/display-currency";
 
+let mockGoogleEnabled = false;
 let mockQuery: string[] | undefined;
 let mockCatalogueCategory: string | undefined;
 jest.mock("expo-router", () => ({
@@ -45,6 +46,10 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 jest.mock("../src/live-api", () => ({
+  beginGoogleSignIn: jest.fn(),
+  get googleQaEnabled() {
+    return mockGoogleEnabled;
+  },
   liveRequest: jest.fn(),
   signOutLiveSession: jest.fn(),
   liveAuth: {
@@ -60,6 +65,7 @@ jest.mock("../src/customer-photo", () => ({
 }));
 
 beforeEach(() => {
+  mockGoogleEnabled = false;
   jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
 });
 
@@ -1738,6 +1744,37 @@ it("offers one bag refresh after an unconfirmed write and keeps the confirmed li
   expect(screen.getByText("Published tee")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Refresh bag" }));
   expect(screen.queryByText(/could not confirm the change/)).toBeNull();
+});
+
+it("keeps the guest sign-in form open when Google returns without a session", async () => {
+  mockGoogleEnabled = true;
+  jest.mocked(beginGoogleSignIn).mockResolvedValue(undefined);
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 });
+    return [] as never;
+  });
+  function SignInProbe() {
+    const shop = useLiveShop()!;
+    return shop.guest ? (
+      <Button title="Open sign in" onPress={() => shop.openSignIn()} />
+    ) : (
+      <Text>Signed-in customer</Text>
+    );
+  }
+  await render(
+    <LiveCustomerGate>
+      <SignInProbe />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "Open sign in" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
+  expect(
+    await screen.findByText(
+      "Google sign-in wasn't completed. Try again or sign in with email.",
+    ),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Email")).toBeTruthy();
+  expect(screen.queryByText("Signed-in customer")).toBeNull();
 });
 
 it("clears the previous customer's profile and bag across sign-out and sign-in", async () => {

@@ -37,3 +37,36 @@ test("customer OAuth cannot implicitly link a matching email or affect staff", a
     await pool.end();
   }
 });
+
+test("production Google is restricted to the isolated no-money QA service", () => {
+  const qa = {
+    NODE_ENV: "production",
+    DATABASE_URL: "postgres://localhost/fixture",
+    BETTER_AUTH_SECRET: "synthetic-test-configuration-not-for-use",
+    AUTH_GOOGLE_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "test-client",
+    GOOGLE_CLIENT_SECRET: "test-only",
+    BETTER_AUTH_URL: "https://shopsure-qa-api.fixture.easypanel.host",
+    TRUSTED_ORIGINS: "shopsure-pilotci://",
+  };
+  assert.ok(readConfig(qa).socialProviders.google);
+  for (const override of [
+    { BETTER_AUTH_URL: "https://shopsure-api.fixture.easypanel.host" },
+    {
+      BETTER_AUTH_URL:
+        "https://shopsure-investor-v2-api.fixture.easypanel.host",
+    },
+    { TRUSTED_ORIGINS: "shopsure://" },
+    { TRUSTED_ORIGINS: "shopsure-pilotci://,https://staff.example.invalid" },
+    {
+      AUTH_APPLE_ENABLED: "true",
+      APPLE_CLIENT_ID: "fixture",
+      APPLE_CLIENT_SECRET: "fixture",
+    },
+  ]) {
+    assert.throws(
+      () => readConfig({ ...qa, ...override }),
+      /isolated HTTPS QA/,
+    );
+  }
+});

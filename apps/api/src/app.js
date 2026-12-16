@@ -46,10 +46,12 @@ import {
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
 import {
+  googleLinkEnabled,
   internalRelease,
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
+  qaNativeOrigin,
 } from "./config.js";
 import {
   advancePilotFulfilment,
@@ -160,6 +162,24 @@ const registrationInput = displayNameInput.extend({
     .trim()
     .regex(/^[A-Za-z0-9_-]{43}$/),
 });
+const googleReturnURL = z
+  .string()
+  .regex(
+    /^shopsure-pilotci:\/\/oauth\?returnNonce=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+const googleReturnFields = {
+  provider: z.literal("google"),
+  callbackURL: googleReturnURL,
+  errorCallbackURL: googleReturnURL,
+};
+const sameGoogleReturn = ({ callbackURL, errorCallbackURL }) =>
+  callbackURL === errorCallbackURL;
+const googleLinkInput = z
+  .strictObject(googleReturnFields)
+  .refine(sameGoogleReturn);
+const googleSignInInput = z
+  .strictObject({ ...googleReturnFields, requestSignUp: z.literal(false) })
+  .refine(sameGoogleReturn);
 const handoffStart = z.strictObject({ state: z.uuid() });
 const handoffRedeem = z.strictObject({
   state: z.uuid(),
@@ -517,8 +537,7 @@ export function createApp({
       const origin = c.req.header("origin");
       const nativeOrigin = origin ?? c.req.header("expo-origin");
       const native =
-        (nativeOrigin === "shopsure://" ||
-          nativeOrigin === "shopsure-pilotci://") &&
+        (nativeOrigin === "shopsure://" || nativeOrigin === qaNativeOrigin) &&
         config.origins.includes(nativeOrigin);
       if (origin !== config.STAFF_OPERATOR_ORIGIN && !native)
         throw new HttpError(403, "access_denied");
@@ -545,6 +564,41 @@ export function createApp({
       return c.json(await issueStaffInvitation(pool, actor.userId, input), 201);
     });
   }
+
+  async function googleLinkCustomer(c) {
+    if (!googleLinkEnabled(config)) throw new HttpError(404, "not_found");
+    if (
+      (c.req.header("origin") ?? c.req.header("expo-origin")) !== qaNativeOrigin
+    )
+      throw new HttpError(403, "origin_denied");
+    return identity(c, ["customer"]);
+  }
+
+  app.get("/api/auth/google-link", async (c) => {
+    const { userId } = await googleLinkCustomer(c);
+    const { rowCount } = await pool.query(
+      `select 1 from shopsure_auth.account
+       where "userId" = $1 and "providerId" = 'google' limit 1`,
+      [userId],
+    );
+    return c.json({ linked: rowCount === 1 });
+  });
+
+  app.post("/api/auth/link-social", async (c) => {
+    await googleLinkCustomer(c);
+    if (
+      c.req.header("x-shopsure-request") !== "1" ||
+      !/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")
+    )
+      throw new HttpError(415, "json_required");
+    const body = await c.req.raw
+      .clone()
+      .json()
+      .catch(() => null);
+    validated(googleLinkInput, body);
+    // Better Auth owns the sensitive session check, state and code exchange.
+    return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
+  });
 
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     // Only the supported interactive auth endpoints are public.
@@ -586,6 +640,24 @@ export function createApp({
       allowed.push(endpoint);
     }
     if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
+    if (googleLinkEnabled(config) && endpoint === "sign-in/social") {
+      if (
+        (c.req.header("origin") ?? c.req.header("expo-origin")) !==
+        qaNativeOrigin
+      )
+        throw new HttpError(403, "origin_denied");
+      if (
+        !/^application\/json(?:\s*;|$)/i.test(
+          c.req.header("content-type") ?? "",
+        )
+      )
+        throw new HttpError(415, "json_required");
+      const body = await c.req.raw
+        .clone()
+        .json()
+        .catch(() => null);
+      validated(googleSignInInput, body);
+    }
     if (internal && endpoint === "get-session") {
       const headers = authHeaders(c);
       const current = await auth.api.getSession({

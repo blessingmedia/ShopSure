@@ -5,6 +5,7 @@ import {
 import { expoClient, storageAdapter } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/client";
 import Constants from "expo-constants";
+import * as Crypto from "expo-crypto";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
@@ -17,6 +18,16 @@ const authScheme =
 const authStoragePrefix = "shopsure-live";
 
 export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;
+export const googleQaEnabled =
+  process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA === "1" &&
+  Platform.OS === "android" &&
+  authScheme === "shopsure-pilotci" &&
+  typeof apiOrigin === "string" &&
+  apiOrigin.startsWith("https://");
+
+// Expo WebBrowser binds the browser completion to the per-attempt return URL.
+const googleReturn = () =>
+  `shopsure-pilotci://oauth?returnNonce=${Crypto.randomUUID()}`;
 export const liveAuth = apiOrigin
   ? createAuthClient({
       baseURL: apiOrigin,
@@ -31,6 +42,44 @@ export const liveAuth = apiOrigin
       ],
     })
   : null;
+
+export async function beginGoogleSignIn() {
+  if (!googleQaEnabled || !liveAuth) throw new Error("Google sign-in is unavailable.");
+  const returnURL = googleReturn();
+  const result = await liveAuth.signIn.social({
+    provider: "google",
+    callbackURL: returnURL,
+    errorCallbackURL: returnURL,
+    requestSignUp: false,
+  });
+  if (result.error) throw new Error("Google sign-in could not be confirmed.");
+}
+
+export async function readGoogleLink() {
+  if (!googleQaEnabled) return false;
+  const status = await liveRequest<{ linked: boolean }>(
+    "/api/auth/google-link",
+    "GET",
+    undefined,
+    { headers: { "expo-origin": authScheme + "://" } },
+  );
+  return status.linked === true;
+}
+
+export async function beginGoogleLink() {
+  if (!googleQaEnabled || !liveAuth) throw new Error("Google linking is unavailable.");
+  const returnURL = googleReturn();
+  const result = await liveAuth.linkSocial(
+    {
+      provider: "google",
+      callbackURL: returnURL,
+      errorCallbackURL: returnURL,
+    },
+    { headers: { "x-shopsure-request": "1" } },
+  );
+  if (result.error) throw new Error("Google linking could not be confirmed.");
+  return readGoogleLink();
+}
 
 export async function liveRequest<T>(
   path: string,

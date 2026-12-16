@@ -14,6 +14,7 @@ import { openDatabase, transaction } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
 import { exerciseExpoAuthProxy } from "./exercise-expo-auth-proxy.js";
 import { exerciseExchangeRates } from "./exercise-exchange-rates.js";
+import { exerciseGoogleLink } from "./exercise-google-link.js";
 import { exerciseGoogleOwnership } from "./exercise-google-ownership.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -522,6 +523,28 @@ test(
             cookiesFrom,
             email: input.email,
             userId: rows[0].id,
+          });
+        },
+      );
+
+      await registration.test(
+        "Google linking requires a live enrolled customer through callback",
+        async (google) => {
+          registrationPeer++;
+          const input = account("google-link-customer");
+          const second = account("google-link-conflict");
+          await assertRegistered(await signup(input));
+          await assertRegistered(await signup(second));
+          const { rows } = await usersWithEmail(input.email);
+          const { rows: other } = await usersWithEmail(second.email);
+          await exerciseGoogleLink(google, {
+            pool: runtimePool,
+            credentials: { email: input.email, password: input.password },
+            userId: rows[0].id,
+            other: {
+              credentials: { email: second.email, password: second.password },
+              userId: other[0].id,
+            },
           });
         },
       );

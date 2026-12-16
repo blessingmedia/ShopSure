@@ -2,6 +2,19 @@ import { z } from "zod";
 import { isIP } from "node:net";
 import { validDate } from "./rbz-source.js";
 
+export const qaNativeOrigin = "shopsure-pilotci://";
+
+export function googleLinkEnabled(config) {
+  return (
+    !!config.socialProviders.google &&
+    config.origins.includes(qaNativeOrigin) &&
+    config.BETTER_AUTH_URL.startsWith("https://") &&
+    config.PAYNOW_MODE === "disabled" &&
+    config.INTERNAL_RELEASE_ENABLED === "false" &&
+    config.INVESTOR_DEMO_ENABLED === "false"
+  );
+}
+
 const schema = z.object({
   NODE_ENV: z
     .enum(["production", "development", "test"])
@@ -129,8 +142,7 @@ export function readConfig(env = process.env) {
         .filter(Boolean),
     ),
   ].map((value) =>
-    value === "shopsure://" ||
-    (allowQaNativeOrigin && value === "shopsure-pilotci://")
+    value === "shopsure://" || (allowQaNativeOrigin && value === qaNativeOrigin)
       ? value
       : webOrigin(value),
   );
@@ -263,6 +275,18 @@ export function readConfig(env = process.env) {
       disableSignUp: true,
     };
   }
+  if (
+    httpsOnly &&
+    config.socialProviders.google &&
+    (!googleLinkEnabled(config) ||
+      config.origins.length !== 1 ||
+      config.AUTH_ALLOW_SIGNUP !== "false" ||
+      config.AUTH_APPLE_ENABLED !== "false" ||
+      !/^https:\/\/shopsure-(shopsure-)?qa-api\.[a-z0-9-]+\.easypanel\.host$/.test(
+        config.BETTER_AUTH_URL,
+      ))
+  )
+    throw new Error("Google requires the isolated HTTPS QA service");
   if (
     config.PAYNOW_MODE === "sandbox" &&
     !(

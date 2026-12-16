@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { captcha, oneTimeToken } from "better-auth/plugins";
 import {
+  googleLinkEnabled,
   internalRelease,
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
@@ -84,6 +85,18 @@ export function createAuth(
           plugins: [expo()],
           account: { accountLinking: { disableImplicitLinking: true } },
           socialProviders: config.socialProviders,
+          user: {
+            async validateUserInfo({ user, source }) {
+              if (source.action !== "link-account") return;
+              const approved =
+                googleLinkEnabled(config) &&
+                source.method === "oauth" &&
+                source.oauth?.providerId === "google" &&
+                (await membership(membershipDatabase, user.id, true)).role ===
+                  "customer";
+              if (!approved) return { error: "customer_link_denied" };
+            },
+          },
         }),
     ...((!staff || explicitMembership) && {
       databaseHooks: {
