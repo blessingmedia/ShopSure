@@ -727,13 +727,7 @@ export function createApp({
   app.get("/api/catalogue/categories", async (c) => {
     if (!publicCatalogueCategories)
       throw new HttpError(404, "category_unavailable");
-    const { rows } = await pool.query(
-      `select distinct pilot_category from shopsure.products
-       where active and pilot_category is not null and exists (
-         select 1 from shopsure.variants v where v.product_id=products.id
-           and (not products.requires_size or nullif(trim(v.size),'') is not null)
-       )`,
-    );
+    const rows = await search.readCatalogue({ categoriesOnly: true });
     const active = new Set(rows.map(({ pilot_category }) => pilot_category));
     return c.json(listingCategories.filter((category) => active.has(category)));
   });
