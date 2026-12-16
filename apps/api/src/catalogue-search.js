@@ -38,14 +38,27 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
   function timedRead(options) {
     return transaction(pool, async (client) => {
       await client.query("set local statement_timeout = '750ms'");
-      return catalogue(client, options);
+      if (!options.categoriesOnly) return catalogue(client, options);
+      const { rows } = await client.query(
+        `select distinct p.pilot_category from shopsure.products p
+         where p.active and p.pilot_category is not null and exists (
+           select 1 from shopsure.variants v where v.product_id = p.id
+             and (not p.requires_size or nullif(trim(v.size),'') is not null)
+         )`,
+        [],
+      );
+      return rows;
     });
   }
 
   async function readCatalogue(options) {
-    const { limit, after, id, category } = options;
-    const sharePage = !after && !id && limit >= 1 && limit <= searchPageLimit;
-    const shareKey = sharePage ? `page:${limit}:${category ?? ""}` : id;
+    const { limit, after, id, category, categoriesOnly } = options;
+    const sharePage =
+      categoriesOnly || (!after && !id && limit >= 1 && limit <= searchPageLimit);
+    const pageKey = categoriesOnly
+      ? "categories"
+      : `page:${limit}:${category ?? ""}`;
+    const shareKey = sharePage ? pageKey : id;
     if (sharePage) {
       const saved = firstPages.get(shareKey);
       if (saved?.expiresAt > clock()) return saved.rows;
