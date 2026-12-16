@@ -59,6 +59,7 @@ const schema = z.object({
   PILOT_STUDIO_FULFILMENT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_CATALOGUE_CATEGORIES_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_REVIEW_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CUSTOMER_STATE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STAFF_INVITATIONS_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -287,6 +288,11 @@ export function readConfig(env = process.env) {
       ))
   )
     throw new Error("Google requires the isolated HTTPS QA service");
+  if (
+    config.QA_CATALOGUE_CATEGORIES_ENABLED === "true" &&
+    (!httpsOnly || !googleLinkEnabled(config))
+  )
+    throw new Error("QA catalogue categories require the isolated HTTPS QA service");
   if (
     config.PAYNOW_MODE === "sandbox" &&
     !(
