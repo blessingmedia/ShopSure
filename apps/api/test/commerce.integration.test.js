@@ -1827,6 +1827,22 @@ test(
       ).rows,
       [{ customer_id: secondSession.id, quantity: 1 }],
     );
+    const beforeTamperedCheckout = await previewState();
+    for (const fields of [
+      { total_minor: 1 },
+      { amount: "0.01" },
+      { currency: "ZWG" },
+    ]) {
+      const rejected = await request("/api/checkout", {
+        method: "POST",
+        cookie: customer,
+        body: { key, ...fields },
+      });
+      assert.equal(rejected.status, 400);
+      assert.equal((await rejected.json()).code, "invalid_input");
+      assert.equal(counter, 0);
+      assert.deepEqual(await previewState(), beforeTamperedCheckout);
+    }
     const created = await checkout();
     assert.equal(created.status, 201);
     const order = await created.json();
