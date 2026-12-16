@@ -413,7 +413,9 @@ export function createApp({
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
         );
       } else if (publicCatalogueCategories) {
-        await pool.query("select pilot_category from shopsure.products limit 0");
+        await pool.query(
+          "select pilot_category from shopsure.products limit 0",
+        );
       }
       await storage.ready();
       return c.json({ status: "ready" });
