@@ -292,7 +292,9 @@ export function readConfig(env = process.env) {
     config.QA_CATALOGUE_CATEGORIES_ENABLED === "true" &&
     (!httpsOnly || !googleLinkEnabled(config))
   )
-    throw new Error("QA catalogue categories require the isolated HTTPS QA service");
+    throw new Error(
+      "QA catalogue categories require the isolated HTTPS QA service",
+    );
   if (
     config.PAYNOW_MODE === "sandbox" &&
     !(
