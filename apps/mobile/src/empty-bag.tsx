@@ -83,7 +83,9 @@ export function EmptyBag({ live = false }: { live?: boolean }) {
             color: t.muted,
           }}
         >
-          Your bag is empty for now. Discover something you’ll love.
+          {live
+            ? "Your bag is empty. Find something you love in Shop."
+            : "Your bag is empty for now. Discover something you’ll love."}
         </Text>
         <View style={{ alignSelf: "stretch", gap: 8 }}>
           <Button

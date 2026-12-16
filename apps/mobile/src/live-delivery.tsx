@@ -44,7 +44,6 @@ export function useDeliveryTown() {
 export function LiveDeliveryHeader() {
   const t = useTokens();
   const shop = useLiveShop()!;
-  const { town } = useDeliveryTown();
   return <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8, backgroundColor: t.background }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
       <BrandLogo style={{ width: 124, height: 44 }} />
@@ -54,13 +53,6 @@ export function LiveDeliveryHeader() {
       </View>
     </View>
     <CurrencyNote />
-    <Pressable accessibilityRole="button" accessibilityLabel="Change delivery location"
-      onPress={() => router.push("/preferences")}
-      style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: t.accent }}>
-      <Ionicons name="location-outline" size={18} color={t.primary} />
-      <View style={{ flex: 1 }}><Label meta>{town ? (shop.deliveryPreferencesEnabled ? `Preferred town: ${town}` : `Delivering to ${town}, Zimbabwe`) : "Choose a delivery location"}</Label></View>
-      <Ionicons name="chevron-down" size={16} color={t.muted} />
-    </Pressable>
     <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Search products" onPress={() => router.push("/search")}
         style={{ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: t.border, borderRadius: 10, backgroundColor: t.card }}>

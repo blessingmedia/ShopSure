@@ -20,18 +20,20 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
     if (path === "/api/exchange-rate") return json(200, { baseCurrency: "USD", displayCurrency: "ZWG", effectiveRate: null, rateVersion: null, effectiveAt: null, availability: "unavailable", sourceFresh: false, paymentAvailable: false });
     if (path === "/api/me") return json(401, { code: "unauthorized" });
     if (path === "/api/auth/registration") return json(200, { enabled: false });
-    if (path === "/api/catalogue/categories") return json(200, []);
+    if (path === "/api/catalogue/categories") return json(200, ["Men"]);
     if (path === "/api/catalogue" && route.request().method() === "GET") {
       const q = url.searchParams.get("query");
-      return json(200, !q || product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : []);
+      const category = url.searchParams.get("category");
+      return json(200, (!category || category === "Men") && (!q || product.name.toLowerCase().includes(q.toLowerCase())) ? [product] : []);
     }
     if (path === "/api/catalogue/" + product.id) return json(200, product);
     forbidden.push(route.request().method() + " " + path);
     return json(401, { code: "unauthorized" });
   });
-  const visible = text => page.getByText(text, { exact: true }).filter({ visible: true }).first();
-  const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
-  const tab = name => page.getByRole("tab", { name, exact: true }).filter({ visible: true }).first();
+  const focusedScreen = page.locator(":not([inert], [inert] *)");
+  const visible = text => page.getByText(text, { exact: true }).and(focusedScreen).filter({ visible: true }).first();
+  const button = name => page.getByRole("button", { name, exact: true }).and(focusedScreen).filter({ visible: true }).first();
+  const tab = name => page.getByRole("tab", { name, exact: true }).and(focusedScreen).filter({ visible: true }).first();
   const snap = async name => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
@@ -47,16 +49,28 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await snap("currency");
   await button("USD").click();
   await expect(visible("US$7.25")).toBeVisible();
-  await button("Change delivery location").click();
+  await expect(button("Change delivery location")).toHaveCount(0);
+  await tab("Me").click();
+  await button("Delivery location").click();
+  const unselectedTownColour = await button("Norton").evaluate(
+    (button) => getComputedStyle(button).backgroundColor,
+  );
   await button("Norton").click();
   await button("Done").click();
-  await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
+  await expect(button("Delivery location")).toBeVisible();
   await page.reload();
-  await expect(visible("Delivering to Norton, Zimbabwe")).toBeVisible();
+  await button("Delivery location").click();
+  await expect(button("Norton")).not.toHaveCSS("background-color", unselectedTownColour);
+  await page.goto("/");
   await expect(visible("US$7.25")).toBeVisible();
-  await expect(tab("Categories")).toHaveCount(0);
-  await expect(tab("Trends")).toHaveCount(0);
-  await expect(tab("Shop")).toBeVisible();
+  await tab("Categories").click();
+  await button("Men").click();
+  await expect(visible("Cotton tee")).toBeVisible();
+  await page.goto("/");
+  await tab("Trends").click();
+  await expect(visible("In-stock picks")).toBeVisible();
+  await expect(visible("Cotton tee")).toBeVisible();
+  await tab("Shop").click();
   await button("Search products").click();
   await page.getByRole("textbox", { name: "Search products", exact: true }).fill("Cotton");
   await expect(visible("Cotton tee")).toBeVisible();
@@ -84,6 +98,9 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await button("Keep browsing").click();
   await page.goto("/bag");
   await expect(visible("Your next favorite is waiting.")).toBeVisible();
+  await button("Explore Shop").click();
+  await expect(visible("Cotton tee")).toBeVisible();
+  await page.goto("/bag");
   await button("Sign in to view your bag").click();
   await expect(visible("Welcome back.")).toBeVisible();
   await button("Keep browsing").click();
