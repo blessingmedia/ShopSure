@@ -72,6 +72,7 @@ try {
     synchronizeExchangeRate(pool, {
       interval: config.RBZ_REFRESH_MINUTES,
       now: () => new Date(),
+      holidays: config.RBZ_PUBLIC_HOLIDAYS,
     }).catch(() =>
       console.error(JSON.stringify({ event: "exchange_rate_job_failed" })),
     );

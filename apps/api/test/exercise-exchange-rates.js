@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createApp } from "../src/app.js";
 import { synchronizeExchangeRate } from "../src/exchange-rates.js";
+import { rbzHomeUrl, rbzUrl } from "../src/rbz-source.js";
 
 export async function exerciseExchangeRates({
   request,
@@ -19,16 +20,26 @@ export async function exerciseExchangeRates({
     new URL("./fixtures/rbz-2026-11-27.html", import.meta.url),
     "utf8",
   );
-  let today = new Date("2026-11-29T10:00:00Z");
+  let today = new Date("2026-11-27T10:00:00Z");
   const now = () => today;
   let html = fixture;
-  let requests = 0;
+  let homeHtml;
+  const requests = [];
   let beforeResponse;
-  const fetcher = async () => {
-    requests++;
+  let primaryUnavailable = false;
+  const fetcher = async (url) => {
+    requests.push(url);
     await beforeResponse?.();
-    if (html === null) throw new Error("Source unreachable");
-    return new Response(html, { headers: { "Content-Type": "text/html" } });
+    if (primaryUnavailable && url === rbzUrl) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "https://validate.perfdrive.com/" },
+      });
+    }
+    const payload =
+      url === rbzHomeUrl && homeHtml !== undefined ? homeHtml : html;
+    if (payload === null) throw new Error("Source unreachable");
+    return new Response(payload, { headers: { "Content-Type": "text/html" } });
   };
   const logs = [];
   const app = createApp({
@@ -107,7 +118,7 @@ export async function exerciseExchangeRates({
   assert.equal(state.history.length, 1);
   assert.ok(state.settings.last_attempt_at && state.settings.last_success_at);
   assert.equal((await control("/refresh", {})).status, 429);
-  assert.equal(requests, 1);
+  assert.deepEqual(requests, [rbzUrl]);
   await elapse();
   await payload(await control("/refresh", {}));
   assert.equal((await settings()).history.length, 1);
@@ -122,6 +133,7 @@ export async function exerciseExchangeRates({
     started.resolve();
     return release.promise;
   };
+  primaryUnavailable = true;
   const refreshing = sync();
   await started.promise;
   try {
@@ -141,9 +153,11 @@ export async function exerciseExchangeRates({
     release.resolve();
   }
   await refreshing;
+  primaryUnavailable = false;
   beforeResponse = undefined;
   state = await settings();
   assert.equal(state.settings.rbz_mid, "30.0000");
+  assert.equal(state.settings.source_url, rbzHomeUrl);
   assert.equal(state.rate.effectiveRate, "41.25000000");
   assert.equal(state.history.length, 2);
   const automatic = policy(state.settings.revision);
@@ -244,11 +258,22 @@ export async function exerciseExchangeRates({
     .replace("-11-2026", "-12-2026")
     .replace(">30</span>", ">01</span>");
   await elapse();
+  const beforeFallback = requests.length;
+  primaryUnavailable = true;
   await sync();
+  assert.deepEqual(requests.slice(beforeFallback), [rbzUrl, rbzHomeUrl]);
   state = await settings();
   assert.equal(state.settings.sync_status, "review");
+  assert.equal(state.settings.pending_source_url, rbzHomeUrl);
   assert.equal(state.rate.rateVersion, order.rate_version);
   assert.equal(state.settings.pending_mid, "23.5000");
+  const pendingRevision = state.settings.revision;
+  primaryUnavailable = false;
+  await elapse();
+  await sync();
+  state = await settings();
+  assert.equal(state.settings.revision, pendingRevision);
+  assert.equal(state.settings.pending_source_url, rbzHomeUrl);
   assert.equal(
     (await control("/review", { expectedRevision: "0" })).status,
     409,
@@ -258,6 +283,25 @@ export async function exerciseExchangeRates({
   );
   assert.equal(state.rate.effectiveRate, "32.90000000");
   assert.notEqual(state.rate.rateVersion, first);
+  assert.equal(state.settings.source_url, rbzHomeUrl);
+  assert.equal(state.settings.pending_source_url, null);
+  assert.equal(state.history[0].source_url, rbzHomeUrl);
+  const acceptedVersion = state.rate.rateVersion;
+  await elapse();
+  await sync();
+  state = await settings();
+  assert.equal(state.rate.rateVersion, acceptedVersion);
+  assert.equal(state.settings.source_url, rbzHomeUrl);
+
+  // Pre-migration pending reviews came from the original daily HTML source.
+  await pool.query(
+    "update shopsure.exchange_rate_settings set pending_mid=24, pending_date=publication_date",
+  );
+  state = await payload(
+    await control("/review", { expectedRevision: state.settings.revision }),
+  );
+  assert.equal(state.settings.source_url, rbzUrl);
+  assert.equal(state.history[0].source_url, rbzUrl);
 
   await elapse();
   html = fixture;
@@ -270,9 +314,9 @@ export async function exerciseExchangeRates({
   await elapse();
   today = new Date("2026-12-04T10:00:00Z");
   html = null;
-  const beforeOutage = requests;
+  const beforeOutage = requests.length;
   await sync();
-  assert.equal(requests - beforeOutage, 3);
+  assert.deepEqual(requests.slice(beforeOutage), [rbzUrl, rbzHomeUrl, rbzUrl]);
   state = await settings();
   assert.equal(state.rate.availability, "stale");
   assert.equal(state.settings.last_success_at, lastSuccess);
@@ -324,5 +368,91 @@ export async function exerciseExchangeRates({
     records.rows.filter(({ action }) => action === "exchange_rate_activated")
       .length,
     state.history.length,
+  );
+  const december = (day, mid = "24") =>
+    source(day, "23.5", "24.5", mid).replace("-11-2026", "-12-2026");
+  today = new Date("2026-12-07T12:00:00Z");
+  html = fixture;
+  homeHtml = december("07");
+  await elapse();
+  const beforeRegression = requests.length;
+  await sync();
+  assert.deepEqual(requests.slice(beforeRegression), [rbzUrl, rbzHomeUrl]);
+  state = await settings();
+  assert.equal(state.settings.publication_date, "2026-12-07");
+  assert.equal(state.settings.source_url, rbzHomeUrl);
+
+  today = new Date("2026-12-08T12:00:00Z");
+  html = december("07");
+  homeHtml = december("08");
+  await elapse();
+  const beforeRepeat = requests.length;
+  state = await payload(await control("/refresh", {}));
+  assert.deepEqual(requests.slice(beforeRepeat), [rbzUrl, rbzHomeUrl]);
+  assert.equal(state.settings.publication_date, "2026-12-08");
+
+  today = new Date("2026-12-10T12:00:00Z");
+  html = december("09");
+  homeHtml = december("10");
+  await elapse();
+  const beforeNewPriorDay = requests.length;
+  await sync();
+  assert.deepEqual(requests.slice(beforeNewPriorDay), [rbzUrl, rbzHomeUrl]);
+  state = await settings();
+  assert.equal(state.settings.publication_date, "2026-12-10");
+
+  today = new Date("2026-12-15T12:00:00Z");
+  html = december("11");
+  homeHtml = december("15");
+  await elapse();
+  const beforeStale = requests.length;
+  await sync();
+  assert.deepEqual(requests.slice(beforeStale), [rbzUrl, rbzHomeUrl]);
+  state = await settings();
+  assert.equal(state.settings.publication_date, "2026-12-15");
+  assert.equal(state.rate.sourceFresh, true);
+  const currentVersion = state.rate.rateVersion;
+
+  html = december("15");
+  homeHtml = december("15", "24.1");
+  await elapse();
+  const beforeCurrent = requests.length;
+  await sync();
+  assert.deepEqual(requests.slice(beforeCurrent), [rbzUrl]);
+  state = await settings();
+  assert.equal(state.rate.rateVersion, currentVersion);
+
+  today = new Date("2026-12-16T12:00:00Z");
+  await elapse();
+  const beforeConflict = requests.length;
+  await sync();
+  assert.deepEqual(requests.slice(beforeConflict), [rbzUrl, rbzHomeUrl]);
+  state = await settings();
+  assert.equal(state.rate.rateVersion, currentVersion);
+  assert.equal(state.settings.pending_mid, null);
+
+  // An unavailable homepage leaves today's attempt free to use the eligible primary.
+  homeHtml = null;
+  await elapse();
+  const beforeFallbackOutage = requests.length;
+  await sync();
+  assert.deepEqual(requests.slice(beforeFallbackOutage), [
+    rbzUrl,
+    rbzHomeUrl,
+    rbzUrl,
+  ]);
+  state = await settings();
+  assert.equal(state.rate.rateVersion, currentVersion);
+  assert.equal(state.settings.sync_status, "ok");
+
+  today = new Date("2026-12-18T12:00:00Z");
+  await elapse();
+  await sync();
+  state = await settings();
+  assert.equal(state.rate.rateVersion, currentVersion);
+  assert.equal(state.rate.availability, "stale");
+  assert.equal(
+    (await payload(await pilot("quote", pickupDetails))).currency,
+    "USD",
   );
 }
