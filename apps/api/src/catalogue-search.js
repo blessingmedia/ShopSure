@@ -54,7 +54,8 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
   async function readCatalogue(options) {
     const { limit, after, id, category, categoriesOnly } = options;
     const sharePage =
-      categoriesOnly || (!after && !id && limit >= 1 && limit <= searchPageLimit);
+      categoriesOnly ||
+      (!after && !id && limit >= 1 && limit <= searchPageLimit);
     const pageKey = categoriesOnly
       ? "categories"
       : `page:${limit}:${category ?? ""}`;
