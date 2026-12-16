@@ -452,3 +452,30 @@ DR-214 isolated success is verified. Live account isolation and conflict
 acceptance plus public tester release gates remain separate. The accessible
 Dr BenIT Chrome tabs for both hosted V2 staff workspaces showed sign-in.
 DR-194 backport is still separate from protected deployment. Paynow paused.
+
+### 16 December — hosted staff gate and live second-customer isolation
+
+DR-194 was checked first at the exact Investor V2 Operations and Control
+bookmarks in Dr BenIT Chrome. Both tabs returned their sign-in forms.
+The approved staff sessions are needed to verify authenticated navigation.
+The source-only release backport and its passing CI above remain available
+for staging qualification. The hosted bundle was not promoted.
+
+DR-214 used one new synthetic customer provisioned through the existing
+CLI on the isolated HTTPS QA API, guarded by exact service origin and
+disabled payments. Its email sign-in and authenticated session returned
+the fixture's own identity. Its Google link status was false, orders
+were empty and staff overview returned 403. A customer profile edit
+persisted only for that fixture. A restricted SQL comparison showed the
+original Google-linked customer's identity and profile unchanged and one
+original Google link. Subsequent logout made the old cookie return 401.
+The first replay verified zero active sessions for the synthetic fixture.
+Anonymous link start returned 401, the shared legacy app origin returned
+403 and an off-target callback returned 400 without redirect.
+
+QA v47 is still the installed Samsung package. The phone was in personal
+use during this packet. The real Google conflict remains pending until the
+handset can be switched to a separate QA customer and the authorized
+Google identity supplied at the chooser. Verify Google callback refusal,
+preserved original link and no session/user crossover before closure.
+No staff, data, release or payment settings changed on protected deployments.
