@@ -709,8 +709,13 @@ export function LiveCustomerGate({
     try {
       await beginGoogleSignIn();
       await restore(true);
-    } catch {
-      setError("Google sign-in could not be confirmed. If your account is not linked yet, sign in with email and link Google under Account details.");
+    } catch (failure) {
+      const noSession = failure instanceof ApiFailure && failure.status === 401;
+      setError(
+        noSession
+          ? "Google sign-in wasn't completed. Try again or sign in with email."
+          : "Google sign-in could not be confirmed. Try again or sign in with email.",
+      );
     } finally {
       lock.current = false;
       setBusy(false);
