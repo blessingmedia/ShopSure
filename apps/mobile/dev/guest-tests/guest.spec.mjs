@@ -20,10 +20,11 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
     if (path === "/api/exchange-rate") return json(200, { baseCurrency: "USD", displayCurrency: "ZWG", effectiveRate: null, rateVersion: null, effectiveAt: null, availability: "unavailable", sourceFresh: false, paymentAvailable: false });
     if (path === "/api/me") return json(401, { code: "unauthorized" });
     if (path === "/api/auth/registration") return json(200, { enabled: false });
-    if (path === "/api/catalogue/categories") return json(200, []);
+    if (path === "/api/catalogue/categories") return json(200, ["Men"]);
     if (path === "/api/catalogue" && route.request().method() === "GET") {
       const q = url.searchParams.get("query");
-      return json(200, !q || product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : []);
+      const category = url.searchParams.get("category");
+      return json(200, (!category || category === "Men") && (!q || product.name.toLowerCase().includes(q.toLowerCase())) ? [product] : []);
     }
     if (path === "/api/catalogue/" + product.id) return json(200, product);
     forbidden.push(route.request().method() + " " + path);
@@ -61,9 +62,14 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await expect(button("Norton")).not.toHaveCSS("background-color", unselectedTownColour);
   await page.goto("/");
   await expect(visible("US$7.25")).toBeVisible();
-  await expect(tab("Categories")).toHaveCount(0);
-  await expect(tab("Trends")).toHaveCount(0);
-  await expect(tab("Shop")).toBeVisible();
+  await tab("Categories").click();
+  await button("Men").click();
+  await expect(visible("Cotton tee")).toBeVisible();
+  await page.goto("/");
+  await tab("Trends").click();
+  await expect(visible("In-stock picks")).toBeVisible();
+  await expect(visible("Cotton tee")).toBeVisible();
+  await tab("Shop").click();
   await button("Search products").click();
   await page.getByRole("textbox", { name: "Search products", exact: true }).fill("Cotton");
   await expect(visible("Cotton tee")).toBeVisible();
