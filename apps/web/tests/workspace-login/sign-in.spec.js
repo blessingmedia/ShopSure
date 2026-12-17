@@ -2254,7 +2254,7 @@ test("staff catalogue keeps fixture actions out of the regular workspace", async
   ).toHaveCount(0);
   await page.goto("/demo-orders");
   await expect(
-    page.getByRole("heading", { name: "Page not found" }),
+    page.getByRole("heading", { name: "Page not found", level: 1 }),
   ).toBeVisible();
 });
 
