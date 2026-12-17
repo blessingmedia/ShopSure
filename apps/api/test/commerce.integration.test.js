@@ -4191,6 +4191,7 @@ test(
                       assert.deepEqual(draftProduct.photo_keys, [
                         second,
                         first,
+                        third,
                       ]);
                       const lifecycle = await pool.query(
                         `select action, actor_id is not null as recorded_actor
