@@ -1087,7 +1087,9 @@ test(
         }
         assert.ok((await json(`${cataloguePath}/categories`)).includes("Bags"));
         const variantId = bag.variants[0].id;
-        const { rows: [{ stock }] } = await owner.query(
+        const {
+          rows: [{ stock }],
+        } = await owner.query(
           "select stock from shopsure.variants where id=$1",
           [variantId],
         );
