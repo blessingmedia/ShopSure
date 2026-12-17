@@ -1,0 +1,52 @@
+name: Samsung shared QA Operations bundle
+
+on:
+  push:
+    branches: [fix/samsung-shared-retailer-handoff]
+    paths:
+      - .github/workflows/qa-shared-operations.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - workspace: operator
+            artifact: shopsure-samsung-shared-qa-operations
+            title: ShopSure Operations
+    env:
+      VITE_API_BASE_URL: https://shopsure-shopsure-qa-api.54llhf.easypanel.host
+      VITE_STAFF_CONTROL_ORIGIN: https://shopsure-staff-qa-control.pages.dev
+      VITE_STAFF_OPERATOR_ORIGIN: https://shopsure-staff-qa-operations.pages.dev
+      VITE_TURNSTILE_SITE_KEY: '0x4AAAAAAGzAolYFVoHqh27R'
+      VITE_SHOPSURE_WORKSPACE: ${{ matrix.workspace }}
+      STAFF_TITLE: ${{ matrix.title }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build and verify the staff dashboard
+        run: |
+          [[ "$VITE_TURNSTILE_SITE_KEY" =~ ^0x[A-Za-z0-9_-]+$ ]]
+          npm run build -w @shopsure/web -- --outDir dist-staff-qa
+          dist=apps/web/dist-staff-qa
+          grep -Fq "<title>$STAFF_TITLE</title>" "$dist/index.html"
+          for value in "$VITE_API_BASE_URL" "$VITE_STAFF_CONTROL_ORIGIN" "$VITE_STAFF_OPERATOR_ORIGIN" "$VITE_TURNSTILE_SITE_KEY"; do
+            grep -rFq -- "$value" "$dist/assets"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: apps/web/dist-staff-qa
+          if-no-files-found: error
+          retention-days: 7
