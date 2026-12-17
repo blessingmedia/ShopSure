@@ -7,7 +7,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
 });
 const missing = "Not instrumented";
 
-export function SystemHealth({ data }) {
+export function SystemHealth({ data, isolatedFixtures }) {
   const { database, pool, requests, search, exchangeRates } = data;
   return (
     <div className="grid gap-4">
@@ -63,10 +63,14 @@ export function SystemHealth({ data }) {
             "Out-of-stock variants",
             database?.outOfStockVariants ?? "Unavailable",
           ],
-          [
-            "Open demo orders created over 48 hours ago",
-            database?.olderOpenDemoOrders ?? "Unavailable",
-          ],
+          ...(isolatedFixtures
+            ? [
+                [
+                  "Open demo orders created over 48 hours ago",
+                  database?.olderOpenDemoOrders ?? "Unavailable",
+                ],
+              ]
+            : []),
         ]}
       />
       {exchangeRates && (

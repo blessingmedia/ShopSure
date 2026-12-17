@@ -775,6 +775,10 @@ export function createApp({
     c.header("Cache-Control", "private, no-store");
     return c.json({
       role: actor.role,
+      ...(config.INVESTOR_DEMO_ENABLED === "true" &&
+        (admins.includes(actor.role) || actor.role === "pickup_operator") && {
+          isolated_staff_fixtures: true,
+        }),
       ...(exchangeEnabled &&
         actor.role === "superadmin" && { exchange_rates: true }),
       ...(((customerCheckout && actor.role === "customer") ||
