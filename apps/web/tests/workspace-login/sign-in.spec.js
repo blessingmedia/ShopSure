@@ -2541,3 +2541,23 @@ test("Control audit browser uses exact server filters and bigint page cursors", 
   await page.goto("/");
   await expect.poll(() => state.auditReads.at(-1)).toEqual({});
 });
+
+test("Control restores overview after a loaded role summary", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "control");
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await mockApi(page, { account: "superadmin" });
+  await page.goto("/roles");
+  await expect(
+    page.getByRole("cell", { name: "3", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Platform Overview", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Security & access", exact: true }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
