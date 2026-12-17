@@ -62,6 +62,7 @@ test("HTTPS QA checkout is opt-in and does not open the staff pilot", () => {
     { PILOT_STAFF_INVITATIONS_ENABLED: "true" },
   ]) {
     assert.throws(() => readConfig({ ...enabled, ...override }), Error);
+    assert.throws(() => readConfig({ ...marketplace, ...override }), Error);
   }
 });
 
