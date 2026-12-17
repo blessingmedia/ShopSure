@@ -2140,6 +2140,27 @@ it("retailer preview reads the actual published customer price without changing 
   ).toBe(true);
 });
 
+it("keeps an empty Studio scoped to the shop and refreshes newly assigned orders", async () => {
+  let available = false;
+  jest.mocked(liveRequest).mockImplementation(async (route) => {
+    if (route === "/api/me") {
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    }
+    if (route === "/api/retailer/studio/orders") {
+      const order = { id: "1234abcd-0000-4000-8000-000000000000", items: [{ name: "Shirt", quantity: 1 }], ready: false };
+      return { orders: available ? [order] : [] } as never;
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveStudioOrders /></LiveCustomerGate>);
+  expect(await screen.findByText("No open orders for this shop")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Mark ready for pickup" })).toBeNull();
+  available = true;
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh orders" }));
+  expect(await screen.findByText("Order 1234ABCD")).toBeTruthy();
+  expect(screen.queryByText("No open orders for this shop")).toBeNull();
+});
+
 it("reconciles Studio readiness after an interrupted confirmation without repeating the write", async () => {
   const request = jest.mocked(liveRequest);
   const id = "a37f201d-0000-4000-8000-000000000000";

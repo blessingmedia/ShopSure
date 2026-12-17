@@ -432,14 +432,22 @@ function Workspace() {
 
   const orderRegion = (section, navigate) => (
     <Region
-      heading={section === "shipments" ? "Fulfillment orders" : "Orders"}
+      heading={
+        pilotFulfilment
+          ? section === "shipments"
+            ? "Payment checkout shipments"
+            : "Payment checkout orders"
+          : section === "shipments"
+            ? "Fulfillment orders"
+            : "Orders"
+      }
       path="/api/orders"
       version={version}
       summary={
         section === "" && control
           ? (orders) => (
               <>
-                {orderMetrics(orders)}
+                {orderMetrics(orders, pilotFulfilment)}
                 <OverviewLinks
                   navigate={navigate}
                   title="Security & access"
@@ -453,7 +461,7 @@ function Workspace() {
               </>
             )
           : section === "" || section === "reports"
-            ? orderMetrics
+            ? (orders) => orderMetrics(orders, pilotFulfilment)
             : undefined
       }
     >
@@ -476,7 +484,11 @@ function Workspace() {
         ) : (
           <div className="staff-record-message">
             <Empty
-              title="No orders in fulfillment"
+              title={
+                pilotFulfilment
+                  ? "No payment checkout shipments"
+                  : "No orders in fulfillment"
+              }
               action={
                 <Button
                   type="button"
@@ -509,7 +521,7 @@ function Workspace() {
     ["admin", "superadmin", "pickup_operator"].includes(account.role);
   const pilotOrders = pilotFulfilment && (
     <Region
-      heading="Pilot fulfilment"
+      heading="No-payment fulfilment"
       path="/api/pilot/fulfilment"
       version={version}
     >
@@ -1565,7 +1577,7 @@ function PilotFulfilmentQueue({ role, version }) {
   return (
     <Region
       key={`${path}:${searchVersion}`}
-      heading="Pilot fulfilment"
+      heading="No-payment fulfilment"
       path={path}
       version={version}
       toolbar={
@@ -2009,11 +2021,15 @@ function OverviewCounts({ version, isolatedFixtures }) {
   );
 }
 
-function orderMetrics(orders) {
+function orderMetrics(orders, separateQueue = false) {
   return (
     <Metrics
       items={[
-        ["Visible orders", orders.length, ClipboardList],
+        [
+          separateQueue ? "Payment checkout orders" : "Visible orders",
+          orders.length,
+          ClipboardList,
+        ],
         [
           "Paid",
           orders.filter((order) => order.status === "paid").length,
