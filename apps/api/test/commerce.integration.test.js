@@ -3619,7 +3619,7 @@ test(
           );
 
           await onboardingTest.test(
-            "retailer products stay private until two distinct photos are published",
+            "retailer products stay private until three distinct photos are published",
             async (catalogueTest) => {
               await pool.query(
                 await readFile(
@@ -3795,13 +3795,30 @@ test(
                 (await reorder([second, first], [first, second])).status,
                 200,
               );
+              const twoPhotos = await publish(true);
+              assert.equal(twoPhotos.status, 409);
+              const thirdImage = await sharp({
+                create: {
+                  width: 4,
+                  height: 4,
+                  channels: 3,
+                  background: "green",
+                },
+              })
+                .png()
+                .toBuffer();
+              const thirdUpload = await upload(thirdImage);
+              assert.equal(thirdUpload.status, 201);
+              const {
+                photo_keys: [, , third],
+              } = await thirdUpload.json();
               assert.equal((await publish(true)).status, 200);
               const publicDetail = await catalogueCall(
                 "/api/catalogue/" + product.id,
               );
               assert.equal(publicDetail.status, 200);
               const published = await publicDetail.json();
-              assert.deepEqual(published.photo_keys, [second, first]);
+              assert.deepEqual(published.photo_keys, [second, first, third]);
               assert.deepEqual(published.variants, [
                 {
                   id: product.variants[1].id,
@@ -4197,7 +4214,7 @@ test(
                 },
               );
               assert.equal(
-                (await reorder([first], [second, first])).status,
+                (await reorder([first], [second, first, third])).status,
                 409,
               );
               const adjustStock = (
@@ -4233,7 +4250,7 @@ test(
               assert.deepEqual(stockEvents.rows, [{ actor_id: applicant.id }]);
               assert.equal((await publish(false)).status, 200);
               assert.equal(
-                (await reorder([first], [second, first])).status,
+                (await reorder([first], [second, first, third])).status,
                 200,
               );
               assert.equal((await publish(true)).status, 409);
@@ -4366,6 +4383,25 @@ test(
                     photo_keys: [first, second],
                   } = await added.json();
                   assert.notEqual(first, second);
+                  await checkConflict(
+                    await publish(),
+                    "product_needs_three_photos",
+                  );
+                  const thirdImage = await sharp({
+                    create: {
+                      width: 5,
+                      height: 5,
+                      channels: 3,
+                      background: "teal",
+                    },
+                  })
+                    .png()
+                    .toBuffer();
+                  const thirdUpload = await upload(thirdImage);
+                  assert.equal(thirdUpload.status, 201);
+                  const {
+                    photo_keys: [, , third],
+                  } = await thirdUpload.json();
                   await checkConflict(await publish(), "product_needs_details");
                   const productDetails = {
                     name: "Fixture market bag edited",
@@ -4438,6 +4474,7 @@ test(
                     [
                       { key: first, position: 1 },
                       { key: second, position: 2 },
+                      { key: third, position: 3 },
                     ],
                   );
                   const replacement = await sharp({
@@ -4476,6 +4513,7 @@ test(
                     [
                       { key: newCover, position: 1 },
                       { key: second, position: 2 },
+                      { key: third, position: 3 },
                     ],
                   );
                   assert.deepEqual(after[1], before[1]);
@@ -4517,7 +4555,11 @@ test(
                   assert.equal(listed.markup_minor, undefined);
                   assert.equal(listed.details_revision, undefined);
                   assert.equal(listed.image_key, newCover);
-                  assert.deepEqual(listed.photo_keys, [newCover, second]);
+                  assert.deepEqual(listed.photo_keys, [
+                    newCover,
+                    second,
+                    third,
+                  ]);
                   assert.equal(
                     (await call(`/media/${first}/thumb`)).status,
                     404,

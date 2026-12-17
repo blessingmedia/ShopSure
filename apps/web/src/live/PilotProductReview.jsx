@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { minimumListingPhotos } from "@shopsure/core/studio/domain.js";
 import { Badge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -195,13 +196,17 @@ export function PilotProductReview({
               <div className="grid justify-items-start gap-2">
                 <PilotListingStatus listing={details} />
                 <p>
-                  {details.category} · USD base price{" "}
+                  {details.category} � USD base price{" "}
                   {dollars.format(details.base_minor / 100)}
                 </p>
                 <p className="whitespace-pre-wrap break-words">
                   {details.description}
                 </p>
               </div>
+              <p className="text-sm text-muted-foreground">
+                {details.photo_keys.length} photos. Review at least{" "}
+                {minimumListingPhotos} distinct views for clarity and accuracy.
+              </p>
               <div className="grid items-start gap-3 sm:grid-cols-2">
                 {details.photo_keys.map((key, index) => (
                   <ReviewPhoto
@@ -220,7 +225,7 @@ export function PilotProductReview({
                       <span>
                         {[variant.colour, variant.size]
                           .filter(Boolean)
-                          .join(" · ") || "Standard"}
+                          .join(" � ") || "Standard"}
                       </span>
                       <span className="tabular-nums">
                         {variant.stock} in stock
@@ -259,10 +264,13 @@ export function PilotProductReview({
                     <Button
                       type="button"
                       size="sm"
-                      disabled={saving}
+                      disabled={
+                        saving ||
+                        details.photo_keys.length < minimumListingPhotos
+                      }
                       onClick={() => decide("approve")}
                     >
-                      {saving ? "Saving…" : "Approve and publish"}
+                      {saving ? "Saving." : "Approve and publish"}
                     </Button>
                     <Button
                       type="button"
@@ -310,7 +318,7 @@ export function PilotProductReview({
               disabled={saving}
               onClick={() => decide("reject")}
             >
-              {saving ? "Rejecting…" : "Confirm rejection"}
+              {saving ? "Rejecting." : "Confirm rejection"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -454,7 +454,7 @@ test(
       },
     );
 
-    const photos = [await png("navy"), await png("olive")];
+    const photos = [await png("navy"), await png("olive"), await png("teal")];
     const publish = (id, active, session = seller, status) =>
       json(`${studioPath}/${id}/publication`, {
         method: "PUT",
@@ -504,13 +504,15 @@ test(
       assert.equal(draft.active, false);
       await request(`${cataloguePath}/${draft.id}`, { status: 404 });
       await publish(draft.id, true, seller, 409);
-      for (const image of photos)
+      for (const [index, image] of photos.entries()) {
         await request(`${studioPath}/${draft.id}/photo`, {
           method: "PUT",
           session: seller,
           image,
           status: 201,
         });
+        if (index === 1) await publish(draft.id, true, seller, 409);
+      }
       return { ...draft, category, description };
     }
     async function submitProduct(id) {
@@ -518,7 +520,7 @@ test(
       assert.equal(submission.active, false);
       assert.equal(submission.review_state, "pending_review");
       assert.match(submission.review_revision, /^[0-9a-f-]{36}$/i);
-      assert.equal(new Set(submission.photo_keys).size, 2);
+      assert.equal(new Set(submission.photo_keys).size, photos.length);
       return submission;
     }
     async function approveProduct(id, submission) {

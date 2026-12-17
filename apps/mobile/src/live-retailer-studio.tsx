@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { listingCategories } from "@shopsure/core/studio/domain.js";
+import { listingCategories, minimumListingPhotos } from "@shopsure/core/studio/domain.js";
 import { chooseImageUpload } from "./customer-photo";
 import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
@@ -61,7 +61,9 @@ const messages: Record<string, string> = {
   retailer_approval_required:
     "An approved retailer account is required to open Studio.",
   product_needs_two_photos:
-    "Add at least two different photos before publishing.",
+    "This server requires at least two different photos before publishing.",
+  product_needs_three_photos:
+    "Add at least three different photos before publishing.",
   product_needs_details: "Add a category and description before publishing.",
   product_needs_valid_variants_and_price: "Check the base price, variants and stock before submitting.",
   product_needs_shoe_sizes: "Add a size to each footwear variant before submitting.",
@@ -472,7 +474,7 @@ function ManageProduct({
         {editable && (
           <>
             <Label>
-              {keys.length} photos · Two different photos required {reviewWorkflow ? "for review" : "to publish"}
+              {keys.length} photos · Add at least {minimumListingPhotos} views, such as front, back and a detail.
             </Label>
             <Row>
               <Button
@@ -517,7 +519,7 @@ function ManageProduct({
           title={pendingReview ? "Withdraw submission" : product.active
             ? reviewWorkflow ? "Withdraw listing" : "Unpublish"
             : reviewWorkflow ? "Submit for review" : "Publish product"}
-          disabled={busy || (editable && (keys.length < 2 || missingDetails || editing))}
+          disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || editing))}
           onPress={() => write("publication", { active: editable })}
         />
       </Card>

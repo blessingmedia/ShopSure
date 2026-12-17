@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { listingCategories } from "../../../packages/core/studio/domain.js";
+import {
+  listingCategories,
+  minimumListingPhotos,
+} from "../../../packages/core/studio/domain.js";
 import { audit, customerPriceMinorSql } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
@@ -138,8 +141,8 @@ async function listingEvidence(db, record) {
 }
 
 function validateSubmission(record, { variants, photo_keys }) {
-  if (photo_keys.length < 2)
-    throw new HttpError(409, "product_needs_two_photos");
+  if (photo_keys.length < minimumListingPhotos)
+    throw new HttpError(409, "product_needs_three_photos");
   if (
     !details.category.safeParse(record.pilot_category).success ||
     !details.description.safeParse(record.pilot_description).success
@@ -522,8 +525,8 @@ export function registerPilotCatalogue(
         };
       }
       const { rows: photos } = await pilotPhotoKeys(db, id);
-      if (active && photos.length < 2)
-        throw new HttpError(409, "product_needs_two_photos");
+      if (active && photos.length < minimumListingPhotos)
+        throw new HttpError(409, "product_needs_three_photos");
       if (
         active &&
         studioDetails &&

@@ -2041,6 +2041,24 @@ it("renders the public catalogue for guests without reading or writing the accou
   ).toBe(true);
 });
 
+it("features an in-stock listing at its current catalogue price in Shop", async () => {
+  const request = jest.mocked(liveRequest);
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path === "/api/catalogue?limit=12") return [
+      { id: "unavailable", name: "Out of stock", price_minor: 100,
+        image_key: "a", variants: [{ id: "a", inStock: false }] },
+      { id: "available", name: "Market tote", price_minor: 725,
+        image_key: "b", variants: [{ id: "b", inStock: true }] },
+    ] as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: /Hot deals.*Market tote.*7\.25/i }));
+  expect(router.push).toHaveBeenCalledWith("/product/available");
+  expect(screen.queryByRole("button", { name: "Bags" })).toBeNull();
+});
+
 it("offers live guest categories and continues filtered results with the server cursor", async () => {
   const request = jest.mocked(liveRequest);
   const products = Array.from({ length: 13 }, (_, index) => ({
@@ -2055,10 +2073,10 @@ it("offers live guest categories and continues filtered results with the server 
     if (path === "/api/catalogue?limit=12&category=Bags&after=bag-11") return products.slice(12) as never;
     return [] as never;
   });
-  const home = await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
+  const categories = await render(<LiveCustomerGate><LiveBrowse mode="categories" /></LiveCustomerGate>);
   await fireEvent.press(await screen.findByRole("button", { name: "Bags" }));
   expect(router.push).toHaveBeenCalledWith({ pathname: "/search", params: { category: "Bags" } });
-  await home.unmount();
+  await categories.unmount();
   mockCatalogueCategory = "Bags";
   try {
     await render(<LiveCustomerGate><LiveBrowse mode="search" /></LiveCustomerGate>);
