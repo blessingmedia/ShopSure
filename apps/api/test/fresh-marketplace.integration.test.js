@@ -1624,10 +1624,9 @@ test(
           siteOrder(await readQueue(unassigned), order.id),
           undefined,
         );
-        assert.equal(
-          siteOrder(await readQueue(selected), order.id).status,
-          "pilot_assigned",
-        );
+        const courierOrder = siteOrder(await readQueue(selected), order.id);
+        assert.equal(courierOrder.status, "pilot_assigned");
+        assert.equal(Object.hasOwn(courierOrder, "studio_name"), false);
         await advance(order.id, selected, { action: "dispatch" });
         await advance(order.id, foreignCollector, { action: "receive" }, 404);
         await advance(order.id, collector, { action: "receive" });
