@@ -73,6 +73,8 @@ function onboarding(pool, actor, run) {
   });
 }
 
+export { onboarding as withRetailerOnboarding };
+
 export function registerPilotRetailer(
   app,
   { pool, identity, json, validated, invalidate, catalogueReview = false },

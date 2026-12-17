@@ -7,7 +7,11 @@ import {
 import { audit, customerPriceMinorSql } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
-import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
+import {
+  requirePilotRetailer,
+  withPilotRetailer,
+  withRetailerOnboarding,
+} from "./pilot-retailer.js";
 import { processImage } from "./storage.js";
 
 const stock = z.number().int().min(0).max(100000);
@@ -574,13 +578,17 @@ export function registerPilotCatalogue(
     }
 
     app.get(staffPath + "/draft-retailers", async (c) => {
-      await identity(c, ["admin", "superadmin"]);
-      const { rows } = await pool.query(
-        `select r.id,r.display_name from shopsure.retailers r
-         join shopsure.retailer_applications a on a.retailer_id=r.id and a.status='approved'
-         where not r.pilot_suspended order by r.display_name,r.id limit 100`,
+      const actor = await identity(c, ["admin", "superadmin"]);
+      return c.json(
+        await withRetailerOnboarding(pool, actor, async (db) => {
+          const { rows } = await db.query(
+            `select r.id,r.display_name from shopsure.retailers r
+             join shopsure.retailer_applications a on a.retailer_id=r.id and a.status='approved'
+             where not r.pilot_suspended order by r.display_name,r.id limit 100`,
+          );
+          return rows;
+        }),
       );
-      return c.json(rows);
     });
 
     app.post(staffPath, async (c) => {
@@ -590,8 +598,7 @@ export function registerPilotCatalogue(
         draft_id: id,
         ...input
       } = await json(c, operationsDraft);
-      const draft = await transaction(pool, async (db) => {
-        await requireReviewer(db, actor);
+      const draft = await withRetailerOnboarding(pool, actor, async (db) => {
         const eligible = await db.query(
           `select r.id from shopsure.retailers r
            join shopsure.retailer_applications a on a.retailer_id=r.id and a.status='approved'
