@@ -303,7 +303,7 @@ function DraftFields({
           </Button>
         ) : (
           <Button type="submit" size="sm" disabled={saving}>
-            {saving ? "Saving." : listing ? "Save changes" : "Create draft"}
+            {saving ? "Saving…" : listing ? "Save changes" : "Create draft"}
           </Button>
         )}
       </div>
