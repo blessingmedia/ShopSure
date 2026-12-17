@@ -53,6 +53,7 @@ must be explicit; never invent signups, revenue, payments or successful writes.
 - Canonical candidate: `integration/pilot-recovery-20261214`. Do not advance
   `main` until candidate qualification, deployment/protection review and
   explicit owner authorization. No force-push or remote branch deletion.
+- Treat the owner demo installed on Samsung as the working demo baseline. Pin the APK, source, signer, API and evidence in the continuation. Develop from that exact checkpoint on a feature branch or separate worktree. Replace the baseline only after the signed in-place upgrade and connected checks.
 - Target permanent worktrees under the existing aiDo development parent:
   `ShopSure` (full engineering) and `ShopSure-ui` (linked worktree,
   `feat/mobile-ui-refinement`). Preserve unrelated changes and unique work;

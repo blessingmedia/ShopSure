@@ -4,6 +4,16 @@
 
 ## Samsung owner demo
 
+### Installed QA 56
+
+- Installed ARM64 `com.shopsure.pilotci` 56 in place from QA 55. Application source `79bf3cce5b04db239036931ece57e2d674f72061`, signed [workflow 50052086800](https://github.com/blessingmedia/ShopSure/actions/runs/50052086800), installed SHA-256 `feb3abee8c7335eee66ba7123478a4b044c5740e7ca37999fc214b640f493258`. Verified the QA signer, embedded HTTPS origin, callback handler and installed digest. Engineering candidate `3d66262f` is 14 commits behind this application source. Keep later test and documentation edits distinct from the APK source.
+- On Samsung, verified the automatic, control-free carousel, the shirt's eight circular swatches with overflow and long-press names, three distinct gallery views, selected colour name, underlined size-drawer link, description beneath sizes, Bag Updated toast and one outlined View Bag action. Garment measurements were not supplied for this QA listing.
+- Retested collection checkout on QA 56, ZiG 439.84 with zero shipping. The receipt showed no payment was taken. QA 55 separately confirmed ZiG 459.83 and previously passed both USD routes. Local checks passed typecheck, lint and 129 storefront tests. The focused eight-swatch regression passed. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/50051761392) and [PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50051761496) passed, including 27 commerce and 13 fresh marketplace assertions.
+- The hosted Operations bundle targets the dedicated staff QA API. The Samsung API is a distinct service whose no-payment checkout requires its single native trusted origin. A shared, reviewed QA target is needed for actual Android application → Operations approval → Studio → fulfilment on the same records. Staff catalogue CRUD is staged in DR-185 at `422cf890`; reconcile its migration 008 with the current contract and complete the DR-195 restore and approval gates.
+- Local recovery path is `build/owner-demo` with both APKs, signed metadata, checksums, `verify.ps1` and product acceptance screenshots. Install only increasing, verified version codes.
+
+### QA 55 baseline
+
 - Installed QA build 55: `com.shopsure.pilotci`, ARM64, source `c16db9daf40dcc6def71c374c1a169e7248ae6c0`, APK SHA-256 `ce39bb06d0deea3e470fb2519a30655f6529ad69ade62d7ac2f74f6297ba79d7`. The isolated QA API checkpoint is `b6cf424b9b9a7bc0928b331809351eb4da49fae9`. Keep both pinned until a replacement passes on the same phone. Work from the demo checkpoint in a feature branch and reconcile the engineering candidate by ancestry before promotion.
 - QA 55 evidence in DR-202 covers USD collection and Gweru delivery checkout, order history, notifications and the retailer application entry. DR-208 records 14 QA listings, 42 decoded photos and 117 variant records. The supplemental images include synthetic views for isolated QA. Use verified photographs and supplied measurements for real listings.
 - Next acceptance packet: run a synthetic customer application on Samsung, verify pending state, review and approve in Operations with authorized staff, verify live Studio entry on the same account, then exercise listing review, order handoff and fulfilment. Full staff catalogue CRUD and physical ZiG checkout require separate evidence.
