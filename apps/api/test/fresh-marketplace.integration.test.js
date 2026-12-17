@@ -272,7 +272,7 @@ test(
       assert.match(cookie, /shopsure\.session_token=/);
       return { cookie, headers, id: (await response.json()).user.id };
     }
-    async function enroll(label) {
+    async function enroll(label, login = signIn) {
       fixturePeer += 1;
       const email = `fresh-${label}@example.invalid`;
       const password = secureFixtureValue();
@@ -287,7 +287,7 @@ test(
         }),
         { ok: true },
       );
-      return signIn({ email, password });
+      return login({ email, password });
     }
 
     assert.deepEqual(await json("/health/ready"), { status: "ready" });
@@ -1120,6 +1120,110 @@ test(
         assert.deepEqual((await stockCounts()).rows, [
           { products: 3, variants: 3, orders: 0, demo_orders: 0 },
         ]);
+      },
+    );
+
+    await t.test(
+      "HTTPS QA checkout keeps orders and notifications customer-scoped",
+      async () => {
+        const base = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
+        const headers = { "expo-origin": "shopsure-pilotci://" };
+        const qa = createApp({
+          ...appOptions,
+          config: readConfig({
+            NODE_ENV: "production",
+            DATABASE_URL: databaseUrl,
+            BETTER_AUTH_URL: base,
+            BETTER_AUTH_SECRET: secureFixtureValue(),
+            TRUSTED_ORIGINS: headers["expo-origin"],
+            AUTH_GOOGLE_ENABLED: "true",
+            GOOGLE_CLIENT_ID: "fixture-client",
+            GOOGLE_CLIENT_SECRET: "fixture-secret",
+            QA_CHECKOUT_ENABLED: "true",
+            UPLOAD_ROOT: uploadRoot,
+          }),
+        });
+        const options = { base, targetApp: qa };
+        const call = (path, extra) => request(path, { ...options, ...extra });
+        const body = (path, extra) => json(path, { ...options, ...extra });
+        const login = async (fields) => {
+          fixturePeer++;
+          const response = await call("/api/auth/sign-in/email", {
+            method: "POST",
+            headers,
+            body: fields,
+          });
+          const cookie = response.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; ");
+          assert.match(cookie, /__Secure-shopsure\.session_token=/);
+          return { cookie, headers, id: (await response.json()).user.id };
+        };
+        const customer = await enroll("https-qa-buyer", login);
+        const other = await enroll("https-qa-other", login);
+        assert.deepEqual(await body("/health/ready"), { status: "ready" });
+        const me = await body("/api/me", { session: customer });
+        assert.equal(me.pilot_checkout, true);
+        assert.equal(me.notifications, true);
+        assert.equal(me.pilot_retailer, undefined);
+        await call("/api/pilot/centres", { session: customer, status: 404 });
+        await call("/api/pilot/fulfilment", { session: customer, status: 404 });
+        await call("/api/checkout", {
+          method: "POST",
+          session: customer,
+          body: {},
+          status: 503,
+        });
+        await call("/api/cart", {
+          method: "PUT",
+          session: customer,
+          body: { variantId: bag.variants[0].id, quantity: 1 },
+          headers: { "x-shopsure-cart-quantity": "0" },
+        });
+        const details = {
+          method: "pickup",
+          recipient: "QA buyer",
+          phone: "+263 771 234 567",
+        };
+        const quotePath = "/api/checkout/pilot/quote";
+        await call(quotePath, { method: "POST", body: details, status: 401 });
+        const quoted = await body(quotePath, {
+          method: "POST",
+          session: customer,
+          body: details,
+        });
+        const confirmPath = "/api/checkout/pilot/confirm";
+        const confirmation = {
+          method: "POST",
+          session: customer,
+          body: {
+            details,
+            quote_id: quoted.quote_id,
+            expires_at: quoted.expires_at,
+            quote_signature: quoted.quote_signature,
+            idempotency_key: randomUUID(),
+          },
+        };
+        const order = await body(confirmPath, { ...confirmation, status: 201 });
+        assert.equal(order.mode, "no_money_pilot");
+        assert.equal((await body(confirmPath, confirmation)).id, order.id);
+        assert.equal(
+          (await body("/api/orders/" + order.id, { session: customer })).id,
+          order.id,
+        );
+        await call("/api/orders/" + order.id, { session: other, status: 404 });
+        const notifications = await body(notificationsPath, {
+          session: customer,
+        });
+        assert.equal(notifications.length, 1);
+        assert.equal(notifications[0].subject_id, order.id);
+        assert.deepEqual(await body(notificationsPath, { session: other }), []);
+        await call("/api/orders/" + order.id + "/pilot-cancel", {
+          method: "POST",
+          session: customer,
+          body: {},
+        });
       },
     );
 

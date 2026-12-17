@@ -73,6 +73,8 @@ must be explicit; never invent signups, revenue, payments or successful writes.
   coding task. Use focused tests, independent security review as required,
   exact PostgreSQL/device/deployment evidence, scoped commits/pushes and
   issue-specific Linear updates. Use existing code and skills first.
+- Access Linear only through its connector, using the linked Dr BennyT
+  workspace. Keep Linear work out of browser and computer automation.
 - No secrets, private identity records, signing keys, backups or runtime
   configuration in public Git. No destructive cleanup before preservation
   and consolidated approval; no broad recursive Git clean. No production DDL,

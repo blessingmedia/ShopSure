@@ -412,10 +412,21 @@ export function createApp({
         await pool.query(
           "select audit_id from shopsure.customer_notification_reads limit 0",
         );
-      if (qaCheckout)
+      if (qaCheckout) {
         await pool.query(
           "select customer_id from shopsure.pilot_orders limit 0",
         );
+        await pool.query("select status from shopsure.pilot_pickups limit 0");
+        await pool.query(
+          "select shipping_minor from shopsure.pilot_delivery_rates limit 0",
+        );
+        await pool.query(
+          "select pilot_open from shopsure.pickup_sites limit 0",
+        );
+        await pool.query(
+          "select user_id from shopsure.retailer_applications limit 0",
+        );
+      }
       if (studioDetails) {
         await pool.query(
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
