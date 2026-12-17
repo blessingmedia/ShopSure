@@ -2244,7 +2244,7 @@ test("staff catalogue keeps fixture actions out of the regular workspace", async
     .getByRole("link", { name: "Catalogue", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Product listings" }),
+    page.getByRole("heading", { name: "Product listings", exact: true }),
   ).toBeVisible();
   await expect(
     navigation.getByRole("link", { name: "Demo orders" }),
