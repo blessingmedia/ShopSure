@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createVisualSearch, maxQueryPhotoBytes } from "./visual-search.js";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
@@ -303,6 +304,7 @@ export function createApp({
       config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
   const publicCatalogueCategories =
     studioDetails || config.QA_CATALOGUE_CATEGORIES_ENABLED === "true";
+  const visualSearch = createVisualSearch(pool, config, { includeDetails: studioDetails });
   const catalogueReview =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -378,6 +380,8 @@ export function createApp({
     }),
   );
   app.use("/api/*", (c, next) => {
+    if (c.req.method === "POST" && c.req.path === "/api/catalogue/image-search")
+      return next();
     const upload =
       c.req.method === "PUT" &&
       (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
@@ -761,6 +765,32 @@ export function createApp({
     const active = new Set(rows.map(({ pilot_category }) => pilot_category));
     return c.json(listingCategories.filter((category) => active.has(category)));
   });
+  app.post(
+    "/api/catalogue/image-search",
+    async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      if (!config.VISUAL_EMBEDDER_URL)
+        throw new HttpError(503, "visual_search_unavailable");
+      if (c.req.header("x-shopsure-request") !== "1")
+        throw new HttpError(403, "request_denied");
+      if (c.req.header("content-type") !== "image/jpeg")
+        throw new HttpError(415, "unsupported_image");
+      c.set("visualSearchActor", actor.userId);
+      return next();
+    },
+    bodyLimit({
+      maxSize: maxQueryPhotoBytes,
+      onError: () => { throw new HttpError(413, "body_too_large"); },
+    }),
+    async (c) => {
+      const image = await c.req.arrayBuffer();
+      const bytes = new Uint8Array(image);
+      if (bytes[0] !== 0xff || bytes[1] !== 0xd8)
+        throw new HttpError(422, "invalid_search_photo");
+      return c.json(await visualSearch(c.get("visualSearchActor"), image, c.req.raw.signal));
+    },
+  );
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
     const [product] = await search.readCatalogue({

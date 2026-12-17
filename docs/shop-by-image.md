@@ -1,0 +1,18 @@
+# Shop by Image deployment and acceptance
+
+The connected mobile client sends a cropped, recompressed JPEG to the authenticated ShopSure API. The API forwards the bytes to a private CPU CLIP service and returns up to eight active, in-stock catalogue products using exact cosine search in PostgreSQL. The phone downloads thumbnails for the returned products. Search images and query vectors are processed in memory and are excluded from database writes and application logs. The existing local demo still uses its local matcher.
+
+## Isolated setup
+
+1. Confirm PostgreSQL can load the vector extension with the approved extension and migration identities. Run `apps/api/tools/visual-search.sql` on the verified isolated database and check that the API role has read-only access to the embedding table. Grant a dedicated indexer SELECT on the necessary catalogue/photo relations plus SELECT, INSERT and UPDATE on the embedding table. The indexer needs read-only access to the existing cover storage.
+2. Build `apps/visual-embedder/Dockerfile` using `apps/visual-embedder` as its context. Run one CPU worker on the private network with no public domain. Mount the model read-only at `/model/vision_model_quantized.onnx`. The [pinned model revision](https://huggingface.co/Xenova/clip-vit-base-patch32/blob/6ef1ebc8b0766a7a8d11b146462c99cdf74dd22d/onnx/vision_model_quantized.onnx) is validated by SHA-256 before inference. Keep the model file out of Git. Configure a shared `VISUAL_EMBEDDER_TOKEN` through the secret store.
+3. Configure `VISUAL_EMBEDDER_URL` only for the private service. Set `VISUAL_SEARCH_MIN_SIMILARITY` using the fixture evaluation below. Run `node apps/api/tools/reindex-visual-search.js` with the indexer login and approved CPU limit. Schedule that command as one job. It adds newly published or changed covers and resumes by skipping successfully indexed current covers. Withdrawn products, depleted products and replaced covers are excluded at query time. The first rollout indexes one canonical cover per product.
+4. Enable the connected mobile client after verifying the QA API and indexed coverage. Pair the release with the existing signed Samsung and checkout gates. Remove the optional API configuration to disable the endpoint during a rollback; an older signed build remains available for recovery using an increased version code.
+
+## Qualification
+
+Use only authorized synthetic or cleared catalogue images. Compare held-out screengrabs and garment crops against visually confusable examples such as dark button-front shirts, polo shirts and blazers. Include out-of-catalogue, background clutter, no-stock and withdrawn cases. Record top-1 and top-5 by query type, rejected queries, response latency and payload size. Establish a cutoff using a calibration set and report held-out results separately. Verify real model inference, PostgreSQL eligibility and actual Samsung results on the shared isolated target before claiming relevance or performance.
+
+## Retailer handoff and service retirement
+
+Samsung currently uses Easypanel `shopsure/shopsure-qa-api` with `shopsure/shopsure-qa-db`. Hosted Operations and Control use `shopsure-staff-qa/api` with the staff QA database. The Samsung runtime requires its one exact native trusted origin for its no-payment checkout. Preserve these deployments until a reviewed isolated configuration qualifies both clients on one shared set of records. Repeat application, private upload, staff approval, Studio entry, fulfilment and receipt confirmation before retiring the duplicate services. Preservation and explicit approval are required before deleting named services or volumes.
