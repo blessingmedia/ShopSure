@@ -15,6 +15,7 @@ Managed by the ReUI installer. Edits between the markers are replaced on the nex
 
 ## Storefront and staff acceptance
 
+- Home Hot Deals rotates while Shop is active with reduced motion and screen-reader support. Keep its pause button and navigation controls out of the layout. Product colour choices are circular swatches from real variant records. Reveal names on selection or long press, support wrapping, and give every swatch an accessible name.
 - Use the latest `feat/mobile-ui-refinement` Expo Screen Lab and prototype as
   the visual reference for connected mobile screens. Retain the approved
   layout in shopping, Categories, Bag, Me, product detail and image search.

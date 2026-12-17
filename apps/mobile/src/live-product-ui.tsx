@@ -27,6 +27,105 @@ export function useBagConfirmation(status: string) {
   ) : null;
 }
 
+const colourFills = new Map(Object.entries({
+  black: "#212121",
+  blue: "#325cbd",
+  brown: "#82553b",
+  burgundy: "#72243c",
+  charcoal: "#45474b",
+  cream: "#f7e9cf",
+  green: "#39784b",
+  grey: "#797d84",
+  gray: "#797d84",
+  ivory: "#ffffe9",
+  khaki: "#ae9f75",
+  navy: "#203557",
+  olive: "#657242",
+  orange: "#d56b31",
+  pink: "#d481a4",
+  purple: "#794ca7",
+  red: "#b62e3d",
+  sage: "#9cae96",
+  sand: "#d6b887",
+  tan: "#bc9067",
+  white: "#ffffff",
+  wine: "#6a203e",
+  yellow: "#e5be40",
+  blush: "#edb9ba",
+  "dusty rose": "#ba8189",
+  emerald: "#19754b",
+  "gold tone": "#c39a43",
+  ochre: "#c98b32",
+  onyx: "#29272b",
+  "rose gold tone": "#c28c81",
+  "royal blue": "#284faa",
+  "silver tone": "#a8acb6",
+  "sky blue": "#86badf",
+  slate: "#626e81",
+  tortoiseshell: "#765037",
+}));
+
+export function ColourSwatches({ colours, selected, onSelect }: {
+  colours: string[];
+  selected: string | undefined;
+  onSelect: (colour: string) => void;
+}) {
+  const tokens = useTokens();
+  const [preview, setPreview] = useState<string>();
+  const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timeout.current), []);
+  const colourName = (value: string) => value || "Unspecified";
+  const displayed = preview ?? selected;
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Label strong>Colour</Label>
+        {displayed !== undefined && (
+          <Text numberOfLines={1} accessibilityLiveRegion="polite"
+            style={{ flexShrink: 1, color: tokens.muted, fontSize: 12 }}>
+            {colourName(displayed)}
+          </Text>
+        )}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+        {colours.map((value) => {
+          const active = value === selected;
+          const fill = colourFills.get(value.trim().toLowerCase());
+          return (
+            <Pressable key={value} accessibilityRole="button"
+              accessibilityLabel={colourName(value)} accessibilityState={{ selected: active }}
+              onLongPress={() => {
+                clearTimeout(timeout.current);
+                setPreview(value);
+                timeout.current = setTimeout(() => setPreview(undefined), 2000);
+              }}
+              onPress={() => {
+                clearTimeout(timeout.current);
+                setPreview(undefined);
+                onSelect(value);
+              }}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <View style={{
+                width: 36, height: 36, borderRadius: 18, borderWidth: 2,
+                borderColor: active ? tokens.foreground : "transparent",
+                alignItems: "center", justifyContent: "center",
+              }}>
+                <View style={{
+                  width: 28, height: 28, borderRadius: 14, borderWidth: 1,
+                  borderColor: tokens.border, backgroundColor: fill ?? tokens.accent,
+                  alignItems: "center", justifyContent: "center",
+                }}>
+                  {!fill && <Label meta>?</Label>}
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export function ProductDetailSkeleton() {
   const tokens = useTokens();
   const block = { backgroundColor: tokens.accent, borderRadius: 8 };

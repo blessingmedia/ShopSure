@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, Pressable, Text, View, ScrollView, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, AppState, Pressable, Text, View, ScrollView } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { AccountHero, OrderShortcuts, ProfileRow, orderGroup, orderGroupTitle } from "./profile-ui";
 import { CatalogueGridSkeleton, SearchHeader, SearchSuggestions, ShoppingEmpty } from "./discovery-ui";
@@ -40,7 +40,7 @@ import {
 
 import { recordedMoney } from "./display-money";
 import { CurrencySwitch } from "./currency";
-import { SizeGuideDrawer, ProductDetailSkeleton, useBagConfirmation } from "./live-product-ui";
+import { ColourSwatches, SizeGuideDrawer, ProductDetailSkeleton, useBagConfirmation } from "./live-product-ui";
 import { LiveDeliveryHeader, useDeliveryTown } from "./live-delivery";
 import { RetailerProfileEntry } from "./live-retailer-application";
 
@@ -84,19 +84,33 @@ function ProductGallery({ product, available, onZoom }: {
 
 function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(false);
   useFocusEffect(useCallback(() => {
     let focused = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
-      if (focused) setAutoAdvance(!reduceMotion);
-    });
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", (reduceMotion) => {
-      if (focused) setAutoAdvance(!reduceMotion);
-    });
+    let reduceMotion = true;
+    let screenReader = true;
+    const update = () => {
+      if (focused)
+        setAutoAdvance(AppState.currentState === "active" && !reduceMotion && !screenReader);
+    };
+    const motionChanged = (enabled: boolean) => {
+      reduceMotion = enabled;
+      update();
+    };
+    const readerChanged = (enabled: boolean) => {
+      screenReader = enabled;
+      update();
+    };
+    void AccessibilityInfo.isReduceMotionEnabled().then(motionChanged);
+    void AccessibilityInfo.isScreenReaderEnabled().then(readerChanged);
+    const motion = AccessibilityInfo.addEventListener("reduceMotionChanged", motionChanged);
+    const reader = AccessibilityInfo.addEventListener("screenReaderChanged", readerChanged);
+    const appState = AppState.addEventListener("change", update);
     return () => {
       focused = false;
-      subscription.remove();
+      motion.remove();
+      reader.remove();
+      appState.remove();
       setAutoAdvance(false);
     };
   }, []));
@@ -106,10 +120,10 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
     .slice(0, 3);
   const count = products.length;
   useEffect(() => {
-    if (!autoAdvance || paused || count < 2) return;
+    if (!autoAdvance || count < 2) return;
     const timer = setTimeout(() => setIndex((index + 1) % count), 6500);
     return () => clearTimeout(timer);
-  }, [autoAdvance, paused, index, count]);
+  }, [autoAdvance, index, count]);
   const product = products[index % count];
   const { money } = useMoney();
   const tokens = useTokens();
@@ -118,7 +132,7 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
     <View style={{ gap: 8 }}>
       <Pressable accessibilityRole="button"
         accessibilityLabel={`Hot deals. Shop ${product.name} for ${money(product.price_minor)}`}
-        onFocus={() => setPaused(true)} onPress={() => router.push("/product/" + product.id)}
+        onPress={() => router.push("/product/" + product.id)}
         style={{ flexDirection: "row", backgroundColor: tokens.accent, borderRadius: 12, overflow: "hidden" }}>
         <View style={{ flex: 1, justifyContent: "center", padding: 16, gap: 8 }}>
           <Label strong>Hot deals</Label>
@@ -130,17 +144,6 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
           <ProductPhoto product={product} />
         </View>
       </Pressable>
-      {count > 1 && (
-        <Row>
-          <IconAction name="chevron-back" label="Previous deal" onPress={() => { setPaused(true); setIndex((index + count - 1) % count); }} />
-          <Label meta>{index % count + 1} / {count}</Label>
-          <IconAction name="chevron-forward" label="Next deal" onPress={() => { setPaused(true); setIndex((index + 1) % count); }} />
-          {autoAdvance && (
-            <IconAction name={paused ? "play-outline" : "pause-outline"}
-              label={paused ? "Resume deals" : "Pause deals"} onPress={() => setPaused(!paused)} />
-          )}
-        </Row>
-      )}
     </View>
   );
 }
@@ -459,7 +462,7 @@ export function LiveProductDetail() {
   }>();
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState("");
-  const [chosenColour, setChosenColour] = useState("");
+  const [chosenColour, setChosenColour] = useState<string>();
   const [zoom, setZoom] = useState<string>();
   const [confirmedVariant, setConfirmedVariant] = useState<string>();
   const [guide, setGuide] = useState(false);
@@ -509,12 +512,10 @@ export function LiveProductDetail() {
   const colourOf = (v: LiveProduct["variants"][number]) => v.colour ?? v.color ?? "";
   const allColours = [...new Set((product?.variants ?? []).map(colourOf))];
   const colours = allColours.some(Boolean) ? allColours : [];
-  const colour = chosenColour && colours.includes(chosenColour === "__unspecified__" ? "" : chosenColour) ? (chosenColour === "__unspecified__" ? "" : chosenColour) : colours.length === 1 ? colours[0] : "";
-  const colourChosen = colours.length <= 1 || !!chosenColour;
+  const colour = chosenColour !== undefined && colours.includes(chosenColour)
+    ? chosenColour
+    : colours.length === 1 ? colours[0] : undefined;
   const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
-  const {width:viewport}=useWindowDimensions();
-  const colourWidth=colours.reduce((sum,v)=>sum+Math.max(64,v.length*8+32)+4,0);
-  const stackOptions=colours.length>3 || colourWidth+sizes.reduce((sum,v)=>sum+Math.max(48,v.length*8+32)+4,0)>viewport-44;
   const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
     shop.bag.value?.find((line) => line.variant_id === selected)?.quantity ?? 0;
@@ -588,15 +589,20 @@ export function LiveProductDetail() {
           <Heading>{product.name}</Heading>
           {product.category && <Label meta>{product.category}</Label>}
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
-          <View style={{flexDirection:stackOptions?"column":"row",gap:12,alignItems:stackOptions?"stretch":"flex-start"}}>
-            {colours.length > 0 && <View style={{width:stackOptions?"100%":Math.max(80,colourWidth),minWidth:0,gap:6}}>
-              <Label strong>Color</Label>
-              <Text numberOfLines={1} style={{fontSize:12,color:t.muted}}>{colour || (colourChosen ? "Not specified" : "Choose")}</Text>
-              <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
-                {colours.map(value=><Button key={value} title={value || "Not specified"} selected={colourChosen && colour===value} variant={colourChosen && colour===value?"primary":"outline"}
-                  onPress={()=>{setChosenColour(value || "__unspecified__");if(colour!==value || !colourChosen){setSelected("");setConfirmedVariant(undefined);}}} />)}
-              </View>
-            </View>}
+          <View style={{ gap: 12 }}>
+            {colours.length > 0 && (
+              <ColourSwatches
+                key={product.id}
+                colours={colours}
+                selected={colour}
+                onSelect={(value) => {
+                  setChosenColour(value);
+                  if (value === colour) return;
+                  setSelected("");
+                  setConfirmedVariant(undefined);
+                }}
+              />
+            )}
             <View style={{flex:1,minWidth:0,gap:6}}>
               <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8}}>
                 <Label strong>Size</Label>
@@ -608,7 +614,7 @@ export function LiveProductDetail() {
               <Label meta>{variant?.size ?? (variant ? "One size" : "Required")}</Label>
               <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
                 {sizes.map(size=>{
-                  const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || (colourChosen && colourOf(v)===colour)) && v.inStock);
+                  const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || colourOf(v)===colour) && v.inStock);
                   return <Button key={size} title={size} selected={!!match && selected===match.id}
                     variant={match && selected===match.id?"primary":"outline"} disabled={!match || shop.busy} onPress={()=>{if(match && match.id !== selected){setSelected(match.id);setConfirmedVariant(undefined);}}} />;
                 })}

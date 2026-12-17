@@ -2,7 +2,13 @@
 
 **17 December 2026 (Africa/Harare) · NO-GO for production.**
 
-## Current checkpoint
+## Samsung owner demo
+
+- Installed QA build 55: `com.shopsure.pilotci`, ARM64, source `c16db9daf40dcc6def71c374c1a169e7248ae6c0`, APK SHA-256 `ce39bb06d0deea3e470fb2519a30655f6529ad69ade62d7ac2f74f6297ba79d7`. The isolated QA API checkpoint is `b6cf424b9b9a7bc0928b331809351eb4da49fae9`. Keep both pinned until a replacement passes on the same phone. Work from the demo checkpoint in a feature branch and reconcile the engineering candidate by ancestry before promotion.
+- QA 55 evidence in DR-202 covers USD collection and Gweru delivery checkout, order history, notifications and the retailer application entry. DR-208 records 14 QA listings, 42 decoded photos and 117 variant records. The supplemental images include synthetic views for isolated QA. Use verified photographs and supplied measurements for real listings.
+- Next acceptance packet: run a synthetic customer application on Samsung, verify pending state, review and approve in Operations with authorized staff, verify live Studio entry on the same account, then exercise listing review, order handoff and fulfilment. Full staff catalogue CRUD and physical ZiG checkout require separate evidence.
+
+## Earlier checkpoints
 
 - [Samsung QA 52](https://github.com/blessingmedia/ShopSure/actions/runs/49889238176) uses application source `f5d221b28569de7102bb26e18af9052235f49264`. The signed in-place update from QA 51 matched the workflow metadata, ARM64, package, signer and isolated Google QA origin. Android resolved the QA callback to one package. [DR-202 device evidence](https://linear.app/docbennyt/issue/DR-202#comment-43a06357-7e11-4ca5-a5f6-9769700cadeb) includes the installed SHA-256 and the catalogue, Image Search, product and Bag checks.
 - Combined CI 49889166969, PG 18.7 rehearsal 49889166962, guest Image Search Chromium 49884901792, currency Chromium 49889648202 and iOS Expo export 49889682626 passed. iOS signing and device qualification remain open. Native QA served USD with ZiG unavailable. Connected official-rate acceptance requires the isolated FX runtime and Control checks in DR-213.
