@@ -77,7 +77,7 @@ export function LiveStudioOrders() {
           {error && <Notice message={error} retry={() => void refresh()} retryLabel="Refresh orders" />}
           {!orders && !error && <Skeleton />}
           {orders?.length === 0 && !error && (
-            <Empty title="No orders awaiting pickup" action="Refresh orders" onPress={() => void refresh()} />
+            <Empty title="No open orders for this shop" action="Refresh orders" onPress={() => void refresh()} />
           )}
           {!!orders?.length && !error && (
             <Button title="Refresh orders" variant="outline" disabled={busy} onPress={() => void refresh()} />

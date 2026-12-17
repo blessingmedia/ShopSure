@@ -1540,10 +1540,14 @@ test(
           { action: "assign", courier_id: courier.id },
           403,
         );
-        assert.equal(
-          siteOrder(await readQueue(staff), order.id).retailer_ready,
-          false,
+        const queued = siteOrder(await readQueue(staff), order.id);
+        assert.equal(queued.retailer_ready, false);
+        const shop = await owner.query(
+          `select r.display_name from shopsure.pilot_studio_orders s
+           join shopsure.retailers r on r.id=s.retailer_id where s.id=$1`,
+          [order.id],
         );
+        assert.equal(queued.studio_name, shop.rows[0].display_name);
         const blocked = await advance(order.id, staff, { action: "pack" }, 409);
         assert.equal((await blocked.json()).code, "pilot_studio_not_ready");
         assert.equal(siteOrder(await readQueue(courier), order.id), undefined);
@@ -1620,10 +1624,9 @@ test(
           siteOrder(await readQueue(unassigned), order.id),
           undefined,
         );
-        assert.equal(
-          siteOrder(await readQueue(selected), order.id).status,
-          "pilot_assigned",
-        );
+        const courierOrder = siteOrder(await readQueue(selected), order.id);
+        assert.equal(courierOrder.status, "pilot_assigned");
+        assert.equal(Object.hasOwn(courierOrder, "studio_name"), false);
         await advance(order.id, selected, { action: "dispatch" });
         await advance(order.id, foreignCollector, { action: "receive" }, 404);
         await advance(order.id, collector, { action: "receive" });

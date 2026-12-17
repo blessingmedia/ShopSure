@@ -136,7 +136,8 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
       )}
       {awaitingStudio && (
         <p className="text-xs text-muted-foreground">
-          Waiting for the retailer to mark the order ready.
+          Waiting for {order.studio_name || "the retailer"} to mark the order
+          ready.
         </p>
       )}
       {(order.centre_name || courier) && (

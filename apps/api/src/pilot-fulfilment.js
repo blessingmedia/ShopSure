@@ -85,7 +85,10 @@ export function listPilotFulfilment(
     const studioStaff = studioFulfilment && staff.includes(actor.role);
     const projection = studioStaff
       ? `${fields}, (select s.ready from shopsure.pilot_studio_orders s
-           where s.id=pilot_pickups.id) as retailer_ready`
+           where s.id=pilot_pickups.id) as retailer_ready,
+          (select r.display_name from shopsure.pilot_studio_orders s
+           join shopsure.retailers r on r.id=s.retailer_id
+           where s.id=pilot_pickups.id) as studio_name`
       : fields;
     const queuePriority = studioStaff
       ? `case when status='pilot_packed' then 0

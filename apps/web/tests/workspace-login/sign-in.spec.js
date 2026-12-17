@@ -2030,6 +2030,7 @@ test.describe("pilot fulfilment workspace", () => {
         method: "pickup",
         status: "pilot_confirmed",
         retailer_ready: false,
+        studio_name: "Fixture Apparel",
         items: [{ name: "Fixture tee", quantity: 1 }],
       },
       pilotActions: [],
@@ -2040,7 +2041,7 @@ test.describe("pilot fulfilment workspace", () => {
 
     await expect(pack).toBeDisabled();
     await expect(
-      page.getByText("Waiting for the retailer to mark the order ready."),
+      page.getByText("Waiting for Fixture Apparel to mark the order ready."),
     ).toBeVisible();
     expect(state.pilotActions).toEqual([]);
 
@@ -2082,12 +2083,21 @@ test.describe("pilot fulfilment workspace", () => {
         await mockApi(page, state);
         await page.goto("/orders");
         await expect(
-          page.getByRole("heading", { name: "Pilot fulfilment" }),
+          page.getByRole("heading", { name: "No-payment fulfilment" }),
         ).toBeVisible();
         await expect(
           page.getByRole("button", { name: "Search orders" }),
         ).toHaveCount(0);
         await expect(page.getByText(/Fixture tee/)).toBeVisible();
+        await expect(
+          page.getByRole("heading", {
+            name: "Payment checkout orders",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByText("No orders to display", { exact: true }),
+        ).toHaveCount(0);
         if (pickup) {
           await page.getByRole("button", { name: "Receive at centre" }).click();
           const code = page.getByRole("textbox", { name: "Pickup code" });
