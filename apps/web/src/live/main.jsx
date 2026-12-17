@@ -135,7 +135,12 @@ async function api(path, body, captchaToken) {
   }
 }
 
-function Region({ heading, path, children, version, summary, toolbar }) {
+function Region(props) {
+  // A new endpoint must never render the previous endpoint's response.
+  return <RegionRequest key={props.path} {...props} />;
+}
+
+function RegionRequest({ heading, path, children, version, summary, toolbar }) {
   const [request, setRequest] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   useEffect(() => {

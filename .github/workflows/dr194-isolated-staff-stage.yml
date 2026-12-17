@@ -4,6 +4,7 @@ on:
   push:
     branches: [qa/dr194-isolated-staff-stage-20261216]
     paths:
+      - apps/web/src/live/**
       - .github/workflows/dr194-isolated-staff-stage.yml
 
 permissions:
