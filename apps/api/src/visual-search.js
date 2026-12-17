@@ -31,14 +31,17 @@ export function createVisualEmbedder(config, fetcher = fetch) {
     } catch {
       throw new HttpError(503, "visual_search_unavailable");
     }
-    if (response.status === 422) throw new HttpError(422, "invalid_search_photo");
+    if (response.status === 422)
+      throw new HttpError(422, "invalid_search_photo");
     if (response.status === 429) throw new HttpError(429, "visual_search_busy");
     const vector = result?.embedding;
     if (
       result?.model !== visualModel ||
       !Array.isArray(vector) ||
       vector.length !== dimensions ||
-      !vector.every((value) => Number.isFinite(value) && Math.abs(value) <= 1) ||
+      !vector.every(
+        (value) => Number.isFinite(value) && Math.abs(value) <= 1,
+      ) ||
       Math.abs(vector.reduce((sum, value) => sum + value * value, 0) - 1) > 0.01
     ) {
       throw new HttpError(503, "visual_search_unavailable");
@@ -47,10 +50,11 @@ export function createVisualEmbedder(config, fetcher = fetch) {
   };
 }
 
-export function createVisualSearch(pool, config, {
-  includeDetails = false,
-  embed = createVisualEmbedder(config),
-} = {}) {
+export function createVisualSearch(
+  pool,
+  config,
+  { includeDetails = false, embed = createVisualEmbedder(config) } = {},
+) {
   let active = 0;
   const activeAccounts = new Set();
   const recentlySearched = new Map();
@@ -77,7 +81,9 @@ export function createVisualSearch(pool, config, {
     try {
       const { model, vector } = await embed(image, signal);
       return await transaction(pool, async (db) => {
-        await db.query("set transaction isolation level repeatable read read only");
+        await db.query(
+          "set transaction isolation level repeatable read read only",
+        );
         await db.query("set local statement_timeout = '1500ms'");
         const { rows } = await db.query(
           `select p.id
@@ -102,7 +108,8 @@ export function createVisualSearch(pool, config, {
             variantLimit: 32,
             includeDetails,
           });
-          if (product?.variants?.some((variant) => variant.inStock)) products.push(product);
+          if (product?.variants?.some((variant) => variant.inStock))
+            products.push(product);
         }
         return products;
       });

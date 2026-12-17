@@ -304,7 +304,9 @@ export function createApp({
       config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
   const publicCatalogueCategories =
     studioDetails || config.QA_CATALOGUE_CATEGORIES_ENABLED === "true";
-  const visualSearch = createVisualSearch(pool, config, { includeDetails: studioDetails });
+  const visualSearch = createVisualSearch(pool, config, {
+    includeDetails: studioDetails,
+  });
   const catalogueReview =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -781,14 +783,18 @@ export function createApp({
     },
     bodyLimit({
       maxSize: maxQueryPhotoBytes,
-      onError: () => { throw new HttpError(413, "body_too_large"); },
+      onError: () => {
+        throw new HttpError(413, "body_too_large");
+      },
     }),
     async (c) => {
       const image = await c.req.arrayBuffer();
       const bytes = new Uint8Array(image);
       if (bytes[0] !== 0xff || bytes[1] !== 0xd8)
         throw new HttpError(422, "invalid_search_photo");
-      return c.json(await visualSearch(c.get("visualSearchActor"), image, c.req.raw.signal));
+      return c.json(
+        await visualSearch(c.get("visualSearchActor"), image, c.req.raw.signal),
+      );
     },
   );
   app.get("/api/catalogue/:id", async (c) => {

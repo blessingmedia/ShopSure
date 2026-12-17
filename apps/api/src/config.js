@@ -39,13 +39,32 @@ const schema = z.object({
   AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
   AUTH_SIGNUP_PILOT_SECRET: z.string().trim().optional(),
   AUTH_TRUSTED_PROXIES: z.string().default(""),
-  VISUAL_EMBEDDER_URL: z.string().url().refine((value) => {
-    const url = URL.parse(value);
-    return url && ["http:", "https:"].includes(url.protocol) && !url.username &&
-      !url.password && !url.search && !url.hash && url.pathname === "/";
-  }).optional(),
-  VISUAL_EMBEDDER_TOKEN: z.string().regex(/^[A-Za-z0-9_-]{32,}$/).optional(),
-  VISUAL_SEARCH_MIN_SIMILARITY: z.string().trim().min(1).pipe(z.coerce.number().min(0).max(1)).optional(),
+  VISUAL_EMBEDDER_URL: z
+    .string()
+    .url()
+    .refine((value) => {
+      const url = URL.parse(value);
+      return (
+        url &&
+        ["http:", "https:"].includes(url.protocol) &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash &&
+        url.pathname === "/"
+      );
+    })
+    .optional(),
+  VISUAL_EMBEDDER_TOKEN: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{32,}$/)
+    .optional(),
+  VISUAL_SEARCH_MIN_SIMILARITY: z
+    .string()
+    .trim()
+    .min(1)
+    .pipe(z.coerce.number().min(0).max(1))
+    .optional(),
   EXCHANGE_RATES_ENABLED: z.enum(["true", "false"]).default("false"),
   RBZ_REFRESH_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
   RBZ_PUBLIC_HOLIDAYS: z
@@ -340,9 +359,14 @@ export function readConfig(env = process.env) {
       "Sandbox requires PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY and PAYNOW_TEST_EMAIL",
     );
   }
-  if (config.VISUAL_EMBEDDER_URL && (!config.VISUAL_EMBEDDER_TOKEN ||
-      config.VISUAL_SEARCH_MIN_SIMILARITY === undefined)) {
-    throw new Error("Visual search requires the private embedder token and a calibrated similarity cutoff");
+  if (
+    config.VISUAL_EMBEDDER_URL &&
+    (!config.VISUAL_EMBEDDER_TOKEN ||
+      config.VISUAL_SEARCH_MIN_SIMILARITY === undefined)
+  ) {
+    throw new Error(
+      "Visual search requires the private embedder token and a calibrated similarity cutoff",
+    );
   }
   return config;
 }
