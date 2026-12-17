@@ -3,6 +3,8 @@ import { isIP } from "node:net";
 import { validDate } from "./rbz-source.js";
 
 export const qaNativeOrigin = "shopsure-pilotci://";
+const qaApiOrigin = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
+const qaOperatorOrigin = "https://shopsure-staff-qa-operations.pages.dev";
 
 export function googleLinkEnabled(config) {
   return (
@@ -55,6 +57,7 @@ const schema = z.object({
   INVESTOR_DEMO_ENABLED: z.enum(["true", "false"]).default("false"),
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_RETAILER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -100,15 +103,32 @@ export function pilotCheckoutEnabled(config) {
   );
 }
 
+export function qaRetailerHandoffEnabled(config) {
+  return (
+    config.QA_RETAILER_HANDOFF_ENABLED === "true" &&
+    config.NODE_ENV === "production" &&
+    config.BETTER_AUTH_URL === qaApiOrigin &&
+    config.QA_CHECKOUT_ENABLED === "true" &&
+    config.QA_MARKETPLACE_ENABLED === "true" &&
+    googleLinkEnabled(config) &&
+    config.AUTH_ALLOW_SIGNUP === "false" &&
+    config.AUTH_APPLE_ENABLED === "false" &&
+    config.staffOrigins.operator === qaOperatorOrigin &&
+    config.origins.length === 2 &&
+    config.origins.includes(qaOperatorOrigin) &&
+    Boolean(config.TURNSTILE_SECRET_KEY) &&
+    !/^[123]x0{31}AA$/.test(config.TURNSTILE_SECRET_KEY)
+  );
+}
+
 export function qaCheckoutEnabled(config) {
   return (
     config.QA_CHECKOUT_ENABLED === "true" &&
     config.NODE_ENV === "production" &&
     googleLinkEnabled(config) &&
-    config.BETTER_AUTH_URL ===
-      "https://shopsure-shopsure-qa-api.54llhf.easypanel.host" &&
-    config.origins.length === 1 &&
-    config.origins[0] === qaNativeOrigin &&
+    config.BETTER_AUTH_URL === qaApiOrigin &&
+    ((config.origins.length === 1 && config.origins[0] === qaNativeOrigin) ||
+      qaRetailerHandoffEnabled(config)) &&
     config.AUTH_ALLOW_SIGNUP === "false" &&
     config.AUTH_APPLE_ENABLED === "false"
   );
@@ -300,7 +320,7 @@ export function readConfig(env = process.env) {
     httpsOnly &&
     config.socialProviders.google &&
     (!googleLinkEnabled(config) ||
-      config.origins.length !== 1 ||
+      (config.origins.length !== 1 && !qaRetailerHandoffEnabled(config)) ||
       config.AUTH_ALLOW_SIGNUP !== "false" ||
       config.AUTH_APPLE_ENABLED !== "false" ||
       !/^https:\/\/shopsure-(shopsure-)?qa-api\.[a-z0-9-]+\.easypanel\.host$/.test(
@@ -315,6 +335,8 @@ export function readConfig(env = process.env) {
     throw new Error(
       "QA catalogue categories require the isolated HTTPS QA service",
     );
+  if (config.QA_RETAILER_HANDOFF_ENABLED === "true" && !qaRetailerHandoffEnabled(config))
+    throw new Error("Retailer handoff requires the exact native and Operations QA origins, managed Turnstile and no-money QA marketplace");
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");
   if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))

@@ -5,6 +5,7 @@ import {
   pilotStaffInvitationsEnabled,
   qaCheckoutEnabled,
   qaMarketplaceEnabled,
+  qaRetailerHandoffEnabled,
   readConfig,
 } from "../src/config.js";
 
@@ -164,4 +165,40 @@ test("QA native origin requires explicit opt-in outside protected releases", () 
       TRUSTED_ORIGINS: protectedOrigins,
     }),
   );
+});
+
+test("the Samsung handoff requires its exact Operations origin and managed staff verification", () => {
+  const operator = "https://shopsure-staff-qa-operations.pages.dev";
+  const rehearsal = {
+    ...base,
+    BETTER_AUTH_URL: "https://shopsure-shopsure-qa-api.54llhf.easypanel.host",
+    TRUSTED_ORIGINS: "shopsure-pilotci://," + operator,
+    STAFF_OPERATOR_ORIGIN: operator,
+    TURNSTILE_SECRET_KEY: "synthetic-managed-captcha-fixture",
+    AUTH_GOOGLE_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "fixture",
+    GOOGLE_CLIENT_SECRET: "fixture",
+    QA_CHECKOUT_ENABLED: "true",
+    QA_MARKETPLACE_ENABLED: "true",
+    QA_RETAILER_HANDOFF_ENABLED: "true",
+  };
+  const config = readConfig(rehearsal);
+  assert.equal(qaRetailerHandoffEnabled(config), true);
+  assert.equal(qaMarketplaceEnabled(config), true);
+  assert.equal(pilotCheckoutEnabled(config), false);
+  assert.equal(pilotStaffInvitationsEnabled(config), false);
+  for (const override of [
+    { QA_RETAILER_HANDOFF_ENABLED: "false" },
+    { STAFF_OPERATOR_ORIGIN: "https://other.pages.dev" },
+    { TRUSTED_ORIGINS: operator },
+    { TRUSTED_ORIGINS: rehearsal.TRUSTED_ORIGINS + ",https://other.pages.dev" },
+    { TURNSTILE_SECRET_KEY: undefined },
+    { TURNSTILE_SECRET_KEY: "1x" + "0".repeat(31) + "AA" },
+    { AUTH_ALLOW_SIGNUP: "true" },
+    { PAYNOW_MODE: "sandbox" },
+    { QA_MARKETPLACE_ENABLED: "false" },
+    { BETTER_AUTH_URL: "https://shopsure-staff-qa-api.54llhf.easypanel.host" },
+  ]) {
+    assert.throws(() => readConfig({ ...rehearsal, ...override }), Error);
+  }
 });

@@ -53,6 +53,7 @@ import {
   pilotStaffInvitationsEnabled,
   qaCheckoutEnabled,
   qaMarketplaceEnabled,
+  qaRetailerHandoffEnabled,
   qaNativeOrigin,
 } from "./config.js";
 import {
@@ -262,15 +263,20 @@ export function createApp({
     headers.set("x-shopsure-peer-ip", peerIp(c) || "127.0.0.1");
     return headers;
   }
-  const identity = (c, allowed) =>
-    requireIdentity(
+  const identity = async (c, allowed) => {
+    const actor = await requireIdentity(
       auth,
       pool,
       authHeaders(c),
       allowed,
       explicitMembership,
-      internal,
+      protectedStaff,
     );
+    if (qaHandoff && isStaffRole(actor.role) &&
+        staffWorkspace[actor.role] !== staffOrigin(c))
+      throw new HttpError(403, "access_denied");
+    return actor;
+  };
   const paymentSandbox =
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
@@ -280,6 +286,9 @@ export function createApp({
   const customerCheckout = pilotCheckout || qaCheckout;
   const staffInvitations = pilotStaffInvitationsEnabled(config);
   const internal = internalRelease(config);
+  const qaHandoff = qaRetailerHandoffEnabled(config);
+  const protectedStaff = internal || qaHandoff;
+  const staffFulfilment = pilotCheckout || qaHandoff;
   // A restored Google session must not regain customer access by default
   // after its explicit membership is removed.
   const explicitMembership =
@@ -455,9 +464,10 @@ export function createApp({
     c.text("Return to ShopSure and refresh your orders to check your payment."),
   );
 
-  app.post(`${staffAuthBasePath}/sign-in/email`, (c) =>
-    staffAuth.handler(new Request(c.req.raw, { headers: authHeaders(c) })),
-  );
+  app.post(`${staffAuthBasePath}/sign-in/email`, (c) => {
+    if (qaHandoff) staffOrigin(c);
+    return staffAuth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
+  });
 
   function staffOrigin(c) {
     const origin = c.req.header("origin");
@@ -527,7 +537,7 @@ export function createApp({
     const { role } = await membership(pool, user.id, explicitMembership);
     if (staffWorkspace[role] !== destination)
       throw new HttpError(403, "handoff_denied");
-    if (internal) await checkStaffSession(pool, { session, user }, role, false);
+    if (protectedStaff) await checkStaffSession(pool, { session, user }, role, false);
     for (const cookie of result.headers.getSetCookie())
       c.header("Set-Cookie", cookie, { append: true });
     return c.json({ ok: true });
@@ -692,7 +702,7 @@ export function createApp({
         .catch(() => null);
       validated(googleSignInInput, body);
     }
-    if (internal && endpoint === "get-session") {
+    if (protectedStaff && endpoint === "get-session") {
       const headers = authHeaders(c);
       const current = await auth.api.getSession({
         headers,
@@ -702,6 +712,8 @@ export function createApp({
         const { role } = await membership(pool, current.user.id, true);
         if (isStaffRole(role)) {
           try {
+            if (qaHandoff && staffWorkspace[role] !== staffOrigin(c))
+              return c.json(null);
             await checkStaffSession(pool, current, role, false);
           } catch (error) {
             if (error instanceof HttpError && error.status === 401)
@@ -716,7 +728,7 @@ export function createApp({
         }
       }
     }
-    if (internal && endpoint === "sign-in/email") {
+    if (protectedStaff && endpoint === "sign-in/email") {
       const body = await c.req.raw
         .clone()
         .json()
@@ -729,6 +741,16 @@ export function createApp({
           new Request(c.req.raw, { headers: authHeaders(c) }),
         );
       });
+    }
+    // Staff cookies use the staff instance's exact browser-origin policy.
+    if (qaHandoff && endpoint === "sign-out" &&
+        c.req.header("origin") === config.staffOrigins.operator) {
+      const url = new URL(c.req.url);
+      url.pathname = `${staffAuthBasePath}/sign-out`;
+      return staffAuth.handler(new Request(url, {
+        method: c.req.method,
+        headers: authHeaders(c),
+      }));
     }
     // Forward the existing body without attempting to consume it.
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
@@ -805,10 +827,10 @@ export function createApp({
       ...(exchangeEnabled &&
         actor.role === "superadmin" && { exchange_rates: true }),
       ...(((customerCheckout && actor.role === "customer") ||
-        (pilotCheckout && pilotFulfilmentRoles.includes(actor.role))) && {
+        (staffFulfilment && pilotFulfilmentRoles.includes(actor.role))) && {
         pilot_fulfilment: true,
       }),
-      ...(pilotCheckout &&
+      ...(staffFulfilment &&
         admins.includes(actor.role) && {
           pilot_fulfilment_search: true,
         }),
@@ -907,7 +929,7 @@ export function createApp({
     const headers = authHeaders(c);
     const current = await auth.api.getSession({
       headers,
-      ...(internal && { query: { disableRefresh: true } }),
+      ...(protectedStaff && { query: { disableRefresh: true } }),
     });
     if (!current) throw new HttpError(401, "authentication_required");
     const { role } = await membership(
@@ -917,7 +939,7 @@ export function createApp({
     );
     if (staffWorkspace[role] !== workspace)
       throw new HttpError(403, "access_denied");
-    if (internal) await checkStaffSession(pool, current, role);
+    if (protectedStaff) await checkStaffSession(pool, current, role);
     return { current, role, headers };
   }
 
@@ -936,14 +958,14 @@ export function createApp({
   app.post("/api/staff/account", async (c) => {
     const { headers } = await staffAccount(c);
     const { name } = await json(c, displayNameInput);
-    const workspaceAuth = internal ? staffAuth : auth;
+    const workspaceAuth = protectedStaff ? staffAuth : auth;
     await workspaceAuth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
   });
   app.post("/api/staff/account/sign-out-others", async (c) => {
     const { headers } = await staffAccount(c);
     await json(c, emptyObject);
-    const workspaceAuth = internal ? staffAuth : auth;
+    const workspaceAuth = protectedStaff ? staffAuth : auth;
     await workspaceAuth.api.revokeOtherSessions({ headers });
     return c.json({ ok: true });
   });
@@ -968,7 +990,7 @@ export function createApp({
     validated(emptyObject, c.req.query());
     return c.json(await checkoutPreview(pool, actor.userId));
   });
-  if (pilotCheckout) {
+  if (staffFulfilment) {
     const centreState = displayNameInput.extend({ active: z.boolean() });
     app.get("/api/pilot/centres", async (c) => {
       await identity(c, admins);

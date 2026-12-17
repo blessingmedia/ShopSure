@@ -8,6 +8,8 @@ import {
   internalRelease,
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
+  qaNativeOrigin,
+  qaRetailerHandoffEnabled,
 } from "./config.js";
 
 export const staffAuthBasePath = "/api/auth/staff";
@@ -32,9 +34,13 @@ export function createAuth(
   { staff = false, provisioning = false, membershipDatabase = database } = {},
 ) {
   const production = config.NODE_ENV === "production";
-  const explicitMembership =
-    internalRelease(config) || pilotStaffInvitationsEnabled(config);
-  const allowedHostnames = config.origins
+  const qaHandoff = qaRetailerHandoffEnabled(config);
+  const protectedStaff = internalRelease(config) || qaHandoff;
+  const explicitMembership = protectedStaff || pilotStaffInvitationsEnabled(config);
+  const origins = qaHandoff
+    ? staff ? [config.staffOrigins.operator] : [qaNativeOrigin]
+    : config.origins;
+  const allowedHostnames = origins
     .map((origin) => new URL(origin).hostname)
     .filter(Boolean);
   return betterAuth({
@@ -43,7 +49,7 @@ export function createAuth(
     secret: config.BETTER_AUTH_SECRET,
     database,
     trustedOrigins: [
-      ...config.origins,
+      ...origins,
       ...(config.NODE_ENV === "development" ? ["exp://**", "exps://**"] : []),
     ],
     logger: { disabled: true },
@@ -56,7 +62,7 @@ export function createAuth(
     ...(staff
       ? {
           basePath: staffAuthBasePath,
-          ...(internalRelease(config) && {
+          ...(protectedStaff && {
             session: { expiresIn: 8 * 60 * 60, disableSessionRefresh: true },
           }),
           plugins: [
@@ -118,7 +124,7 @@ export function createAuth(
                 pilotCheckoutEnabled(config) &&
                 ["deliverer", "pickup_operator"].includes(role);
               const allowed = staff
-                ? Object.hasOwn(staffWorkspace, role)
+                ? (qaHandoff ? staffWorkspace[role] === "operator" : Object.hasOwn(staffWorkspace, role))
                 : role === "customer" || pilotOperator;
               if (!allowed)
                 throw new APIError("UNAUTHORIZED", {
@@ -137,7 +143,7 @@ export function createAuth(
         ? { sameSite: "none", partitioned: true }
         : {},
       ipAddress:
-        !internalRelease(config) && config.proxyIps.length
+        !protectedStaff && config.proxyIps.length
           ? { trustedProxies: config.proxyIps }
           : { ipAddressHeaders: ["x-shopsure-peer-ip"] },
     },

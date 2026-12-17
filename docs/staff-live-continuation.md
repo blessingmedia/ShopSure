@@ -2,6 +2,14 @@
 
 **17 December 2026 (Africa/Harare) · NO-GO for production.**
 
+## 17 December · Shared retailer rehearsal candidate
+
+- Scoped owner approval covers the existing Samsung QA API/database and the dedicated Operations QA origin with synthetic accounts. Keep the current staff QA project until the shared rehearsal passes and every dependent client is moved.
+- The reviewed configuration must set `QA_RETAILER_HANDOFF_ENABLED=true`, `STAFF_OPERATOR_ORIGIN=https://shopsure-staff-qa-operations.pages.dev`, and exactly `shopsure-pilotci://,https://shopsure-staff-qa-operations.pages.dev` in `TRUSTED_ORIGINS`. It requires an approved managed Turnstile secret and the current no-money QA marketplace flags. Google remains native-only and public signup remains closed.
+- Build the existing Operations QA Pages target against `https://shopsure-shopsure-qa-api.54llhf.easypanel.host` and verify the target, staff cookie expiry, origin rejection, and upload/review permissions before moving it. Preserve the previous API image and Pages artifact for rollback. Retest ordinary shopping alongside the retailer application, private document review, Studio and collection against one QA DB.
+- The Samsung QA collection operator must be assigned to the active QA pickup site. This rehearsal enables the existing staff fulfilment endpoints only for the fixed QA profile. Control and courier rollout require their own acceptance.
+- QA 57's independently scoped swatch artifact is [run 50062904920](https://github.com/blessingmedia/ShopSure/actions/runs/50062904920), built from `f5bca60e3f9937ab53216daa13ea030ad72fead9`.
+
 ## Samsung owner demo
 
 ### Installed QA 56
