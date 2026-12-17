@@ -617,7 +617,7 @@ export function registerPilotCatalogue(
         } = await db.query(
           `select id, name, active from shopsure.products p
            where id=$1 and retailer_id=$2 and pilot_catalogue and exists
-           (select 1 from shopsure.audit a where a.subject_id=p.id and a.actor_id=$3
+           (select 1 from shopsure.audit a where a.subject_id=p.id::text and a.actor_id=$3
             and a.action='pilot_product_created')`,
           [id, retailerId, actor.userId],
         );
