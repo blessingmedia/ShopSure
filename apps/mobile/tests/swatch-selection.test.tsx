@@ -13,6 +13,7 @@ test("eight swatches announce names and distinguish a long press from selection"
   await render(<ProductColours />);
   jest.useFakeTimers();
   try {
+    expect(screen.getByTestId("product-colour-rail").props.horizontal).toBe(true);
     expect(screen.getAllByRole("button")).toHaveLength(8);
     expect(screen.queryByText("Sky blue")).toBeNull();
     await fireEvent(screen.getByRole("button", { name: "Sky blue" }), "longPress");

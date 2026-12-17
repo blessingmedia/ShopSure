@@ -87,7 +87,12 @@ export function ColourSwatches({ colours, selected, onSelect }: {
           </Text>
         )}
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+      <ScrollView
+        horizontal
+        testID="product-colour-rail"
+        showsHorizontalScrollIndicator={colours.length > 3}
+        contentContainerStyle={{ flexDirection: "row", gap: 4 }}
+      >
         {colours.map((value) => {
           const active = value === selected;
           const fill = colourFills.get(value.trim().toLowerCase());
@@ -121,7 +126,7 @@ export function ColourSwatches({ colours, selected, onSelect }: {
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 }
