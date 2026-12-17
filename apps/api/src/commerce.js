@@ -32,6 +32,7 @@ export async function catalogue(
         ${category ? "and p.pilot_category = $6" : ""}
         and exists (
           select 1 from shopsure.variants v where v.product_id = p.id
+            and ($3::uuid is not null or v.stock > 0)
             and (not p.requires_size or nullif(trim(v.size),'') is not null)
         )
       order by p.id limit $4

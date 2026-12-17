@@ -1077,6 +1077,21 @@ test(
       async () => {
         const customer = await enroll("notification-buyer");
         assert.deepEqual(await readNotifications(customer), []);
+        const discoveryPaths = [
+          `${cataloguePath}?limit=10`,
+          `${cataloguePath}?query=market`,
+          `${cataloguePath}?category=Bags&limit=10`,
+        ];
+        for (const path of discoveryPaths) {
+          assert.ok((await json(path)).some(({ id }) => id === bag.id));
+        }
+        assert.ok((await json(`${cataloguePath}/categories`)).includes("Bags"));
+        const variantId = bag.variants[0].id;
+        const { rows: [{ stock }] } = await owner.query(
+          "select stock from shopsure.variants where id=$1",
+          [variantId],
+        );
+        assert.ok(stock > 0);
         const recipient = {
           method: "pickup",
           recipient: "Synthetic buyer",
@@ -1085,7 +1100,7 @@ test(
         await request("/api/cart", {
           method: "PUT",
           session: customer,
-          body: { variantId: bag.variants[0].id, quantity: 1 },
+          body: { variantId, quantity: stock },
           headers: { "x-shopsure-cart-quantity": "0" },
         });
         const quote = await json("/api/checkout/pilot/quote", {
@@ -1106,6 +1121,11 @@ test(
           },
         });
         assert.equal(order.mode, "no_money_pilot");
+        for (const path of discoveryPaths) {
+          assert.ok(!(await json(path)).some(({ id }) => id === bag.id));
+        }
+        const soldOut = await json(`${cataloguePath}/${bag.id}`);
+        assert.equal(soldOut.variants[0].inStock, false);
         const events = await readNotifications(customer);
         assert.equal(events.length, 1);
         assert.equal(events[0].action, "pilot_order_confirmed");
@@ -1119,6 +1139,15 @@ test(
         );
         const foreign = await markRead(events[0].id, seller, 404);
         assert.equal(foreign.code, "notification_not_found");
+        await request(`/api/orders/${order.id}/pilot-cancel`, {
+          method: "POST",
+          session: customer,
+          body: {},
+        });
+        for (const path of discoveryPaths) {
+          assert.ok((await json(path)).some(({ id }) => id === bag.id));
+        }
+        assert.ok((await json(`${cataloguePath}/categories`)).includes("Bags"));
         assert.deepEqual((await stockCounts()).rows, [
           { products: 3, variants: 3, orders: 0, demo_orders: 0 },
         ]);
