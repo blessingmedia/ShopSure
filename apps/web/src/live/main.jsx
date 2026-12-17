@@ -11,6 +11,7 @@ import { SampleStockEditor } from "./SampleStockEditor";
 import { SampleNameForm } from "./SampleNameForm";
 import { RetailerApplicationReview } from "./RetailerApplicationReview";
 import { PilotListingStatus, PilotProductReview } from "./PilotProductReview";
+import { PilotListingDraft } from "./PilotListingDraft";
 import { PilotFulfilment, PilotFulfilmentFilters } from "./PilotFulfilment";
 import { PilotPickupCentres } from "./PilotPickupCentres";
 import { useRetryAfter } from "./useRetryAfter";
@@ -138,12 +139,7 @@ async function api(path, body, captchaToken) {
   }
 }
 
-function Region(props) {
-  // A new endpoint must never render the previous endpoint's response.
-  return <RegionRequest key={props.path} {...props} />;
-}
-
-function RegionRequest({ heading, path, children, version, summary, toolbar }) {
+function Region({ heading, path, children, version, summary, toolbar }) {
   const [request, setRequest] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -277,9 +273,9 @@ function Order({ order, role, updated }) {
       <ul className="flex flex-col gap-1 text-muted-foreground">
         {order.items?.map((item, index) => (
           <li key={index}>
-            {item.quantity} × {item.name}
-            {item.size ? ` · ${item.size}` : ""}
-            {item.colour ? ` · Colour ${item.colour}` : ""}
+            {item.quantity} x {item.name}
+            {item.size ? ` � ${item.size}` : ""}
+            {item.colour ? ` � Colour ${item.colour}` : ""}
           </li>
         ))}
       </ul>
@@ -342,7 +338,7 @@ function WorkspaceStartup({ title, error, onRetry }) {
             </>
           ) : (
             <div className="grid gap-3" role="status">
-              <span>Opening workspace…</span>
+              <span>Opening workspace.</span>
               <Skeleton className="h-8 w-full" />
             </div>
           )}
@@ -619,7 +615,11 @@ function Workspace() {
                   version={version}
                 >
                   {(rows, refresh) => (
-                    <PilotListingControls rows={rows} refresh={refresh} />
+                    <PilotListingControls
+                      rows={rows}
+                      refresh={refresh}
+                      manage={account.pilot_catalogue_management === true}
+                    />
                   )}
                 </Region>
               )}
@@ -798,7 +798,8 @@ const pilotListingColumns = [
   },
 ];
 
-function PilotListingControls({ rows, refresh }) {
+function PilotListingControls({ rows, refresh, manage }) {
+  const [draft, setDraft] = useState(null);
   const [selected, select] = useState("");
   const [reviewing, setReviewing] = useState(null);
   const [pending, setPending] = useState(false);
@@ -825,6 +826,13 @@ function PilotListingControls({ rows, refresh }) {
   }
   return (
     <div className="grid gap-4">
+      {manage && (
+        <div>
+          <Button type="button" size="sm" onClick={() => setDraft("new")}>
+            Create listing
+          </Button>
+        </div>
+      )}
       <RecordList
         rows={rows}
         columns={pilotListingColumns}
@@ -864,6 +872,19 @@ function PilotListingControls({ rows, refresh }) {
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
+              {manage &&
+                !listing.active &&
+                !listing.blocked &&
+                listing.review_state !== "pending_review" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setDraft(listing)}
+                  >
+                    Edit draft
+                  </Button>
+                )}
               {(listing.review_state === "pending_review" ||
                 (listing.active && listing.review_revision)) && (
                 <Button
@@ -882,7 +903,7 @@ function PilotListingControls({ rows, refresh }) {
                 onClick={change}
               >
                 {pending
-                  ? "Saving…"
+                  ? "Saving."
                   : listing.blocked
                     ? "Restore as draft"
                     : "Withdraw listing"}
@@ -890,6 +911,14 @@ function PilotListingControls({ rows, refresh }) {
             </div>
           )}
         </div>
+      )}
+      {draft && (
+        <PilotListingDraft
+          listing={draft === "new" ? undefined : draft}
+          request={api}
+          refresh={refresh}
+          close={() => setDraft(null)}
+        />
       )}
       {reviewing && (
         <PilotProductReview
@@ -1049,7 +1078,7 @@ function SamplePriceForm({ product, reconcile }) {
     if (locked.current || cannotSave) return;
     locked.current = true;
     setFailure(null);
-    setBusy("Saving price…");
+    setBusy("Saving price.");
     try {
       const result = await api(
         `/api/admin/sample-catalogue/${product.id}/base-price`,
@@ -1080,7 +1109,7 @@ function SamplePriceForm({ product, reconcile }) {
   async function checkCurrent() {
     if (locked.current) return;
     locked.current = true;
-    setBusy("Checking price…");
+    setBusy("Checking price.");
     try {
       const rows = await api("/api/admin/sample-catalogue");
       const current = rows.find(({ id }) => id === product.id);
@@ -1108,7 +1137,7 @@ function SamplePriceForm({ product, reconcile }) {
         Variant stock:{" "}
         {(product.variants ?? [])
           .map((v) => `${v.size ?? "One size"}: ${v.stock}`)
-          .join(" · ") || "No variants"}
+          .join(" � ") || "No variants"}
       </p>
       <label className="grid gap-2 text-sm">
         Base price (USD)
@@ -1165,7 +1194,7 @@ function SamplePriceForm({ product, reconcile }) {
       </span>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={Boolean(busy) || cannotSave}>
-          {busy === "Saving price…" ? busy : "Save base price"}
+          {busy === "Saving price." ? busy : "Save base price"}
         </Button>
         {requiresRead && (
           <Button
@@ -1175,7 +1204,7 @@ function SamplePriceForm({ product, reconcile }) {
             disabled={Boolean(busy) || coolingDown}
             onClick={checkCurrent}
           >
-            {busy === "Checking price…" ? busy : "Check current price"}
+            {busy === "Checking price." ? busy : "Check current price"}
           </Button>
         )}
       </div>
@@ -1412,7 +1441,7 @@ function DemoOrderDirectory({ version, pickup }) {
               {order && (
                 <div className="grid gap-2">
                   <p className="text-sm">
-                    {order.size ?? "One size"} · Quantity {order.quantity} ·{" "}
+                    {order.size ?? "One size"} � Quantity {order.quantity} �{" "}
                     {order.pickup_site}
                   </p>
                   {!pickup && ["queued", "packed"].includes(order.stage) && (
@@ -1799,7 +1828,7 @@ const auditColumns = [
     width: 108,
     render: (event) => (
       <span className="whitespace-nowrap tabular-nums">
-        {event.subject_id?.slice(0, 8) ?? "—"}
+        {event.subject_id?.slice(0, 8) ?? "-"}
       </span>
     ),
   },
@@ -1817,7 +1846,7 @@ const fullAuditColumns = [
     key: "actor_id",
     title: "Actor reference",
     render: (event) => (
-      <span className="break-all">{event.actor_id ?? "—"}</span>
+      <span className="break-all">{event.actor_id ?? "-"}</span>
     ),
   },
 ];

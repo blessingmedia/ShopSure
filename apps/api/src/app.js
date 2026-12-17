@@ -789,6 +789,8 @@ export function createApp({
         }),
       ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
+      ...(catalogueReview &&
+        admins.includes(actor.role) && { pilot_catalogue_management: true }),
       ...(studioDetails &&
         actor.role === "customer" && { pilot_catalogue_details: true }),
     });

@@ -474,6 +474,77 @@ test(
         status,
       });
     const listingsPath = "/api/admin/pilot-products";
+    await t.test(
+      "Operations manages a private draft with staff role and revision checks",
+      async () => {
+        const retailers = listingsPath + "/draft-retailers";
+        await request(retailers, { status: 401 });
+        await request(retailers, { session: buyer, status: 403 });
+        assert.ok(
+          (await json(retailers, { session: staff })).some(
+            ({ id }) => id === approved.retailer_id,
+          ),
+        );
+        const id = randomUUID();
+        const input = {
+          draft_id: id,
+          retailer_id: approved.retailer_id,
+          name: "Operations test draft",
+          base_minor: 125,
+          category: "Bags",
+          description: "Draft for the isolated staff test.",
+          variants: [{ size: null, colour: "Black", stock: 1 }],
+        };
+        const create = (session, status) =>
+          json(listingsPath, {
+            method: "POST",
+            session,
+            body: input,
+            status,
+          });
+        await create(buyer, 403);
+        const created = await create(staff, 201);
+        assert.equal(created.id, id);
+        assert.equal(created.active, false);
+        assert.equal((await create(staff, 201)).id, id);
+        const draftPath = listingsPath + "/" + id + "/draft";
+        await request(draftPath, { session: buyer, status: 403 });
+        const draft = await json(draftPath, { session: staff });
+        assert.equal(draft.name, input.name);
+        const body = {
+          name: "Edited test draft",
+          base_minor: 150,
+          category: "Bags",
+          description: "Edited by Operations.",
+          expected_revision: draft.details_revision,
+        };
+        const edit = (session, status) =>
+          json(draftPath, { method: "POST", session, status, body });
+        await edit(buyer, 403);
+        assert.equal((await edit(staff, 200)).name, body.name);
+        await edit(staff, 409);
+        await request(cataloguePath + "/" + id, { status: 404 });
+        await json(listingsPath + "/" + id + "/moderation", {
+          method: "POST",
+          session: staff,
+          body: { blocked: true, expected_active: false },
+        });
+        await edit(staff, 409);
+        const { rows } = await owner.query(
+          `select action, actor_id from shopsure.audit where subject_id=$1 order by id`,
+          [id],
+        );
+        assert.deepEqual(
+          rows,
+          [
+            "pilot_product_created",
+            "pilot_product_details_updated",
+            "pilot_product_blocked",
+          ].map((action) => ({ action, actor_id: staff.id })),
+        );
+      },
+    );
+
     const decision = (id, revision, action = "approve", options = {}) =>
       request(`${listingsPath}/${id}/review`, {
         method: "POST",
