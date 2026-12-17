@@ -6,8 +6,9 @@ import { View, AccessibilityInfo, Alert, Platform } from "react-native";
 import * as Font from "expo-font";
 import { customerFonts } from "../src/fonts";
 import { DemoProvider, repository } from "../src/state";
-import { Button, Notice, Screen, Skeleton, useTokens } from "../src/ui";
+import { BrandLogo, Button, Notice, Screen, useTokens } from "../src/ui";
 import { CurrencyRoot } from "../src/currency-root";
+import { AppAppearance } from "../src/appearance";
 import { apiOrigin } from "../src/live-api";
 import { LiveCustomerGate } from "../src/live-shop";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
@@ -64,7 +65,7 @@ function Routes({
   const t = useTokens();
   if ((!live && !state) || !fontsReady)
     return (
-      <View style={{ flex: 1, backgroundColor: t.background, paddingTop: 60 }}>
+      <View style={{ flex: 1, backgroundColor: t.background, paddingTop: error || fontError ? 60 : 0 }}>
         {error || fontError ? (
           <>
             <Notice
@@ -101,7 +102,9 @@ function Routes({
             )}
           </>
         ) : (
-          <Skeleton />
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <BrandLogo style={{ width: 200, height: 72 }} />
+          </View>
         )}
       </View>
     );
@@ -148,7 +151,7 @@ export function ErrorBoundary({
   );
 }
 export default function Layout() {
-  return <CurrencyRoot><AppLayout /></CurrencyRoot>;
+  return <AppAppearance><CurrencyRoot><AppLayout /></CurrencyRoot></AppAppearance>;
 }
 function AppLayout() {
   if (apiOrigin) {

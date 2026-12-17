@@ -71,6 +71,35 @@ function ProductPhoto({ product }: { product: LiveProduct }) {
   );
 }
 
+function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
+  const { money } = useMoney();
+  const tokens = useTokens();
+  const deal = catalogue.reduce<LiveProduct | undefined>((lowest, product) => {
+    if (!product.image_key || !product.variants.some((variant) => variant.inStock)) return lowest;
+    return !lowest || product.price_minor < lowest.price_minor ? product : lowest;
+  }, undefined);
+  if (!deal) return null;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Hot deals. Shop ${deal.name} for ${money(deal.price_minor)}`}
+      onPress={() => router.push("/product/" + deal.id)}
+      style={{ flexDirection: "row", backgroundColor: tokens.accent, borderRadius: 12, overflow: "hidden" }}
+    >
+      <View style={{ flex: 1, justifyContent: "center", padding: 16, gap: 8 }}>
+        <Label strong>Hot deals</Label>
+        <Heading>{money(deal.price_minor)}</Heading>
+        <Label meta>{deal.name}</Label>
+        <Label strong>Shop this pick →</Label>
+      </View>
+      <View style={{ width: "42%", justifyContent: "center" }}>
+        <ProductPhoto product={deal} />
+      </View>
+    </Pressable>
+  );
+}
+
 function ProductGallery({ product, available, onZoom }: {
   product: LiveProduct;
   available: boolean;
@@ -340,7 +369,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
         {mode === "home" && <Heading>Discover your style</Heading>}
         {mode === "categories" && <Heading>Shop by style</Heading>}
         {mode === "trends" && <><Heading>Styles to explore</Heading><Label meta>Available picks from our catalogue.</Label></>}
-        {mode === "home" && <LiveCategoryDiscovery chips />}
+        {mode === "home" && <HotDeals catalogue={catalogue} />}
         {mode === "categories" && <LiveCategoryDiscovery />}
         {mode !== "categories" && <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>}
       </View>}
@@ -386,6 +415,7 @@ export function LiveProductDetail() {
   const [selected, setSelected] = useState("");
   const [chosenColour, setChosenColour] = useState("");
   const [zoom, setZoom] = useState<string>();
+  const [guideFor, setGuideFor] = useState<string>();
   const [submittedProduct, setSubmittedProduct] = useState<string>();
   useEffect(() => {
     const abort = new AbortController();
@@ -523,7 +553,14 @@ export function LiveProductDetail() {
               </View>
             </View>}
             <View style={{flex:1,minWidth:0,gap:6}}>
-              <Label strong>Size</Label>
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <Label strong>Size</Label>
+                {sizes.some((size) => size !== "One size") && (
+                  <Button title={guideFor === product.id ? "Hide size guide" : "Size guide"}
+                    variant="outline" selected={guideFor === product.id}
+                    onPress={() => setGuideFor(guideFor === product.id ? undefined : product.id)} />
+                )}
+              </View>
               <Label meta>{variant?.size ?? (variant ? "One size" : "Required")}</Label>
               <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
                 {sizes.map(size=>{
@@ -535,6 +572,14 @@ export function LiveProductDetail() {
             </View>
           </View>
 
+          {guideFor === product.id && (
+            <Card spacing="compact">
+              <Label strong>Choosing your size</Label>
+              <Label>Compare the available labels with a similar item that fits you. As labels can vary by brand, check this listing for any fit notes.</Label>
+              <Label meta>Listed sizes · {sizes.join(" · ")}</Label>
+              <Label meta>Product measurements are currently unavailable.</Label>
+            </Card>
+          )}
           {product.description && <ProductDescription key={"description:" + product.id} text={product.description} />}
         </>
       )}
@@ -672,7 +717,7 @@ export function LiveProfile() {
  if(shop.guest)return <Screen title="Your space" back={false} density="compact">
    <AccountHero onSignIn={()=>shop.openSignIn()}/>
    <OrderShortcuts onOpen={()=>shop.openSignIn("Sign in to track your orders.")}/>
-   <Card spacing="compact"><Label strong>Shopping</Label><ProfileRow title="Wishlist" icon="heart-outline" onPress={()=>shop.openSignIn("Sign in to save your favourite styles.")}/><ProfileRow title="Delivery location" icon="location-outline" onPress={()=>router.push("/preferences")}/></Card>
+   <Card spacing="compact"><Label strong>Shopping</Label><ProfileRow title="Wishlist" icon="heart-outline" onPress={()=>shop.openSignIn("Sign in to save your favourite styles.")}/><ProfileRow title="Preferences" icon="options-outline" onPress={()=>router.push("/preferences")}/></Card>
    <Card spacing="compact"><Label strong>Account & app</Label><ProfileRow title="Notifications" icon="notifications-outline" onPress={()=>shop.openSignIn("Sign in to keep up with orders.")}/><Row><Label>Display currency</Label><CurrencySwitch/></Row></Card>
  </Screen>;
  return <SignedInProfile/>;
@@ -852,7 +897,7 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
       <Card spacing="compact">
         <Label strong>Shopping</Label>
         {shop.wishlistEnabled && <ProfileRow title="Wishlist" icon="heart-outline" onPress={() => router.push("/wishlist")} />}
-        <ProfileRow title="Delivery location" icon="location-outline" onPress={() => router.push("/preferences")} />
+        <ProfileRow title="Preferences" icon="options-outline" onPress={() => router.push("/preferences")} />
         <Row><Label>Display currency</Label><CurrencySwitch /></Row>
       </Card>
       <Card spacing="compact">

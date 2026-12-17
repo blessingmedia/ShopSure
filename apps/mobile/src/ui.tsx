@@ -11,7 +11,6 @@ import {
   RefreshControl,
   FlatList,
   ListRenderItem,
-  useColorScheme,
   TextInputProps,
 } from "react-native";
 import { Image } from "expo-image";
@@ -19,13 +18,14 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
+import { useAppAppearance } from "./appearance";
 import { useOptionalDemo } from "./state";
 import { assets } from "./assets";
 import { usdMoney } from "./display-money";
 import { useDisplayCurrency } from "./display-currency";
 const light = {
   scheme: "light" as const,
-  background: "#f7f6f2",
+  background: "#ffffff",
   card: "#ffffff",
   foreground: "#1c2622",
   muted: "#5c6b63",
@@ -94,12 +94,10 @@ export function StudioTheme({ children }: { children: React.ReactNode }) {
 }
 export function useTokens() {
   const studio = useContext(StudioContext);
-  const system = useColorScheme(),
-    state = useOptionalDemo()?.state;
-  const preference =
-    state?.preferences[state.session?.id || "guest"]?.appearance;
-  const isDark =
-    preference === "dark" || (preference !== "light" && system === "dark");
+  const { mode } = useAppAppearance();
+  const state = useOptionalDemo()?.state;
+  const demoPreference = state?.preferences[state.session?.id || "guest"]?.appearance;
+  const isDark = (demoPreference === "dark" || demoPreference === "light" ? demoPreference : mode) === "dark";
   return studio ? (isDark ? studioDark : studioLight) : isDark ? dark : light;
 }
 // Canonical recorded USD amounts. Current shopping views opt into display estimates.

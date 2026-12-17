@@ -40,10 +40,7 @@
           "image": "./assets/shopsure_logo_transparent_background.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#f7f6f2",
-          "dark": {
-            "backgroundColor": "#161d19"
-          }
+          "backgroundColor": "#ffffff"
         }
       ]
     ],

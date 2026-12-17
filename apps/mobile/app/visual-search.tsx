@@ -124,24 +124,32 @@ function PhotoFinder<T extends SearchProduct>({
   const results = matches?.filter((product) => category === "All" || product.category === category);
   return (
     <Screen title="Image Search" density="compact">
-      <Card>
-        <View style={{ gap: 8 }}>
-          <Ionicons name="scan-outline" size={32} color={tokens.primary} aria-hidden />
-          <Heading>Find your inspiration.</Heading>
-          <Label>Find similar colours and textures from a photo. Your photo stays on this device.</Label>
+      {!media.photo && <Card>
+        <View style={{
+          minHeight: 148, alignItems: "center", justifyContent: "center", gap: 12,
+          borderRadius: 12, backgroundColor: tokens.accent,
+        }}>
+          <Ionicons name="scan-outline" size={52} color={tokens.primary} aria-hidden />
+          <Label strong>Search with a photo</Label>
         </View>
+        <Heading>Find a similar style</Heading>
+        <Label>For closer matches, crop around one item in good light. Your photo stays on this device.</Label>
         <Button title="Choose photo from gallery" icon="images-outline" shape="pill" disabled={busy || media.picking}
           onPress={() => void media.choose("gallery")} />
         <Button title="Camera" icon="camera-outline" variant="secondary" disabled={busy || media.picking}
           onPress={() => void media.choose("camera")} />
         {media.picking && <Label meta>Choose your photo and crop it in the picker.</Label>}
-        {!!media.error && <Notice message={media.error} retry={() => void media.choose("gallery")} />}
-      </Card>
+      </Card>}
+      {!!media.error && <Notice message={media.error} retry={() => void media.choose("gallery")} />}
       {!!media.photo && <Card>
         <Label strong>Your photo</Label>
         <Photo name={media.photo} height={220} fit="contain" label="Your search photograph" />
         <Button title="Find similar styles" shape="pill" icon="search-outline" disabled={busy || media.picking} onPress={() => void search()} />
-        <Button title="Clear photo" variant="secondary" onPress={() => { cancel(); media.clear(); }} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <Button title="Change photo" icon="images-outline" variant="outline" disabled={busy || media.picking}
+            onPress={() => void media.choose("gallery")} />
+          <Button title="Clear photo" variant="secondary" onPress={() => { cancel(); media.clear(); }} />
+        </View>
       </Card>}
       {busy && <>
         <Label>Comparing colours and textures…</Label>
