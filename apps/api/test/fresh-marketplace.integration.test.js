@@ -2072,5 +2072,60 @@ test(
         });
       },
     );
+    await t.test(
+      "Samsung QA choices preserve edited stock on replay",
+      async () => {
+        const script = await readFile(
+          new URL("../tools/samsung-qa-choices.sql", import.meta.url),
+          "utf8",
+        );
+        const fixtures = [...script.matchAll(/'(d530[0-9a-f-]+)', '([^']+)'/g)];
+        assert.equal(fixtures.length, 14);
+        const db = await owner.connect();
+        try {
+          await assert.rejects(db.query(script), /Verify isolated Samsung QA/);
+          await db.query("rollback");
+          const shopId = randomUUID();
+          await db.query(
+            "insert into shopsure.retailers(id,display_name) values($1,'QA colours')",
+            [shopId],
+          );
+          for (const [, id, name] of fixtures) {
+            await db.query(
+              `insert into shopsure.products
+             (id,retailer_id,name,requires_size,active,base_minor,markup_minor)
+             values($1,$2,$3,true,true,100,20)`,
+              [id, shopId, name],
+            );
+            await db.query(
+              "insert into shopsure.variants(id,product_id,size,stock) values($1,$2,'M',2)",
+              [randomUUID(), id],
+            );
+          }
+          await db.query(
+            "set shopsure.fixture_target = 'shopsure-shopsure-qa-api.54llhf.easypanel.host'",
+          );
+          await db.query(script);
+          await db.query(
+            "update shopsure.variants set stock=1 where product_id=$1 and colour='Sage'",
+            [fixtures[0][1]],
+          );
+          await db.query(script);
+          const { rows } = await db.query(
+            `select count(distinct v.colour)::int as choices, min(v.stock) as stock
+           from shopsure.products p join shopsure.variants v on p.id=v.product_id
+           where p.retailer_id=$1 and p.pilot_description is not null
+           group by p.id order by p.id`,
+            [shopId],
+          );
+          assert.equal(rows.length, 14);
+          assert.deepEqual(rows[0], { choices: 8, stock: 1 });
+          for (const row of rows.slice(1))
+            assert.deepEqual(row, { choices: 3, stock: 2 });
+        } finally {
+          db.release(true);
+        }
+      },
+    );
   },
 );
