@@ -531,6 +531,8 @@ function Workspace() {
       title={title}
       role={account.role}
       pilotFulfilment={pilotFulfilment}
+      catalogue={account.pilot_catalogue === true}
+      isolatedFixtures={account.isolated_staff_fixtures === true}
       onRefresh={() => setVersion((value) => value + 1)}
       onSignOut={signOut}
       busy={busy}
@@ -550,10 +552,13 @@ function Workspace() {
         if (section === "")
           return (
             <div className="staff-overview-grid">
-              {canReadPartnerDirectories(account.role) && (
-                <OverviewCounts version={version} />
-              )}
               {orderRegion(section, navigate)}
+              {canReadPartnerDirectories(account.role) && (
+                <OverviewCounts
+                  version={version}
+                  isolatedFixtures={account.isolated_staff_fixtures === true}
+                />
+              )}
               {pilotOrders}
               {control ? (
                 auditRegion
@@ -583,7 +588,12 @@ function Workspace() {
               path="/api/admin/system-health"
               version={version}
             >
-              {(data) => <SystemHealth data={data} />}
+              {(data) => (
+                <SystemHealth
+                  data={data}
+                  isolatedFixtures={account.isolated_staff_fixtures === true}
+                />
+              )}
             </Region>
           );
         }
@@ -614,7 +624,7 @@ function Workspace() {
             <div className="grid gap-6">
               {account.pilot_catalogue && (
                 <Region
-                  heading="Pilot listings"
+                  heading="Product listings"
                   path="/api/admin/pilot-products"
                   version={version}
                 >
@@ -623,7 +633,9 @@ function Workspace() {
                   )}
                 </Region>
               )}
-              <SampleCatalogue version={version} />
+              {account.isolated_staff_fixtures === true && (
+                <SampleCatalogue version={version} />
+              )}
             </div>
           );
         if (section === "demo-orders")
@@ -693,7 +705,7 @@ function Workspace() {
                   </div>
                 )}
               </Region>
-              <DemoOperatorForm />
+              {account.isolated_staff_fixtures === true && <DemoOperatorForm />}
             </div>
           );
         if (section === "centres" && account.pilot_fulfilment) {
@@ -1938,7 +1950,7 @@ function AuditDirectory({ version }) {
   );
 }
 
-function OverviewCounts({ version }) {
+function OverviewCounts({ version, isolatedFixtures }) {
   return (
     <Region
       heading="Marketplace activity"
@@ -1964,25 +1976,27 @@ function OverviewCounts({ version }) {
               </div>
             ))}
           </dl>
-          <div className="grid gap-2">
-            <h3 className="text-sm font-semibold">Demo orders</h3>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ["Total", counts.demoOrders.total],
-                ["Queued", counts.demoOrders.queued],
-                ["Packed", counts.demoOrders.packed],
-                ["Ready for pickup", counts.demoOrders.readyForPickup],
-                ["Collected", counts.demoOrders.collected],
-              ].map(([label, count]) => (
-                <div className="grid gap-1" key={label}>
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="text-sm font-semibold tabular-nums">
-                    {count}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+          {isolatedFixtures && (
+            <div className="grid gap-2">
+              <h3 className="text-sm font-semibold">Demo orders</h3>
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ["Total", counts.demoOrders.total],
+                  ["Queued", counts.demoOrders.queued],
+                  ["Packed", counts.demoOrders.packed],
+                  ["Ready for pickup", counts.demoOrders.readyForPickup],
+                  ["Collected", counts.demoOrders.collected],
+                ].map(([label, count]) => (
+                  <div className="grid gap-1" key={label}>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="text-sm font-semibold tabular-nums">
+                      {count}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
             Refreshed{" "}
             <time dateTime={counts.refreshedAt}>

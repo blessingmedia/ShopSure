@@ -105,6 +105,7 @@ test(
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
+      "samsung-qa-views",
       "pilot-staff-invitations",
       "internal-enrollment",
     ]) {
@@ -182,6 +183,7 @@ test(
         "fresh-marketplace-staff": "operator.example",
         "internal-control": "control.example",
         "internal-operations": "operator.example",
+        "samsung-qa-operations": "shopsure-staff-qa-operations.pages.dev",
       }[response];
       return Response.json({
         success: secret === env.TURNSTILE_SECRET_KEY && Boolean(hostname),
@@ -272,7 +274,7 @@ test(
       assert.match(cookie, /shopsure\.session_token=/);
       return { cookie, headers, id: (await response.json()).user.id };
     }
-    async function enroll(label) {
+    async function enroll(label, login = signIn) {
       fixturePeer += 1;
       const email = `fresh-${label}@example.invalid`;
       const password = secureFixtureValue();
@@ -287,7 +289,7 @@ test(
         }),
         { ok: true },
       );
-      return signIn({ email, password });
+      return login({ email, password });
     }
 
     assert.deepEqual(await json("/health/ready"), { status: "ready" });
@@ -454,7 +456,7 @@ test(
       },
     );
 
-    const photos = [await png("navy"), await png("olive")];
+    const photos = [await png("navy"), await png("olive"), await png("teal")];
     const publish = (id, active, session = seller, status) =>
       json(`${studioPath}/${id}/publication`, {
         method: "PUT",
@@ -504,13 +506,15 @@ test(
       assert.equal(draft.active, false);
       await request(`${cataloguePath}/${draft.id}`, { status: 404 });
       await publish(draft.id, true, seller, 409);
-      for (const image of photos)
+      for (const [index, image] of photos.entries()) {
         await request(`${studioPath}/${draft.id}/photo`, {
           method: "PUT",
           session: seller,
           image,
           status: 201,
         });
+        if (index === 1) await publish(draft.id, true, seller, 409);
+      }
       return { ...draft, category, description };
     }
     async function submitProduct(id) {
@@ -518,7 +522,7 @@ test(
       assert.equal(submission.active, false);
       assert.equal(submission.review_state, "pending_review");
       assert.match(submission.review_revision, /^[0-9a-f-]{36}$/i);
-      assert.equal(new Set(submission.photo_keys).size, 2);
+      assert.equal(new Set(submission.photo_keys).size, photos.length);
       return submission;
     }
     async function approveProduct(id, submission) {
@@ -1073,6 +1077,23 @@ test(
       async () => {
         const customer = await enroll("notification-buyer");
         assert.deepEqual(await readNotifications(customer), []);
+        const discoveryPaths = [
+          `${cataloguePath}?limit=10`,
+          `${cataloguePath}?query=market`,
+          `${cataloguePath}?category=Bags&limit=10`,
+        ];
+        for (const path of discoveryPaths) {
+          assert.ok((await json(path)).some(({ id }) => id === bag.id));
+        }
+        assert.ok((await json(`${cataloguePath}/categories`)).includes("Bags"));
+        const variantId = bag.variants[0].id;
+        const {
+          rows: [{ stock }],
+        } = await owner.query(
+          "select stock from shopsure.variants where id=$1",
+          [variantId],
+        );
+        assert.ok(stock > 0);
         const recipient = {
           method: "pickup",
           recipient: "Synthetic buyer",
@@ -1081,7 +1102,7 @@ test(
         await request("/api/cart", {
           method: "PUT",
           session: customer,
-          body: { variantId: bag.variants[0].id, quantity: 1 },
+          body: { variantId, quantity: stock },
           headers: { "x-shopsure-cart-quantity": "0" },
         });
         const quote = await json("/api/checkout/pilot/quote", {
@@ -1102,6 +1123,11 @@ test(
           },
         });
         assert.equal(order.mode, "no_money_pilot");
+        for (const path of discoveryPaths) {
+          assert.ok(!(await json(path)).some(({ id }) => id === bag.id));
+        }
+        const soldOut = await json(`${cataloguePath}/${bag.id}`);
+        assert.equal(soldOut.variants[0].inStock, false);
         const events = await readNotifications(customer);
         assert.equal(events.length, 1);
         assert.equal(events[0].action, "pilot_order_confirmed");
@@ -1115,9 +1141,250 @@ test(
         );
         const foreign = await markRead(events[0].id, seller, 404);
         assert.equal(foreign.code, "notification_not_found");
+        await request(`/api/orders/${order.id}/pilot-cancel`, {
+          method: "POST",
+          session: customer,
+          body: {},
+        });
+        for (const path of discoveryPaths) {
+          assert.ok((await json(path)).some(({ id }) => id === bag.id));
+        }
+        assert.ok((await json(`${cataloguePath}/categories`)).includes("Bags"));
         assert.deepEqual((await stockCounts()).rows, [
           { products: 3, variants: 3, orders: 0, demo_orders: 0 },
         ]);
+      },
+    );
+
+    await t.test(
+      "HTTPS QA checkout keeps orders and notifications customer-scoped",
+      async () => {
+        const base = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
+        const headers = { "expo-origin": "shopsure-pilotci://" };
+        const qaEnv = {
+          NODE_ENV: "production",
+          DATABASE_URL: databaseUrl,
+          BETTER_AUTH_URL: base,
+          BETTER_AUTH_SECRET: secureFixtureValue(),
+          TRUSTED_ORIGINS: headers["expo-origin"],
+          AUTH_GOOGLE_ENABLED: "true",
+          GOOGLE_CLIENT_ID: "fixture-client",
+          GOOGLE_CLIENT_SECRET: "fixture-secret",
+          QA_CHECKOUT_ENABLED: "true",
+          UPLOAD_ROOT: uploadRoot,
+        };
+        const qa = createApp({ ...appOptions, config: readConfig(qaEnv) });
+        const options = { base, targetApp: qa };
+        const call = (path, extra) => request(path, { ...options, ...extra });
+        const body = (path, extra) => json(path, { ...options, ...extra });
+        const login = async (fields) => {
+          fixturePeer++;
+          const response = await call("/api/auth/sign-in/email", {
+            method: "POST",
+            headers,
+            body: fields,
+          });
+          const cookie = response.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; ");
+          assert.match(cookie, /__Secure-shopsure\.session_token=/);
+          return { cookie, headers, id: (await response.json()).user.id };
+        };
+        const customer = await enroll("https-qa-buyer", login);
+        const other = await enroll("https-qa-other", login);
+        assert.deepEqual(await body("/health/ready"), { status: "ready" });
+        const me = await body("/api/me", { session: customer });
+        assert.equal(me.pilot_checkout, true);
+        assert.equal(me.notifications, true);
+        assert.equal(me.pilot_retailer, undefined);
+        const marketplace = {
+          base,
+          session: customer,
+          targetApp: createApp({
+            ...appOptions,
+            config: readConfig({ ...qaEnv, QA_MARKETPLACE_ENABLED: "true" }),
+          }),
+        };
+        const buyer = await json("/api/me", marketplace);
+        assert.equal(buyer.pilot_checkout, true);
+        assert.equal(buyer.notifications, true);
+        assert.equal(buyer.pilot_retailer, true);
+        assert.equal(buyer.pilot_catalogue_details, true);
+        assert.equal(buyer.pilot_studio_fulfilment, true);
+        assert.equal(buyer.pilot_catalogue, undefined);
+        assert.equal(await json(applicationPath, marketplace), null);
+        await request("/api/retailer/studio/access", {
+          ...marketplace,
+          status: 403,
+        });
+        await request("/api/pilot/fulfilment", { ...marketplace, status: 404 });
+        await call("/api/pilot/centres", { session: customer, status: 404 });
+        await call("/api/pilot/fulfilment", { session: customer, status: 404 });
+        await call("/api/checkout", {
+          method: "POST",
+          session: customer,
+          body: {},
+          status: 503,
+        });
+        await call("/api/cart", {
+          method: "PUT",
+          session: customer,
+          body: { variantId: bag.variants[0].id, quantity: 1 },
+          headers: { "x-shopsure-cart-quantity": "0" },
+        });
+        const details = {
+          method: "pickup",
+          recipient: "QA buyer",
+          phone: "+263 771 234 567",
+        };
+        const quotePath = "/api/checkout/pilot/quote";
+        await call(quotePath, { method: "POST", body: details, status: 401 });
+        const quoted = await body(quotePath, {
+          method: "POST",
+          session: customer,
+          body: details,
+        });
+        const confirmPath = "/api/checkout/pilot/confirm";
+        const confirmation = {
+          method: "POST",
+          session: customer,
+          body: {
+            details,
+            quote_id: quoted.quote_id,
+            expires_at: quoted.expires_at,
+            quote_signature: quoted.quote_signature,
+            idempotency_key: randomUUID(),
+          },
+        };
+        const order = await body(confirmPath, { ...confirmation, status: 201 });
+        assert.equal(order.mode, "no_money_pilot");
+        assert.equal((await body(confirmPath, confirmation)).id, order.id);
+        assert.equal(
+          (await body("/api/orders/" + order.id, { session: customer })).id,
+          order.id,
+        );
+        await call("/api/orders/" + order.id, { session: other, status: 404 });
+        const notifications = await body(notificationsPath, {
+          session: customer,
+        });
+        assert.equal(notifications.length, 1);
+        assert.equal(notifications[0].subject_id, order.id);
+        assert.deepEqual(await body(notificationsPath, { session: other }), []);
+        const operator = "https://shopsure-staff-qa-operations.pages.dev";
+        const shared = {
+          base,
+          targetApp: createApp({
+            ...appOptions,
+            config: readConfig({
+              ...qaEnv,
+              QA_MARKETPLACE_ENABLED: "true",
+              QA_RETAILER_HANDOFF_ENABLED: "true",
+              STAFF_OPERATOR_ORIGIN: operator,
+              TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
+              TRUSTED_ORIGINS: headers["expo-origin"] + "," + operator,
+            }),
+          }),
+        };
+        await request("/api/auth/staff/sign-in/email", {
+          ...shared,
+          method: "POST",
+          headers,
+          body: administrator,
+          status: 403,
+        });
+        fixturePeer++;
+        const staffLogin = await request("/api/auth/staff/sign-in/email", {
+          ...shared,
+          method: "POST",
+          headers: {
+            origin: operator,
+            "x-captcha-response": "samsung-qa-operations",
+          },
+          body: administrator,
+        });
+        const qaStaff = {
+          headers: { origin: operator },
+          cookie: staffLogin.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; "),
+        };
+        assert.equal(
+          (await json("/api/staff/account", { ...shared, session: qaStaff }))
+            .role,
+          "admin",
+        );
+        assert.equal(
+          (await json("/api/me", { ...shared, session: qaStaff }))
+            .pilot_fulfilment_search,
+          true,
+        );
+        await request("/api/pilot/fulfilment", { ...shared, session: qaStaff });
+        await request("/api/pilot/fulfilment", {
+          ...shared,
+          session: { ...qaStaff, headers },
+          status: 403,
+        });
+
+        const fromPhone = { ...shared, session: customer };
+        const application = await json(applicationPath, {
+          ...fromPhone,
+          method: "PUT",
+          body: {
+            shop_name: "QA shared handoff shop",
+            legal_name: "Synthetic retailer",
+            adult: true,
+            consent: true,
+          },
+        });
+        const attached = await json(
+          `${applicationPath}/document/${application.revision}`,
+          {
+            ...fromPhone,
+            method: "PUT",
+            image: await png("gray"),
+          },
+        );
+        const submitted = await json(`${applicationPath}/submit`, {
+          ...fromPhone,
+          method: "POST",
+          body: { revision: attached.revision },
+        });
+        const reviewPath = "/api/admin/retailer-applications/" + submitted.id;
+        await request(reviewPath + "/document", { ...fromPhone, status: 403 });
+        const fromOperations = { ...shared, session: qaStaff };
+        const document = await request(
+          reviewPath + "/document",
+          fromOperations,
+        );
+        assert.equal(document.headers.get("content-type"), "image/webp");
+        assert.match(document.headers.get("cache-control"), /no-store/);
+        const approved = await json(reviewPath + "/decision", {
+          ...fromOperations,
+          method: "POST",
+          body: {
+            status: "approved",
+            revision: submitted.revision,
+            pickup_site_id: centre.id,
+          },
+        });
+        assert.deepEqual(await json("/api/retailer/studio/access", fromPhone), {
+          retailer_id: approved.retailer_id,
+          catalogue: true,
+          orders: true,
+        });
+        await request("/api/auth/sign-out", {
+          ...fromOperations,
+          method: "POST",
+          body: {},
+        });
+        await request("/api/staff/account", { ...fromOperations, status: 401 });
+        await call("/api/orders/" + order.id + "/pilot-cancel", {
+          method: "POST",
+          session: customer,
+          body: {},
+        });
       },
     );
 
@@ -1945,6 +2212,61 @@ test(
           status: 401,
           targetApp: rollbackApp,
         });
+      },
+    );
+    await t.test(
+      "Samsung QA choices preserve edited stock on replay",
+      async () => {
+        const script = await readFile(
+          new URL("../tools/samsung-qa-choices.sql", import.meta.url),
+          "utf8",
+        );
+        const fixtures = [...script.matchAll(/'(d530[0-9a-f-]+)', '([^']+)'/g)];
+        assert.equal(fixtures.length, 14);
+        const db = await owner.connect();
+        try {
+          await assert.rejects(db.query(script), /Verify isolated Samsung QA/);
+          await db.query("rollback");
+          const shopId = randomUUID();
+          await db.query(
+            "insert into shopsure.retailers(id,display_name) values($1,'QA colours')",
+            [shopId],
+          );
+          for (const [, id, name] of fixtures) {
+            await db.query(
+              `insert into shopsure.products
+             (id,retailer_id,name,requires_size,active,base_minor,markup_minor)
+             values($1,$2,$3,true,true,100,20)`,
+              [id, shopId, name],
+            );
+            await db.query(
+              "insert into shopsure.variants(id,product_id,size,stock) values($1,$2,'M',2)",
+              [randomUUID(), id],
+            );
+          }
+          await db.query(
+            "set shopsure.fixture_target = 'shopsure-shopsure-qa-api.54llhf.easypanel.host'",
+          );
+          await db.query(script);
+          await db.query(
+            "update shopsure.variants set stock=1 where product_id=$1 and colour='Sage'",
+            [fixtures[0][1]],
+          );
+          await db.query(script);
+          const { rows } = await db.query(
+            `select count(distinct v.colour)::int as choices, min(v.stock) as stock
+           from shopsure.products p join shopsure.variants v on p.id=v.product_id
+           where p.retailer_id=$1 and p.pilot_description is not null
+           group by p.id order by p.id`,
+            [shopId],
+          );
+          assert.equal(rows.length, 14);
+          assert.deepEqual(rows[0], { choices: 8, stock: 1 });
+          for (const row of rows.slice(1))
+            assert.deepEqual(row, { choices: 3, stock: 2 });
+        } finally {
+          db.release(true);
+        }
       },
     );
   },

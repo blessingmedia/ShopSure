@@ -13,6 +13,35 @@ This project uses an existing design system: ReUI on shadcn/ui. Keep its look. G
 Managed by the ReUI installer. Edits between the markers are replaced on the next run.
 <!-- END:reui-agent-rules -->
 
+## Storefront and staff acceptance
+
+- Home Hot Deals rotates while Shop is active with reduced motion and screen-reader support. Keep its pause button and navigation controls out of the layout. Product colour choices are circular swatches from real variant records. Reveal names on selection or long press, support wrapping, and give every swatch an accessible name.
+- Use the latest `feat/mobile-ui-refinement` Expo Screen Lab and prototype as
+  the visual reference for connected mobile screens. Retain the approved
+  layout in shopping, Categories, Bag, Me, product detail and image search.
+  Carry presentation across selectively and keep the server authoritative.
+- Each published product needs at least three distinct, accurate photos.
+  Prefer front, back and side or on-mannequin views. In isolated QA, identify
+  synthetic mockups as such. Only offer colours and sizes with real variant
+  records. Exercise three-colour and overflow cases in acceptance.
+- Product detail keeps one sticky purchase button. A confirmed addition replaces
+  Add to bag with outlined View Bag. Use an underlined Size guide beside the
+  size heading, a bottom drawer with supplied measurements, and the product
+  description directly under sizes.
+- Show transient action confirmation in toasts. Keep recoverable failures
+  and their retry actions near the affected region. Keep rate freshness in
+  currency details. Skeletons mirror content. Load catalogue pages on scroll,
+  retain loaded items through failures and label the end of the list. Hot Deals
+  shows up to three ranked eligible products and respects reduced motion.
+- Me shows signed-in identity and the current retailer application state.
+  Apply, status and Studio entry follow the server lifecycle. Verify customer,
+  retailer and staff views together.
+- Staff dashboards start with operational KPIs and keep management tables in
+  their own workspace. Test-only records and controls belong in isolated
+  testing surfaces. Staff catalogue actions must reflect actual privileges.
+  Verify catalogue, checkout, notifications and role handoffs on the same
+  signed Samsung build and record evidence in Linear.
+
 ## ShopSure engineering contract
 
 ShopSure is one monorepo: React Native/Expo (Android and iOS), React/Vite
@@ -24,6 +53,7 @@ must be explicit; never invent signups, revenue, payments or successful writes.
 - Canonical candidate: `integration/pilot-recovery-20261214`. Do not advance
   `main` until candidate qualification, deployment/protection review and
   explicit owner authorization. No force-push or remote branch deletion.
+- Treat the owner demo installed on Samsung as the working demo baseline. Pin the APK, source, signer, API and evidence in the continuation. Develop from that exact checkpoint on a feature branch or separate worktree. Replace the baseline only after the signed in-place upgrade and connected checks.
 - Target permanent worktrees under the existing aiDo development parent:
   `ShopSure` (full engineering) and `ShopSure-ui` (linked worktree,
   `feat/mobile-ui-refinement`). Preserve unrelated changes and unique work;
@@ -45,6 +75,8 @@ must be explicit; never invent signups, revenue, payments or successful writes.
   coding task. Use focused tests, independent security review as required,
   exact PostgreSQL/device/deployment evidence, scoped commits/pushes and
   issue-specific Linear updates. Use existing code and skills first.
+- Access Linear only through its connector, using the linked Dr BennyT
+  workspace. Keep Linear work out of browser and computer automation.
 - No secrets, private identity records, signing keys, backups or runtime
   configuration in public Git. No destructive cleanup before preservation
   and consolidated approval; no broad recursive Git clean. No production DDL,

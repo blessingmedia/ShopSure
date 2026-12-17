@@ -219,10 +219,12 @@ async function photos(productId) {
     assert.equal(second.photo_keys.length, 2);
     assert.equal(second.photo_keys[0], first.photo_keys[0]);
     assert.notEqual(second.photo_keys[0], second.photo_keys[1]);
+    const third = await upload("teal");
+    assert.equal(new Set(third.photo_keys).size, 3);
   } finally {
     await signOut(customer);
   }
-  console.log("Attached two distinct synthetic photos to the Studio draft.");
+  console.log("Attached three distinct synthetic photos to the Studio draft.");
 }
 
 await (command === "approve" ? approve(id) : photos(id));

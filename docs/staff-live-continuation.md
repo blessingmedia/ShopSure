@@ -2,12 +2,74 @@
 
 **17 December 2026 (Africa/Harare) · NO-GO for production.**
 
-## Current checkpoint
+## 17 December · Shared retailer rehearsal candidate
+
+- Scoped owner approval covers the existing Samsung QA API/database and the dedicated Operations QA origin with synthetic accounts. Keep the current staff QA project until the shared rehearsal passes and every dependent client is moved.
+- The reviewed configuration must set `QA_RETAILER_HANDOFF_ENABLED=true`, `STAFF_OPERATOR_ORIGIN=https://shopsure-staff-qa-operations.pages.dev`, and exactly `shopsure-pilotci://,https://shopsure-staff-qa-operations.pages.dev` in `TRUSTED_ORIGINS`. It requires an approved managed Turnstile secret and the current no-money QA marketplace flags. Google remains native-only and public signup remains closed.
+- Build the existing Operations QA Pages target against `https://shopsure-shopsure-qa-api.54llhf.easypanel.host` and verify the target, staff cookie expiry, origin rejection, and upload/review permissions before moving it. Preserve the previous API image and Pages artifact for rollback. Retest ordinary shopping alongside the retailer application, private document review, Studio and collection against one QA DB.
+- The Samsung QA collection operator must be assigned to the active QA pickup site. This rehearsal enables the existing staff fulfilment endpoints only for the fixed QA profile. Control and courier rollout require their own acceptance.
+- QA 57's independently scoped swatch artifact is [run 50062904920](https://github.com/blessingmedia/ShopSure/actions/runs/50062904920), built from `f5bca60e3f9937ab53216daa13ea030ad72fead9`.
+
+## Samsung owner demo
+
+### Installed QA 56
+
+- Installed ARM64 `com.shopsure.pilotci` 56 in place from QA 55. Application source `79bf3cce5b04db239036931ece57e2d674f72061`, signed [workflow 50052086800](https://github.com/blessingmedia/ShopSure/actions/runs/50052086800), installed SHA-256 `feb3abee8c7335eee66ba7123478a4b044c5740e7ca37999fc214b640f493258`. Verified the QA signer, embedded HTTPS origin, callback handler and installed digest. Engineering candidate `3d66262f` is 14 commits behind this application source. Keep later test and documentation edits distinct from the APK source.
+- On Samsung, verified the automatic, control-free carousel, the shirt's eight circular swatches with overflow and long-press names, three distinct gallery views, selected colour name, underlined size-drawer link, description beneath sizes, Bag Updated toast and one outlined View Bag action. Garment measurements were not supplied for this QA listing.
+- Retested collection checkout on QA 56, ZiG 439.84 with zero shipping. The receipt showed no payment was taken. QA 55 separately confirmed ZiG 459.83 and previously passed both USD routes. Local checks passed typecheck, lint and 129 storefront tests. The focused eight-swatch regression passed. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/50051761392) and [PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50051761496) passed, including 27 commerce and 13 fresh marketplace assertions.
+- The hosted Operations bundle targets the dedicated staff QA API. The Samsung API is a distinct service whose no-payment checkout requires its single native trusted origin. A shared, reviewed QA target is needed for actual Android application → Operations approval → Studio → fulfilment on the same records. Staff catalogue CRUD is staged in DR-185 at `422cf890`; reconcile its migration 008 with the current contract and complete the DR-195 restore and approval gates.
+- Local recovery path is `build/owner-demo` with both APKs, signed metadata, checksums, `verify.ps1` and product acceptance screenshots. Install only increasing, verified version codes.
+
+### QA 55 baseline
+
+- Installed QA build 55: `com.shopsure.pilotci`, ARM64, source `c16db9daf40dcc6def71c374c1a169e7248ae6c0`, APK SHA-256 `ce39bb06d0deea3e470fb2519a30655f6529ad69ade62d7ac2f74f6297ba79d7`. The isolated QA API checkpoint is `b6cf424b9b9a7bc0928b331809351eb4da49fae9`. Keep both pinned until a replacement passes on the same phone. Work from the demo checkpoint in a feature branch and reconcile the engineering candidate by ancestry before promotion.
+- QA 55 evidence in DR-202 covers USD collection and Gweru delivery checkout, order history, notifications and the retailer application entry. DR-208 records 14 QA listings, 42 decoded photos and 117 variant records. The supplemental images include synthetic views for isolated QA. Use verified photographs and supplied measurements for real listings.
+- Next acceptance packet: run a synthetic customer application on Samsung, verify pending state, review and approve in Operations with authorized staff, verify live Studio entry on the same account, then exercise listing review, order handoff and fulfilment. Full staff catalogue CRUD and physical ZiG checkout require separate evidence.
+
+## Earlier checkpoints
 
 - [Samsung QA 52](https://github.com/blessingmedia/ShopSure/actions/runs/49889238176) uses application source `f5d221b28569de7102bb26e18af9052235f49264`. The signed in-place update from QA 51 matched the workflow metadata, ARM64, package, signer and isolated Google QA origin. Android resolved the QA callback to one package. [DR-202 device evidence](https://linear.app/docbennyt/issue/DR-202#comment-43a06357-7e11-4ca5-a5f6-9769700cadeb) includes the installed SHA-256 and the catalogue, Image Search, product and Bag checks.
 - Combined CI 49889166969, PG 18.7 rehearsal 49889166962, guest Image Search Chromium 49884901792, currency Chromium 49889648202 and iOS Expo export 49889682626 passed. iOS signing and device qualification remain open. Native QA served USD with ZiG unavailable. Connected official-rate acceptance requires the isolated FX runtime and Control checks in DR-213.
 - DR-194 staging infrastructure was approved and provisioned. Operations and Control Pages deployments cccf804d and ff9bb457 use staging build 49870558958 and the QA-only managed widget. Private staff PostgreSQL 18.7 has nine reviewed migrations and restricted role membership. The staging API routes to port 3000. Its restricted login is disabled pending secure setup of DATABASE_URL, BETTER_AUTH_SECRET and TURNSTILE_SECRET_KEY in the isolated service. Next verify readiness, provision synthetic staff, and complete authenticated bookmarks, expiry, role boundaries, logout and native handoff. Payments remain disabled. DR-204 requires verified merchant Test mode and isolated payment recovery.
 - The dated entries below preserve earlier checkpoints and their then-current blockers.
+
+## 17 December — Samsung storefront source pass and QA blockers
+
+- Installed Samsung QA is `com.shopsure.pilotci` v54. APK SHA-256
+  `2e03e75a517d98425bf711391246325f570bf5d6e8b68bfb7e5fc858b502f517`
+  and QA signer matched the release manifest. Its source
+  `d1adc52f2ba4dd8cb22fa74d42c298e7c4cd1d35` is 43 commits ahead of
+  the local engineering base `b21a382`. The storefront changes were ported
+  onto the exact build-54 source using 46 GitHub blobs verified against
+  their Git hashes. The newer image search, category discovery, gallery zoom
+  and auth source is retained.
+- On v54, a signed-in bag containing two items showed checkout unavailable.
+  The native action is gated by the server's `pilot_checkout` capability.
+  The existing pilot modes and the HTTPS Google QA configuration did not
+  overlap. `098b3a76d158a12a4bd0be6bb6ef8ff71ea72eae` adds a default-off
+  no-money customer checkout gate on the exact isolated HTTPS service.
+  Staff fulfilment retains its own gate. Paynow remains paused. Verify the
+  exact QA schema and runtime role before activating the flag, then
+  qualify quote, retry, order history and notifications. DR-209 records
+  the reproduction and candidate.
+- The installed APK's HTTPS catalogue returned 14 QA entries with cover
+  image keys and no colour data in their variants. The sampled product
+  detail also lacked extra image keys and measurements. The v54 source
+  already requires three photos for new Studio publication. Backfill existing
+  QA rows with reviewed front, back and side or mannequin media, validated
+  variants and supplied sizing before marking catalogue acceptance.
+- Local storefront edits cover the sticky bag action and transient feedback,
+  size drawer, scroll pagination, three in-stock price-ranked picks, Me
+  retailer state and the notification entry. Staff overview puts order
+  metrics first. Operations catalogue source has sample name/price edits
+  and separate listing review/moderation, with no verified full admin CRUD.
+- The scoped GitHub checkpoint is on `fix/samsung-storefront-v54-acceptance`.
+  Mobile live-shop Jest passed 51 tests, the API configuration, social
+  enrollment and search packet passed 14 tests, and mobile typecheck,
+  native lint and the staff web build passed. Local APK assembly reached
+  Gradle and stopped on an uncached Foojay toolchain plugin. Use the existing
+  HTTPS QA workflow with the reviewed feature branch. Verify APK version
+  above 54, backend, ARM64, callback and signer before in-place installation.
 
 ## 15 December 2026 history
 All pre-consolidation history (including exact evidence, issue history, images,

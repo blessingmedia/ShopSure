@@ -117,6 +117,8 @@ export function WorkspaceShell({
   title,
   role,
   pilotFulfilment,
+  catalogue,
+  isolatedFixtures,
   onRefresh,
   onSignOut,
   busy,
@@ -137,12 +139,23 @@ export function WorkspaceShell({
     control && pilotFulfilment
       ? [sections.control[0], controlOrders, ...sections.control.slice(1)]
       : sections[workspace]
-  ).filter(([path]) =>
-    path === "demo-orders"
-      ? role === "pickup_operator" || canReadPartnerDirectories(role)
-      : !["retailers", "centres", "catalogue"].includes(path) ||
-        canReadPartnerDirectories(role),
-  );
+  ).flatMap((entry) => {
+    const [path, , icon] = entry;
+    if (path === "demo-orders")
+      return isolatedFixtures &&
+        (role === "pickup_operator" || canReadPartnerDirectories(role))
+        ? [entry]
+        : [];
+    if (path === "catalogue") {
+      if (!canReadPartnerDirectories(role) || (!catalogue && !isolatedFixtures))
+        return [];
+      return catalogue ? [[path, "Catalogue", icon, "Catalogue"]] : [entry];
+    }
+    return ["retailers", "centres"].includes(path) &&
+      !canReadPartnerDirectories(role)
+      ? []
+      : [entry];
+  });
   const active = [...available, settings].find(([path]) => path === section);
   const [, , , heading, description] = active ?? [
     "",

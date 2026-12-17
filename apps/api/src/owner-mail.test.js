@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { issueChallenge, matchesChallenge, qaMailer } from "./owner-mail.js";
+const key = "x".repeat(32);
+const ctx = {
+  id: randomUUID(),
+  purpose: "signup",
+  email: "test@example.invalid",
+};
+const config = {
+  from: "qa@example.invalid",
+  apiKey: "fake",
+  recipients: [ctx.email],
+};
+test("OTP binding, format and expiry", () => {
+  const { record, code } = issueChallenge(key, ctx, 0);
+  assert.match(code, /^\d{6}$/);
+  assert.ok(matchesChallenge(key, record, ctx, code, 1));
+  assert.equal(record.code, undefined);
+  for (const change of [
+    { id: randomUUID() },
+    { purpose: "staff-reset" },
+    { email: config.from },
+  ])
+    assert.equal(
+      matchesChallenge(key, record, { ...ctx, ...change }, code, 1),
+      false,
+    );
+  assert.equal(matchesChallenge(key, record, ctx, code, 600000), false);
+  assert.equal(matchesChallenge(key, record, ctx, "123", 1), false);
+});
+test("allowlist, templates and stable retry keys", async () => {
+  const calls = [];
+  const send = qaMailer(config, async (_, options) => {
+    calls.push(options);
+    return Response.json({ id: "accepted" });
+  });
+  await assert.rejects(send({ ...ctx, email: config.from, code: "000123" }));
+  await assert.rejects(send(ctx));
+  assert.equal(calls.length, 0);
+  for (let i = 0; i < 2; i++) await send({ ...ctx, code: "000123" });
+  assert.equal(
+    calls[0].headers["Idempotency-Key"],
+    calls[1].headers["Idempotency-Key"],
+  );
+  assert.match(JSON.parse(calls[0].body).text, /000123/);
+  for (const purpose of [
+    "application",
+    "approved",
+    "correction",
+    "declined",
+    "product",
+    "deliverer",
+    "centre",
+  ])
+    await send({ ...ctx, id: randomUUID(), purpose });
+});
+test("redact failures", async () => {
+  for (const response of [
+    () => Response.json({}, { status: 429 }),
+    () => {
+      throw Error("private");
+    },
+  ])
+    await assert.rejects(
+      qaMailer(config, response)({ ...ctx, code: "123456" }),
+      /^Error: mail_unconfirmed$/,
+    );
+});

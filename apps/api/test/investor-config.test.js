@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pilotCheckoutEnabled, readConfig } from "../src/config.js";
+import {
+  pilotCheckoutEnabled,
+  pilotStaffInvitationsEnabled,
+  qaCheckoutEnabled,
+  qaMarketplaceEnabled,
+  qaRetailerHandoffEnabled,
+  readConfig,
+} from "../src/config.js";
 
 const base = {
   NODE_ENV: "production",
@@ -19,6 +26,46 @@ const investor = {
     "https://control.investor.example,https://operator.investor.example,shopsure://",
   TURNSTILE_SECRET_KEY: "synthetic-non-dummy-turnstile-key",
 };
+
+test("HTTPS QA checkout is opt-in and does not open the staff pilot", () => {
+  const qa = {
+    ...base,
+    BETTER_AUTH_URL: "https://shopsure-shopsure-qa-api.54llhf.easypanel.host",
+    TRUSTED_ORIGINS: "shopsure-pilotci://",
+    AUTH_GOOGLE_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "fixture",
+    GOOGLE_CLIENT_SECRET: "fixture",
+  };
+  assert.equal(qaCheckoutEnabled(readConfig(qa)), false);
+  const enabled = { ...qa, QA_CHECKOUT_ENABLED: "true" };
+  const config = readConfig(enabled);
+  assert.equal(qaCheckoutEnabled(config), true);
+  assert.equal(qaMarketplaceEnabled(config), false);
+  const marketplace = { ...enabled, QA_MARKETPLACE_ENABLED: "true" };
+  const studio = readConfig(marketplace);
+  assert.equal(qaMarketplaceEnabled(studio), true);
+  assert.equal(pilotCheckoutEnabled(studio), false);
+  assert.equal(pilotStaffInvitationsEnabled(studio), false);
+  assert.throws(() =>
+    readConfig({ ...marketplace, QA_CHECKOUT_ENABLED: "false" }),
+  );
+  assert.equal(pilotCheckoutEnabled(config), false);
+  assert.equal(pilotStaffInvitationsEnabled(config), false);
+  for (const override of [
+    { NODE_ENV: "test" },
+    { BETTER_AUTH_URL: "https://shopsure-qa-api.other.easypanel.host" },
+    { TRUSTED_ORIGINS: "shopsure-pilotci://,shopsure://" },
+    { AUTH_GOOGLE_ENABLED: "false" },
+    { AUTH_ALLOW_SIGNUP: "true" },
+    { PAYNOW_MODE: "sandbox" },
+    { INVESTOR_DEMO_ENABLED: "true" },
+    { INTERNAL_RELEASE_ENABLED: "true" },
+    { PILOT_STAFF_INVITATIONS_ENABLED: "true" },
+  ]) {
+    assert.throws(() => readConfig({ ...enabled, ...override }), Error);
+    assert.throws(() => readConfig({ ...marketplace, ...override }), Error);
+  }
+});
 
 test("pilot checkout stays off by default in production and on in test", () => {
   const production = readConfig(base);
@@ -118,4 +165,40 @@ test("QA native origin requires explicit opt-in outside protected releases", () 
       TRUSTED_ORIGINS: protectedOrigins,
     }),
   );
+});
+
+test("the Samsung handoff requires its exact Operations origin and managed staff verification", () => {
+  const operator = "https://shopsure-staff-qa-operations.pages.dev";
+  const rehearsal = {
+    ...base,
+    BETTER_AUTH_URL: "https://shopsure-shopsure-qa-api.54llhf.easypanel.host",
+    TRUSTED_ORIGINS: "shopsure-pilotci://," + operator,
+    STAFF_OPERATOR_ORIGIN: operator,
+    TURNSTILE_SECRET_KEY: "synthetic-managed-captcha-fixture",
+    AUTH_GOOGLE_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "fixture",
+    GOOGLE_CLIENT_SECRET: "fixture",
+    QA_CHECKOUT_ENABLED: "true",
+    QA_MARKETPLACE_ENABLED: "true",
+    QA_RETAILER_HANDOFF_ENABLED: "true",
+  };
+  const config = readConfig(rehearsal);
+  assert.equal(qaRetailerHandoffEnabled(config), true);
+  assert.equal(qaMarketplaceEnabled(config), true);
+  assert.equal(pilotCheckoutEnabled(config), false);
+  assert.equal(pilotStaffInvitationsEnabled(config), false);
+  for (const override of [
+    { QA_RETAILER_HANDOFF_ENABLED: "false" },
+    { STAFF_OPERATOR_ORIGIN: "https://other.pages.dev" },
+    { TRUSTED_ORIGINS: operator },
+    { TRUSTED_ORIGINS: rehearsal.TRUSTED_ORIGINS + ",https://other.pages.dev" },
+    { TURNSTILE_SECRET_KEY: undefined },
+    { TURNSTILE_SECRET_KEY: "1x" + "0".repeat(31) + "AA" },
+    { AUTH_ALLOW_SIGNUP: "true" },
+    { PAYNOW_MODE: "sandbox" },
+    { QA_MARKETPLACE_ENABLED: "false" },
+    { BETTER_AUTH_URL: "https://shopsure-staff-qa-api.54llhf.easypanel.host" },
+  ]) {
+    assert.throws(() => readConfig({ ...rehearsal, ...override }), Error);
+  }
 });

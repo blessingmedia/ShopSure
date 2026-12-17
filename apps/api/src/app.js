@@ -51,6 +51,9 @@ import {
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
+  qaCheckoutEnabled,
+  qaMarketplaceEnabled,
+  qaRetailerHandoffEnabled,
   qaNativeOrigin,
 } from "./config.js";
 import {
@@ -260,22 +263,35 @@ export function createApp({
     headers.set("x-shopsure-peer-ip", peerIp(c) || "127.0.0.1");
     return headers;
   }
-  const identity = (c, allowed) =>
-    requireIdentity(
+  const identity = async (c, allowed) => {
+    const actor = await requireIdentity(
       auth,
       pool,
       authHeaders(c),
       allowed,
       explicitMembership,
-      internal,
+      protectedStaff,
     );
+    if (
+      qaHandoff &&
+      isStaffRole(actor.role) &&
+      staffWorkspace[actor.role] !== staffOrigin(c)
+    )
+      throw new HttpError(403, "access_denied");
+    return actor;
+  };
   const paymentSandbox =
     config.NODE_ENV === "test" &&
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
   const pilotCheckout = pilotCheckoutEnabled(config);
+  const qaCheckout = qaCheckoutEnabled(config);
+  const customerCheckout = pilotCheckout || qaCheckout;
   const staffInvitations = pilotStaffInvitationsEnabled(config);
   const internal = internalRelease(config);
+  const qaHandoff = qaRetailerHandoffEnabled(config);
+  const protectedStaff = internal || qaHandoff;
+  const staffFulfilment = pilotCheckout || qaHandoff;
   // A restored Google session must not regain customer access by default
   // after its explicit membership is removed.
   const explicitMembership =
@@ -284,26 +300,35 @@ export function createApp({
   const holidays = config.RBZ_PUBLIC_HOLIDAYS;
   const exchangeRate = (db = pool, lock) =>
     getExchangeRate(db, exchangeEnabled, exchangeNow, holidays, lock);
+  const qaMarketplace = qaMarketplaceEnabled(config);
   const pilotRetailer =
-    pilotEnvironmentEnabled(config) && config.PILOT_RETAILER_ENABLED === "true";
+    qaMarketplace ||
+    (pilotEnvironmentEnabled(config) &&
+      config.PILOT_RETAILER_ENABLED === "true");
   const pilotCatalogue =
-    pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
+    qaMarketplace ||
+    (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
   const studioDetails =
     pilotCatalogue &&
-    (internal || config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
+    (qaMarketplace ||
+      internal ||
+      config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
   const publicCatalogueCategories =
     studioDetails || config.QA_CATALOGUE_CATEGORIES_ENABLED === "true";
   const catalogueReview =
     pilotCatalogue &&
-    (internal ||
+    (qaMarketplace ||
+      internal ||
       (config.NODE_ENV === "test" &&
         config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
-  const customerNotifications = customerState && pilotCheckout && pilotRetailer;
+  const customerNotifications =
+    qaCheckout || (customerState && pilotCheckout && pilotRetailer);
   const studioFulfilment =
-    pilotCheckout &&
-    pilotCatalogue &&
-    config.PILOT_STUDIO_FULFILMENT_ENABLED === "true";
+    qaMarketplace ||
+    (pilotCheckout &&
+      pilotCatalogue &&
+      config.PILOT_STUDIO_FULFILMENT_ENABLED === "true");
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -403,10 +428,25 @@ export function createApp({
         await pool.query(
           "select delivery_town from shopsure.customer_preferences limit 0",
         );
-        if (customerNotifications)
-          await pool.query(
-            "select audit_id from shopsure.customer_notification_reads limit 0",
-          );
+      }
+      if (customerNotifications)
+        await pool.query(
+          "select audit_id from shopsure.customer_notification_reads limit 0",
+        );
+      if (qaCheckout) {
+        await pool.query(
+          "select customer_id from shopsure.pilot_orders limit 0",
+        );
+        await pool.query("select status from shopsure.pilot_pickups limit 0");
+        await pool.query(
+          "select shipping_minor from shopsure.pilot_delivery_rates limit 0",
+        );
+        await pool.query(
+          "select pilot_open from shopsure.pickup_sites limit 0",
+        );
+        await pool.query(
+          "select user_id from shopsure.retailer_applications limit 0",
+        );
       }
       if (studioDetails) {
         await pool.query(
@@ -427,9 +467,12 @@ export function createApp({
     c.text("Return to ShopSure and refresh your orders to check your payment."),
   );
 
-  app.post(`${staffAuthBasePath}/sign-in/email`, (c) =>
-    staffAuth.handler(new Request(c.req.raw, { headers: authHeaders(c) })),
-  );
+  app.post(`${staffAuthBasePath}/sign-in/email`, (c) => {
+    if (qaHandoff) staffOrigin(c);
+    return staffAuth.handler(
+      new Request(c.req.raw, { headers: authHeaders(c) }),
+    );
+  });
 
   function staffOrigin(c) {
     const origin = c.req.header("origin");
@@ -499,7 +542,8 @@ export function createApp({
     const { role } = await membership(pool, user.id, explicitMembership);
     if (staffWorkspace[role] !== destination)
       throw new HttpError(403, "handoff_denied");
-    if (internal) await checkStaffSession(pool, { session, user }, role, false);
+    if (protectedStaff)
+      await checkStaffSession(pool, { session, user }, role, false);
     for (const cookie of result.headers.getSetCookie())
       c.header("Set-Cookie", cookie, { append: true });
     return c.json({ ok: true });
@@ -664,7 +708,7 @@ export function createApp({
         .catch(() => null);
       validated(googleSignInInput, body);
     }
-    if (internal && endpoint === "get-session") {
+    if (protectedStaff && endpoint === "get-session") {
       const headers = authHeaders(c);
       const current = await auth.api.getSession({
         headers,
@@ -674,6 +718,8 @@ export function createApp({
         const { role } = await membership(pool, current.user.id, true);
         if (isStaffRole(role)) {
           try {
+            if (qaHandoff && staffWorkspace[role] !== staffOrigin(c))
+              return c.json(null);
             await checkStaffSession(pool, current, role, false);
           } catch (error) {
             if (error instanceof HttpError && error.status === 401)
@@ -688,7 +734,7 @@ export function createApp({
         }
       }
     }
-    if (internal && endpoint === "sign-in/email") {
+    if (protectedStaff && endpoint === "sign-in/email") {
       const body = await c.req.raw
         .clone()
         .json()
@@ -701,6 +747,21 @@ export function createApp({
           new Request(c.req.raw, { headers: authHeaders(c) }),
         );
       });
+    }
+    // Staff cookies use the staff instance's exact browser-origin policy.
+    if (
+      qaHandoff &&
+      endpoint === "sign-out" &&
+      c.req.header("origin") === config.staffOrigins.operator
+    ) {
+      const url = new URL(c.req.url);
+      url.pathname = `${staffAuthBasePath}/sign-out`;
+      return staffAuth.handler(
+        new Request(url, {
+          method: c.req.method,
+          headers: authHeaders(c),
+        }),
+      );
     }
     // Forward the existing body without attempting to consume it.
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
@@ -746,6 +807,20 @@ export function createApp({
       if (rows.length)
         return c.json({ ...product, photo_keys: rows.map(({ key }) => key) });
     }
+    if (qaMarketplace && product.image_key) {
+      const { rows } = await pool.query(
+        `select v.key from shopsure.qa_catalogue_views v
+         join shopsure.products p on p.id=v.product_id
+         where p.id=$1 and p.active and not p.pilot_catalogue
+           and v.cover=p.image_key and v.cover=$2 order by v.position`,
+        [id, product.image_key],
+      );
+      if (rows.length === 2)
+        return c.json({
+          ...product,
+          photo_keys: [product.image_key, ...rows.map(({ key }) => key)],
+        });
+    }
     return c.json(product);
   });
   app.get("/api/me", async (c) => {
@@ -756,14 +831,17 @@ export function createApp({
     c.header("Cache-Control", "private, no-store");
     return c.json({
       role: actor.role,
+      ...(config.INVESTOR_DEMO_ENABLED === "true" &&
+        (admins.includes(actor.role) || actor.role === "pickup_operator") && {
+          isolated_staff_fixtures: true,
+        }),
       ...(exchangeEnabled &&
         actor.role === "superadmin" && { exchange_rates: true }),
-      ...(pilotCheckout &&
-        (actor.role === "customer" ||
-          pilotFulfilmentRoles.includes(actor.role)) && {
-          pilot_fulfilment: true,
-        }),
-      ...(pilotCheckout &&
+      ...(((customerCheckout && actor.role === "customer") ||
+        (staffFulfilment && pilotFulfilmentRoles.includes(actor.role))) && {
+        pilot_fulfilment: true,
+      }),
+      ...(staffFulfilment &&
         admins.includes(actor.role) && {
           pilot_fulfilment_search: true,
         }),
@@ -777,7 +855,7 @@ export function createApp({
         }),
       ...(customerNotifications &&
         actor.role === "customer" && { notifications: true }),
-      ...(pilotCheckout &&
+      ...(customerCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
       ...(pilotRetailer &&
         (actor.role === "customer" || admins.includes(actor.role)) && {
@@ -862,7 +940,7 @@ export function createApp({
     const headers = authHeaders(c);
     const current = await auth.api.getSession({
       headers,
-      ...(internal && { query: { disableRefresh: true } }),
+      ...(protectedStaff && { query: { disableRefresh: true } }),
     });
     if (!current) throw new HttpError(401, "authentication_required");
     const { role } = await membership(
@@ -872,7 +950,7 @@ export function createApp({
     );
     if (staffWorkspace[role] !== workspace)
       throw new HttpError(403, "access_denied");
-    if (internal) await checkStaffSession(pool, current, role);
+    if (protectedStaff) await checkStaffSession(pool, current, role);
     return { current, role, headers };
   }
 
@@ -891,14 +969,14 @@ export function createApp({
   app.post("/api/staff/account", async (c) => {
     const { headers } = await staffAccount(c);
     const { name } = await json(c, displayNameInput);
-    const workspaceAuth = internal ? staffAuth : auth;
+    const workspaceAuth = protectedStaff ? staffAuth : auth;
     await workspaceAuth.api.updateUser({ headers, body: { name } });
     return c.json({ name });
   });
   app.post("/api/staff/account/sign-out-others", async (c) => {
     const { headers } = await staffAccount(c);
     await json(c, emptyObject);
-    const workspaceAuth = internal ? staffAuth : auth;
+    const workspaceAuth = protectedStaff ? staffAuth : auth;
     await workspaceAuth.api.revokeOtherSessions({ headers });
     return c.json({ ok: true });
   });
@@ -923,7 +1001,7 @@ export function createApp({
     validated(emptyObject, c.req.query());
     return c.json(await checkoutPreview(pool, actor.userId));
   });
-  if (pilotCheckout) {
+  if (staffFulfilment) {
     const centreState = displayNameInput.extend({ active: z.boolean() });
     app.get("/api/pilot/centres", async (c) => {
       await identity(c, admins);
@@ -977,6 +1055,8 @@ export function createApp({
         ),
       );
     });
+  }
+  if (customerCheckout) {
     app.get("/api/pilot/fulfilment/:id/code", async (c) => {
       const actor = await identity(c, ["customer"]);
       const id = validated(z.uuid(), c.req.param("id"));
@@ -1014,13 +1094,16 @@ export function createApp({
         exchangeEnabled,
         studioFulfilment,
       );
+      if (created) search.invalidate();
       return c.json(order, created ? 201 : 200);
     });
     app.post("/api/orders/:id/pilot-cancel", async (c) => {
       const actor = await identity(c, ["customer"]);
       const id = validated(z.uuid(), c.req.param("id"));
       await json(c, emptyObject);
-      return c.json(await cancelPilotOrder(pool, actor.userId, id));
+      const order = await cancelPilotOrder(pool, actor.userId, id);
+      search.invalidate();
+      return c.json(order);
     });
   }
   app.post("/api/checkout", async (c) => {
@@ -1056,7 +1139,7 @@ export function createApp({
       ...admins,
     ]);
     c.header("Cache-Control", "private, no-store");
-    if (pilotCheckout && actor.role === "customer") {
+    if (customerCheckout && actor.role === "customer") {
       const [regular, pilot] = await Promise.all([
         listOrders(pool, actor, paymentSandbox),
         pilotOrders(pool, actor.userId),
@@ -1075,7 +1158,7 @@ export function createApp({
     const actor = await identity(c, ["customer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     c.header("Cache-Control", "private, no-store");
-    if (pilotCheckout) {
+    if (customerCheckout) {
       const [order] = await pilotOrders(pool, actor.userId, id);
       if (order) return c.json(order);
     }
@@ -1543,6 +1626,21 @@ export function createApp({
     let image = pilotCatalogue
       ? await pilotPublicPhoto(pool, key, variant)
       : undefined;
+    if (!image && qaMarketplace) {
+      const { rows } = await pool.query(
+        `select v.photo,v.mime from shopsure.qa_catalogue_views v
+         join shopsure.products p on p.id=v.product_id
+         where v.key=$1 and p.active and not p.pilot_catalogue
+           and v.cover=p.image_key`,
+        [key],
+      );
+      if (rows.length) {
+        c.header("Content-Type", rows[0].mime);
+        c.header("Cache-Control", "private, no-store");
+        c.header("Cross-Origin-Resource-Policy", "cross-origin");
+        return c.body(rows[0].photo);
+      }
+    }
     const pilotImage = Boolean(image);
     if (!image) {
       const product = await pool.query(

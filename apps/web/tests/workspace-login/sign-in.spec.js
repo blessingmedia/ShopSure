@@ -96,6 +96,9 @@ async function mockApi(page, state) {
         return account
           ? reply(200, {
               role: account,
+              ...(state.isolatedFixtures !== false && {
+                isolated_staff_fixtures: true,
+              }),
               ...(state.exchange && { exchange_rates: true }),
               ...(state.pilotRetailer && { pilot_retailer: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
@@ -2223,6 +2226,36 @@ test("product rename keeps the draft through validation, conflicts and an ambigu
     page.getByText("Sample product name saved.", { exact: true }),
   ).toBeVisible();
   expect(state.nameRequests).toBe(5);
+});
+
+test("staff catalogue keeps fixture actions out of the regular workspace", async ({
+  page,
+}, info) => {
+  await mockApi(page, {
+    account: info.project.name === "control" ? "superadmin" : "admin",
+    isolatedFixtures: false,
+    pilotListings: [],
+  });
+  await page.goto("/");
+  const navigation = page.getByRole("navigation", {
+    name: "Workspace navigation",
+  });
+  await navigation
+    .getByRole("link", { name: "Catalogue", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Product listings", exact: true }),
+  ).toBeVisible();
+  await expect(
+    navigation.getByRole("link", { name: "Demo orders" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Sample catalogue" }),
+  ).toHaveCount(0);
+  await page.goto("/demo-orders");
+  await expect(
+    page.getByRole("heading", { name: "Page not found", level: 1 }),
+  ).toBeVisible();
 });
 
 test("base price preserves a draft and checks persisted state before another write", async ({

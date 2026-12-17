@@ -42,7 +42,7 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
       const { rows } = await client.query(
         `select distinct p.pilot_category from shopsure.products p
          where p.active and p.pilot_category is not null and exists (
-           select 1 from shopsure.variants v where v.product_id = p.id
+           select 1 from shopsure.variants v where v.product_id = p.id and v.stock > 0
              and (not p.requires_size or nullif(trim(v.size),'') is not null)
          )`,
         [],
