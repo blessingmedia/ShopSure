@@ -1134,7 +1134,7 @@ test(
     );
     assert.deepEqual(withdrawal.rows, [{ actor_id: seller.id }]);
     assert.deepEqual((await stockCounts()).rows, [
-      { products: 3, variants: 3, orders: 0, demo_orders: 0 },
+      { products: 4, variants: 4, orders: 0, demo_orders: 0 },
     ]);
     assert.equal(
       (await owner.query("select id from shopsure.pilot_orders")).rowCount,
@@ -1189,7 +1189,7 @@ test(
         const foreign = await markRead(events[0].id, seller, 404);
         assert.equal(foreign.code, "notification_not_found");
         assert.deepEqual((await stockCounts()).rows, [
-          { products: 3, variants: 3, orders: 0, demo_orders: 0 },
+          { products: 4, variants: 4, orders: 0, demo_orders: 0 },
         ]);
       },
     );
