@@ -52,6 +52,7 @@ import {
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
   qaCheckoutEnabled,
+  qaMarketplaceEnabled,
   qaNativeOrigin,
 } from "./config.js";
 import {
@@ -287,27 +288,35 @@ export function createApp({
   const holidays = config.RBZ_PUBLIC_HOLIDAYS;
   const exchangeRate = (db = pool, lock) =>
     getExchangeRate(db, exchangeEnabled, exchangeNow, holidays, lock);
+  const qaMarketplace = qaMarketplaceEnabled(config);
   const pilotRetailer =
-    pilotEnvironmentEnabled(config) && config.PILOT_RETAILER_ENABLED === "true";
+    qaMarketplace ||
+    (pilotEnvironmentEnabled(config) &&
+      config.PILOT_RETAILER_ENABLED === "true");
   const pilotCatalogue =
-    pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true";
+    qaMarketplace ||
+    (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
   const studioDetails =
     pilotCatalogue &&
-    (internal || config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
+    (qaMarketplace ||
+      internal ||
+      config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
   const publicCatalogueCategories =
     studioDetails || config.QA_CATALOGUE_CATEGORIES_ENABLED === "true";
   const catalogueReview =
     pilotCatalogue &&
-    (internal ||
+    (qaMarketplace ||
+      internal ||
       (config.NODE_ENV === "test" &&
         config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
   const customerNotifications =
     qaCheckout || (customerState && pilotCheckout && pilotRetailer);
   const studioFulfilment =
-    pilotCheckout &&
-    pilotCatalogue &&
-    config.PILOT_STUDIO_FULFILMENT_ENABLED === "true";
+    qaMarketplace ||
+    (pilotCheckout &&
+      pilotCatalogue &&
+      config.PILOT_STUDIO_FULFILMENT_ENABLED === "true");
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");

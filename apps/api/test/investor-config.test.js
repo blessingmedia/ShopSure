@@ -4,6 +4,7 @@ import {
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
   qaCheckoutEnabled,
+  qaMarketplaceEnabled,
   readConfig,
 } from "../src/config.js";
 
@@ -38,6 +39,15 @@ test("HTTPS QA checkout is opt-in and does not open the staff pilot", () => {
   const enabled = { ...qa, QA_CHECKOUT_ENABLED: "true" };
   const config = readConfig(enabled);
   assert.equal(qaCheckoutEnabled(config), true);
+  assert.equal(qaMarketplaceEnabled(config), false);
+  const marketplace = { ...enabled, QA_MARKETPLACE_ENABLED: "true" };
+  const studio = readConfig(marketplace);
+  assert.equal(qaMarketplaceEnabled(studio), true);
+  assert.equal(pilotCheckoutEnabled(studio), false);
+  assert.equal(pilotStaffInvitationsEnabled(studio), false);
+  assert.throws(() =>
+    readConfig({ ...marketplace, QA_CHECKOUT_ENABLED: "false" }),
+  );
   assert.equal(pilotCheckoutEnabled(config), false);
   assert.equal(pilotStaffInvitationsEnabled(config), false);
   for (const override of [

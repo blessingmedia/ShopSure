@@ -1128,21 +1128,19 @@ test(
       async () => {
         const base = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
         const headers = { "expo-origin": "shopsure-pilotci://" };
-        const qa = createApp({
-          ...appOptions,
-          config: readConfig({
-            NODE_ENV: "production",
-            DATABASE_URL: databaseUrl,
-            BETTER_AUTH_URL: base,
-            BETTER_AUTH_SECRET: secureFixtureValue(),
-            TRUSTED_ORIGINS: headers["expo-origin"],
-            AUTH_GOOGLE_ENABLED: "true",
-            GOOGLE_CLIENT_ID: "fixture-client",
-            GOOGLE_CLIENT_SECRET: "fixture-secret",
-            QA_CHECKOUT_ENABLED: "true",
-            UPLOAD_ROOT: uploadRoot,
-          }),
-        });
+        const qaEnv = {
+          NODE_ENV: "production",
+          DATABASE_URL: databaseUrl,
+          BETTER_AUTH_URL: base,
+          BETTER_AUTH_SECRET: secureFixtureValue(),
+          TRUSTED_ORIGINS: headers["expo-origin"],
+          AUTH_GOOGLE_ENABLED: "true",
+          GOOGLE_CLIENT_ID: "fixture-client",
+          GOOGLE_CLIENT_SECRET: "fixture-secret",
+          QA_CHECKOUT_ENABLED: "true",
+          UPLOAD_ROOT: uploadRoot,
+        };
+        const qa = createApp({ ...appOptions, config: readConfig(qaEnv) });
         const options = { base, targetApp: qa };
         const call = (path, extra) => request(path, { ...options, ...extra });
         const body = (path, extra) => json(path, { ...options, ...extra });
@@ -1167,6 +1165,27 @@ test(
         assert.equal(me.pilot_checkout, true);
         assert.equal(me.notifications, true);
         assert.equal(me.pilot_retailer, undefined);
+        const marketplace = {
+          base,
+          session: customer,
+          targetApp: createApp({
+            ...appOptions,
+            config: readConfig({ ...qaEnv, QA_MARKETPLACE_ENABLED: "true" }),
+          }),
+        };
+        const buyer = await json("/api/me", marketplace);
+        assert.equal(buyer.pilot_checkout, true);
+        assert.equal(buyer.notifications, true);
+        assert.equal(buyer.pilot_retailer, true);
+        assert.equal(buyer.pilot_catalogue_details, true);
+        assert.equal(buyer.pilot_studio_fulfilment, true);
+        assert.equal(buyer.pilot_catalogue, undefined);
+        assert.equal(await json(applicationPath, marketplace), null);
+        await request("/api/retailer/studio/access", {
+          ...marketplace,
+          status: 403,
+        });
+        await request("/api/pilot/fulfilment", { ...marketplace, status: 404 });
         await call("/api/pilot/centres", { session: customer, status: 404 });
         await call("/api/pilot/fulfilment", { session: customer, status: 404 });
         await call("/api/checkout", {

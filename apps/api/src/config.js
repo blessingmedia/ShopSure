@@ -55,6 +55,7 @@ const schema = z.object({
   INVESTOR_DEMO_ENABLED: z.enum(["true", "false"]).default("false"),
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STUDIO_FULFILMENT_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -111,6 +112,10 @@ export function qaCheckoutEnabled(config) {
     config.AUTH_ALLOW_SIGNUP === "false" &&
     config.AUTH_APPLE_ENABLED === "false"
   );
+}
+
+export function qaMarketplaceEnabled(config) {
+  return config.QA_MARKETPLACE_ENABLED === "true" && qaCheckoutEnabled(config);
 }
 
 export function pilotStaffInvitationsEnabled(config) {
@@ -310,6 +315,8 @@ export function readConfig(env = process.env) {
     throw new Error(
       "QA catalogue categories require the isolated HTTPS QA service",
     );
+  if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
+    throw new Error("QA marketplace requires isolated QA checkout");
   if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))
     throw new Error(
       "QA checkout requires the isolated no-money HTTPS QA service",
