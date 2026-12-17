@@ -51,6 +51,7 @@ import {
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
+  qaCheckoutEnabled,
   qaNativeOrigin,
 } from "./config.js";
 import {
@@ -274,6 +275,8 @@ export function createApp({
     config.PAYNOW_MODE === "sandbox" &&
     Boolean(fetcher);
   const pilotCheckout = pilotCheckoutEnabled(config);
+  const qaCheckout = qaCheckoutEnabled(config);
+  const customerCheckout = pilotCheckout || qaCheckout;
   const staffInvitations = pilotStaffInvitationsEnabled(config);
   const internal = internalRelease(config);
   // A restored Google session must not regain customer access by default
@@ -299,7 +302,8 @@ export function createApp({
       (config.NODE_ENV === "test" &&
         config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
-  const customerNotifications = customerState && pilotCheckout && pilotRetailer;
+  const customerNotifications =
+    qaCheckout || (customerState && pilotCheckout && pilotRetailer);
   const studioFulfilment =
     pilotCheckout &&
     pilotCatalogue &&
@@ -403,11 +407,15 @@ export function createApp({
         await pool.query(
           "select delivery_town from shopsure.customer_preferences limit 0",
         );
-        if (customerNotifications)
-          await pool.query(
-            "select audit_id from shopsure.customer_notification_reads limit 0",
-          );
       }
+      if (customerNotifications)
+        await pool.query(
+          "select audit_id from shopsure.customer_notification_reads limit 0",
+        );
+      if (qaCheckout)
+        await pool.query(
+          "select customer_id from shopsure.pilot_orders limit 0",
+        );
       if (studioDetails) {
         await pool.query(
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
@@ -758,11 +766,10 @@ export function createApp({
       role: actor.role,
       ...(exchangeEnabled &&
         actor.role === "superadmin" && { exchange_rates: true }),
-      ...(pilotCheckout &&
-        (actor.role === "customer" ||
-          pilotFulfilmentRoles.includes(actor.role)) && {
-          pilot_fulfilment: true,
-        }),
+      ...(((customerCheckout && actor.role === "customer") ||
+        (pilotCheckout && pilotFulfilmentRoles.includes(actor.role))) && {
+        pilot_fulfilment: true,
+      }),
       ...(pilotCheckout &&
         admins.includes(actor.role) && {
           pilot_fulfilment_search: true,
@@ -777,7 +784,7 @@ export function createApp({
         }),
       ...(customerNotifications &&
         actor.role === "customer" && { notifications: true }),
-      ...(pilotCheckout &&
+      ...(customerCheckout &&
         actor.role === "customer" && { pilot_checkout: true }),
       ...(pilotRetailer &&
         (actor.role === "customer" || admins.includes(actor.role)) && {
@@ -977,6 +984,8 @@ export function createApp({
         ),
       );
     });
+  }
+  if (customerCheckout) {
     app.get("/api/pilot/fulfilment/:id/code", async (c) => {
       const actor = await identity(c, ["customer"]);
       const id = validated(z.uuid(), c.req.param("id"));
@@ -1056,7 +1065,7 @@ export function createApp({
       ...admins,
     ]);
     c.header("Cache-Control", "private, no-store");
-    if (pilotCheckout && actor.role === "customer") {
+    if (customerCheckout && actor.role === "customer") {
       const [regular, pilot] = await Promise.all([
         listOrders(pool, actor, paymentSandbox),
         pilotOrders(pool, actor.userId),
@@ -1075,7 +1084,7 @@ export function createApp({
     const actor = await identity(c, ["customer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     c.header("Cache-Control", "private, no-store");
-    if (pilotCheckout) {
+    if (customerCheckout) {
       const [order] = await pilotOrders(pool, actor.userId, id);
       if (order) return c.json(order);
     }

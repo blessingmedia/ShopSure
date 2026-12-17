@@ -55,6 +55,7 @@ const schema = z.object({
   INVESTOR_DEMO_ENABLED: z.enum(["true", "false"]).default("false"),
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STUDIO_FULFILMENT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -95,6 +96,20 @@ export function pilotCheckoutEnabled(config) {
     pilotEnvironmentEnabled(config) &&
     config.PAYNOW_MODE === "disabled" &&
     config.PILOT_CHECKOUT_ENABLED === "true"
+  );
+}
+
+export function qaCheckoutEnabled(config) {
+  return (
+    config.QA_CHECKOUT_ENABLED === "true" &&
+    config.NODE_ENV === "production" &&
+    googleLinkEnabled(config) &&
+    config.BETTER_AUTH_URL ===
+      "https://shopsure-shopsure-qa-api.54llhf.easypanel.host" &&
+    config.origins.length === 1 &&
+    config.origins[0] === qaNativeOrigin &&
+    config.AUTH_ALLOW_SIGNUP === "false" &&
+    config.AUTH_APPLE_ENABLED === "false"
   );
 }
 
@@ -294,6 +309,10 @@ export function readConfig(env = process.env) {
   )
     throw new Error(
       "QA catalogue categories require the isolated HTTPS QA service",
+    );
+  if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))
+    throw new Error(
+      "QA checkout requires the isolated no-money HTTPS QA service",
     );
   if (
     config.PAYNOW_MODE === "sandbox" &&

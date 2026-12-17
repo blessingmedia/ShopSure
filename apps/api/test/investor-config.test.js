@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pilotCheckoutEnabled, readConfig } from "../src/config.js";
+import {
+  pilotCheckoutEnabled,
+  pilotStaffInvitationsEnabled,
+  qaCheckoutEnabled,
+  readConfig,
+} from "../src/config.js";
 
 const base = {
   NODE_ENV: "production",
@@ -19,6 +24,36 @@ const investor = {
     "https://control.investor.example,https://operator.investor.example,shopsure://",
   TURNSTILE_SECRET_KEY: "synthetic-non-dummy-turnstile-key",
 };
+
+test("HTTPS QA checkout is opt-in and does not open the staff pilot", () => {
+  const qa = {
+    ...base,
+    BETTER_AUTH_URL: "https://shopsure-shopsure-qa-api.54llhf.easypanel.host",
+    TRUSTED_ORIGINS: "shopsure-pilotci://",
+    AUTH_GOOGLE_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "fixture",
+    GOOGLE_CLIENT_SECRET: "fixture",
+  };
+  assert.equal(qaCheckoutEnabled(readConfig(qa)), false);
+  const enabled = { ...qa, QA_CHECKOUT_ENABLED: "true" };
+  const config = readConfig(enabled);
+  assert.equal(qaCheckoutEnabled(config), true);
+  assert.equal(pilotCheckoutEnabled(config), false);
+  assert.equal(pilotStaffInvitationsEnabled(config), false);
+  for (const override of [
+    { NODE_ENV: "test" },
+    { BETTER_AUTH_URL: "https://shopsure-qa-api.other.easypanel.host" },
+    { TRUSTED_ORIGINS: "shopsure-pilotci://,shopsure://" },
+    { AUTH_GOOGLE_ENABLED: "false" },
+    { AUTH_ALLOW_SIGNUP: "true" },
+    { PAYNOW_MODE: "sandbox" },
+    { INVESTOR_DEMO_ENABLED: "true" },
+    { INTERNAL_RELEASE_ENABLED: "true" },
+    { PILOT_STAFF_INVITATIONS_ENABLED: "true" },
+  ]) {
+    assert.throws(() => readConfig({ ...enabled, ...override }), Error);
+  }
+});
 
 test("pilot checkout stays off by default in production and on in test", () => {
   const production = readConfig(base);
