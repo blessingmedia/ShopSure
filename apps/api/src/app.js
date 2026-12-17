@@ -774,6 +774,20 @@ export function createApp({
       if (rows.length)
         return c.json({ ...product, photo_keys: rows.map(({ key }) => key) });
     }
+    if (qaMarketplace && product.image_key) {
+      const { rows } = await pool.query(
+        `select v.key from shopsure.qa_catalogue_views v
+         join shopsure.products p on p.id=v.product_id
+         where p.id=$1 and p.active and not p.pilot_catalogue
+           and v.cover=p.image_key and v.cover=$2 order by v.position`,
+        [id, product.image_key],
+      );
+      if (rows.length === 2)
+        return c.json({
+          ...product,
+          photo_keys: [product.image_key, ...rows.map(({ key }) => key)],
+        });
+    }
     return c.json(product);
   });
   app.get("/api/me", async (c) => {
@@ -1576,6 +1590,21 @@ export function createApp({
     let image = pilotCatalogue
       ? await pilotPublicPhoto(pool, key, variant)
       : undefined;
+    if (!image && qaMarketplace) {
+      const { rows } = await pool.query(
+        `select v.photo,v.mime from shopsure.qa_catalogue_views v
+         join shopsure.products p on p.id=v.product_id
+         where v.key=$1 and p.active and not p.pilot_catalogue
+           and v.cover=p.image_key`,
+        [key],
+      );
+      if (rows.length) {
+        c.header("Content-Type", rows[0].mime);
+        c.header("Cache-Control", "private, no-store");
+        c.header("Cross-Origin-Resource-Policy", "cross-origin");
+        return c.body(rows[0].photo);
+      }
+    }
     const pilotImage = Boolean(image);
     if (!image) {
       const product = await pool.query(

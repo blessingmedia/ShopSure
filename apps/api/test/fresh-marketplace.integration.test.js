@@ -105,6 +105,7 @@ test(
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
+      "samsung-qa-views",
       "pilot-staff-invitations",
       "internal-enrollment",
     ]) {
