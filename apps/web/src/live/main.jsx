@@ -550,10 +550,10 @@ function Workspace() {
         if (section === "")
           return (
             <div className="staff-overview-grid">
+              {orderRegion(section, navigate)}
               {canReadPartnerDirectories(account.role) && (
                 <OverviewCounts version={version} />
               )}
-              {orderRegion(section, navigate)}
               {pilotOrders}
               {control ? (
                 auditRegion
@@ -1964,25 +1964,6 @@ function OverviewCounts({ version }) {
               </div>
             ))}
           </dl>
-          <div className="grid gap-2">
-            <h3 className="text-sm font-semibold">Demo orders</h3>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ["Total", counts.demoOrders.total],
-                ["Queued", counts.demoOrders.queued],
-                ["Packed", counts.demoOrders.packed],
-                ["Ready for pickup", counts.demoOrders.readyForPickup],
-                ["Collected", counts.demoOrders.collected],
-              ].map(([label, count]) => (
-                <div className="grid gap-1" key={label}>
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="text-sm font-semibold tabular-nums">
-                    {count}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
           <p className="text-xs text-muted-foreground">
             Refreshed{" "}
             <time dateTime={counts.refreshedAt}>

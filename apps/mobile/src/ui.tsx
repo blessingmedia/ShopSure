@@ -452,6 +452,7 @@ export function Screen({
   header,
   footerVariant = "default",
   contentKey,
+  overlay,
   density = "default",
 }: {
   title: string;
@@ -461,12 +462,14 @@ export function Screen({
   header?: React.ReactNode;
   footerVariant?: "default" | "navigation";
   contentKey?: string;
+  overlay?: React.ReactNode;
   density?: "default" | "compact";
   list?: {
     data: any[];
     renderItem: ListRenderItem<any>;
     empty: React.ReactNode;
     footer?: React.ReactNode;
+    onEndReached?: () => void;
   };
 }) {
   const t = useTokens();
@@ -532,6 +535,8 @@ export function Screen({
             ListHeaderComponent={<View style={{ gap: 24 }}>{children}</View>}
             ListEmptyComponent={<View>{list.empty}</View>}
             ListFooterComponent={list.footer ? <View>{list.footer}</View> : undefined}
+            onEndReached={list.onEndReached}
+            onEndReachedThreshold={0.35}
             onRefresh={reload && Platform.OS !== "web" ? async () => {
               setRefreshing(true);
               await reload();
@@ -580,6 +585,7 @@ export function Screen({
             {footer}
           </SafeAreaView>
         )}
+        {overlay}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

@@ -29,6 +29,7 @@ import {
   LiveProductDetail,
 } from "../src/live-screens";
 import { Button } from "../src/ui";
+import * as nativeUi from "../src/ui";
 import { CurrencyProvider } from "../src/display-currency";
 
 let mockGoogleEnabled = false;
@@ -261,13 +262,13 @@ it("returns to the same colour and size on sign-in, writes once on explicit add,
   expect(writes).toHaveLength(0);
   await fireEvent.press(add);
   expect(writes).toEqual([{ variantId: "blue-m", quantity: 1 }]);
-  expect(await screen.findByText("Bag updated.")).toBeTruthy();
+  expect(await screen.findByText("Bag Updated")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
   expect(
     await screen.findByRole("button", { name: "Blue", selected: false }),
   ).toBeTruthy();
   expect(screen.getByRole("button", { name: "Add to bag" })).toBeDisabled();
-  expect(screen.queryByText("Bag updated.")).toBeNull();
+  expect(screen.queryByText("Bag Updated")).toBeNull();
 });
 
 it("shows confirmed product bag feedback outside the scrollable detail", async () => {
@@ -302,16 +303,15 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   }
   expect(screen.getByText("Women")).toBeTruthy();
   expect(screen.getByText(/A synthetic tee with a crew neck/)).toBeTruthy();
-  expect(screen.queryByText("Bag updated.")).toBeNull();
+  expect(screen.queryByText("Bag Updated")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
-  expect(await screen.findByText("Bag updated.")).toBeTruthy();
-  const footer = screen.getByRole("button", { name: "Add to bag" }).parent
+  expect(await screen.findByText("Bag Updated")).toBeTruthy();
+  const viewBag = await screen.findByRole("button", { name: "View Bag" });
+  const footer = viewBag.parent
     ?.parent?.parent;
   expect(footer).toBeTruthy();
-  expect(within(footer!).getByText("Bag updated.")).toBeTruthy();
-  expect(
-    within(footer!).getByRole("button", { name: "View bag" }),
-  ).toBeTruthy();
+  expect(within(footer!).queryByText("Bag Updated")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add to bag" })).toBeNull();
 });
 
 it("reconciles an interrupted wishlist save before showing a saved heart", async () => {
@@ -647,6 +647,7 @@ it("shows the checkout preview returned by the server without placing an order",
 
 it("switches Me to Studio on confirmed access and returns to the application when access is revoked", async () => {
   let approved = false;
+  let submitted = false;
   let onAppState: ((state: AppStateStatus) => void) | undefined;
   const remove = jest.fn();
   const listener = jest
@@ -668,6 +669,8 @@ it("switches Me to Studio on confirmed access and returns to the application whe
       if (approved) return { retailer_id: "fixture", catalogue: true } as never;
       throw new ApiFailure({ status: 403, code: "retailer_approval_required" });
     }
+    if (path === "/api/retailer/application")
+      return (submitted ? { status: "submitted" } : null) as never;
     return [] as never;
   });
 
@@ -678,7 +681,7 @@ it("switches Me to Studio on confirmed access and returns to the application whe
       </LiveCustomerGate>,
     );
     await fireEvent.press(
-      await screen.findByRole("button", { name: "Retailer Application" }),
+      await screen.findByRole("button", { name: "Apply to become a retailer" }),
     );
     expect(router.push).toHaveBeenLastCalledWith("/pilot-retailer");
     expect(
@@ -686,20 +689,22 @@ it("switches Me to Studio on confirmed access and returns to the application whe
     ).toBeNull();
 
     approved = true;
+    submitted = true;
     await act(async () => onAppState!("active"));
     await fireEvent.press(
       await screen.findByRole("button", { name: "Retailer Studio" }),
     );
     expect(router.push).toHaveBeenLastCalledWith("/pilot-studio");
     expect(
-      screen.queryByRole("button", { name: "Retailer Application" }),
+      screen.queryByRole("button", { name: "Retailer application" }),
     ).toBeNull();
 
     approved = false;
     await act(async () => onAppState!("active"));
     expect(
-      await screen.findByRole("button", { name: "Retailer Application" }),
+      await screen.findByRole("button", { name: "Retailer application" }),
     ).toBeTruthy();
+    expect(screen.getByText("Awaiting review")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Retailer Studio" }),
     ).toBeNull();
@@ -1970,7 +1975,7 @@ it.each([
     const addToBag = screen.getByRole("button", { name: "Add to bag" });
     expect(addToBag).toBeEnabled();
     await fireEvent.press(addToBag);
-    expect(await screen.findByText("Bag updated.")).toBeTruthy();
+    expect(await screen.findByText("Bag Updated")).toBeTruthy();
     expect(request).toHaveBeenCalledWith(
       "/api/cart",
       "PUT",
@@ -2078,13 +2083,17 @@ it("offers live guest categories and continues filtered results with the server 
   expect(router.push).toHaveBeenCalledWith({ pathname: "/search", params: { category: "Bags" } });
   await categories.unmount();
   mockCatalogueCategory = "Bags";
+  const screenComponent = jest.spyOn(nativeUi, "Screen");
   try {
     await render(<LiveCustomerGate><LiveBrowse mode="search" /></LiveCustomerGate>);
-    await fireEvent.press(await screen.findByRole("button", { name: "Show more products" }));
+    await screen.findByText("12 styles shown");
+    await act(async () => screenComponent.mock.lastCall![0].list!.onEndReached!());
     expect(await screen.findByText("13 styles found")).toBeTruthy();
+    expect(screen.getByText("You've seen all matching styles.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show more products" })).toBeNull();
     expect(request.mock.calls.filter(([path]) => path === "/api/catalogue?limit=12&category=Bags&after=bag-11")).toHaveLength(1);
   } finally {
+    screenComponent.mockRestore();
     mockCatalogueCategory = undefined;
   }
 });

@@ -53,6 +53,7 @@ export function RetailerProfileEntry() {
     "loading" | "application" | "studio" | "error"
   >("loading");
   const [retry, setRetry] = useState(0);
+  const [application, setApplication] = useState<Application | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,20 +63,22 @@ export function RetailerProfileEntry() {
         const check = ++revision;
         setStatus("loading");
         try {
-          const access = await request.current<{ catalogue?: boolean }>(
-            studioPath,
-          );
-          if (current && check === revision)
-            setStatus(access.catalogue ? "studio" : "application");
-        } catch (failure) {
-          if (current && check === revision) {
-            setStatus(
-              failure instanceof ApiFailure &&
-                failure.code === "retailer_approval_required"
-                ? "application"
-                : "error",
-            );
+          const access = await request.current<{ catalogue?: boolean }>(studioPath).catch(failure => {
+            if (failure instanceof ApiFailure && failure.code === "retailer_approval_required") return null;
+            throw failure;
+          });
+          if (!current || check !== revision) return;
+          if (access?.catalogue) {
+            setStatus("studio");
+            return;
           }
+          const latest = await request.current<Application | null>(path);
+          if (current && check === revision) {
+            setApplication(latest);
+            setStatus("application");
+          }
+        } catch {
+          if (current && check === revision) setStatus("error");
         }
       }
       void refresh();
@@ -121,8 +124,9 @@ export function RetailerProfileEntry() {
       )}
       {status === "application" && (
         <ProfileRow
-          title="Retailer Application"
+          title={application ? "Retailer application" : "Apply to become a retailer"}
           icon="document-text-outline"
+          detail={application ? labels[application.status] : undefined}
           onPress={() => router.push("/pilot-retailer")}
         />
       )}

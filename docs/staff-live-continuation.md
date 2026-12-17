@@ -9,6 +9,44 @@
 - DR-194 staging infrastructure was approved and provisioned. Operations and Control Pages deployments cccf804d and ff9bb457 use staging build 49870558958 and the QA-only managed widget. Private staff PostgreSQL 18.7 has nine reviewed migrations and restricted role membership. The staging API routes to port 3000. Its restricted login is disabled pending secure setup of DATABASE_URL, BETTER_AUTH_SECRET and TURNSTILE_SECRET_KEY in the isolated service. Next verify readiness, provision synthetic staff, and complete authenticated bookmarks, expiry, role boundaries, logout and native handoff. Payments remain disabled. DR-204 requires verified merchant Test mode and isolated payment recovery.
 - The dated entries below preserve earlier checkpoints and their then-current blockers.
 
+## 17 December — Samsung storefront source pass and QA blockers
+
+- Installed Samsung QA is `com.shopsure.pilotci` v54. APK SHA-256
+  `2e03e75a517d98425bf711391246325f570bf5d6e8b68bfb7e5fc858b502f517`
+  and QA signer matched the release manifest. Its source
+  `d1adc52f2ba4dd8cb22fa74d42c298e7c4cd1d35` is 43 commits ahead of
+  the local engineering base `b21a382`. The storefront changes were ported
+  onto the exact build-54 source using 46 GitHub blobs verified against
+  their Git hashes. The newer image search, category discovery, gallery zoom
+  and auth source is retained.
+- On v54, a signed-in bag containing two items showed checkout unavailable.
+  The native action is gated by the server's `pilot_checkout` capability.
+  The existing pilot modes and the HTTPS Google QA configuration did not
+  overlap. `098b3a76d158a12a4bd0be6bb6ef8ff71ea72eae` adds a default-off
+  no-money customer checkout gate on the exact isolated HTTPS service.
+  Staff fulfilment retains its own gate. Paynow remains paused. Verify the
+  exact QA schema and runtime role before activating the flag, then
+  qualify quote, retry, order history and notifications. DR-209 records
+  the reproduction and candidate.
+- The installed APK's HTTPS catalogue returned 14 QA entries with cover
+  image keys and no colour data in their variants. The sampled product
+  detail also lacked extra image keys and measurements. The v54 source
+  already requires three photos for new Studio publication. Backfill existing
+  QA rows with reviewed front, back and side or mannequin media, validated
+  variants and supplied sizing before marking catalogue acceptance.
+- Local storefront edits cover the sticky bag action and transient feedback,
+  size drawer, scroll pagination, three in-stock price-ranked picks, Me
+  retailer state and the notification entry. Staff overview puts order
+  metrics first. Operations catalogue source has sample name/price edits
+  and separate listing review/moderation, with no verified full admin CRUD.
+- The scoped GitHub checkpoint is on `fix/samsung-storefront-v54-acceptance`.
+  Mobile live-shop Jest passed 51 tests, the API configuration, social
+  enrollment and search packet passed 14 tests, and mobile typecheck,
+  native lint and the staff web build passed. Local APK assembly reached
+  Gradle and stopped on an uncached Foojay toolchain plugin. Use the existing
+  HTTPS QA workflow with the reviewed feature branch. Verify APK version
+  above 54, backend, ARM64, callback and signer before in-place installation.
+
 ## 15 December 2026 history
 All pre-consolidation history (including exact evidence, issue history, images,
 release and rollback references) is preserved in immutable Git history at
