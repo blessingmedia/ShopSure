@@ -1266,16 +1266,29 @@ test(
         const staffLogin = await request("/api/auth/staff/sign-in/email", {
           ...shared,
           method: "POST",
-          headers: { origin: operator, "x-captcha-response": "samsung-qa-operations" },
+          headers: {
+            origin: operator,
+            "x-captcha-response": "samsung-qa-operations",
+          },
           body: administrator,
         });
         const qaStaff = {
           headers: { origin: operator },
-          cookie: staffLogin.headers.getSetCookie()
-            .map((value) => value.split(";")[0]).join("; "),
+          cookie: staffLogin.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; "),
         };
-        assert.equal((await json("/api/staff/account", { ...shared, session: qaStaff })).role, "admin");
-        assert.equal((await json("/api/me", { ...shared, session: qaStaff })).pilot_fulfilment_search, true);
+        assert.equal(
+          (await json("/api/staff/account", { ...shared, session: qaStaff }))
+            .role,
+          "admin",
+        );
+        assert.equal(
+          (await json("/api/me", { ...shared, session: qaStaff }))
+            .pilot_fulfilment_search,
+          true,
+        );
         await request("/api/pilot/fulfilment", { ...shared, session: qaStaff });
         await request("/api/pilot/fulfilment", {
           ...shared,
@@ -1287,13 +1300,21 @@ test(
         const application = await json(applicationPath, {
           ...fromPhone,
           method: "PUT",
-          body: { shop_name: "QA shared handoff shop", legal_name: "Synthetic retailer", adult: true, consent: true },
+          body: {
+            shop_name: "QA shared handoff shop",
+            legal_name: "Synthetic retailer",
+            adult: true,
+            consent: true,
+          },
         });
-        const attached = await json(`${applicationPath}/document/${application.revision}`, {
-          ...fromPhone,
-          method: "PUT",
-          image: await png("gray"),
-        });
+        const attached = await json(
+          `${applicationPath}/document/${application.revision}`,
+          {
+            ...fromPhone,
+            method: "PUT",
+            image: await png("gray"),
+          },
+        );
         const submitted = await json(`${applicationPath}/submit`, {
           ...fromPhone,
           method: "POST",
@@ -1302,20 +1323,31 @@ test(
         const reviewPath = "/api/admin/retailer-applications/" + submitted.id;
         await request(reviewPath + "/document", { ...fromPhone, status: 403 });
         const fromOperations = { ...shared, session: qaStaff };
-        const document = await request(reviewPath + "/document", fromOperations);
+        const document = await request(
+          reviewPath + "/document",
+          fromOperations,
+        );
         assert.equal(document.headers.get("content-type"), "image/webp");
         assert.match(document.headers.get("cache-control"), /no-store/);
         const approved = await json(reviewPath + "/decision", {
           ...fromOperations,
           method: "POST",
-          body: { status: "approved", revision: submitted.revision, pickup_site_id: centre.id },
+          body: {
+            status: "approved",
+            revision: submitted.revision,
+            pickup_site_id: centre.id,
+          },
         });
         assert.deepEqual(await json("/api/retailer/studio/access", fromPhone), {
           retailer_id: approved.retailer_id,
           catalogue: true,
           orders: true,
         });
-        await request("/api/auth/sign-out", { ...fromOperations, method: "POST", body: {} });
+        await request("/api/auth/sign-out", {
+          ...fromOperations,
+          method: "POST",
+          body: {},
+        });
         await request("/api/staff/account", { ...fromOperations, status: 401 });
         await call("/api/orders/" + order.id + "/pilot-cancel", {
           method: "POST",

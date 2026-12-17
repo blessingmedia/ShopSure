@@ -335,8 +335,13 @@ export function readConfig(env = process.env) {
     throw new Error(
       "QA catalogue categories require the isolated HTTPS QA service",
     );
-  if (config.QA_RETAILER_HANDOFF_ENABLED === "true" && !qaRetailerHandoffEnabled(config))
-    throw new Error("Retailer handoff requires the exact native and Operations QA origins, managed Turnstile and no-money QA marketplace");
+  if (
+    config.QA_RETAILER_HANDOFF_ENABLED === "true" &&
+    !qaRetailerHandoffEnabled(config)
+  )
+    throw new Error(
+      "Retailer handoff requires the exact native and Operations QA origins, managed Turnstile and no-money QA marketplace",
+    );
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");
   if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))

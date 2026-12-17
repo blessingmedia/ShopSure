@@ -272,8 +272,11 @@ export function createApp({
       explicitMembership,
       protectedStaff,
     );
-    if (qaHandoff && isStaffRole(actor.role) &&
-        staffWorkspace[actor.role] !== staffOrigin(c))
+    if (
+      qaHandoff &&
+      isStaffRole(actor.role) &&
+      staffWorkspace[actor.role] !== staffOrigin(c)
+    )
       throw new HttpError(403, "access_denied");
     return actor;
   };
@@ -466,7 +469,9 @@ export function createApp({
 
   app.post(`${staffAuthBasePath}/sign-in/email`, (c) => {
     if (qaHandoff) staffOrigin(c);
-    return staffAuth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
+    return staffAuth.handler(
+      new Request(c.req.raw, { headers: authHeaders(c) }),
+    );
   });
 
   function staffOrigin(c) {
@@ -537,7 +542,8 @@ export function createApp({
     const { role } = await membership(pool, user.id, explicitMembership);
     if (staffWorkspace[role] !== destination)
       throw new HttpError(403, "handoff_denied");
-    if (protectedStaff) await checkStaffSession(pool, { session, user }, role, false);
+    if (protectedStaff)
+      await checkStaffSession(pool, { session, user }, role, false);
     for (const cookie of result.headers.getSetCookie())
       c.header("Set-Cookie", cookie, { append: true });
     return c.json({ ok: true });
@@ -743,14 +749,19 @@ export function createApp({
       });
     }
     // Staff cookies use the staff instance's exact browser-origin policy.
-    if (qaHandoff && endpoint === "sign-out" &&
-        c.req.header("origin") === config.staffOrigins.operator) {
+    if (
+      qaHandoff &&
+      endpoint === "sign-out" &&
+      c.req.header("origin") === config.staffOrigins.operator
+    ) {
       const url = new URL(c.req.url);
       url.pathname = `${staffAuthBasePath}/sign-out`;
-      return staffAuth.handler(new Request(url, {
-        method: c.req.method,
-        headers: authHeaders(c),
-      }));
+      return staffAuth.handler(
+        new Request(url, {
+          method: c.req.method,
+          headers: authHeaders(c),
+        }),
+      );
     }
     // Forward the existing body without attempting to consume it.
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));

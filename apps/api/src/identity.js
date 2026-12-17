@@ -36,9 +36,12 @@ export function createAuth(
   const production = config.NODE_ENV === "production";
   const qaHandoff = qaRetailerHandoffEnabled(config);
   const protectedStaff = internalRelease(config) || qaHandoff;
-  const explicitMembership = protectedStaff || pilotStaffInvitationsEnabled(config);
+  const explicitMembership =
+    protectedStaff || pilotStaffInvitationsEnabled(config);
   const origins = qaHandoff
-    ? staff ? [config.staffOrigins.operator] : [qaNativeOrigin]
+    ? staff
+      ? [config.staffOrigins.operator]
+      : [qaNativeOrigin]
     : config.origins;
   const allowedHostnames = origins
     .map((origin) => new URL(origin).hostname)
@@ -124,7 +127,9 @@ export function createAuth(
                 pilotCheckoutEnabled(config) &&
                 ["deliverer", "pickup_operator"].includes(role);
               const allowed = staff
-                ? (qaHandoff ? staffWorkspace[role] === "operator" : Object.hasOwn(staffWorkspace, role))
+                ? qaHandoff
+                  ? staffWorkspace[role] === "operator"
+                  : Object.hasOwn(staffWorkspace, role)
                 : role === "customer" || pilotOperator;
               if (!allowed)
                 throw new APIError("UNAUTHORIZED", {
