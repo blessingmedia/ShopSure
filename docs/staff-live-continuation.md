@@ -1,6 +1,15 @@
 # ShopSure — current engineering continuation
 
-**15 December 2026 (Africa/Harare): NO-GO.** This is the single current checkpoint.
+**17 December 2026 (Africa/Harare) · NO-GO for production.**
+
+## Current checkpoint
+
+- [Samsung QA 52](https://github.com/blessingmedia/ShopSure/actions/runs/49889238176) uses application source `f5d221b28569de7102bb26e18af9052235f49264`. The signed in-place update from QA 51 matched the workflow metadata, ARM64, package, signer and isolated Google QA origin. Android resolved the QA callback to one package. [DR-202 device evidence](https://linear.app/docbennyt/issue/DR-202#comment-43a06357-7e11-4ca5-a5f6-9769700cadeb) includes the installed SHA-256 and the catalogue, Image Search, product and Bag checks.
+- Combined CI 49889166969, PG 18.7 rehearsal 49889166962, guest Image Search Chromium 49884901792, currency Chromium 49889648202 and iOS Expo export 49889682626 passed. iOS signing and device qualification remain open. Native QA served USD with ZiG unavailable. Connected official-rate acceptance requires the isolated FX runtime and Control checks in DR-213.
+- DR-194 staging infrastructure was approved and provisioned. Operations and Control Pages deployments cccf804d and ff9bb457 use staging build 49870558958 and the QA-only managed widget. Private staff PostgreSQL 18.7 has nine reviewed migrations and restricted role membership. The staging API routes to port 3000. Its restricted login is disabled pending secure setup of DATABASE_URL, BETTER_AUTH_SECRET and TURNSTILE_SECRET_KEY in the isolated service. Next verify readiness, provision synthetic staff, and complete authenticated bookmarks, expiry, role boundaries, logout and native handoff. Payments remain disabled. DR-204 requires verified merchant Test mode and isolated payment recovery.
+- The dated entries below preserve earlier checkpoints and their then-current blockers.
+
+## 15 December 2026 history
 All pre-consolidation history (including exact evidence, issue history, images,
 release and rollback references) is preserved in immutable Git history at
 [351cba3 / previous continuation](https://github.com/blessingmedia/ShopSure/blob/351cba3d65382e158078b933320d83562baf53c7/docs/staff-live-continuation.md).
