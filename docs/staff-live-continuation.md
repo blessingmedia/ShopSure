@@ -642,3 +642,53 @@ DR-202 has the shared evidence ownership note in Linear. Keep issue-specific acc
   stands on its own exact CI. DR-204 remains gated by owner confirmation of
   the actual Paynow merchant integration Test mode and isolated provider
   qualification. No release gate was closed.
+
+### 17 December — Samsung build 54, catalogue and native QA ZiG
+
+- Source branch `qa/storefront-production-readiness-20261217` starts at the
+  verified staff checkpoint `3d66262`. No advancement of integration or main.
+- Samsung SM-S928N was upgraded in place from versionCode 52 to 54. The
+  [QA Android artifact](https://github.com/blessingmedia/ShopSure/actions/runs/49996670518/artifacts/17090441805)
+  is from `d1adc52f2ba4dd8cb22fa74d42c298e7c4cd1d35`; APK SHA-256
+  `2e03e75a517d98425bf711391246325f570bf5d6e8b68bfb7e5fc858b502f517`.
+  Package `com.shopsure.pilotci`, ARM64, authorized QA signer, callback
+  `shopsure-pilotci`, and native HTTPS QA origin verified before install.
+- On the Samsung, the white default held with Android dark mode enabled.
+  Dark selected in Me → Preferences persisted through a stopped/restarted
+  app. Restored Light. Hot deals displayed an actual in-stock QA listing and
+  opened the right detail. Size guide opened and identified missing
+  measurements. Categories and empty Bag retained photo navigation.
+  Image Search opened the Android picker and recovered on cancellation.
+  Cropping and searching the ShopSure hoodie fixture returned the black
+  hoodie first.
+- Public native QA inventory audit read all 14 product details. Each was
+  labelled as a QA sample and exposed one photo, with no descriptions,
+  colour variants or measurement charts. Authentic gallery/backfill and
+  product data remain required. The Operations candidate supports approved
+  retailer draft creation, private detail reads, revision-checked edits and
+  audit-preserving archive, alongside the existing review. API submission,
+  approval and Studio use a three-distinct-photo minimum. The
+  [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/49999502422)
+  passed role denials, draft replay, stale-write rejection and archive
+  retention. Hosted Operations and its matching API still require connected
+  deployment and review; legacy QA fixture records have not been backfilled.
+- Native QA's existing API source `de162ebf1326d9705b08a49985864d6349878edf`
+  contains the reviewed dated-PDF importer. The isolated `shopsure_qa`
+  PostgreSQL 18.7 ledger matched migrations 001–009. A private isolated
+  backup passed archive inspection. Applied the exact migration 010 and
+  existing exchange-rate grants and quote RLS to this database only, then
+  set `EXCHANGE_RATES_ENABLED=true` and redeployed the same QA source.
+  Automatic startup refresh accepted the
+  [official 17 December publication](https://www.rbz.co.zw/documents/Exchange_Rates/2026/December/RATES_17_DECEMBER_2026.pdf)
+  at the 26.3704 USD/ZWG mid. The existing QA premium produced 39.98543752.
+  PostgreSQL and the native QA API agreed on active version
+  `bc3bbbcc-0e0e-4aaf-9e64-5d2a784c0613`, with source fresh and payment
+  unavailable. The installed Samsung showed US$11.00 as ZiG 439.84 on both
+  Shop and its product detail. Scheduled follow-up, Control manual refresh
+  and authenticated ZiG quote remain to be exercised.
+- [DR-202 device evidence](https://linear.app/docbennyt/issue/DR-202#comment-9f84465c),
+  [DR-208 catalogue evidence](https://linear.app/docbennyt/issue/DR-208#comment-025cb87c),
+  and [DR-213 currency issue](https://linear.app/docbennyt/issue/DR-213).
+  Native staff handoff, hosted role denials, Turnstile reliability, Paynow
+  sandbox and physical iOS are still open. The production and Investor V2
+  services were outside this checkpoint.
