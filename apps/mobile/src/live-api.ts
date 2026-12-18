@@ -124,6 +124,9 @@ export async function liveRequest<T>(
     }),
     credentials: "omit",
     headers: {
+      ...(!publicRead && Platform.OS !== "web" && authScheme === "shopsure-pilotci" && {
+        "expo-origin": `${authScheme}://`,
+      }),
       ...headers,
       ...(cookie && { Cookie: cookie }),
       ...((body || upload) && {

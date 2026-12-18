@@ -1,4 +1,3 @@
-import { BrandLogo } from "./ui";
 import React from "react";
 import { View, Text, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -10,6 +9,7 @@ import {
 import { useTokens, Label, Heading, Card, Button, Photo, Row } from "./ui";
 import { IconAction } from "./catalog";
 import { shortReference } from "./studio-orders";
+import { WorkspaceHeader } from "./workspace-ui";
 
 export const studioTabs = [
   { title: "Overview", icon: "home-outline" },
@@ -20,34 +20,11 @@ export const studioTabs = [
 ] as const;
 
 export function StudioHeader() {
-  const t = useTokens();
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderBottomWidth: 1,
-        borderColor: t.border,
-        backgroundColor: t.card,
-      }}
-    >
-      <BrandLogo
-        accessibilityLabel="ShopSure"
-        contentFit="contain"
-        style={{ width: 126, height: 48 }}
-      />
-      <View style={{ flex: 1 }}>
-        <Label strong>Studio</Label>
-      </View>
-      <IconAction
-        name="person-circle-outline"
-        label="Retailer profile"
-        onPress={() => router.dismissTo("/(tabs)/profile")}
-      />
-    </View>
+    <WorkspaceHeader title="Retailer Studio" action={
+      <IconAction name="person-circle-outline" label="Retailer profile"
+        onPress={() => router.dismissTo("/(tabs)/profile")} />
+    } />
   );
 }
 
@@ -86,7 +63,8 @@ export function StudioNavigation({
           <Ionicons
             name={item.icon}
             color={tab === item.title ? t.primary : t.muted}
-            size={22}
+            size={20}
+            aria-hidden
           />
           <Text
             style={{
@@ -94,6 +72,7 @@ export function StudioNavigation({
                 tab === item.title ? "Inter-SemiBold" : "Inter-Regular",
               fontSize: 12,
               color: tab === item.title ? t.primary : t.muted,
+              textAlign: "center",
             }}
           >
             {item.title}
