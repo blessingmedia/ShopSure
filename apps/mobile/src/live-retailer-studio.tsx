@@ -86,15 +86,17 @@ export function LiveRetailerStudio() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [galleryRequest, setGalleryRequest] = useState(false);
   const lock = useRef(false);
   const product = products?.find(({ id }) => id === selected);
 
   async function read() {
     setProducts(await shop!.requestWithSession<Product[]>(cataloguePath));
   }
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, gallery = false) {
     if (lock.current) return;
     lock.current = true;
+    setGalleryRequest(gallery);
     setBusy(true);
     setError("");
     try {
@@ -140,7 +142,7 @@ export function LiveRetailerStudio() {
     <Screen title="Studio catalogue">
       <Row><Label>Display currency</Label><CurrencySwitch /></Row>
       <CurrencyNote />
-      {!!error && (
+      {!!error && !(galleryRequest && product && !creating) && (
         <Notice
           message={error}
           retry={() => void run(read)}
@@ -212,6 +214,8 @@ export function LiveRetailerStudio() {
           studioDetails={shop.studioDetails}
           busy={busy || !!error}
           back={() => setSelected("")}
+          galleryError={galleryRequest ? error : ""}
+          refreshGallery={() => void run(read, true)}
           uploadPhoto={(key) =>
             void run(async () => {
               const upload = await chooseImageUpload();
@@ -223,7 +227,7 @@ export function LiveRetailerStudio() {
                 { upload },
               );
               await read();
-            })
+            }, true)
           }
           write={(section, body, onSaved) =>
             void write(cataloguePath + "/" + product.id + "/" + section, body, onSaved)
@@ -386,6 +390,8 @@ function ManageProduct({
   busy,
   write,
   uploadPhoto,
+  galleryError,
+  refreshGallery,
   back,
   studioDetails,
 }: {
@@ -393,6 +399,8 @@ function ManageProduct({
   busy: boolean;
   write: (section: string, body: object, onSaved?: () => void) => void;
   uploadPhoto: (key?: string) => void;
+  galleryError: string;
+  refreshGallery: () => void;
   back: () => void;
   studioDetails: boolean;
 }) {
@@ -474,8 +482,14 @@ function ManageProduct({
         {editable && (
           <>
             <Label>
-              {keys.length} photos · Add at least {minimumListingPhotos} views, such as front, back and a detail.
+              {keys.length} {keys.length === 1 ? "photo" : "photos"}
+              {keys.length < minimumListingPhotos
+                ? ` · Add at least ${minimumListingPhotos} views, such as front, back and side.`
+                : " · Photo minimum met"}
             </Label>
+            {!!galleryError && (
+              <Notice message={galleryError} retry={refreshGallery} retryLabel="Refresh products" />
+            )}
             <Row>
               <Button
                 title="Add photo"
