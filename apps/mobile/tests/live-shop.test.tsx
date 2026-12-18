@@ -2358,14 +2358,23 @@ it("clears Studio order details when retailer approval is withdrawn", async () =
 });
 
 it.each([
-  ["Create an account", "email-signup", "Verify and create account", "Your account is ready. Sign in to continue."],
-  ["Forgot password?", "email-recovery", "Save new password", "Password updated. Sign in with your new password."],
-] as const)("uses a six-digit email code from %s", async (action, flow, submit, success) => {
+  ["Create an account", "email-signup", "Verify and create account", "Your account is ready. Sign in to continue.", false],
+  ["Create an account", "email-signup", "Verify and create account", "Your account is ready. Sign in to continue.", true],
+  ["Forgot password?", "email-recovery", "Save new password", "Password updated. Sign in with your new password.", false],
+] as const)("uses a six-digit email code from %s (%#)", async (action, flow, submit, success, detailed) => {
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
-    if (path === "/api/auth/registration") return { enabled: false, emailCode: true } as never;
+    if (path === "/api/auth/registration") {
+      return { enabled: false, emailCode: true, contactDetails: detailed } as never;
+    }
     return [] as never;
   });
+  const details = {
+    first_name: "Fixture",
+    surname: "Guest",
+    residential_address: "Test address, Harare",
+    phone: "+263 712 345 678",
+  };
   const access = jest.mocked(submitEmailAccess);
   access.mockClear().mockResolvedValue({ ok: true });
   function Guest() {
@@ -2376,14 +2385,30 @@ it.each([
   await fireEvent.press(await screen.findByRole("button", { name: "Open sign in" }));
   await fireEvent.press(await screen.findByRole("button", { name: action }));
   await fireEvent.changeText(screen.getByLabelText("Email"), "guest@example.invalid");
+  if (detailed) {
+    for (const [field, value] of [
+      ["First name", details.first_name],
+      ["Surname", details.surname],
+      ["Residential address", details.residential_address],
+      ["Phone number", details.phone],
+    ]) {
+      await fireEvent.changeText(screen.getByLabelText(field), value);
+    }
+  }
   await fireEvent.press(screen.getByRole("button", { name: "Send email code" }));
   await fireEvent.changeText(await screen.findByLabelText("Six-digit code"), "048392");
-  if (flow === "email-signup") await fireEvent.changeText(screen.getByLabelText("Name"), "Fixture Guest");
+  if (flow === "email-signup" && !detailed) await fireEvent.changeText(screen.getByLabelText("Name"), "Fixture Guest");
   await fireEvent.changeText(screen.getByLabelText("Password"), "fixture-password-only");
   await fireEvent.press(screen.getByRole("button", { name: submit }));
   expect(await screen.findByText(success)).toBeTruthy();
   expect(access.mock.calls).toEqual([
     [flow, "request", { email: "guest@example.invalid" }],
-    [flow, "confirm", { email: "guest@example.invalid", code: "048392", password: "fixture-password-only", ...(flow === "email-signup" ? { name: "Fixture Guest" } : {}) }],
+    [flow, "confirm", {
+      email: "guest@example.invalid",
+      code: "048392",
+      password: "fixture-password-only",
+      ...(detailed && { details }),
+      ...(flow === "email-signup" && !detailed && { name: "Fixture Guest" }),
+    }],
   ]);
 });
