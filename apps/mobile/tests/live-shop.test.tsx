@@ -716,7 +716,7 @@ it("switches Me to Studio on confirmed access and returns to the application whe
   }
 });
 
-it("saves a retailer draft, submits the known revision, and shows review status", async () => {
+it("prefills retailer contact and submits the selfie revision with an email code", async () => {
   const draft = {
     id: "application",
     shop_name: "Fixture shop",
@@ -724,12 +724,28 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     status: "draft",
     revision: "current",
     has_document: true,
+    has_selfie: false,
   };
+  jest.mocked(chooseImageUpload).mockResolvedValue({ mime: "image/png", bytes: new ArrayBuffer(4) });
   jest.mocked(liveRequest).mockImplementation(async (path, method) => {
     if (path === "/api/me")
       return { role: "customer", pilot_retailer: true } as never;
     if (path === "/api/retailer/application")
       return (method === "PUT" ? draft : null) as never;
+    if (path === "/api/retailer/application/requirements") return {
+      identity_details: true,
+      selfie_required: true,
+      email_code_required: true,
+      email: "fixture@example.invalid",
+      contact: {
+        first_name: "Fixture",
+        surname: "applicant",
+        residential_address: "Synthetic address",
+        phone: "+263771234567",
+      },
+    } as never;
+    if (path === "/api/retailer/application/selfie/current")
+      return { ...draft, has_selfie: true, revision: "after-selfie" } as never;
     if (path === "/api/retailer/application/submit")
       return { ...draft, status: "submitted" } as never;
     return [] as never;
@@ -743,10 +759,9 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     await screen.findByLabelText("Shop name"),
     "Fixture shop",
   );
-  await fireEvent.changeText(
-    screen.getByLabelText("Legal name"),
-    "Fixture applicant",
-  );
+  expect(screen.getByLabelText("First name")).toHaveProp("value", "Fixture");
+  expect(screen.getByLabelText("Residential address")).toHaveProp("value", "Synthetic address");
+  await fireEvent.changeText(screen.getByLabelText("National ID number"), "FIXTURE-123");
   await fireEvent.press(
     screen.getByRole("checkbox", { name: "I am 18 or older", checked: false }),
   );
@@ -757,18 +772,25 @@ it("saves a retailer draft, submits the known revision, and shows review status"
     }),
   );
   await fireEvent.press(
-    screen.getByRole("button", { name: "Save application" }),
+    screen.getByRole("button", { name: "Continue" }),
   );
-  expect(await screen.findByText("Verification image attached")).toBeTruthy();
+  expect(await screen.findByText("ID photo attached")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Open front camera" }));
+  expect(chooseImageUpload).toHaveBeenCalledWith("camera");
+  expect(await screen.findByText("Selfie attached")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Send code" }));
+  await fireEvent.changeText(await screen.findByLabelText("Six-digit code"), "123456");
   await fireEvent.press(
-    screen.getByRole("button", { name: "Submit for review" }),
+    screen.getByRole("button", { name: "Submit application" }),
   );
-  expect(await screen.findByText("Awaiting review")).toBeTruthy();
+  expect(await screen.findByText("Application submitted successfully")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Retailer Studio" })).toBeNull();
   expect(liveRequest).toHaveBeenCalledWith(
     "/api/retailer/application/submit",
     "POST",
-    { revision: "current" },
+    { revision: "after-selfie", code: "123456" },
   );
 });
 
