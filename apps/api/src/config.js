@@ -6,6 +6,7 @@ export const qaNativeOrigin = "shopsure-pilotci://";
 const qaApiOrigin = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
 const liveNativeOrigin = "shopsure://";
 const qaOperatorOrigin = "https://shopsure-staff-qa-operations.pages.dev";
+const qaControlOrigin = "https://shopsure-staff-qa-control.pages.dev";
 
 export function googleLinkEnabled(config) {
   return (
@@ -160,6 +161,12 @@ export function pilotCheckoutEnabled(config) {
 }
 
 export function qaRetailerHandoffEnabled(config) {
+  const hasExpectedOrigins =
+    config.origins.includes(qaOperatorOrigin) &&
+    (config.origins.length === 2 ||
+      (config.origins.length === 3 &&
+        config.staffOrigins.control === qaControlOrigin &&
+        config.origins.includes(qaControlOrigin)));
   return (
     config.QA_RETAILER_HANDOFF_ENABLED === "true" &&
     config.NODE_ENV === "production" &&
@@ -170,8 +177,7 @@ export function qaRetailerHandoffEnabled(config) {
     config.AUTH_ALLOW_SIGNUP === "false" &&
     config.AUTH_APPLE_ENABLED === "false" &&
     config.staffOrigins.operator === qaOperatorOrigin &&
-    config.origins.length === 2 &&
-    config.origins.includes(qaOperatorOrigin) &&
+    hasExpectedOrigins &&
     Boolean(config.TURNSTILE_SECRET_KEY) &&
     !/^[123]x0{31}AA$/.test(config.TURNSTILE_SECRET_KEY)
   );
@@ -438,7 +444,7 @@ export function readConfig(env = process.env) {
     !qaRetailerHandoffEnabled(config)
   )
     throw new Error(
-      "Retailer handoff requires the exact native and Operations QA origins, managed Turnstile and no-money QA marketplace",
+      "Retailer handoff requires exact QA origins, managed Turnstile and the no-money QA marketplace",
     );
   if (
     config.QA_COURIER_HANDOFF_ENABLED === "true" &&
