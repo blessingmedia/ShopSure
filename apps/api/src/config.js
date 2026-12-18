@@ -58,6 +58,7 @@ const schema = z.object({
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_RETAILER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_COURIER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -118,6 +119,13 @@ export function qaRetailerHandoffEnabled(config) {
     config.origins.includes(qaOperatorOrigin) &&
     Boolean(config.TURNSTILE_SECRET_KEY) &&
     !/^[123]x0{31}AA$/.test(config.TURNSTILE_SECRET_KEY)
+  );
+}
+
+export function qaCourierHandoffEnabled(config) {
+  return (
+    config.QA_COURIER_HANDOFF_ENABLED === "true" &&
+    qaRetailerHandoffEnabled(config)
   );
 }
 
@@ -341,6 +349,13 @@ export function readConfig(env = process.env) {
   )
     throw new Error(
       "Retailer handoff requires the exact native and Operations QA origins, managed Turnstile and no-money QA marketplace",
+    );
+  if (
+    config.QA_COURIER_HANDOFF_ENABLED === "true" &&
+    !qaCourierHandoffEnabled(config)
+  )
+    throw new Error(
+      "QA courier handoff requires the isolated retailer rehearsal",
     );
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");

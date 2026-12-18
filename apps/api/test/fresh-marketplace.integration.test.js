@@ -1327,6 +1327,93 @@ test(
           status: 403,
         });
 
+        const courierEnv = {
+          ...qaEnv,
+          QA_MARKETPLACE_ENABLED: "true",
+          QA_RETAILER_HANDOFF_ENABLED: "true",
+          QA_COURIER_HANDOFF_ENABLED: "true",
+          STAFF_OPERATOR_ORIGIN: operator,
+          TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
+          TRUSTED_ORIGINS: headers["expo-origin"] + "," + operator,
+        };
+        const courierCredentials = {
+          email: "fresh-shared-qa-courier@example.invalid",
+          password: secureFixtureValue(),
+        };
+        assert.match(
+          execFileSync(process.execPath, nodeArgs("provision"), {
+            encoding: "utf8",
+            timeout: 10_000,
+            env: {
+              ...courierEnv,
+              PROVISION_ROLE: "deliverer",
+              PROVISION_NAME: "Synthetic shared QA courier",
+              PROVISION_EMAIL: courierCredentials.email,
+              PROVISION_PASSWORD: courierCredentials.password,
+            },
+          }),
+          /account_provisioned/,
+        );
+        const courierShared = {
+          base,
+          targetApp: createApp({
+            ...appOptions,
+            config: readConfig(courierEnv),
+          }),
+        };
+        for (const [target, loginHeaders] of [
+          [shared, headers],
+          [courierShared, { origin: operator, ...headers }],
+        ]) {
+          fixturePeer++;
+          await request("/api/auth/sign-in/email", {
+            ...target,
+            method: "POST",
+            headers: loginHeaders,
+            body: courierCredentials,
+            status: [401, 403],
+          });
+        }
+        fixturePeer++;
+        const courierLogin = await request("/api/auth/sign-in/email", {
+          ...courierShared,
+          method: "POST",
+          headers,
+          body: courierCredentials,
+        });
+        const courierSession = {
+          headers,
+          cookie: courierLogin.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; "),
+        };
+        assert.equal(
+          (await json("/api/me", { ...courierShared, session: courierSession }))
+            .role,
+          "deliverer",
+        );
+        assert.deepEqual(
+          await json("/api/pilot/fulfilment", {
+            ...courierShared,
+            session: courierSession,
+          }),
+          { orders: [], couriers: [] },
+        );
+        await request("/api/pilot/fulfilment", {
+          ...courierShared,
+          session: {
+            ...courierSession,
+            headers: { origin: operator, ...headers },
+          },
+          status: 403,
+        });
+        await request("/api/pilot/fulfilment", {
+          ...courierShared,
+          session: { ...courierSession, headers: {} },
+          status: 403,
+        });
+
         const fromPhone = { ...shared, session: customer };
         const application = await json(applicationPath, {
           ...fromPhone,
