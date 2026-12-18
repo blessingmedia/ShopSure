@@ -27,9 +27,20 @@
   `da7be233fef9112b95f3f67fa5ac0570fa2ff79066817ac4ba5013351458c073`.
   The APK SHA-256 is
   `0d9e88b62b1f8e9a41229b124d8f13c64e442bc664e0c46c4c587425511763bb`.
-  The automated transfer could not download the file to the workspace. QA 62
-  remains installed pending download, local signature verification and the
-  in-place Samsung upgrade.
+  The Chrome ZIP arrived locally. Both hashes, source and API metadata, ARM64
+  ABI, package, version and signer were checked before the Samsung’s in-place
+  upgrade from QA 62 to QA 64. The active retailer session, approval, original
+  bag and order history survived.
+- The Samsung passed all five Studio tabs, Draft and Published filters, and
+  the published blazer’s customer preview and third photograph. Studio was
+  inspected in light and dark mode and the original light preference was
+  restored. The Premium gate still blocked the free account on QA 64.
+- QA 64 quoted US$25.00 with US$0.00 collection fees for the Royal Windowpane
+  Blazer and confirmed no-payment QA order `9082bad5-4c7f-418e-943e-0db3c671e23e`.
+  Customer order history shows both the new order and `fa3e6465`. Studio picked
+  up the new order on the same API. Marking ready for ShopSure pickup survived
+  a server refresh. The two original bag variants and quantities were restored.
+  The QA order is ready for Operations to continue the fulfilment handoff.
 - Email signup, recovery and application notifications are deferred pending the
   verified sender. Shared Operations and Control acceptance, staff invitations,
   end-to-end Courier and Collect handoffs and dated retailer sales reporting
