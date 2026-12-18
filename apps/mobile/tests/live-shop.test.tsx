@@ -2273,7 +2273,7 @@ it("keeps Studio Orders reachable when the independent catalogue request fails",
   await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
   expect(await screen.findByText("Catalogue connection lost.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Orders", exact: true }));
-  expect(await screen.findByText("No orders awaiting pickup")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Refresh orders" })).toBeEnabled();
 });
 
 it("uses the approved store, owned order and public listing in the connected Studio tabs", async () => {
