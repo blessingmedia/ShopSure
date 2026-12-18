@@ -655,7 +655,9 @@ function ManageProduct({
     <>
       <Card>
         <Heading>{product.name}</Heading>
-        <Label strong>{productStatus(product)}</Label>
+        <WorkspaceStatus label={productStatus(product)} tone={
+          product.active ? "active" : pendingReview ? "attention" : "neutral"
+        } />
         {product.review_reason && <Label>{product.review_reason}</Label>}
         {pendingReview && <Label meta>ShopSure will review the photos, details and variants before publication.</Label>}
         <Label>Retailer base price: {money(product.base_minor)}</Label>

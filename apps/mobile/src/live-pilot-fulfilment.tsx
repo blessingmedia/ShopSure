@@ -175,7 +175,7 @@ export function LivePilotStaffWorkspace({
       )}
       {!loading && !error && !!orders?.length && <WorkspaceMetrics metrics={[
         { label: "Open", value: open.length, icon: "cube-outline" },
-        { label: courier ? "In transit" : "Ready to collect",
+        { label: courier ? "On route" : "Awaiting collection",
           value: open.filter((order) => order.status === (courier ? "pilot_in_transit" : "pilot_ready_for_pickup")).length,
           icon: courier ? "navigate-outline" : "scan-outline" },
         { label: "Completed", value: finished.filter((order) => order.status !== "pilot_canceled").length, icon: "checkmark-circle-outline" },
