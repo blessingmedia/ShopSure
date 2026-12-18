@@ -8,6 +8,7 @@ import {
   internalRelease,
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
+  qaCourierHandoffEnabled,
   qaNativeOrigin,
   qaRetailerHandoffEnabled,
 } from "./config.js";
@@ -19,6 +20,16 @@ export const staffWorkspace = {
   retailer: "operator",
   pickup_operator: "operator",
 };
+
+export function isQaNativeCourierRequest(config, role, headers) {
+  const origin = headers?.get("origin");
+  return (
+    role === "deliverer" &&
+    qaCourierHandoffEnabled(config) &&
+    (origin == null || origin === qaNativeOrigin) &&
+    headers?.get("expo-origin") === qaNativeOrigin
+  );
+}
 
 export async function membership(database, userId, explicit = false) {
   const { rows } = await database.query(
@@ -130,7 +141,11 @@ export function createAuth(
                 ? qaHandoff
                   ? staffWorkspace[role] === "operator"
                   : Object.hasOwn(staffWorkspace, role)
-                : role === "customer" || pilotOperator;
+                : role === "customer" ||
+                  pilotOperator ||
+                  (!customerOnly &&
+                    context?.path === "/sign-in/email" &&
+                    isQaNativeCourierRequest(config, role, context.headers));
               if (!allowed)
                 throw new APIError("UNAUTHORIZED", {
                   code: "INVALID_EMAIL_OR_PASSWORD",

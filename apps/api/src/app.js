@@ -37,6 +37,7 @@ import {
   checkStaffSession,
   createAuth,
   HttpError,
+  isQaNativeCourierRequest,
   isStaffRole,
   membership,
   requireIdentity,
@@ -54,6 +55,7 @@ import {
   qaCheckoutEnabled,
   qaMarketplaceEnabled,
   qaRetailerHandoffEnabled,
+  qaCourierHandoffEnabled,
   qaNativeOrigin,
 } from "./config.js";
 import {
@@ -275,7 +277,7 @@ export function createApp({
     if (
       qaHandoff &&
       isStaffRole(actor.role) &&
-      staffWorkspace[actor.role] !== staffOrigin(c)
+      !matchesQaStaffSurface(c, actor.role)
     )
       throw new HttpError(403, "access_denied");
     return actor;
@@ -473,6 +475,12 @@ export function createApp({
       new Request(c.req.raw, { headers: authHeaders(c) }),
     );
   });
+
+  function matchesQaStaffSurface(c, role) {
+    if (role === "deliverer")
+      return isQaNativeCourierRequest(config, role, c.req.raw.headers);
+    return staffWorkspace[role] === staffOrigin(c);
+  }
 
   function staffOrigin(c) {
     const origin = c.req.header("origin");
@@ -718,7 +726,7 @@ export function createApp({
         const { role } = await membership(pool, current.user.id, true);
         if (isStaffRole(role)) {
           try {
-            if (qaHandoff && staffWorkspace[role] !== staffOrigin(c))
+            if (qaHandoff && !matchesQaStaffSurface(c, role))
               return c.json(null);
             await checkStaffSession(pool, current, role, false);
           } catch (error) {
@@ -826,7 +834,9 @@ export function createApp({
   app.get("/api/me", async (c) => {
     const actor = await identity(
       c,
-      pilotCheckout ? [...roles, "deliverer"] : roles,
+      pilotCheckout || qaCourierHandoffEnabled(config)
+        ? [...roles, "deliverer"]
+        : roles,
     );
     c.header("Cache-Control", "private, no-store");
     return c.json({
