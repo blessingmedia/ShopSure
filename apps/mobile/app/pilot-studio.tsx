@@ -10,7 +10,7 @@ export default function Page() {
         title="Retailer Studio"
         reason="Sign in to access your workspace."
       >
-        <LiveRetailerStudio />
+        <LiveRetailerStudio initialTab="Overview" />
       </LiveProtected>
     </StudioTheme>
   );
