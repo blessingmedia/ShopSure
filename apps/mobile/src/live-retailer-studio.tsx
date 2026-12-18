@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Keyboard, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { listingCategories, minimumListingPhotos } from "@shopsure/core/studio/domain.js";
+import { listingCategories, lowStockVariants, minimumListingPhotos } from "@shopsure/core/studio/domain.js";
 import { chooseImageUpload } from "./customer-photo";
 import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
@@ -55,6 +55,16 @@ const reviewLabels = {
 const productStatus = (product: Product) => product.review_state
   ? reviewLabels[product.review_state]
   : product.active ? "Published" : "Draft";
+const catalogueFilters = [
+  "All",
+  "Published",
+  "Draft",
+  "Low stock",
+  "Pending review",
+  "Changes requested",
+  "Rejected",
+  "Withdrawn",
+] as const;
 const stockCount = (value: string) =>
   /^\d{1,6}$/.test(value) && Number(value) <= 100000;
 const messages: Record<string, string> = {
@@ -82,6 +92,8 @@ const messages: Record<string, string> = {
 export function LiveRetailerStudio() {
   const shop = useLiveShop();
   const [products, setProducts] = useState<Product[]>();
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<(typeof catalogueFilters)[number]>("All");
   const [selected, setSelected] = useState("");
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -89,6 +101,15 @@ export function LiveRetailerStudio() {
   const [galleryRequest, setGalleryRequest] = useState(false);
   const lock = useRef(false);
   const product = products?.find(({ id }) => id === selected);
+
+  const search = query.trim().toLowerCase();
+  const results = products?.filter((item) => {
+    if (!item.name.toLowerCase().includes(search)) return false;
+    const status = productStatus(item);
+    if (filter === "Low stock")
+      return status === "Published" && lowStockVariants(item).length > 0;
+    return filter === "All" || status === filter;
+  });
 
   async function read() {
     setProducts(await shop!.requestWithSession<Product[]>(cataloguePath));
@@ -166,13 +187,52 @@ export function LiveRetailerStudio() {
               onPress={() => setCreating(true)}
             />
           ) : (
-            <Button
-              title="Create product draft"
-              disabled={busy}
-              onPress={() => setCreating(true)}
-            />
+            <>
+              <Field
+                label="Search products"
+                placeholder="Search by product name"
+                value={query}
+                onChangeText={setQuery}
+                returnKeyType="search"
+                onSubmitEditing={() => Keyboard.dismiss()}
+              />
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ gap: 8 }}
+              >
+                {catalogueFilters.map((status) => (
+                  <Button
+                    key={status}
+                    title={status}
+                    accessibilityLabel={`Filter ${status}`}
+                    selected={filter === status}
+                    variant={filter === status ? "studio" : "outline"}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setFilter(status);
+                    }}
+                  />
+                ))}
+              </ScrollView>
+              <Button
+                title="Create product draft"
+                disabled={busy}
+                onPress={() => setCreating(true)}
+              />
+              {!results?.length && (
+                <Empty
+                  title="No products match"
+                  action="Clear filters"
+                  onPress={() => {
+                    setQuery("");
+                    setFilter("All");
+                  }}
+                />
+              )}
+            </>
           )}
-          {products.map((item) => (
+          {results?.map((item) => (
             <Card key={item.id}>
               <Heading>{item.name}</Heading>
               <Label>
