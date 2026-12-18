@@ -1,5 +1,41 @@
 # ShopSure — current engineering continuation
 
+## 18 December - Connected workspace polish
+
+- Android QA 62 replaced QA 60 in place with the existing signer and retained the
+  retailer session, approval, listings, bag and order history. The matching
+  backend is running on the isolated Samsung API. The separate production API
+  and its database were outside this rollout.
+- The isolated QA database was backed up before applying the additive selfie,
+  notification outbox and Premium schema changes. Manual selfie review and
+  Premium are enabled. The Samsung confirmed the free image-search lock and
+  reached the service-unavailable state with a temporary Premium grant. The grant
+  was removed and the lock returned. Real image matching still requires the
+  vector extension, private embedding service and indexed catalogue.
+- The connected Android workspaces now share their header, status indicators and
+  metrics. Studio retains its blue identity, five tabs and private two-column
+  product catalogue. Courier and Collect show open work, history, scoped
+  actions and data-free session expiry. Native QA authenticated requests send
+  their existing origin marker. The scoped Courier flag is running on QA with
+  payments disabled and readiness 200.
+- [Workspace source](https://github.com/blessingmedia/ShopSure/commit/7342e68e91227ee34976f4449faf768f787f104a)
+  passed mobile typecheck, lint, 155 mobile tests and
+  [GitHub CI](https://github.com/blessingmedia/ShopSure/actions/runs/50336745904).
+  The [signed Android build](https://github.com/blessingmedia/ShopSure/actions/runs/50336745998)
+  is the candidate for the next in-place Samsung check. Keep the existing
+  signed install until the new artifact hash, package and signer have been verified.
+- Email signup, recovery and application notifications are deferred pending the
+  verified sender. Shared Operations and Control acceptance, staff invitations,
+  end-to-end Courier and Collect handoffs and dated retailer sales reporting
+  remain open. The QA Courier flag does not enable native collection-centre
+  authentication or invitations in the shared QA configuration.
+- The Operations bundle was built with the Samsung QA API and the existing
+  QA dashboard origins. Its ZIP has SHA-256
+  `f014a1fd8520b57208bbe46c534d655867c5a84e772e4df79299710eed44275e`.
+  The requested ShopSure Chrome profile exposes the two production Pages
+  projects. The existing QA Operations project was absent from that account,
+  so the QA bundle remains unpublished.
+
 ## 18 December - Main House release candidate and hosting
 
 - The release candidate is [draft PR 10](https://github.com/blessingmedia/ShopSure/pull/10), stacked on the QA 60 Studio branch. It combines the Studio and partner fulfilment patches with six-digit signup, customer and staff recovery, manual selfie-to-document review, durable company-email notices, and the larger adaptive Android icon. Premium eligibility and priority delivery come from the API. Shop by Image also requires the private embedding service. Paid signup and subscription billing remain open.
