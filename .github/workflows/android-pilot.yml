@@ -1,5 +1,5 @@
 name: Isolated Android pilot
-run-name: ${{ inputs.apk_run_id && format('Android smoke replay of run {0}', inputs.apk_run_id) || 'Isolated Android pilot' }}
+run-name: ${{ inputs.apk_run_id && format('Android smoke replay of run {0}', inputs.apk_run_id) || format('Isolated Android pilot · {0}', github.ref_name) }}
 on:
   workflow_dispatch:
     inputs:
