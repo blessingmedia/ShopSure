@@ -1251,7 +1251,7 @@ test(
     );
     assert.deepEqual(withdrawal.rows, [{ actor_id: seller.id }]);
     assert.deepEqual((await stockCounts()).rows, [
-      { products: 3, variants: 3, orders: 0, demo_orders: 0 },
+      { products: 4, variants: 4, orders: 0, demo_orders: 0 },
     ]);
     assert.equal(
       (await owner.query("select id from shopsure.pilot_orders")).rowCount,
@@ -1337,7 +1337,7 @@ test(
         }
         assert.ok((await json(`${cataloguePath}/categories`)).includes("Bags"));
         assert.deepEqual((await stockCounts()).rows, [
-          { products: 3, variants: 3, orders: 0, demo_orders: 0 },
+          { products: 4, variants: 4, orders: 0, demo_orders: 0 },
         ]);
       },
     );
