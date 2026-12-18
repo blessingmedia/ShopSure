@@ -2262,18 +2262,50 @@ it("reconciles Studio readiness after an interrupted confirmation without repeat
 });
 
 it("keeps Studio Orders reachable when the independent catalogue request fails", async () => {
-  jest.mocked(router.push).mockClear();
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me") {
       return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
     }
     if (path === "/api/retailer/products") throw new Error("Catalogue connection lost.");
+    if (path === "/api/retailer/studio/orders") return { orders: [] } as never;
     return [] as never;
   });
   await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
   expect(await screen.findByText("Catalogue connection lost.")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Orders", exact: true }));
-  expect(router.push).toHaveBeenCalledWith("/pilot-studio-orders");
+  await fireEvent.press(screen.getByRole("tab", { name: "Orders", exact: true }));
+  expect(await screen.findByText("No orders awaiting pickup")).toBeTruthy();
+});
+
+it("uses the approved store, owned order and public listing in the connected Studio tabs", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
+    if (path === "/api/retailer/application")
+      return { shop_name: "Fixture studio", status: "approved" } as never;
+    if (path === "/api/retailer/products")
+      return [{ id: "fixture", name: "Fixture blazer", base_minor: 200,
+        active: true, review_state: "published", photo_keys: [], variants: [] }] as never;
+    if (path === "/api/retailer/studio/orders")
+      return { orders: [{ id: "order", items: [{ name: "Fixture blazer", quantity: 1 }], ready: false }] } as never;
+    if (path === "/api/catalogue/fixture")
+      return { id: "fixture", name: "Fixture blazer", image_key: null, price_minor: 325,
+        variants: [{ id: "real-option", size: "M", colour: "Blue", inStock: true }] } as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Overview" /></LiveCustomerGate>);
+  expect(await screen.findByText("Fixture studio")).toBeTruthy();
+  expect(await screen.findByText("1 awaiting readiness")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Insights" }));
+  expect(await screen.findByText("Catalogue insights")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Store" }));
+  expect(await screen.findByText("Approved retailer")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Preview Fixture blazer as a customer" }));
+  expect(await screen.findByText("US$3.25")).toBeTruthy();
+  expect(screen.getByText("Blue · M · In stock")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add to bag" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Back to products" }));
+  expect(screen.getByRole("button", { name: "Manage Fixture blazer" })).toBeTruthy();
 });
 
 it("clears Studio order details when retailer approval is withdrawn", async () => {
