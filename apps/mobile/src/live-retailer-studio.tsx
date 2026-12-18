@@ -7,6 +7,9 @@ import { chooseImageUpload } from "./customer-photo";
 import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct } from "./live-shop";
+import { LiveStudioOrders } from "./live-studio-orders";
+import { DetailGallery, ProductDescription } from "./product-presentation";
+import { StudioHeader, StudioNavigation, studioTabs } from "./studio-overview";
 import {
   Button,
   Card,
@@ -89,8 +92,14 @@ const messages: Record<string, string> = {
   variant_stock_changed: "Stock changed. Refresh your products.",
 };
 
-export function LiveRetailerStudio() {
+type StudioTab = (typeof studioTabs)[number]["title"];
+
+export function LiveRetailerStudio({ initialTab = "Products" }: {
+  initialTab?: StudioTab;
+} = {}) {
   const shop = useLiveShop();
+  const [tab, setTab] = useState<string>(initialTab);
+  const [preview, setPreview] = useState("");
   const [products, setProducts] = useState<Product[]>();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof catalogueFilters)[number]>("All");
@@ -101,7 +110,7 @@ export function LiveRetailerStudio() {
   const [galleryRequest, setGalleryRequest] = useState(false);
   const lock = useRef(false);
   const product = products?.find(({ id }) => id === selected);
-
+  const productPage = tab === "Products";
   const search = query.trim().toLowerCase();
   const results = products?.filter((item) => {
     if (!item.name.toLowerCase().includes(search)) return false;
@@ -160,25 +169,48 @@ export function LiveRetailerStudio() {
       onSaved?.();
     });
   return (
-    <Screen title="Studio catalogue">
-      <Row><Label>Display currency</Label><CurrencySwitch /></Row>
-      <CurrencyNote />
-      {!!error && !(galleryRequest && product && !creating) && (
+    <Screen
+      title="Retailer Studio"
+      header={<StudioHeader />}
+      density="compact"
+      contentKey={tab}
+      footerVariant="navigation"
+      footer={!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
+    >
+      {tab === "Overview" && (
+        <>
+          <StudioStoreIdentity />
+          <Button title="Add product" variant="studio" disabled={busy || !!error} onPress={() => {
+            setTab("Products");
+            setCreating(true);
+          }} />
+          {products && <StudioCatalogueSnapshot products={products} />}
+          {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
+        </>
+      )}
+      {tab === "Store" && <StudioStoreIdentity />}
+      {tab === "Insights" && <>
+        <Heading>Catalogue insights</Heading>
+        {products && <StudioCatalogueSnapshot products={products} />}
+      </>}
+      {tab === "Orders" && <LiveStudioOrders mode="embedded" />}
+      {productPage && !preview && <>
+        <Heading>Products</Heading>
+        <Row><Label>Display currency</Label><CurrencySwitch /></Row>
+        <CurrencyNote />
+      </>}
+      {(productPage || tab === "Overview" || tab === "Insights") && !!error && !(galleryRequest && product && !creating) && (
         <Notice
           message={error}
           retry={() => void run(read)}
           retryLabel="Refresh products"
         />
       )}
-      {!products && !error && <Skeleton />}
-      {shop.studioFulfilment && !creating && !product && (
-        <Button
-          title="Orders"
-          variant="outline"
-          onPress={() => router.push("/pilot-studio-orders")}
-        />
+      {(productPage || tab === "Overview" || tab === "Insights") && !products && !error && <Skeleton />}
+      {productPage && preview && (
+        <PublishedPrice key={preview} productId={preview} onBack={() => setPreview("")} />
       )}
-      {products && !creating && !product && (
+      {productPage && products && !creating && !product && !preview && (
         <>
           {!products.length ? (
             <Empty
@@ -244,6 +276,12 @@ export function LiveRetailerStudio() {
                 disabled={busy}
                 onPress={() => setSelected(item.id)}
               />
+              {productStatus(item) === "Published" && item.active && <Button
+                title="Customer product preview"
+                accessibilityLabel={"Preview " + item.name + " as a customer"}
+                variant="outline"
+                onPress={() => setPreview(item.id)}
+              />}
             </Card>
           ))}
         </>
@@ -296,6 +334,46 @@ export function LiveRetailerStudio() {
       )}
     </Screen>
   );
+}
+
+function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
+  const published = products.filter((item) => item.active && productStatus(item) === "Published");
+  const low = published.reduce((count, item) => count + lowStockVariants(item).length, 0);
+  const pending = products.filter((item) => item.review_state === "pending_review").length;
+  return <Row>
+    <Card><Heading>{published.length}</Heading><Label>Active products</Label></Card>
+    <Card><Heading>{low}</Heading><Label>Low-stock variants</Label></Card>
+    <Card><Heading>{pending}</Heading><Label>In review</Label></Card>
+  </Row>;
+}
+
+function StudioStoreIdentity() {
+  const [attempt, setAttempt] = useState(0);
+  const [profile, setProfile] = useState<{ shop_name: string; status: string } | null>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    setProfile(undefined);
+    void liveRequest<typeof profile>("/api/retailer/application")
+      .then((record) => {
+        if (current) setProfile(record?.shop_name && record.status ? record : null);
+      })
+      .catch((error) => {
+        if (!current) return;
+        if (error instanceof ApiFailure && error.status === 403) setProfile(null);
+        else setFailed(true);
+      });
+    return () => { current = false; };
+  }, [attempt]);
+  if (failed) return <Notice message="Could not load the retailer profile." retry={() => setAttempt(attempt + 1)} />;
+  if (profile === undefined) return <Skeleton />;
+  if (profile === null) return <Empty title="No retailer application profile" action="Open Me" onPress={() => router.dismissTo("/(tabs)/profile")} />;
+  return <Card>
+    <Label strong>Your store</Label>
+    <Heading>{profile.shop_name}</Heading>
+    <Label>{profile.status === "approved" ? "Approved retailer" : "Application status: " + profile.status.replace(/_/g, " ")}</Label>
+  </Card>;
 }
 
 type ProductForm = { name: string; price: string; category: string; description: string };
@@ -699,9 +777,9 @@ function EditProductDetails({ product, busy, save, cancel }: {
 
 // Only preview the actual public customer price of a published product.
 // Never infer a markup from the retailer's private base price.
-function PublishedPrice({ productId }: { productId: string }) {
+function PublishedPrice({ productId, onBack }: { productId: string; onBack?: () => void }) {
   const display = useMoney();
-  const [result, setResult] = useState<{ price?: number; error?: boolean }>();
+  const [result, setResult] = useState<LiveProduct | null>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -710,20 +788,40 @@ function PublishedPrice({ productId }: { productId: string }) {
       .then(product => {
         if (controller.signal.aborted) return;
         if (product.id !== productId || !Number.isSafeInteger(product.price_minor) || product.price_minor < 0)
-          setResult({ error: true });
-        else setResult({ price: product.price_minor });
-      }).catch(() => { if (!controller.signal.aborted) setResult({ error: true }); });
+          setResult(null);
+        else setResult(product);
+      }).catch(() => { if (!controller.signal.aborted) setResult(null); });
     return () => controller.abort();
   }, [productId, attempt]);
   return <View style={{ gap: 6 }}>
-    <Label strong>Customer-facing price</Label>
-    {!result && <Skeleton />}
-    {result?.error && <Notice message="The published price could not be checked." retry={() => setAttempt(value => value + 1)} />}
-    {result?.price !== undefined && <>
-      <Label>{money(result.price)}</Label>
-      {display.currency === "ZWG" && <Label>{display.money(result.price)}</Label>}
+    {onBack && <Button title="Back to products" variant="outline" onPress={onBack} />}
+    {onBack ? <Heading>Customer product preview</Heading> : <Label strong>Customer-facing price</Label>}
+    {result === undefined && <Skeleton />}
+    {result === null && <Notice message={onBack ? "The published listing could not be loaded." : "The published price could not be checked."} retry={() => setAttempt(value => value + 1)} />}
+    {result && <>
+      {onBack && <PublishedPreview product={result} />}
+      <Label>{money(result.price_minor)}</Label>
+      {display.currency === "ZWG" && <Label>{display.money(result.price_minor)}</Label>}
       <Button title="Refresh published price" variant="outline"
         onPress={() => { void display.refresh(); setAttempt(value => value + 1); }} />
     </>}
   </View>;
+}
+
+function PublishedPreview({ product }: { product: LiveProduct }) {
+  const keys = product.photo_keys?.length ? product.photo_keys : product.image_key ? [product.image_key] : [];
+  const photos = apiOrigin ? [...new Set(keys)].map((key) =>
+    new URL("/media/" + encodeURIComponent(key) + "/thumb", apiOrigin).href,
+  ) : [];
+  const variants = product.variants ?? [];
+  return <>
+    <DetailGallery photos={photos} name={product.name} available={variants.some((variant) => variant.inStock)} />
+    <Heading>{product.name}</Heading>
+    {variants.map((variant) => (
+      <Label key={variant.id}>
+        {[variant.colour ?? variant.color, variant.size, variant.inStock ? "In stock" : "Out of stock"].filter(Boolean).join(" · ")}
+      </Label>
+    ))}
+    {product.description && <ProductDescription text={product.description} />}
+  </>;
 }

@@ -12,7 +12,10 @@ type StudioOrder = {
 
 const ordersPath = "/api/retailer/studio/orders";
 
-export function LiveStudioOrders() {
+export function LiveStudioOrders({ mode = "screen", onViewOrders }: {
+  mode?: "screen" | "embedded" | "summary";
+  onViewOrders?: () => void;
+} = {}) {
   const shop = useLiveShop();
   const enabled = shop?.studioFulfilment && shop.pilotRetailer;
   const [orders, setOrders] = useState<StudioOrder[]>();
@@ -64,8 +67,10 @@ export function LiveStudioOrders() {
     });
   }
 
-  return (
-    <Screen title="Studio orders" density="compact">
+  const summary = mode === "summary";
+  const awaiting = orders?.filter((order) => !order.ready);
+  const content = (
+    <>
       {!enabled ? (
         <Empty
           title="Studio orders unavailable"
@@ -79,10 +84,21 @@ export function LiveStudioOrders() {
           {orders?.length === 0 && !error && (
             <Empty title="No open orders for this shop" action="Refresh orders" onPress={() => void refresh()} />
           )}
-          {!!orders?.length && !error && (
+          {!!orders?.length && !error && summary && (
+            <Card>
+              <Heading>Orders needing attention</Heading>
+              <Label>{awaiting?.length} awaiting readiness</Label>
+              <Label>{orders.length - (awaiting?.length ?? 0)} ready for ShopSure pickup</Label>
+              {awaiting?.slice(0, 2).map((order) => (
+                <Label key={order.id}>{order.items[0]?.name ?? "Order " + order.id.slice(0, 8).toUpperCase()}</Label>
+              ))}
+              {onViewOrders && <Button title="View orders" variant="secondary" onPress={onViewOrders} />}
+            </Card>
+          )}
+          {!!orders?.length && !error && !summary && (
             <Button title="Refresh orders" variant="outline" disabled={busy} onPress={() => void refresh()} />
           )}
-          {orders?.map((order) => (
+          {!summary && orders?.map((order) => (
             <Card key={order.id}>
               <Heading>Order {order.id.slice(0, 8).toUpperCase()}</Heading>
               {order.items.map((item, index) => (
@@ -103,6 +119,9 @@ export function LiveStudioOrders() {
           ))}
         </>
       )}
-    </Screen>
+    </>
   );
+  return mode === "screen"
+    ? <Screen title="Studio orders" density="compact">{content}</Screen>
+    : content;
 }
