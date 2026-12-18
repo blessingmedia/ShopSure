@@ -12,9 +12,16 @@
 - The centre-scoped pickup operator received the shipment in the QA Shipments
   workspace. Operations and the Samsung now show ready for pickup. Collect
   rejected an invalid pickup code and kept the order eligible for release.
-- Final release and the customer's Collected receipt require the valid code
-  shown by the Samsung order. Device input paused during a separate call.
-  Mail-dependent flows remain deferred.
+- After the Samsung became available, the customer opened the same order and
+  supplied its one-time pickup code. The scoped Collect workspace accepted it
+  and displayed Collected. Operations showed the same collected order after
+  refresh. QA 64 on the Samsung showed Collected for `9082bad5`, displayed
+  US$25.00 and no payment taken, and no longer offered to show its pickup code.
+- Courier dispatch was verified through the live native-authenticated QA API.
+  Collection receipt and release were verified in the scoped Collect web
+  workspace. The Samsung verified the customer status and credential across
+  both steps. Temporary fixture credentials were rotated and the QA role
+  sessions ended. Mail-dependent flows remain deferred.
 
 ## 18 December - Connected workspace polish
 
