@@ -2367,6 +2367,9 @@ test(
       "retailer selfie review and email use the same committed application",
       async () => {
         const applicant = await enroll("face-review");
+        const bystander = await enroll("face-review-bystander");
+        fixturePeer += 1;
+        const reviewer = await signIn(administrator, true);
         const targetApp = createApp({
           ...appOptions,
           config: {
@@ -2419,36 +2422,42 @@ test(
         const review = `/api/admin/retailer-applications/${submitted.id}`;
         await request(`${review}/selfie`, {
           targetApp,
-          session: buyer,
+          session: bystander,
           status: 403,
         });
         const selfie = await request(`${review}/selfie`, {
           targetApp,
-          session: staff,
+          session: reviewer,
         });
         assert.equal(selfie.headers.get("cache-control"), "private, no-store");
+        const {
+          rows: [openCentre],
+        } = await owner.query(
+          "select id from shopsure.pickup_sites where pilot_open order by id limit 1",
+        );
+        assert.ok(openCentre);
         const decision = {
           status: "approved",
           revision: submitted.revision,
-          pickup_site_id: centre.id,
+          pickup_site_id: openCentre.id,
         };
         await request(`${review}/decision`, {
           targetApp,
-          session: staff,
+          session: reviewer,
           method: "POST",
           body: decision,
           status: 409,
         });
         const result = await json(`${review}/decision`, {
           targetApp,
-          session: staff,
+          session: reviewer,
           method: "POST",
           body: { ...decision, face_reviewed: true },
         });
         assert.equal(result.has_selfie, false);
         await request(`${review}/selfie`, {
           targetApp,
-          session: staff,
+          session: reviewer,
           status: 404,
         });
         const sent = [];
@@ -2476,45 +2485,47 @@ test(
     await t.test(
       "Premium eligibility is server scoped and expires",
       async () => {
+        const premiumCustomer = await enroll("premium-customer");
+        const freeCustomer = await enroll("premium-free");
         const targetApp = createApp({
           ...appOptions,
           config: { ...config, PILOT_PREMIUM_ENABLED: "true" },
         });
         const plan = (session) =>
           json("/api/account/plan", { targetApp, session });
-        assert.deepEqual(await plan(buyer), {
+        assert.deepEqual(await plan(premiumCustomer), {
           tier: "free",
           image_search: false,
         });
         await request("/api/catalogue/image-search", {
           targetApp,
-          session: buyer,
+          session: premiumCustomer,
           method: "POST",
           status: 403,
         });
         await owner.query(
           `insert into shopsure.premium_entitlements(customer_id,ends_at) values($1,now()+interval '1 hour')`,
-          [buyer.id],
+          [premiumCustomer.id],
         );
-        assert.deepEqual(await plan(buyer), {
+        assert.deepEqual(await plan(premiumCustomer), {
           tier: "premium",
           image_search: false,
         });
-        assert.deepEqual(await plan(seller), {
+        assert.deepEqual(await plan(freeCustomer), {
           tier: "free",
           image_search: false,
         });
         await request("/api/catalogue/image-search", {
           targetApp,
-          session: buyer,
+          session: premiumCustomer,
           method: "POST",
           status: 503,
         });
         await owner.query(
           `update shopsure.premium_entitlements set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where customer_id=$1`,
-          [buyer.id],
+          [premiumCustomer.id],
         );
-        assert.deepEqual(await plan(buyer), {
+        assert.deepEqual(await plan(premiumCustomer), {
           tier: "free",
           image_search: false,
         });
