@@ -51,6 +51,7 @@ test(
       STAFF_OPERATOR_ORIGIN: staffOrigin,
       TURNSTILE_SECRET_KEY: secureFixtureValue(),
       UPLOAD_ROOT: uploadRoot,
+      PILOT_CATALOGUE_MANUAL_REVIEW: "true",
     };
     const owner = openDatabase(readConfig(env));
     t.after(() => owner.end());
@@ -101,6 +102,7 @@ test(
       "exchange-rate-grants",
       "pilot-retailer",
       "pilot-retailer-face-screening",
+      "onboarding-details",
       "retailer-mail-outbox",
       "pilot-retailer-queue",
       "pilot-catalogue",
@@ -534,6 +536,186 @@ test(
       assert.equal((await approved.json()).active, true);
     }
     const bag = await createProduct("Market tote", "Bags");
+
+    await t.test(
+      "encrypted onboarding details prefill the same customer",
+      async () => {
+        const email = "fresh-detailed-enrollment@example.invalid";
+        const password = secureFixtureValue();
+        const messages = [];
+        const targetApp = createApp({
+          ...appOptions,
+          config: {
+            ...config,
+            ONBOARDING_DETAILS_ENABLED: "true",
+            PILOT_RETAILER_SELFIE_REQUIRED: "true",
+            AUTH_EMAIL_OTP_ENABLED: "true",
+            AUTH_EMAIL_OTP_RECIPIENTS: email,
+            AUTH_EMAIL_OTP_SENDER: "shop@example.invalid",
+            AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
+          },
+          ownerMailTransport: async (_url, options) => {
+            messages.push(JSON.parse(options.body));
+            return Response.json({ id: randomUUID() });
+          },
+        });
+        fixturePeer += 1;
+        const contact = {
+          first_name: "Synthetic",
+          surname: "Applicant",
+          residential_address: "Fictional verification address",
+          phone: "+263 771 234 567",
+        };
+        const post = (path, body, session, status = 200) =>
+          request(path, {
+            targetApp,
+            headers: nativeHeaders,
+            session,
+            method: "POST",
+            body,
+            status,
+          });
+        await post("/api/auth/email-signup/request", { email });
+        await post("/api/auth/email-signup/confirm", {
+          email,
+          password,
+          code: messages.at(-1).text.match(/\b\d{6}\b/)[0],
+          details: contact,
+        });
+        const signed = await post("/api/auth/sign-in/email", {
+          email,
+          password,
+        });
+        const applicant = {
+          headers: nativeHeaders,
+          cookie: signed.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; "),
+        };
+        const requirements = await json(applicationPath + "/requirements", {
+          targetApp,
+          session: applicant,
+        });
+        assert.deepEqual(requirements.contact, contact);
+        assert.equal(requirements.email, email);
+        assert.equal(requirements.email_code_required, true);
+        assert.equal(
+          (
+            await json(applicationPath + "/requirements", {
+              targetApp,
+              session: buyer,
+            })
+          ).contact,
+          null,
+        );
+        const details = {
+          ...contact,
+          document_type: "passport",
+          document_number: "TEST-12345",
+        };
+        let draft = await json(applicationPath, {
+          targetApp,
+          method: "PUT",
+          session: applicant,
+          body: {
+            shop_name: "Synthetic identity fixture",
+            legal_name: "Synthetic Applicant",
+            adult: true,
+            consent: true,
+            details,
+          },
+        });
+        for (const kind of ["document", "selfie"]) {
+          draft = await json(`${applicationPath}/${kind}/${draft.revision}`, {
+            targetApp,
+            method: "PUT",
+            session: applicant,
+            image: await png("gray"),
+          });
+        }
+        await post(
+          applicationPath + "/email-code",
+          { revision: draft.revision },
+          applicant,
+        );
+        const code = messages.at(-1).text.match(/\b\d{6}\b/)[0];
+        await post(
+          applicationPath + "/submit",
+          {
+            revision: draft.revision,
+            code: code === "000000" ? "111111" : "000000",
+          },
+          applicant,
+          403,
+        );
+        const submitted = await (
+          await post(
+            applicationPath + "/submit",
+            { revision: draft.revision, code },
+            applicant,
+          )
+        ).json();
+        assert.equal(submitted.status, "submitted");
+        assert.ok(!JSON.stringify(submitted).includes(details.document_number));
+        await post(
+          applicationPath + "/submit",
+          { revision: draft.revision, code },
+          applicant,
+          409,
+        );
+        await post(
+          `/api/admin/retailer-applications/${submitted.id}/decision`,
+          {
+            revision: submitted.revision,
+            status: "rejected",
+            reason: "Completed isolated test",
+          },
+          staff,
+        );
+      },
+    );
+
+    await t.test(
+      "eligible listings auto-publish and remain removable by staff",
+      async () => {
+        const listing = await createProduct("Automatic fixture tote", "Bags");
+        const targetApp = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_CATALOGUE_MANUAL_REVIEW: "false" },
+        });
+        const publication = {
+          targetApp,
+          session: seller,
+          method: "PUT",
+          body: { active: true },
+        };
+        const published = await json(
+          `${studioPath}/${listing.id}/publication`,
+          publication,
+        );
+        assert.equal(published.review_state, "published");
+        assert.equal(published.active, true);
+        assert.equal(
+          (await json(`${cataloguePath}/${listing.id}`, { targetApp })).id,
+          listing.id,
+        );
+        await request(`${listingsPath}/${listing.id}/moderation`, {
+          targetApp,
+          session: staff,
+          method: "POST",
+          body: { blocked: true, expected_active: true },
+        });
+        await request(`${cataloguePath}/${listing.id}`, {
+          targetApp,
+          status: 404,
+        });
+        await request(`${studioPath}/${listing.id}/publication`, {
+          ...publication,
+          status: 409,
+        });
+      },
+    );
 
     await t.test(
       "only staff can approve or inspect submitted photos",

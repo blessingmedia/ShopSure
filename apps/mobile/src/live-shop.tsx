@@ -548,6 +548,7 @@ export function LiveCustomerGate({
   const [storeEpoch, setStoreEpoch] = useState(0);
   const [registrationAvailable, setRegistrationAvailable] = useState(false);
   const [emailCodeAvailable, setEmailCodeAvailable] = useState(false);
+  const [detailedSignup, setDetailedSignup] = useState(false);
   const [emailAccessMode, setEmailAccessMode] = useState<"signup" | "recovery" | null>(null);
   const [checkingRegistration, setCheckingRegistration] = useState(false);
   const [registrationCheckFailed, setRegistrationCheckFailed] = useState(false);
@@ -634,9 +635,10 @@ export function LiveCustomerGate({
     setRegistrationCheckFailed(false);
     setCheckingRegistration(true);
     try {
-      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean }>("/api/auth/registration");
+      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; contactDetails?: boolean }>("/api/auth/registration");
       setRegistrationAvailable(capability?.enabled === true);
       setEmailCodeAvailable(capability?.emailCode === true);
+      setDetailedSignup(capability?.contactDetails === true);
     } catch (failure) {
       setRegistrationCheckFailed(!(failure instanceof ApiFailure && failure.status === 404));
     } finally {
@@ -789,7 +791,7 @@ export function LiveCustomerGate({
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
             <Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
               <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
-                {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email}
+                {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email} detailedSignup={detailedSignup}
                   onBack={() => setEmailAccessMode(null)} onDone={(address) => {
                     setEmail(address);
                     setPassword("");

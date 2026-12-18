@@ -6,6 +6,7 @@ import { consumeRegistrationAttempt } from "./customer-registration.js";
 import { transaction } from "./db.js";
 import { HttpError, staffWorkspace } from "./identity.js";
 import { issueChallenge, matchesChallenge } from "./owner-mail.js";
+import { contactDetails, sealOnboardingDetails } from "./onboarding-details.js";
 import {
   insertProvisionedAccount,
   lockProvisioningEmail,
@@ -25,6 +26,7 @@ const signupInput = resetInput.extend({
     .max(80)
     .regex(/^[^\p{Cc}]+$/u),
 });
+const detailedSignupInput = resetInput.extend({ details: contactDetails });
 const storageKey = (email, purpose, workspace) =>
   `shopsure-email-access:${purpose}:${workspace ?? "native"}:${email}`;
 
@@ -40,6 +42,10 @@ async function targetAccount(db, email, purpose, workspace) {
   if (!account) return null;
   if (purpose === "customer-reset")
     return account.role === "customer" ? account : null;
+  if (purpose === "retailer-application")
+    return account.role === "customer" && account.emailVerified
+      ? account
+      : null;
   if (!account.emailVerified) return null;
   return Object.hasOwn(staffWorkspace, account.role) &&
     staffWorkspace[account.role] === workspace
@@ -75,7 +81,7 @@ export function requestEmailCode(pool, config, { email, purpose, workspace }) {
 export function finishEmailAccess(
   pool,
   config,
-  { email, purpose, workspace, code, name, password },
+  { email, purpose, workspace, code, name, password, details },
 ) {
   return transaction(pool, async (db) => {
     await lockProvisioningEmail(db, email);
@@ -111,9 +117,10 @@ export function finishEmailAccess(
     const account = await targetAccount(db, email, purpose, workspace);
     await db.query("delete from shopsure_auth.verification where id=$1", [key]);
     if (!account) return false;
+    if (purpose === "retailer-application") return true;
     if (purpose === "signup") {
       const id = await insertProvisionedAccount(db, config, {
-        name,
+        name: details ? `${details.first_name} ${details.surname}` : name,
         email,
         password,
         role: "customer",
@@ -122,6 +129,24 @@ export function finishEmailAccess(
         `update shopsure_auth."user" set "emailVerified"=true where id=$1`,
         [id],
       );
+      if (details) {
+        await db.query(
+          "select set_config('shopsure.onboarding_customer',$1,true)",
+          [id],
+        );
+        await db.query(
+          "insert into shopsure.customer_onboarding_details(user_id,details) values($1,$2)",
+          [
+            id,
+            sealOnboardingDetails(
+              config.BETTER_AUTH_SECRET,
+              id,
+              "customer",
+              details,
+            ),
+          ],
+        );
+      }
       await audit(db, id, "customer_email_signup_verified", id);
       return true;
     }
@@ -212,7 +237,11 @@ export function registerEmailAccess(
       const workspace = workspaceFor(c);
       const input = await json(
         c,
-        purpose === "signup" ? signupInput : resetInput,
+        purpose === "signup"
+          ? config.ONBOARDING_DETAILS_ENABLED === "true"
+            ? detailedSignupInput
+            : signupInput
+          : resetInput,
       );
       if (
         !(await consumeRegistrationAttempt(

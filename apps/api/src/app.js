@@ -447,6 +447,14 @@ export function createApp({
           "select delivery_town from shopsure.customer_preferences limit 0",
         );
       }
+      if (config.ONBOARDING_DETAILS_ENABLED === "true") {
+        await pool.query(
+          "select details from shopsure.customer_onboarding_details limit 0",
+        );
+        await pool.query(
+          "select identity_details from shopsure.retailer_applications limit 0",
+        );
+      }
       if (customerNotifications)
         await pool.query(
           "select audit_id from shopsure.customer_notification_reads limit 0",
@@ -594,6 +602,9 @@ export function createApp({
     c.json({
       enabled: config.AUTH_ALLOW_SIGNUP === "true",
       ...(config.AUTH_EMAIL_OTP_ENABLED === "true" && { emailCode: true }),
+      ...(config.ONBOARDING_DETAILS_ENABLED === "true" && {
+        contactDetails: true,
+      }),
     }),
   );
 
@@ -1015,6 +1026,20 @@ export function createApp({
       catalogueReview,
       selfieRequired,
       syntheticOnly: qaMarketplace,
+      onboardingSecret:
+        config.ONBOARDING_DETAILS_ENABLED === "true"
+          ? config.BETTER_AUTH_SECRET
+          : undefined,
+      retailerEmailAccess:
+        config.ONBOARDING_DETAILS_ENABLED === "true" &&
+        config.AUTH_EMAIL_OTP_ENABLED === "true"
+          ? {
+              config,
+              mail: configuredMailer(config, ownerMailTransport),
+              peerIp,
+              log,
+            }
+          : undefined,
       queueNotice: retailerEmail
         ? (db, event) => queueRetailerNotice(db, config, event)
         : undefined,
@@ -1046,6 +1071,7 @@ export function createApp({
     registerPilotCatalogue(app, {
       studioDetails,
       catalogueReview,
+      manualReview: config.PILOT_CATALOGUE_MANUAL_REVIEW === "true",
       pool,
       identity,
       json,

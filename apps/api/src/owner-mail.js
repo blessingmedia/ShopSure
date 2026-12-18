@@ -2,7 +2,12 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const address = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
-const purposes = ["signup", "customer-reset", "staff-reset"];
+const purposes = [
+  "signup",
+  "customer-reset",
+  "staff-reset",
+  "retailer-application",
+];
 
 function digest(secret, { id, purpose, email }, code) {
   if (
@@ -128,9 +133,11 @@ function createMailer(
       const action =
         purpose === "signup"
           ? "registration"
-          : purpose === "staff-reset"
-            ? "staff password reset"
-            : "customer password reset";
+          : purpose === "retailer-application"
+            ? "retailer application"
+            : purpose === "staff-reset"
+              ? "staff password reset"
+              : "customer password reset";
       text =
         "Your ShopSure " +
         action +

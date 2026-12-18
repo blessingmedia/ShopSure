@@ -197,6 +197,7 @@ export function registerPilotCatalogue(
     invalidate,
     studioDetails = false,
     catalogueReview = false,
+    manualReview = false,
   },
 ) {
   const path = "/api/retailer/products";
@@ -495,7 +496,8 @@ export function registerPilotCatalogue(
         };
         if (
           active &&
-          (record.active || record.review_state === "pending_review")
+          (record.active ||
+            (manualReview && record.review_state === "pending_review"))
         )
           return current;
         if (!active && !record.active && record.review_state === "withdrawn")
@@ -508,6 +510,29 @@ export function registerPilotCatalogue(
            pilot_review_revision=$3, pilot_review_reason=null where id=$1`,
           [id, review_state, review_revision],
         );
+        if (active && !manualReview) {
+          // The same validated revision moves through both states under the
+          // existing listing lock. No pending listing is visible mid-publish.
+          await db.query(
+            `update shopsure.products set active=true, image_key=$2,
+              pilot_review_state='published' where id=$1`,
+            [id, photo_keys[0]],
+          );
+          await auditReview(
+            db,
+            actor.userId,
+            "pilot_product_published",
+            id,
+            review_revision,
+          );
+          return {
+            ...current,
+            active: true,
+            review_state: "published",
+            review_revision,
+            review_reason: null,
+          };
+        }
         await auditReview(
           db,
           actor.userId,

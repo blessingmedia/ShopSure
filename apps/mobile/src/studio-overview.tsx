@@ -40,7 +40,14 @@ export function StudioNavigation({
     <View
       accessibilityRole="tablist"
       accessibilityLabel="Studio navigation"
-      style={{ flexDirection: "row", gap: 4 }}
+      style={{
+        flexDirection: "row",
+        borderRadius: 24,
+        padding: 4,
+        borderWidth: 1,
+        borderColor: t.border,
+        backgroundColor: t.card,
+      }}
     >
       {studioTabs.map((item) => (
         <Pressable
@@ -51,26 +58,29 @@ export function StudioNavigation({
           onPress={() => onSelect(item.title)}
           style={({ pressed }) => ({
             flex: 1,
-            minHeight: 54,
+            minHeight: 56,
             alignItems: "center",
-            justifyContent: "center",
-            gap: 4,
-            borderRadius: 10,
-            backgroundColor: tab === item.title ? t.accent : t.card,
+            gap: 2,
             opacity: pressed ? 0.7 : 1,
           })}
         >
-          <Ionicons
-            name={item.icon}
-            color={tab === item.title ? t.primary : t.muted}
-            size={20}
-            aria-hidden
-          />
+          <View style={{
+            alignSelf: "stretch",
+            marginHorizontal: 4,
+            height: 36,
+            borderRadius: 18,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: tab === item.title ? t.accent : undefined,
+          }}>
+            <Ionicons name={item.icon} color={tab === item.title ? t.primary : t.muted} size={22} aria-hidden />
+          </View>
           <Text
             style={{
               fontFamily:
                 tab === item.title ? "Inter-SemiBold" : "Inter-Regular",
               fontSize: 12,
+              lineHeight: 16,
               color: tab === item.title ? t.primary : t.muted,
               textAlign: "center",
             }}

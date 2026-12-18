@@ -2,8 +2,15 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
+import { consumeRegistrationAttempt } from "./customer-registration.js";
+import { finishEmailAccess, requestEmailCode } from "./email-access.js";
 import { HttpError } from "./identity.js";
 import { processImage } from "./storage.js";
+import {
+  openOnboardingDetails,
+  retailerDetails,
+  sealOnboardingDetails,
+} from "./onboarding-details.js";
 
 const text = (max) =>
   z
@@ -89,6 +96,8 @@ export function registerPilotRetailer(
     selfieRequired = false,
     syntheticOnly = false,
     queueNotice,
+    onboardingSecret,
+    retailerEmailAccess,
   },
 ) {
   const applicant = (c) => identity(c, ["customer"]);
@@ -106,6 +115,116 @@ export function registerPilotRetailer(
     if (selfieRequired && kind === "selfie") return "verification_selfie";
     throw new HttpError(404, "not_found");
   };
+
+  app.get(applicantPath + "/requirements", async (c) => {
+    const actor = await applicant(c);
+    c.header("Cache-Control", "private, no-store");
+    const requirements = {
+      selfie_required: selfieRequired,
+      synthetic_only: syntheticOnly,
+      email_code_required: Boolean(retailerEmailAccess),
+      email_updates: Boolean(queueNotice),
+    };
+    if (!onboardingSecret) return c.json(requirements);
+    return c.json(
+      await onboarding(pool, actor, async (db) => {
+        await db.query(
+          "select set_config('shopsure.onboarding_customer',$1,true)",
+          [actor.userId],
+        );
+        const {
+          rows: [account],
+        } = await db.query(
+          `select u.email,u.name,p.details,a.identity_details
+           from shopsure_auth."user" u
+           left join shopsure.customer_onboarding_details p on p.user_id=u.id
+           left join shopsure.retailer_applications a
+             on a.user_id=u.id and a.status in ('draft','changes_requested')
+           where u.id=$1`,
+          [actor.userId],
+        );
+        if (!account) throw new HttpError(401, "authentication_required");
+        return {
+          ...requirements,
+          identity_details: true,
+          email: account.email,
+          name: account.name,
+          contact: openOnboardingDetails(
+            onboardingSecret,
+            actor.userId,
+            "customer",
+            account.details,
+          ),
+          draft: openOnboardingDetails(
+            onboardingSecret,
+            actor.userId,
+            "retailer",
+            account.identity_details,
+          ),
+        };
+      }),
+    );
+  });
+
+  async function emailForSubmission(actor, current) {
+    return onboarding(pool, actor, async (db) => {
+      const {
+        rows: [account],
+      } = await db.query(
+        `select u.email from shopsure_auth."user" u join shopsure.retailer_applications a on a.user_id=u.id
+         where a.user_id=$1 and a.revision=$2 and a.${editable} and u."emailVerified"
+           and a.identity_details is not null and a.verification_image is not null
+           ${selfieRequired ? "and a.verification_selfie is not null" : ""}`,
+        [actor.userId, current],
+      );
+      if (!account) throw new HttpError(409, "application_not_ready");
+      const cfg = retailerEmailAccess.config;
+      if (
+        cfg.AUTH_EMAIL_OTP_PUBLIC !== "true" &&
+        !cfg.AUTH_EMAIL_OTP_RECIPIENTS.split(",").some(
+          (email) => email.trim().toLowerCase() === account.email.toLowerCase(),
+        )
+      )
+        throw new HttpError(403, "email_not_available");
+      return account.email;
+    });
+  }
+
+  async function limitApplicationCode(c) {
+    if (
+      !(await consumeRegistrationAttempt(
+        pool,
+        retailerEmailAccess.peerIp(c) || "unknown",
+        "email-access",
+      ))
+    ) {
+      c.header("Retry-After", "60");
+      throw new HttpError(429, "email_access_limited");
+    }
+  }
+
+  if (retailerEmailAccess)
+    app.post(applicantPath + "/email-code", async (c) => {
+      const actor = await applicant(c);
+      c.header("Cache-Control", "no-store");
+      const { revision: current } = await json(c, revision);
+      await limitApplicationCode(c);
+      const email = await emailForSubmission(actor, current);
+      const notice = await requestEmailCode(pool, retailerEmailAccess.config, {
+        email,
+        purpose: "retailer-application",
+        workspace: current,
+      });
+      if (notice)
+        await retailerEmailAccess.mail(notice).catch(() => {
+          retailerEmailAccess.log({
+            event: "auth_email_delivery_unconfirmed",
+            purpose: "retailer-application",
+          });
+          throw new HttpError(503, "mail_unconfirmed");
+        });
+      return c.json({ ok: true });
+    });
 
   app.get(applicantPath, async (c) => {
     const actor = await applicant(c);
@@ -126,7 +245,13 @@ export function registerPilotRetailer(
       shop_name,
       legal_name,
       revision: current,
-    } = await json(c, application);
+      details,
+    } = await json(
+      c,
+      onboardingSecret
+        ? application.extend({ details: retailerDetails })
+        : application,
+    );
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const values = [actor.userId, shop_name, legal_name, randomUUID()];
@@ -145,6 +270,26 @@ export function registerPilotRetailer(
               [...values, randomUUID()],
             );
         if (!record) throw new HttpError(409, "application_locked");
+        if (onboardingSecret) {
+          await db.query(
+            `update shopsure.retailer_applications
+              set identity_details=$1, verification_image=null
+              ${selfieRequired ? ", verification_selfie=null" : ""}
+              where user_id=$2 and revision=$3`,
+            [
+              sealOnboardingDetails(
+                onboardingSecret,
+                actor.userId,
+                "retailer",
+                details,
+              ),
+              actor.userId,
+              record.revision,
+            ],
+          );
+          record.has_document = false;
+          if (selfieRequired) record.has_selfie = false;
+        }
         return record;
       }),
     );
@@ -188,7 +333,25 @@ export function registerPilotRetailer(
 
   app.post(applicantPath + "/submit", async (c) => {
     const actor = await applicant(c);
-    const { revision: current } = await json(c, revision);
+    const { revision: current, code } = await json(
+      c,
+      retailerEmailAccess
+        ? revision.extend({ code: z.string().regex(/^\d{6}$/) })
+        : revision,
+    );
+    if (retailerEmailAccess) {
+      await limitApplicationCode(c);
+      const email = await emailForSubmission(actor, current);
+      if (
+        !(await finishEmailAccess(pool, retailerEmailAccess.config, {
+          email,
+          code,
+          purpose: "retailer-application",
+          workspace: current,
+        }))
+      )
+        throw new HttpError(403, "email_code_invalid");
+    }
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const {
@@ -197,6 +360,7 @@ export function registerPilotRetailer(
           `update shopsure.retailer_applications set status='submitted', reason=null, revision=$1, updated_at=now()
          where user_id=$2 and revision=$3 and ${editable} and verification_image is not null
            ${selfieRequired ? "and verification_selfie is not null" : ""}
+           ${onboardingSecret ? "and identity_details is not null" : ""}
          returning ${detail}`,
           [randomUUID(), actor.userId, current],
         );
@@ -320,6 +484,7 @@ export function registerPilotRetailer(
           `update shopsure.retailer_applications
          set status=$1,reason=$2,retailer_id=$3,revision=$4,updated_at=now(),
              verification_image=case when $1='changes_requested' then verification_image end
+             ${onboardingSecret ? ", identity_details=case when $1='changes_requested' then identity_details end" : ""}
          where id=$5 returning ${detail}`,
           [input.status, input.reason ?? null, retailerId, randomUUID(), id],
         );

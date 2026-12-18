@@ -61,6 +61,8 @@ const schema = z.object({
   AUTH_EMAIL_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_PREMIUM_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_SELFIE_REQUIRED: z.enum(["true", "false"]).default("false"),
+  PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("false"),
+  ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_PUBLIC: z.enum(["true", "false"]).default("false"),
   RETAILER_EMAIL_UPDATES_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_SENDER: z.email().optional(),

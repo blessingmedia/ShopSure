@@ -750,7 +750,7 @@ function ManageProduct({
         <Button
           title={pendingReview ? "Withdraw submission" : product.active
             ? reviewWorkflow ? "Withdraw listing" : "Unpublish"
-            : reviewWorkflow ? "Submit for review" : "Publish product"}
+            : "Publish product"}
           disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || editing))}
           onPress={() => write("publication", { active: editable })}
         />

@@ -228,10 +228,15 @@ function LivePhotoSearch() {
     return () => controller.abort();
   }, [attempt]);
 
-  if (error) return <Notice message="Could not check your ShopSure plan." retry={() => setAttempt(attempt + 1)} />;
-  if (!plan) return <CatalogueGridSkeleton />;
-  if (plan.tier === "free") return <Empty title="Shop by Image is a Premium feature" action="Browse products" onPress={() => router.back()} />;
-  if (!plan.image_search) return <Notice message="Shop by Image is temporarily unavailable." retry={() => setAttempt(attempt + 1)} />;
+  if (error) return <Screen title="Shop by Image" density="compact">
+    <Notice message="Could not check your ShopSure plan." retry={() => setAttempt(attempt + 1)} />
+  </Screen>;
+  if (!plan) return <Screen title="Shop by Image" density="compact"><CatalogueGridSkeleton /></Screen>;
+  if (plan.tier === "free") return <ImageSearchPremium />;
+  if (!plan.image_search) return <Screen title="Shop by Image" density="compact">
+    <Notice message="Shop by Image is temporarily unavailable." retry={() => setAttempt(attempt + 1)} />
+    <Button title="Search by name" variant="secondary" onPress={() => router.push("/search")} />
+  </Screen>;
   return <PhotoFinder<LiveProduct> find={findLiveMatches} connected render={(products) => (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {products.map((product) => (
@@ -239,6 +244,41 @@ function LivePhotoSearch() {
       ))}
     </View>
   )} />;
+}
+
+function ImageSearchPremium() {
+  const t = useTokens();
+  return (
+    <Screen title="Shop by Image" density="compact">
+      <View style={{ backgroundColor: t.accent, borderRadius: 16, padding: 16, gap: 16 }}>
+        <View style={{ gap: 4 }}>
+          <Label strong>ShopSure Premium</Label>
+          <Heading>Find the style you have in mind</Heading>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Photo name="supplied-royal-blazer.webp" aspectRatio={0.86} label="Example search photo of a blue blazer" />
+          </View>
+          <Ionicons name="arrow-forward-outline" size={20} color={t.primary} aria-hidden />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Photo name="clean-blazer.webp" aspectRatio={1.6} label="Example catalogue blazer" />
+            <Photo name="clean-bag.webp" aspectRatio={1.6} label="Example catalogue accessory" />
+          </View>
+        </View>
+        <Label meta>Illustration using ShopSure catalogue photos</Label>
+      </View>
+      <Card>
+        <Heading>Shop by Image</Heading>
+        <Label>Use a photo to look for similar products in the ShopSure catalogue.</Label>
+        <Row><Ionicons name="camera-outline" size={20} color={t.primary} aria-hidden /><Label>Start with your camera or gallery</Label></Row>
+        <Row><Ionicons name="crop-outline" size={20} color={t.primary} aria-hidden /><Label>Crop to the item you want to find</Label></Row>
+        <Row><Ionicons name="shield-outline" size={20} color={t.primary} aria-hidden /><Label>Search photos are used for that search</Label></Row>
+        <Label meta>Image search requires an active ShopSure Premium plan.</Label>
+      </Card>
+      <Button title="Browse products" onPress={() => router.dismissTo("/(tabs)")} />
+      <Button title="Search by name" variant="secondary" onPress={() => router.push("/search")} />
+    </Screen>
+  );
 }
 
 export default function Page() {
