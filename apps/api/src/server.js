@@ -8,6 +8,8 @@ import {
   readConfig,
 } from "./config.js";
 import { openDatabase } from "./db.js";
+import { configuredMailer } from "./owner-mail.js";
+import { deliverRetailerNotices } from "./retailer-mail-outbox.js";
 import { synchronizeExchangeRate } from "./exchange-rates.js";
 
 try {
@@ -35,7 +37,11 @@ try {
     pool,
     peerIp: (c) => {
       const remote = getConnInfo(c).remote.address;
-      if (!internalRelease(config) || !remote) return remote;
+      if (
+        (!internalRelease(config) && config.AUTH_EMAIL_OTP_PUBLIC !== "true") ||
+        !remote
+      )
+        return remote;
       const peer = remote.replace(/^::ffff:/, "");
       if (!config.proxyIps.includes(peer)) return peer;
       // Traefik appends the client IP in the rightmost position.
@@ -83,12 +89,33 @@ try {
     timer.unref();
   }
 
+  let retailerMailTimer;
+  let retailerMailJob;
+  if (config.RETAILER_EMAIL_UPDATES_ENABLED === "true") {
+    const mail = configuredMailer(config);
+    const sendNotices = () => {
+      if (retailerMailJob) return;
+      retailerMailJob = deliverRetailerNotices(pool, mail)
+        .catch(() =>
+          console.error(JSON.stringify({ event: "retailer_mail_job_failed" })),
+        )
+        .finally(() => {
+          retailerMailJob = undefined;
+        });
+    };
+    sendNotices();
+    retailerMailTimer = setInterval(sendNotices, 30000);
+    retailerMailTimer.unref();
+  }
+
   function shutdown() {
     clearInterval(timer);
+    clearInterval(retailerMailTimer);
     const timeout = setTimeout(() => process.exit(1), 15000);
     timeout.unref();
     server.close(async () => {
       try {
+        await retailerMailJob;
         await pool.end();
       } catch {
         process.exitCode = 1;

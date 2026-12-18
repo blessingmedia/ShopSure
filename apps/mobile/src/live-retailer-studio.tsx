@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, ScrollView, View } from "react-native";
+import { Keyboard, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { listingCategories, lowStockVariants, minimumListingPhotos } from "@shopsure/core/studio/domain.js";
@@ -264,26 +264,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
               )}
             </>
           )}
-          {results?.map((item) => (
-            <Card key={item.id}>
-              <Heading>{item.name}</Heading>
-              <Label>
-                {productStatus(item)} · Base {money(item.base_minor)}
-              </Label>
-              <Button
-                title={"Manage " + item.name}
-                variant="secondary"
-                disabled={busy}
-                onPress={() => setSelected(item.id)}
-              />
-              {productStatus(item) === "Published" && item.active && <Button
-                title="Customer product preview"
-                accessibilityLabel={"Preview " + item.name + " as a customer"}
-                variant="outline"
-                onPress={() => setPreview(item.id)}
-              />}
-            </Card>
-          ))}
+          {!!results?.length && (
+            <StudioProductGrid
+              products={results}
+              busy={busy}
+              onManage={setSelected}
+              onPreview={setPreview}
+            />
+          )}
         </>
       )}
       {creating && (
@@ -333,6 +321,66 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         />
       )}
     </Screen>
+  );
+}
+
+function StudioProductGrid({ products, busy, onManage, onPreview }: {
+  products: Product[];
+  busy: boolean;
+  onManage: (id: string) => void;
+  onPreview: (id: string) => void;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width >= 340 && fontScale <= 1.3 ? 2 : 1;
+  const [cookie, setCookie] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+    void Promise.resolve(liveAuth?.getCookie()).then((value) => {
+      if (mounted && value) setCookie(value);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {products.map((item) => {
+        const status = productStatus(item);
+        const cover = item.photo_keys[0];
+        return (
+          <View key={item.id} style={{ width: columns === 2 ? "48.5%" : "100%" }}>
+            <Card spacing="compact" fill>
+              {apiOrigin && cookie && cover && (
+                <Photo
+                  name={new URL(`${cataloguePath}/${item.id}/photo/${cover}`, apiOrigin).href}
+                  label={item.name}
+                  headers={{ Cookie: cookie }}
+                  aspectRatio={1}
+                />
+              )}
+              <Label strong>{item.name}</Label>
+              <Label meta>{status} · Base {money(item.base_minor)}</Label>
+              <Button
+                title="Manage"
+                accessibilityLabel={`Manage ${item.name}`}
+                variant="secondary"
+                disabled={busy}
+                onPress={() => onManage(item.id)}
+              />
+              {status === "Published" && item.active && (
+                <Button
+                  title="Preview"
+                  accessibilityLabel={`Preview ${item.name} as a customer`}
+                  variant="outline"
+                  disabled={busy}
+                  onPress={() => onPreview(item.id)}
+                />
+              )}
+            </Card>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 

@@ -10,7 +10,7 @@ import {
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { chooseImageUpload } from "../src/customer-photo";
-import { beginGoogleSignIn, liveAuth, liveRequest, signOutLiveSession } from "../src/live-api";
+import { beginGoogleSignIn, liveAuth, liveRequest, signOutLiveSession, submitEmailAccess } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveDeliveryPreferences } from "../src/live-delivery";
 import { LiveNotifications } from "../src/live-notifications";
@@ -48,10 +48,11 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("../src/live-api", () => ({
   beginGoogleSignIn: jest.fn(),
-  get googleQaEnabled() {
+  get googleSignInEnabled() {
     return mockGoogleEnabled;
   },
   liveRequest: jest.fn(),
+  submitEmailAccess: jest.fn(),
   signOutLiveSession: jest.fn(),
   liveAuth: {
     getCookie: jest.fn(() => ""),
@@ -2332,4 +2333,35 @@ it("clears Studio order details when retailer approval is withdrawn", async () =
   expect(await screen.findByText("Retailer approval is required.")).toBeTruthy();
   expect(screen.queryByText(/Emerald Tailored Blazer/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Mark ready for pickup" })).toBeNull();
+});
+
+it.each([
+  ["Create an account", "email-signup", "Verify and create account", "Your account is ready. Sign in to continue."],
+  ["Forgot password?", "email-recovery", "Save new password", "Password updated. Sign in with your new password."],
+] as const)("uses a six-digit email code from %s", async (action, flow, submit, success) => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path === "/api/auth/registration") return { enabled: false, emailCode: true } as never;
+    return [] as never;
+  });
+  const access = jest.mocked(submitEmailAccess);
+  access.mockClear().mockResolvedValue({ ok: true });
+  function Guest() {
+    const shop = useLiveShop()!;
+    return <Button title="Open sign in" onPress={() => shop.openSignIn("Sign in to ShopSure.")} />;
+  }
+  await render(<LiveCustomerGate><Guest /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Open sign in" }));
+  await fireEvent.press(await screen.findByRole("button", { name: action }));
+  await fireEvent.changeText(screen.getByLabelText("Email"), "guest@example.invalid");
+  await fireEvent.press(screen.getByRole("button", { name: "Send email code" }));
+  await fireEvent.changeText(await screen.findByLabelText("Six-digit code"), "048392");
+  if (flow === "email-signup") await fireEvent.changeText(screen.getByLabelText("Name"), "Fixture Guest");
+  await fireEvent.changeText(screen.getByLabelText("Password"), "fixture-password-only");
+  await fireEvent.press(screen.getByRole("button", { name: submit }));
+  expect(await screen.findByText(success)).toBeTruthy();
+  expect(access.mock.calls).toEqual([
+    [flow, "request", { email: "guest@example.invalid" }],
+    [flow, "confirm", { email: "guest@example.invalid", code: "048392", password: "fixture-password-only", ...(flow === "email-signup" ? { name: "Fixture Guest" } : {}) }],
+  ]);
 });

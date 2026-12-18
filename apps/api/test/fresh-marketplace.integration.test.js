@@ -12,6 +12,7 @@ import { readConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
 import { checkStaffSession } from "../src/identity.js";
 import { migrate } from "../src/migrate.js";
+import { deliverRetailerNotices } from "../src/retailer-mail-outbox.js";
 
 const databaseUrl = process.env.TEST_FRESH_MARKETPLACE_DATABASE_URL;
 const secureFixtureValue = () => randomBytes(32).toString("hex");
@@ -94,10 +95,13 @@ test(
       "runtime-role",
       "pilot-checkout",
       "pilot-fulfilment",
+      "pilot-premium",
       "pilot-fulfilment-search",
       "pilot-studio-fulfilment",
       "exchange-rate-grants",
       "pilot-retailer",
+      "pilot-retailer-face-screening",
+      "retailer-mail-outbox",
       "pilot-retailer-queue",
       "pilot-catalogue",
       "pilot-product-details",
@@ -1327,6 +1331,93 @@ test(
           status: 403,
         });
 
+        const courierEnv = {
+          ...qaEnv,
+          QA_MARKETPLACE_ENABLED: "true",
+          QA_RETAILER_HANDOFF_ENABLED: "true",
+          QA_COURIER_HANDOFF_ENABLED: "true",
+          STAFF_OPERATOR_ORIGIN: operator,
+          TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
+          TRUSTED_ORIGINS: headers["expo-origin"] + "," + operator,
+        };
+        const courierCredentials = {
+          email: "fresh-shared-qa-courier@example.invalid",
+          password: secureFixtureValue(),
+        };
+        assert.match(
+          execFileSync(process.execPath, nodeArgs("provision"), {
+            encoding: "utf8",
+            timeout: 10_000,
+            env: {
+              ...courierEnv,
+              PROVISION_ROLE: "deliverer",
+              PROVISION_NAME: "Synthetic shared QA courier",
+              PROVISION_EMAIL: courierCredentials.email,
+              PROVISION_PASSWORD: courierCredentials.password,
+            },
+          }),
+          /account_provisioned/,
+        );
+        const courierShared = {
+          base,
+          targetApp: createApp({
+            ...appOptions,
+            config: readConfig(courierEnv),
+          }),
+        };
+        for (const [target, loginHeaders] of [
+          [shared, headers],
+          [courierShared, { origin: operator, ...headers }],
+        ]) {
+          fixturePeer++;
+          await request("/api/auth/sign-in/email", {
+            ...target,
+            method: "POST",
+            headers: loginHeaders,
+            body: courierCredentials,
+            status: [401, 403],
+          });
+        }
+        fixturePeer++;
+        const courierLogin = await request("/api/auth/sign-in/email", {
+          ...courierShared,
+          method: "POST",
+          headers,
+          body: courierCredentials,
+        });
+        const courierSession = {
+          headers,
+          cookie: courierLogin.headers
+            .getSetCookie()
+            .map((value) => value.split(";")[0])
+            .join("; "),
+        };
+        assert.equal(
+          (await json("/api/me", { ...courierShared, session: courierSession }))
+            .role,
+          "deliverer",
+        );
+        assert.deepEqual(
+          await json("/api/pilot/fulfilment", {
+            ...courierShared,
+            session: courierSession,
+          }),
+          { orders: [], couriers: [] },
+        );
+        await request("/api/pilot/fulfilment", {
+          ...courierShared,
+          session: {
+            ...courierSession,
+            headers: { origin: operator, ...headers },
+          },
+          status: 403,
+        });
+        await request("/api/pilot/fulfilment", {
+          ...courierShared,
+          session: { ...courierSession, headers: {} },
+          status: 403,
+        });
+
         const fromPhone = { ...shared, session: customer };
         const application = await json(applicationPath, {
           ...fromPhone,
@@ -2270,6 +2361,163 @@ test(
         } finally {
           db.release(true);
         }
+      },
+    );
+    await t.test(
+      "retailer selfie review and email use the same committed application",
+      async () => {
+        const applicant = await enroll("face-review");
+        const targetApp = createApp({
+          ...appOptions,
+          config: {
+            ...config,
+            PILOT_RETAILER_SELFIE_REQUIRED: "true",
+            RETAILER_EMAIL_UPDATES_ENABLED: "true",
+            AUTH_EMAIL_OTP_RECIPIENTS: "fresh-face-review@example.invalid",
+          },
+        });
+        const work = await json(applicationPath, {
+          targetApp,
+          session: applicant,
+          method: "PUT",
+          body: {
+            shop_name: "Face review fixture",
+            legal_name: "Synthetic reviewer fixture",
+            adult: true,
+            consent: true,
+          },
+        });
+        const doc = await json(`${applicationPath}/document/${work.revision}`, {
+          targetApp,
+          session: applicant,
+          method: "PUT",
+          image: await png("gray"),
+        });
+        await request(`${applicationPath}/submit`, {
+          targetApp,
+          session: applicant,
+          method: "POST",
+          body: { revision: doc.revision },
+          status: 409,
+        });
+        const withSelfie = await json(
+          `${applicationPath}/selfie/${doc.revision}`,
+          {
+            targetApp,
+            session: applicant,
+            method: "PUT",
+            image: await png("blue"),
+          },
+        );
+        assert.equal(withSelfie.has_selfie, true);
+        const submitted = await json(`${applicationPath}/submit`, {
+          targetApp,
+          session: applicant,
+          method: "POST",
+          body: { revision: withSelfie.revision },
+        });
+        const review = `/api/admin/retailer-applications/${submitted.id}`;
+        await request(`${review}/selfie`, {
+          targetApp,
+          session: buyer,
+          status: 403,
+        });
+        const selfie = await request(`${review}/selfie`, {
+          targetApp,
+          session: staff,
+        });
+        assert.equal(selfie.headers.get("cache-control"), "private, no-store");
+        const decision = {
+          status: "approved",
+          revision: submitted.revision,
+          pickup_site_id: centre.id,
+        };
+        await request(`${review}/decision`, {
+          targetApp,
+          session: staff,
+          method: "POST",
+          body: decision,
+          status: 409,
+        });
+        const result = await json(`${review}/decision`, {
+          targetApp,
+          session: staff,
+          method: "POST",
+          body: { ...decision, face_reviewed: true },
+        });
+        assert.equal(result.has_selfie, false);
+        await request(`${review}/selfie`, {
+          targetApp,
+          session: staff,
+          status: 404,
+        });
+        const sent = [];
+        const transport = async (notice) => {
+          sent.push(notice);
+        };
+        await Promise.all([
+          deliverRetailerNotices(runtime, transport),
+          deliverRetailerNotices(runtime, transport),
+        ]);
+        assert.deepEqual(sent.map(({ purpose }) => purpose).sort(), [
+          "application",
+          "approved",
+        ]);
+        assert.ok(
+          sent.every(
+            ({ email }) => email === "fresh-face-review@example.invalid",
+          ),
+        );
+        await deliverRetailerNotices(runtime, transport);
+        assert.equal(sent.length, 2);
+      },
+    );
+
+    await t.test(
+      "Premium eligibility is server scoped and expires",
+      async () => {
+        const targetApp = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_PREMIUM_ENABLED: "true" },
+        });
+        const plan = (session) =>
+          json("/api/account/plan", { targetApp, session });
+        assert.deepEqual(await plan(buyer), {
+          tier: "free",
+          image_search: false,
+        });
+        await request("/api/catalogue/image-search", {
+          targetApp,
+          session: buyer,
+          method: "POST",
+          status: 403,
+        });
+        await owner.query(
+          `insert into shopsure.premium_entitlements(customer_id,ends_at) values($1,now()+interval '1 hour')`,
+          [buyer.id],
+        );
+        assert.deepEqual(await plan(buyer), {
+          tier: "premium",
+          image_search: false,
+        });
+        assert.deepEqual(await plan(seller), {
+          tier: "free",
+          image_search: false,
+        });
+        await request("/api/catalogue/image-search", {
+          targetApp,
+          session: buyer,
+          method: "POST",
+          status: 503,
+        });
+        await owner.query(
+          `update shopsure.premium_entitlements set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where customer_id=$1`,
+          [buyer.id],
+        );
+        assert.deepEqual(await plan(buyer), {
+          tier: "free",
+          image_search: false,
+        });
       },
     );
   },

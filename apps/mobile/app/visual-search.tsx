@@ -6,8 +6,9 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import { decode } from "jpeg-js";
 import { describePixels, rankVisualMatches } from "@shopsure/core/services/visualFeatures.js";
-import { apiOrigin } from "../src/live-api";
-import { LiveProtected, readCataloguePage } from "../src/live-shop";
+import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { apiOrigin, liveRequest } from "../src/live-api";
+import { LiveProtected } from "../src/live-shop";
 import type { LiveProduct } from "../src/live-shop";
 import { CatalogueTile } from "../src/live-screens";
 import { useDemo, Product } from "../src/state";
@@ -42,11 +43,13 @@ async function descriptor(uri: string) {
 type SearchProduct = { id: string; category?: string | null };
 type Candidate<T> = { product: T; image: string; asset: Asset };
 type Descriptor = Awaited<ReturnType<typeof descriptor>>;
+class InvalidSearchPhoto extends Error {}
 
 function PhotoFinder<T extends SearchProduct>({
-  load, render,
+  find, connected = false, render,
 }: {
-  load: (signal: AbortSignal) => Promise<Candidate<T>[]>;
+  find: (photo: string, signal: AbortSignal) => Promise<T[]>;
+  connected?: boolean;
   render: (products: T[]) => React.ReactNode;
 }) {
   const tokens = useTokens();
@@ -55,7 +58,6 @@ function PhotoFinder<T extends SearchProduct>({
   const [category, setCategory] = useState("All");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const cache = useRef(new Map<string, Descriptor>());
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -75,37 +77,19 @@ function PhotoFinder<T extends SearchProduct>({
     setMatches(undefined);
     setCategory("All");
     try {
-      const query = await descriptor(media.photo);
-      const products = await load(controller.signal);
-      const index: { id: string; image: string; descriptor: Descriptor }[] = [];
-      for (const { product, asset, image } of products) {
-        if (controller.signal.aborted) return;
-        let result = cache.current.get(image);
-        if (!result) {
-          try {
-            await asset.downloadAsync();
-            if (controller.signal.aborted) return;
-            result = await descriptor(asset.localUri || asset.uri);
-            if (cache.current.size >= 48) cache.current.clear();
-            cache.current.set(image, result);
-          } catch { continue; }
-        }
-        index.push({ id: product.id, image, descriptor: result });
+      const products = await find(media.photo, controller.signal);
+      if (!controller.signal.aborted) setMatches(products);
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        const code = failure instanceof ApiFailure ? failure.code : undefined;
+        setError(failure instanceof InvalidSearchPhoto || code === "invalid_search_photo"
+          ? "Choose or crop a clear photo of a single item and try again."
+          : code === "visual_search_busy"
+            ? "Image search is busy. Give it a moment and try again."
+            : code === "premium_required"
+              ? "Shop by Image requires an active ShopSure Premium plan."
+              : "Image search is temporarily unavailable. Try again or search by name.");
       }
-      if (controller.signal.aborted) return;
-      if (products.length && !index.length) throw new Error("Catalogue photos could not be read. Try again.");
-      const ranked = rankVisualMatches(query, index);
-      if (index.length < products.length) {
-        setError("Some catalogue photos couldn’t load. Try again to compare more styles.");
-        if (!ranked.length) return;
-      }
-      const byId = new Map(products.map(({ product }) => [product.id, product]));
-      setMatches(ranked.flatMap(({ id }: { id: string }) => {
-        const product = byId.get(id);
-        return product ? [product] : [];
-      }));
-    } catch {
-      if (!controller.signal.aborted) setError("Couldn’t compare these photos. Check your connection and try again.");
     } finally {
       if (pending.current === controller && !controller.signal.aborted) {
         pending.current = null;
@@ -133,7 +117,9 @@ function PhotoFinder<T extends SearchProduct>({
           <Label strong>Search with a photo</Label>
         </View>
         <Heading>Find a similar style</Heading>
-        <Label>For closer matches, crop around one item in good light. Your photo stays on this device.</Label>
+        <Label>Crop around one item in good light. {connected
+          ? "ShopSure processes your cropped photo to find matches and does not save it."
+          : "Your photo stays on this device."}</Label>
         <Button title="Choose photo from gallery" icon="images-outline" shape="pill" disabled={busy || media.picking}
           onPress={() => void media.choose("gallery")} />
         <Button title="Camera" icon="camera-outline" variant="secondary" disabled={busy || media.picking}
@@ -143,6 +129,7 @@ function PhotoFinder<T extends SearchProduct>({
       {!!media.error && <Notice message={media.error} retry={() => void media.choose("gallery")} />}
       {!!media.photo && <Card>
         <Label strong>Your photo</Label>
+        {connected && <Label meta>ShopSure uses this cropped photo for this search without saving it.</Label>}
         <Photo name={media.photo} height={220} fit="contain" label="Your search photograph" />
         <Button title="Find similar styles" shape="pill" icon="search-outline" disabled={busy || media.picking} onPress={() => void search()} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -152,13 +139,13 @@ function PhotoFinder<T extends SearchProduct>({
         </View>
       </Card>}
       {busy && <>
-        <Label>Comparing colours and textures…</Label>
+        <Label>{connected ? "Finding similar styles…" : "Comparing colours and textures…"}</Label>
         <CatalogueGridSkeleton />
         <Button title="Cancel search" variant="secondary" onPress={cancel} />
       </>}
       {!!error && <Notice message={error} retry={() => void search()} />}
       {!busy && results && <>
-        <Heading>Similar colours &amp; textures</Heading>
+        <Heading>{connected ? "Similar items from ShopSure" : "Similar colours & textures"}</Heading>
         {!!groups.length && <Row>{["All", ...groups].map((name) => (
           <Button key={name} title={name} selected={name === category} variant={name === category ? "primary" : "outline"} onPress={() => setCategory(name)} />
         ))}</Row>}
@@ -166,7 +153,7 @@ function PhotoFinder<T extends SearchProduct>({
           <Empty title="No close visual matches" action="Try another photo" onPress={() => void media.choose("gallery")} />
         )}
       </>}
-      {!media.photo && <Button title="Search by name" variant="secondary" onPress={() => router.push("/search")} />}
+      {(!media.photo || !!error) && <Button title="Search by name" variant="secondary" onPress={() => router.push("/search")} />}
     </Screen>
   );
 }
@@ -176,33 +163,87 @@ function DemoPhotoSearch() {
   if (!state) return null;
   if (!canShop(state)) return <CustomerAccess intent={{ next: "visual-search" }} />;
   return <PhotoFinder<Product>
-    load={async () => state.catalog.filter((product) => product.status === "Published").map((product) => ({
-      product,
-      image: product.image,
-      asset: assets[product.image] ? Asset.fromModule(assets[product.image]) : Asset.fromURI(product.image),
-    }))}
+    find={async (photo, signal) => {
+      const query = await descriptor(photo);
+      const candidates: Candidate<Product>[] = state.catalog
+        .filter((product) => product.status === "Published")
+        .map((product) => ({
+          product,
+          image: product.image,
+          asset: assets[product.image] ? Asset.fromModule(assets[product.image]) : Asset.fromURI(product.image),
+        }));
+      const index: { id: string; image: string; descriptor: Descriptor }[] = [];
+      const byId = new Map(candidates.map(({ product }) => [product.id, product]));
+      for (const { product, image, asset } of candidates) {
+        signal.throwIfAborted();
+        try {
+          await asset.downloadAsync();
+          signal.throwIfAborted();
+          index.push({ id: product.id, image, descriptor: await descriptor(asset.localUri || asset.uri) });
+        } catch (failure) {
+          if (signal.aborted) throw failure;
+        }
+      }
+      if (candidates.length && !index.length) throw new Error("Catalogue photos could not be read.");
+      return rankVisualMatches(query, index).flatMap(({ id }: { id: string }) => {
+        const product = byId.get(id);
+        return product ? [product] : [];
+      });
+    }}
     render={(products) => <ProductGrid products={products} />}
   />;
 }
 
-async function getLivePhotos(signal: AbortSignal): Promise<Candidate<LiveProduct>[]> {
-  const products = await readCataloguePage("/api/catalogue?limit=24", signal);
-  return products.flatMap((product) => {
-    if (!product.image_key || !product.variants.some((option) => option.inStock)) return [];
-    const image = new URL("/media/" + encodeURIComponent(product.image_key) + "/thumb", apiOrigin).href;
-    return [{ product, image, asset: Asset.fromURI(image) }];
-  });
+async function findLiveMatches(photo: string, signal: AbortSignal) {
+  const manipulation = ImageManipulator.manipulate(photo);
+  manipulation.resize({ width: 384 });
+  const rendered = await manipulation.renderAsync();
+  const result = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.72, base64: true });
+  try {
+    signal.throwIfAborted();
+    if (!result.base64) throw new InvalidSearchPhoto();
+    const bytes = Uint8Array.from(atob(result.base64), (character) => character.charCodeAt(0)).buffer;
+    if (bytes.byteLength > 256 * 1024) throw new InvalidSearchPhoto();
+    return await liveRequest<LiveProduct[]>("/api/catalogue/image-search", "POST", undefined, {
+      signal,
+      upload: { mime: "image/jpeg", bytes },
+    });
+  } finally {
+    discardCustomerPhoto(result.uri);
+  }
+}
+
+type SearchPlan = { tier: "free" | "premium"; image_search: boolean };
+
+function LivePhotoSearch() {
+  const [plan, setPlan] = useState<SearchPlan>();
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setError(false);
+    void liveRequest<SearchPlan>("/api/account/plan", "GET", undefined, { signal: controller.signal })
+      .then((value) => { if (!controller.signal.aborted) setPlan(value); })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [attempt]);
+
+  if (error) return <Notice message="Could not check your ShopSure plan." retry={() => setAttempt(attempt + 1)} />;
+  if (!plan) return <CatalogueGridSkeleton />;
+  if (plan.tier === "free") return <Empty title="Shop by Image is a Premium feature" action="Browse products" onPress={() => router.back()} />;
+  if (!plan.image_search) return <Notice message="Shop by Image is temporarily unavailable." retry={() => setAttempt(attempt + 1)} />;
+  return <PhotoFinder<LiveProduct> find={findLiveMatches} connected render={(products) => (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {products.map((product) => (
+        <View key={product.id} style={{ width: "48%" }}><CatalogueTile product={product} /></View>
+      ))}
+    </View>
+  )} />;
 }
 
 export default function Page() {
   if (!apiOrigin) return <DemoPhotoSearch />;
-  return <LiveProtected title="Image Search" reason="Sign in to search using a photo.">
-    <PhotoFinder<LiveProduct> load={getLivePhotos} render={(products) => (
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {products.map((product) => (
-          <View key={product.id} style={{ width: "48%" }}><CatalogueTile product={product} /></View>
-        ))}
-      </View>
-    )} />
+  return <LiveProtected title="Shop by Image" reason="Sign in to search using a photo.">
+    <LivePhotoSearch />
   </LiveProtected>;
 }

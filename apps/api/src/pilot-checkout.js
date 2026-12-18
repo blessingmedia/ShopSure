@@ -1,3 +1,4 @@
+import { hasPremium } from "./premium.js";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { convertMinor } from "../../../packages/core/domain/exchange-rate.js";
@@ -195,6 +196,7 @@ export function confirmPilotCheckout(
   exchangeRate,
   exchangeEnabled,
   studioFulfilment = false,
+  premiumEnabled = false,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
     const { idempotency_key, quote_id, expires_at, quote_signature, details } =
@@ -281,9 +283,13 @@ export function confirmPilotCheckout(
         quote,
       ],
     );
+    const priorityDelivery =
+      premiumEnabled &&
+      details.method === "delivery" &&
+      (await hasPremium(db, customerId));
     await db.query(
-      `insert into shopsure.pilot_pickups(id,customer_id,centre_id,method,delivery_address,items)
-       values($1,$2,$3,$4,$5,$6)`,
+      `insert into shopsure.pilot_pickups(id,customer_id,centre_id,method,delivery_address,items${premiumEnabled ? ",priority_delivery" : ""})
+       values($1,$2,$3,$4,$5,$6${premiumEnabled ? ",$7" : ""})`,
       [
         id,
         customerId,
@@ -291,6 +297,7 @@ export function confirmPilotCheckout(
         details.method,
         details.method === "delivery" ? details.address : null,
         JSON.stringify(quote.items),
+        ...(premiumEnabled ? [priorityDelivery] : []),
       ],
     );
     if (studioFulfilment) {

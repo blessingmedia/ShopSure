@@ -21,7 +21,11 @@ const application = z.strictObject({
 });
 const revision = z.strictObject({ revision: z.uuid() });
 const decision = z.discriminatedUnion("status", [
-  revision.extend({ status: z.literal("approved"), pickup_site_id: z.uuid() }),
+  revision.extend({
+    status: z.literal("approved"),
+    pickup_site_id: z.uuid(),
+    face_reviewed: z.literal(true).optional(),
+  }),
   revision.extend({
     status: z.enum(["changes_requested", "rejected"]),
     reason: text(400),
@@ -51,7 +55,7 @@ const reviewQueue = z
   })
   .refine(({ paged, after }) => paged || !after);
 const editable = "status in ('draft','changes_requested')";
-const detail =
+const applicationColumns =
   "id, shop_name, legal_name, status, reason, retailer_id, revision, updated_at, verification_image is not null as has_document";
 
 function onboarding(pool, actor, run) {
@@ -75,12 +79,33 @@ function onboarding(pool, actor, run) {
 
 export function registerPilotRetailer(
   app,
-  { pool, identity, json, validated, invalidate, catalogueReview = false },
+  {
+    pool,
+    identity,
+    json,
+    validated,
+    invalidate,
+    catalogueReview = false,
+    selfieRequired = false,
+    syntheticOnly = false,
+    queueNotice,
+  },
 ) {
   const applicant = (c) => identity(c, ["customer"]);
   const reviewer = (c) => identity(c, ["admin", "superadmin"]);
   const applicantPath = "/api/retailer/application";
   const staffPath = "/api/admin/retailer-applications";
+  const detail =
+    applicationColumns +
+    (selfieRequired
+      ? ", true as selfie_required, verification_selfie is not null as has_selfie"
+      : "") +
+    (syntheticOnly ? ", true as synthetic_only" : "");
+  const mediaColumn = (kind) => {
+    if (kind === "document") return "verification_image";
+    if (selfieRequired && kind === "selfie") return "verification_selfie";
+    throw new HttpError(404, "not_found");
+  };
 
   app.get(applicantPath, async (c) => {
     const actor = await applicant(c);
@@ -125,7 +150,9 @@ export function registerPilotRetailer(
     );
   });
 
-  app.put(applicantPath + "/document/:revision", async (c) => {
+  app.put(applicantPath + "/:kind/:revision", async (c) => {
+    const kind = c.req.param("kind");
+    const column = mediaColumn(kind);
     const actor = await applicant(c);
     const current = validated(z.uuid(), c.req.param("revision"));
     if (c.req.header("x-shopsure-request") !== "1")
@@ -148,12 +175,12 @@ export function registerPilotRetailer(
         const {
           rows: [record],
         } = await db.query(
-          `update shopsure.retailer_applications set verification_image=$1, revision=$2, updated_at=now()
+          `update shopsure.retailer_applications set ${column}=$1, revision=$2, updated_at=now()
          where user_id=$3 and revision=$4 and ${editable} returning ${detail}`,
           [main, randomUUID(), actor.userId, current],
         );
         if (!record) throw new HttpError(409, "application_changed");
-        await audit(db, actor.userId, "retailer_document_updated", record.id);
+        await audit(db, actor.userId, `retailer_${kind}_updated`, record.id);
         return record;
       }),
     );
@@ -169,6 +196,7 @@ export function registerPilotRetailer(
         } = await db.query(
           `update shopsure.retailer_applications set status='submitted', reason=null, revision=$1, updated_at=now()
          where user_id=$2 and revision=$3 and ${editable} and verification_image is not null
+           ${selfieRequired ? "and verification_selfie is not null" : ""}
          returning ${detail}`,
           [randomUUID(), actor.userId, current],
         );
@@ -179,6 +207,11 @@ export function registerPilotRetailer(
           "retailer_application_submitted",
           record.id,
         );
+        await queueNotice?.(db, {
+          id: record.revision,
+          userId: actor.userId,
+          purpose: "application",
+        });
         return record;
       }),
     );
@@ -219,20 +252,22 @@ export function registerPilotRetailer(
     );
   });
 
-  app.get(staffPath + "/:id/document", async (c) => {
+  app.get(staffPath + "/:id/:kind", async (c) => {
+    const kind = c.req.param("kind");
+    const column = mediaColumn(kind);
     const actor = await reviewer(c);
     const id = validated(z.uuid(), c.req.param("id"));
     const doc = await onboarding(pool, actor, async (db) => {
       const {
         rows: [record],
       } = await db.query(
-        `select verification_image from shopsure.retailer_applications
-         where id=$1 and status='submitted' and user_id<>$2 and verification_image is not null for share`,
+        `select ${column} as image from shopsure.retailer_applications
+         where id=$1 and status='submitted' and user_id<>$2 and ${column} is not null for share`,
         [id, actor.userId],
       );
       if (!record) throw new HttpError(404, "application_not_found");
-      await audit(db, actor.userId, "retailer_document_viewed", id);
-      return record.verification_image;
+      await audit(db, actor.userId, `retailer_${kind}_viewed`, id);
+      return record.image;
     });
     return new Response(doc, {
       headers: {
@@ -252,13 +287,22 @@ export function registerPilotRetailer(
         const {
           rows: [record],
         } = await db.query(
-          `select shop_name from shopsure.retailer_applications
-         where id=$1 and revision=$2 and status='submitted' and user_id<>$3 for update`,
+          `select shop_name, user_id ${selfieRequired ? ", verification_selfie is not null as has_selfie" : ""}
+         from shopsure.retailer_applications where id=$1 and revision=$2 and status='submitted' and user_id<>$3 for update`,
           [id, input.revision, actor.userId],
         );
         if (!record) throw new HttpError(409, "application_changed");
         const retailerId = input.status === "approved" ? randomUUID() : null;
         if (input.status === "approved") {
+          if (selfieRequired && (!record.has_selfie || !input.face_reviewed))
+            throw new HttpError(409, "face_review_required");
+          if (selfieRequired)
+            await audit(
+              db,
+              actor.userId,
+              "retailer_face_comparison_confirmed",
+              id,
+            );
           const { rowCount } = await db.query(
             `select 1 from shopsure.pickup_sites s where id=$1
              and coalesce((to_jsonb(s)->>'pilot_open')::boolean,true) for share`,
@@ -285,6 +329,16 @@ export function registerPilotRetailer(
           "retailer_application_" + input.status,
           id,
         );
+        const purpose = {
+          approved: "approved",
+          changes_requested: "correction",
+          rejected: "declined",
+        }[input.status];
+        await queueNotice?.(db, {
+          id: updated.revision,
+          userId: record.user_id,
+          purpose,
+        });
         return updated;
       }),
     );

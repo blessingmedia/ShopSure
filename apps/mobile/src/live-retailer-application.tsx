@@ -32,6 +32,9 @@ type Application = {
     | "suspended";
   revision: string;
   has_document: boolean;
+  selfie_required?: boolean;
+  synthetic_only?: boolean;
+  has_selfie?: boolean;
   reason?: string;
 };
 const labels = {
@@ -228,12 +231,12 @@ export function LiveRetailerApplication() {
     if (enabled) void refresh();
   }, [enabled]);
 
-  async function attach(current: Application) {
-    const upload = await chooseImageUpload();
+  async function attach(current: Application, kind: "document" | "selfie" = "document") {
+    const upload = kind === "selfie" ? await chooseImageUpload("camera") : await chooseImageUpload();
     if (!upload) return;
     show(
       await shop!.requestWithSession<Application>(
-        path + "/document/" + current.revision,
+        `${path}/${kind}/${current.revision}`,
         "PUT",
         undefined,
         { upload },
@@ -272,9 +275,11 @@ export function LiveRetailerApplication() {
           {editable && (
             <>
               <Label>
-                Use a synthetic verification image for this isolated pilot. The
-                image is available to authorized ShopSure reviewers.
+                {record?.selfie_required
+                  ? "ShopSure staff will compare your verification document with a selfie. Only authorized reviewers can view these images."
+                  : "Attach a verification image for private review by ShopSure staff."}
               </Label>
+              {record?.synthetic_only && <Label meta>Use synthetic images for this test application.</Label>}
               <Field
                 label="Shop name"
                 value={shopName}
@@ -346,11 +351,20 @@ export function LiveRetailerApplication() {
                       disabled={busy || !adult || !consent}
                       onPress={() => void run(() => attach(record))}
                     />
+                    {record.selfie_required && (
+                      <ProfileRow
+                        title={record.has_selfie ? "Retake verification selfie" : "Take verification selfie"}
+                        icon="camera-outline"
+                        detail={record.has_selfie ? "Selfie attached" : "Face the camera in good lighting"}
+                        disabled={busy || !adult || !consent}
+                        onPress={() => void run(() => attach(record, "selfie"))}
+                      />
+                    )}
                     <ApplicationAction
                       title="Submit for review"
                       icon="arrow-forward"
                       disabled={
-                        busy || !record.has_document || !adult || !consent
+                        busy || !record.has_document || (record.selfie_required && !record.has_selfie) || !adult || !consent
                       }
                       onPress={() =>
                         void run(async () =>

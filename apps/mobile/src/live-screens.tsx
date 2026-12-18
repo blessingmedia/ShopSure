@@ -10,7 +10,7 @@ import { BagLine, PriceRow } from "./bag-ui";
 import { EmptyBag } from "./empty-bag";
 import { LiveCategoryDiscovery } from "./category-discovery";
 import { ProductPhotoZoom } from "./zoom";
-import { apiOrigin, beginGoogleLink, googleQaEnabled, liveRequest, readGoogleLink } from "./live-api";
+import { apiOrigin, beginGoogleLink, googleSignInEnabled, liveRequest, readGoogleLink } from "./live-api";
 import { LivePilotCheckout } from "./live-pilot-checkout";
 import { pilotStatus } from "./live-pilot-fulfilment";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -868,7 +868,7 @@ function SignedInProfile({accountOnly=false}:{accountOnly?:boolean}) {
       {profile.value && (
         <>
           <AccountHero name={profile.value.name} email={profile.value.email} onEdit={!accountOnly?()=>router.push("/account"):undefined}/>
-          {accountOnly && googleQaEnabled && <GoogleAccountLink />}
+          {accountOnly && googleSignInEnabled && <GoogleAccountLink />}
           {accountOnly&&shop.profileEdit&&
             (draft === undefined ? (
               <Button

@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -272,12 +273,16 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
   const reading = useRef(null);
   const writing = useRef(false);
   const reasonId = useId();
+  const faceReviewId = useId();
   const [document, setDocument] = useState("");
+  const [selfie, setSelfie] = useState("");
+  const [faceReviewed, setFaceReviewed] = useState(false);
+  const canApprove = !application.selfie_required || (selfie && faceReviewed);
   const [reason, setReason] = useState("");
   const [pickupSiteId, setPickupSiteId] = useState("");
   const [readError, setReadError] = useState("");
   const [saveError, setSaveError] = useState("");
-  const [viewing, setViewing] = useState(false);
+  const [viewing, setViewing] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => () => reading.current?.abort(), []);
@@ -288,15 +293,23 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
     [document],
   );
 
-  async function view() {
+  useEffect(
+    () => () => {
+      if (selfie) URL.revokeObjectURL(selfie);
+    },
+    [selfie],
+  );
+
+  async function view(kind) {
     if (reading.current) return;
-    setViewing(true);
+    const isSelfie = kind === "selfie";
+    setViewing(kind);
     setReadError("");
     const controller = new AbortController();
     reading.current = controller;
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(new URL(path + "/document", apiOrigin), {
+      const response = await fetch(new URL(`${path}/${kind}`, apiOrigin), {
         credentials: "include",
         cache: "no-store",
         signal: controller.signal,
@@ -308,13 +321,21 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
         throw new Error("Verification image is unavailable.");
       }
       const image = await response.blob();
-      if (!controller.signal.aborted) setDocument(URL.createObjectURL(image));
+      if (!controller.signal.aborted) {
+        const url = URL.createObjectURL(image);
+        if (isSelfie) setSelfie(url);
+        else setDocument(url);
+      }
     } catch {
-      setReadError("The verification image could not be loaded.");
+      setReadError(
+        isSelfie
+          ? "The verification selfie could not be loaded."
+          : "The verification image could not be loaded.",
+      );
     } finally {
       clearTimeout(timer);
       reading.current = null;
-      setViewing(false);
+      setViewing("");
     }
   }
 
@@ -322,7 +343,7 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
     if (
       writing.current ||
       !document ||
-      (status === "approved" ? !pickupSiteId : !reason.trim())
+      (status === "approved" ? !pickupSiteId || !canApprove : !reason.trim())
     )
       return;
     writing.current = true;
@@ -333,10 +354,14 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
         revision: application.revision,
         status,
         ...(status === "approved"
-          ? { pickup_site_id: pickupSiteId }
+          ? {
+              pickup_site_id: pickupSiteId,
+              ...(application.selfie_required && { face_reviewed: true }),
+            }
           : { reason: reason.trim() }),
       });
       setDocument("");
+      setSelfie("");
       onReviewed();
     } catch (error) {
       setSaveError(
@@ -383,12 +408,58 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={viewing}
-                onClick={view}
+                disabled={!!viewing}
+                onClick={() => void view("document")}
               >
                 {readError ? "Retry image" : "View verification image"}
               </Button>
             </div>
+          </div>
+        )}
+        {document && application.selfie_required && (
+          <div className="grid gap-3">
+            {selfie ? (
+              <>
+                <img
+                  src={selfie}
+                  alt={`Verification selfie for ${application.shop_name}`}
+                  className="max-h-96 max-w-full object-contain"
+                />
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id={faceReviewId}
+                    checked={faceReviewed}
+                    disabled={saving}
+                    onCheckedChange={(value) => setFaceReviewed(value === true)}
+                  />
+                  <label className="text-sm" htmlFor={faceReviewId}>
+                    I compared the selfie with the verification document
+                  </label>
+                </div>
+              </>
+            ) : application.has_selfie ? (
+              <div>
+                {viewing === "selfie" && <Skeleton className="h-24 w-full" />}
+                {readError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {readError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!!viewing}
+                  onClick={() => void view("selfie")}
+                >
+                  {readError ? "Retry selfie" : "View verification selfie"}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Request a selfie before approving this application.
+              </p>
+            )}
           </div>
         )}
         {document && (
@@ -415,7 +486,7 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
               <Button
                 type="button"
                 size="sm"
-                disabled={saving || !!saveError || !pickupSiteId}
+                disabled={saving || !!saveError || !pickupSiteId || !canApprove}
                 onClick={() => void submit("approved")}
               >
                 Approve

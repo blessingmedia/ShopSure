@@ -46,11 +46,22 @@ export function discardCustomerPhoto(uri: string | null) {
   }
 }
 
-export async function chooseImageUpload() {
-  const choice = await Picker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsMultipleSelection: false,
-  });
+export async function chooseImageUpload(source: PhotoSource = "gallery") {
+  if (source === "camera") {
+    const permission = await Picker.requestCameraPermissionsAsync();
+    if (!permission.granted) throw new Error("Allow camera access to take your verification selfie.");
+  }
+  const choice = source === "camera"
+    ? await Picker.launchCameraAsync({
+        mediaTypes: ["images"],
+        cameraType: Picker.CameraType.front,
+        quality: 0.7,
+        exif: false,
+      })
+    : await Picker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: false,
+      });
   if (choice.canceled) return null;
   const asset = choice.assets[0];
   try {

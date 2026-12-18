@@ -4,10 +4,11 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { captcha, oneTimeToken } from "better-auth/plugins";
 import {
-  googleLinkEnabled,
+  googleAccountOrigin,
   internalRelease,
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
+  qaCourierHandoffEnabled,
   qaNativeOrigin,
   qaRetailerHandoffEnabled,
 } from "./config.js";
@@ -19,6 +20,16 @@ export const staffWorkspace = {
   retailer: "operator",
   pickup_operator: "operator",
 };
+
+export function isQaNativeCourierRequest(config, role, headers) {
+  const origin = headers?.get("origin");
+  return (
+    role === "deliverer" &&
+    qaCourierHandoffEnabled(config) &&
+    (origin == null || origin === qaNativeOrigin) &&
+    headers?.get("expo-origin") === qaNativeOrigin
+  );
+}
 
 export async function membership(database, userId, explicit = false) {
   const { rows } = await database.query(
@@ -98,7 +109,7 @@ export function createAuth(
             async validateUserInfo({ user, source }) {
               if (source.action !== "link-account") return;
               const approved =
-                googleLinkEnabled(config) &&
+                googleAccountOrigin(config) &&
                 source.method === "oauth" &&
                 source.oauth?.providerId === "google" &&
                 (await membership(membershipDatabase, user.id, true)).role ===
@@ -130,7 +141,11 @@ export function createAuth(
                 ? qaHandoff
                   ? staffWorkspace[role] === "operator"
                   : Object.hasOwn(staffWorkspace, role)
-                : role === "customer" || pilotOperator;
+                : role === "customer" ||
+                  pilotOperator ||
+                  (!customerOnly &&
+                    context?.path === "/sign-in/email" &&
+                    isQaNativeCourierRequest(config, role, context.headers));
               if (!allowed)
                 throw new APIError("UNAUTHORIZED", {
                   code: "INVALID_EMAIL_OR_PASSWORD",

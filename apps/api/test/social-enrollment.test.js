@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import pg from "pg";
-import { readConfig } from "../src/config.js";
+import {
+  googleAccountOrigin,
+  pilotStaffInvitationsEnabled,
+  readConfig,
+} from "../src/config.js";
 import { createAuth } from "../src/identity.js";
 
 const config = readConfig({
@@ -38,7 +42,7 @@ test("customer OAuth cannot implicitly link a matching email or affect staff", a
   }
 });
 
-test("production Google is restricted to the isolated no-money QA service", () => {
+test("Google stays restricted to QA without the live native opt-in", () => {
   const qa = {
     NODE_ENV: "production",
     DATABASE_URL: "postgres://localhost/fixture",
@@ -79,4 +83,41 @@ test("production Google is restricted to the isolated no-money QA service", () =
       /isolated HTTPS QA/,
     );
   }
+});
+
+test("opted-in native Google keeps both production staff workspaces off OAuth", () => {
+  const live = {
+    NODE_ENV: "production",
+    DATABASE_URL: "postgres://localhost/fixture",
+    BETTER_AUTH_URL: "https://api.example.invalid",
+    BETTER_AUTH_SECRET: "synthetic-test-configuration-not-for-use",
+    STAFF_OPERATOR_ORIGIN: "https://operator.example.invalid",
+    STAFF_CONTROL_ORIGIN: "https://control.example.invalid",
+    TRUSTED_ORIGINS:
+      "shopsure://,https://operator.example.invalid,https://control.example.invalid",
+    INTERNAL_RELEASE_ENABLED: "true",
+    AUTH_GOOGLE_LIVE_NATIVE_ENABLED: "true",
+    AUTH_GOOGLE_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "test-client",
+    GOOGLE_CLIENT_SECRET: "test-only",
+    TURNSTILE_SECRET_KEY: "test-staff-challenge-secret",
+    PILOT_CHECKOUT_ENABLED: "true",
+    PILOT_STAFF_INVITATIONS_ENABLED: "true",
+  };
+  const configured = readConfig(live);
+  assert.equal(googleAccountOrigin(configured), "shopsure://");
+  assert.equal(pilotStaffInvitationsEnabled(configured), true);
+  assert.equal(configured.socialProviders.google.disableSignUp, true);
+  assert.throws(() =>
+    readConfig({
+      ...live,
+      TRUSTED_ORIGINS: live.TRUSTED_ORIGINS.replace(
+        "shopsure://",
+        "shopsure-pilotci://",
+      ),
+    }),
+  );
+  assert.throws(() =>
+    readConfig({ ...live, AUTH_GOOGLE_LIVE_NATIVE_ENABLED: "false" }),
+  );
 });

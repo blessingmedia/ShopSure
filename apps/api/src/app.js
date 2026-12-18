@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createVisualSearch, maxQueryPhotoBytes } from "./visual-search.js";
+import { customerHasPremium } from "./premium.js";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
@@ -26,6 +28,9 @@ import {
   consumeRegistrationAttempt,
   registerCustomer,
 } from "./customer-registration.js";
+import { registerEmailAccess } from "./email-access.js";
+import { configuredMailer } from "./owner-mail.js";
+import { queueRetailerNotice } from "./retailer-mail-outbox.js";
 import {
   advanceDemoOrder,
   collectDemoOrder,
@@ -37,6 +42,7 @@ import {
   checkStaffSession,
   createAuth,
   HttpError,
+  isQaNativeCourierRequest,
   isStaffRole,
   membership,
   requireIdentity,
@@ -46,7 +52,7 @@ import {
 import { overviewMetrics } from "./overview-metrics.js";
 import { createPayments } from "./payments.js";
 import {
-  googleLinkEnabled,
+  googleAccountOrigin,
   internalRelease,
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
@@ -54,6 +60,7 @@ import {
   qaCheckoutEnabled,
   qaMarketplaceEnabled,
   qaRetailerHandoffEnabled,
+  qaCourierHandoffEnabled,
   qaNativeOrigin,
 } from "./config.js";
 import {
@@ -168,7 +175,7 @@ const registrationInput = displayNameInput.extend({
 const googleReturnURL = z
   .string()
   .regex(
-    /^shopsure-pilotci:\/\/oauth\?returnNonce=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    /^(?:shopsure|shopsure-pilotci):\/\/oauth\?returnNonce=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
   );
 const googleReturnFields = {
   provider: z.literal("google"),
@@ -226,6 +233,7 @@ export function createApp({
   config,
   pool,
   fetcher,
+  ownerMailTransport,
   exchangeFetcher,
   exchangeNow = () => new Date(),
   peerIp = () => "127.0.0.1",
@@ -275,7 +283,7 @@ export function createApp({
     if (
       qaHandoff &&
       isStaffRole(actor.role) &&
-      staffWorkspace[actor.role] !== staffOrigin(c)
+      !matchesQaStaffSurface(c, actor.role)
     )
       throw new HttpError(403, "access_denied");
     return actor;
@@ -305,6 +313,8 @@ export function createApp({
     qaMarketplace ||
     (pilotEnvironmentEnabled(config) &&
       config.PILOT_RETAILER_ENABLED === "true");
+  const selfieRequired = config.PILOT_RETAILER_SELFIE_REQUIRED === "true";
+  const retailerEmail = config.RETAILER_EMAIL_UPDATES_ENABLED === "true";
   const pilotCatalogue =
     qaMarketplace ||
     (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
@@ -315,6 +325,10 @@ export function createApp({
       config.PILOT_CATALOGUE_DETAILS_ENABLED === "true");
   const publicCatalogueCategories =
     studioDetails || config.QA_CATALOGUE_CATEGORIES_ENABLED === "true";
+  const premiumEnabled = config.PILOT_PREMIUM_ENABLED === "true";
+  const visualSearch = createVisualSearch(pool, config, {
+    includeDetails: studioDetails,
+  });
   const catalogueReview =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -390,11 +404,15 @@ export function createApp({
     }),
   );
   app.use("/api/*", (c, next) => {
+    if (c.req.method === "POST" && c.req.path === "/api/catalogue/image-search")
+      return next();
     const upload =
       c.req.method === "PUT" &&
       (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
         (pilotRetailer &&
-          /^\/api\/retailer\/application\/document\/[^/]+$/.test(c.req.path)) ||
+          /^\/api\/retailer\/application\/(?:document|selfie)\/[^/]+$/.test(
+            c.req.path,
+          )) ||
         (pilotCatalogue &&
           /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)) ||
         (studioDetails &&
@@ -457,6 +475,23 @@ export function createApp({
           "select pilot_category from shopsure.products limit 0",
         );
       }
+      if (pilotRetailer && selfieRequired)
+        await pool.query(
+          "select verification_selfie from shopsure.retailer_applications limit 0",
+        );
+      if (pilotRetailer && retailerEmail)
+        await pool.query(
+          "select id from shopsure.retailer_mail_outbox limit 0",
+        );
+      if (premiumEnabled) {
+        await pool.query(
+          "select customer_id from shopsure.premium_entitlements limit 0",
+        );
+        if (customerCheckout)
+          await pool.query(
+            "select priority_delivery from shopsure.pilot_pickups limit 0",
+          );
+      }
       await storage.ready();
       return c.json({ status: "ready" });
     } catch {
@@ -473,6 +508,12 @@ export function createApp({
       new Request(c.req.raw, { headers: authHeaders(c) }),
     );
   });
+
+  function matchesQaStaffSurface(c, role) {
+    if (role === "deliverer")
+      return isQaNativeCourierRequest(config, role, c.req.raw.headers);
+    return staffWorkspace[role] === staffOrigin(c);
+  }
 
   function staffOrigin(c) {
     const origin = c.req.header("origin");
@@ -550,8 +591,28 @@ export function createApp({
   });
 
   app.get("/api/auth/registration", (c) =>
-    c.json({ enabled: config.AUTH_ALLOW_SIGNUP === "true" }),
+    c.json({
+      enabled: config.AUTH_ALLOW_SIGNUP === "true",
+      ...(config.AUTH_EMAIL_OTP_ENABLED === "true" && { emailCode: true }),
+    }),
   );
+
+  if (config.AUTH_EMAIL_OTP_ENABLED === "true") {
+    const mail = configuredMailer(config, ownerMailTransport);
+    registerEmailAccess(app, {
+      pool,
+      config,
+      mail,
+      peerIp,
+      json,
+      staffOrigin,
+      log,
+    });
+    app.get("/api/auth/staff/email-recovery", (c) => {
+      staffOrigin(c);
+      return c.json({ enabled: true });
+    });
+  }
 
   app.post("/api/auth/sign-up/email", async (c) => {
     if (config.AUTH_ALLOW_SIGNUP !== "true")
@@ -615,10 +676,11 @@ export function createApp({
     });
   }
 
+  const googleOrigin = googleAccountOrigin(config);
   async function googleLinkCustomer(c) {
-    if (!googleLinkEnabled(config)) throw new HttpError(404, "not_found");
+    if (!googleOrigin) throw new HttpError(404, "not_found");
     if (
-      (c.req.header("origin") ?? c.req.header("expo-origin")) !== qaNativeOrigin
+      (c.req.header("origin") ?? c.req.header("expo-origin")) !== googleOrigin
     )
       throw new HttpError(403, "origin_denied");
     return identity(c, ["customer"]);
@@ -645,7 +707,12 @@ export function createApp({
       .clone()
       .json()
       .catch(() => null);
-    validated(googleLinkInput, body);
+    validated(
+      googleLinkInput.refine(({ callbackURL }) =>
+        callbackURL.startsWith(googleOrigin),
+      ),
+      body,
+    );
     // Better Auth owns the sensitive session check, state and code exchange.
     return auth.handler(new Request(c.req.raw, { headers: authHeaders(c) }));
   });
@@ -690,10 +757,9 @@ export function createApp({
       allowed.push(endpoint);
     }
     if (!allowed.includes(endpoint)) throw new HttpError(404, "not_found");
-    if (googleLinkEnabled(config) && endpoint === "sign-in/social") {
+    if (googleOrigin && endpoint === "sign-in/social") {
       if (
-        (c.req.header("origin") ?? c.req.header("expo-origin")) !==
-        qaNativeOrigin
+        (c.req.header("origin") ?? c.req.header("expo-origin")) !== googleOrigin
       )
         throw new HttpError(403, "origin_denied");
       if (
@@ -706,7 +772,12 @@ export function createApp({
         .clone()
         .json()
         .catch(() => null);
-      validated(googleSignInInput, body);
+      validated(
+        googleSignInInput.refine(({ callbackURL }) =>
+          callbackURL.startsWith(googleOrigin),
+        ),
+        body,
+      );
     }
     if (protectedStaff && endpoint === "get-session") {
       const headers = authHeaders(c);
@@ -718,7 +789,7 @@ export function createApp({
         const { role } = await membership(pool, current.user.id, true);
         if (isStaffRole(role)) {
           try {
-            if (qaHandoff && staffWorkspace[role] !== staffOrigin(c))
+            if (qaHandoff && !matchesQaStaffSurface(c, role))
               return c.json(null);
             await checkStaffSession(pool, current, role, false);
           } catch (error) {
@@ -794,6 +865,47 @@ export function createApp({
     const active = new Set(rows.map(({ pilot_category }) => pilot_category));
     return c.json(listingCategories.filter((category) => active.has(category)));
   });
+  app.get("/api/account/plan", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const { userId } = await identity(c, ["customer", "retailer"]);
+    const premium = premiumEnabled && (await customerHasPremium(pool, userId));
+    return c.json({
+      tier: premium ? "premium" : "free",
+      image_search: premium && Boolean(config.VISUAL_EMBEDDER_URL),
+    });
+  });
+  app.post(
+    "/api/catalogue/image-search",
+    async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      if (!premiumEnabled || !(await customerHasPremium(pool, actor.userId)))
+        throw new HttpError(403, "premium_required");
+      if (!config.VISUAL_EMBEDDER_URL)
+        throw new HttpError(503, "visual_search_unavailable");
+      if (c.req.header("x-shopsure-request") !== "1")
+        throw new HttpError(403, "request_denied");
+      if (c.req.header("content-type") !== "image/jpeg")
+        throw new HttpError(415, "unsupported_image");
+      c.set("visualSearchActor", actor.userId);
+      return next();
+    },
+    bodyLimit({
+      maxSize: maxQueryPhotoBytes,
+      onError: () => {
+        throw new HttpError(413, "body_too_large");
+      },
+    }),
+    async (c) => {
+      const image = await c.req.arrayBuffer();
+      const bytes = new Uint8Array(image);
+      if (bytes[0] !== 0xff || bytes[1] !== 0xd8)
+        throw new HttpError(422, "invalid_search_photo");
+      return c.json(
+        await visualSearch(c.get("visualSearchActor"), image, c.req.raw.signal),
+      );
+    },
+  );
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
     const [product] = await search.readCatalogue({
@@ -826,7 +938,9 @@ export function createApp({
   app.get("/api/me", async (c) => {
     const actor = await identity(
       c,
-      pilotCheckout ? [...roles, "deliverer"] : roles,
+      pilotCheckout || qaCourierHandoffEnabled(config)
+        ? [...roles, "deliverer"]
+        : roles,
     );
     c.header("Cache-Control", "private, no-store");
     return c.json({
@@ -899,6 +1013,11 @@ export function createApp({
       validated,
       invalidate: search.invalidate,
       catalogueReview,
+      selfieRequired,
+      syntheticOnly: qaMarketplace,
+      queueNotice: retailerEmail
+        ? (db, event) => queueRetailerNotice(db, config, event)
+        : undefined,
     });
     app.get("/api/retailer/studio/access", async (c) => {
       const actor = await identity(c, ["customer", "retailer"]);
@@ -1037,7 +1156,13 @@ export function createApp({
         ? validated(pilotFulfilmentQuery, query)
         : undefined;
       return c.json(
-        await listPilotFulfilment(pool, actor, filters, studioFulfilment),
+        await listPilotFulfilment(
+          pool,
+          actor,
+          filters,
+          studioFulfilment,
+          premiumEnabled,
+        ),
       );
     });
     app.post("/api/pilot/fulfilment/:id", async (c) => {
@@ -1093,6 +1218,7 @@ export function createApp({
         exchangeRate,
         exchangeEnabled,
         studioFulfilment,
+        premiumEnabled,
       );
       if (created) search.invalidate();
       return c.json(order, created ? 201 : 200);

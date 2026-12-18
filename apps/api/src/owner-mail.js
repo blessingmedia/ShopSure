@@ -55,7 +55,7 @@ export function matchesChallenge(
 const notices = new Map([
   [
     "application",
-    "Application received. We’ll email you an update within 24–48 hours.",
+    "ShopSure received your retailer application. We’ll email you when its status changes.",
   ],
   [
     "approved",
@@ -80,18 +80,45 @@ const notices = new Map([
   ],
 ]);
 
-export function qaMailer({ apiKey, from, recipients }, transport = fetch) {
+export function qaMailer(options, transport = fetch) {
+  return createMailer(options, transport);
+}
+
+export function configuredMailer(config, transport = fetch) {
+  return createMailer(
+    {
+      apiKey: config.AUTH_EMAIL_OTP_RESEND_KEY,
+      from: config.AUTH_EMAIL_OTP_SENDER,
+      recipients: config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").map((value) =>
+        value.trim().toLowerCase(),
+      ),
+      publicMail: config.AUTH_EMAIL_OTP_PUBLIC === "true",
+    },
+    transport,
+  );
+}
+
+function createMailer(
+  { apiKey, from, recipients, publicMail = false },
+  transport,
+) {
   if (
     !apiKey ||
     !address.test(from) ||
-    !Array.isArray(recipients) ||
-    !recipients.length ||
-    !recipients.every((x) => address.test(x))
+    (!publicMail &&
+      (!Array.isArray(recipients) ||
+        !recipients.length ||
+        !recipients.every((x) => address.test(x))))
   )
     throw new Error("mail_disabled");
   const allowed = new Set(recipients);
   return async ({ id, email, purpose, code }) => {
-    if (!uuid.test(id) || !allowed.has(email)) throw new Error("mail_denied");
+    if (
+      !uuid.test(id) ||
+      !address.test(email) ||
+      (!publicMail && !allowed.has(email))
+    )
+      throw new Error("mail_denied");
     let text = notices.get(purpose);
     if (
       purposes.includes(purpose) &&
@@ -120,12 +147,14 @@ export function qaMailer({ apiKey, from, recipients }, transport = fetch) {
         headers: {
           Authorization: "Bearer " + apiKey,
           "Content-Type": "application/json",
-          "Idempotency-Key": "shopsure-qa/" + id,
+          "Idempotency-Key": (publicMail ? "shopsure/" : "shopsure-qa/") + id,
         },
         body: JSON.stringify({
           from,
           to: [email],
-          subject: "ShopSure QA | Account update",
+          subject: publicMail
+            ? "ShopSure account update"
+            : "ShopSure QA | Account update",
           text,
         }),
       });

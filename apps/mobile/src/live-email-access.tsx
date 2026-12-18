@@ -1,0 +1,70 @@
+import React, { useRef, useState } from "react";
+import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { AuthLink, PasswordField } from "./auth-ui";
+import { submitEmailAccess } from "./live-api";
+import { Button, Field, Heading, Label, Notice } from "./ui";
+
+export function LiveEmailAccess({ mode, initialEmail, onDone, onBack }: {
+  mode: "signup" | "recovery";
+  initialEmail: string;
+  onDone: (email: string) => void;
+  onBack: () => void;
+}) {
+  const [email, setEmail] = useState(initialEmail);
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const active = useRef(false);
+  const signup = mode === "signup";
+  async function submit(confirm: boolean) {
+    if (active.current) return;
+    active.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await submitEmailAccess(signup ? "email-signup" : "email-recovery", confirm ? "confirm" : "request", {
+        email: email.trim(),
+        ...(confirm && { code, password, ...(signup && { name: name.trim() }) }),
+      });
+      if (confirm) onDone(email.trim());
+      else {
+        setCode("");
+        setSent(true);
+      }
+    } catch (error) {
+      const status = error instanceof ApiFailure ? error.status : undefined;
+      setError(status === 429 ? "Too many attempts. Wait a minute and try again." :
+        status === 403 && confirm ? "Check the code or request another one." :
+        status === 400 ? "Check your email address and account details." :
+        "This step could not be confirmed. Try again.");
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <Heading>{signup ? "Create your ShopSure account" : "Reset your password"}</Heading>
+    <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address"
+      autoComplete="email" autoCapitalize="none" editable={!busy && !sent} />
+    {sent && <>
+      <Label>If your email can receive a code, it will arrive shortly. Enter all six digits.</Label>
+      <Field label="Six-digit code" value={code} onChangeText={setCode} keyboardType="number-pad"
+        autoComplete="one-time-code" maxLength={6} editable={!busy} />
+      {signup && <Field label="Name" value={name} onChangeText={setName} autoComplete="name" maxLength={80} editable={!busy} />}
+      <PasswordField visible={visible} onToggle={() => setVisible(!visible)} value={password}
+        onChangeText={setPassword} autoComplete="new-password" placeholder="Choose a password" editable={!busy} />
+      <Label meta>Use 12 to 128 characters.</Label>
+    </>}
+    {!!error && <Notice message={error} />}
+    <Button title={busy ? "Please wait…" : sent ? signup ? "Verify and create account" : "Save new password" : "Send email code"}
+      disabled={busy || !email.trim() || (sent && (!/^\d{6}$/.test(code) || password.length < 12 || password.length > 128 || (signup && !name.trim())))}
+      onPress={() => void submit(sent)} />
+    {sent && <AuthLink title="Send another code" disabled={busy} onPress={() => void submit(false)} />}
+    <AuthLink title="Back to sign in" disabled={busy} onPress={onBack} />
+  </>;
+}

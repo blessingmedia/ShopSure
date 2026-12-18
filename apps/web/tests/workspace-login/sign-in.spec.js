@@ -108,6 +108,19 @@ async function mockApi(page, state) {
             })
           : reply(401, { error: "unauthenticated" });
       }
+      if (path === "/api/auth/staff/email-recovery") {
+        return state.recovery ? reply(200, { enabled: true }) : reply(404, {});
+      }
+      if (
+        path.startsWith("/api/auth/staff/email-recovery/") &&
+        state.recovery
+      ) {
+        const body = request.postDataJSON();
+        state.recovery.push({ path, origin: request.headers().origin, body });
+        if (path.endsWith("/confirm") && body.code !== "032519")
+          return reply(403, { error: "email_code_invalid" });
+        return reply(200, { ok: true });
+      }
       if (path === "/api/auth/staff/sign-in/email") {
         state.calls.push({
           ...request.postDataJSON(),
@@ -2603,4 +2616,27 @@ test("Control restores overview after a loaded role summary", async ({
     page.getByRole("heading", { name: "Security & access", exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("recovers the password from the selected staff workspace", async ({
+  page,
+  baseURL,
+}) => {
+  const state = { calls: [], recovery: [] };
+  await mockApi(page, state);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await page.getByLabel("Work email").fill("staff@example.invalid");
+  await page.getByRole("button", { name: "Send email code" }).click();
+  await page.getByLabel("Six-digit code").fill("032519");
+  await page.getByLabel("New password").fill("fixture-password-only");
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(
+    page.getByText("Password updated. Sign in with your new password."),
+  ).toBeVisible();
+  expect(state.recovery.map(({ path, origin }) => [path, origin])).toEqual([
+    ["/api/auth/staff/email-recovery/request", baseURL],
+    ["/api/auth/staff/email-recovery/confirm", baseURL],
+  ]);
+  expect(state.calls).toHaveLength(0);
 });
