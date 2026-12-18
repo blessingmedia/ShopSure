@@ -1059,7 +1059,44 @@ it("offers order history from an empty pilot bag after restart", async () => {
   expect(router.push).toHaveBeenCalledWith("/orders");
 });
 
-it("opens an owned draft and keeps publication disabled until two photos are present", async () => {
+it("refreshes an interrupted Studio photo upload without sending the image twice", async () => {
+  const path = "/api/retailer/products";
+  let uploads = 0;
+  let offline = true;
+  jest.mocked(chooseImageUpload).mockResolvedValueOnce({ mime: "image/png", bytes: new ArrayBuffer(8) });
+  jest.mocked(liveRequest).mockImplementation(async (route, method) => {
+    if (route === "/api/me") return { role: "customer", pilot_retailer: true } as never;
+    if (route === path + "/draft/photo" && method === "PUT") {
+      uploads++;
+      throw new ApiFailure({ status: 503, mutation: true } as never);
+    }
+    if (route === path) {
+      if (uploads && offline) throw new ApiFailure({ status: 503 } as never);
+      return [{
+        id: "draft", name: "Blazer", base_minor: 2500, active: false,
+        variants: [{ id: "medium", size: "M", stock: 6 }],
+        photo_keys: uploads ? ["front", "back", "side"] : ["front", "back"],
+      }] as never;
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Manage Blazer" }));
+  const button = (name: string) => screen.getByRole("button", { name });
+  expect(button("Publish product")).toBeDisabled();
+  await fireEvent.press(button("Add photo"));
+  expect(await screen.findByText(/change could not be confirmed/)).toBeTruthy();
+  expect(button("Add photo")).toBeDisabled();
+  await fireEvent.press(button("Refresh products"));
+  expect(button("Add photo")).toBeDisabled();
+  offline = false;
+  await fireEvent.press(button("Refresh products"));
+  expect(await screen.findByText(/Photo minimum met/)).toBeTruthy();
+  expect(button("Publish product")).toBeEnabled();
+  expect(uploads).toBe(1);
+});
+
+it("opens an owned draft and keeps publication disabled below the photo minimum", async () => {
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me")
       return { role: "customer", pilot_retailer: true } as never;
