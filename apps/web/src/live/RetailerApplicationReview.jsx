@@ -268,6 +268,76 @@ function PickupCentreChoice({ read, value, onChange, disabled }) {
   );
 }
 
+function PrivateIdentityDetails({ path, read }) {
+  const [state, setState] = useState({});
+
+  async function reveal() {
+    setState({ loading: true });
+    try {
+      setState({ details: await read(path + "/identity") });
+    } catch {
+      setState({ error: true });
+    }
+  }
+
+  if (!state.details) {
+    return (
+      <div className="grid justify-items-start gap-2">
+        {state.error && (
+          <p role="alert" className="text-sm text-destructive">
+            Identity details could not be loaded.
+          </p>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={state.loading}
+          onClick={() => void reveal()}
+        >
+          {state.loading
+            ? "Loading identity details"
+            : "View private identity details"}
+        </Button>
+      </div>
+    );
+  }
+
+  const details = state.details;
+  const entries = [
+    ["Name", details.first_name + " " + details.surname],
+    ["Residential address", details.residential_address],
+    ["Phone", details.phone],
+    [
+      details.document_type === "passport"
+        ? "Passport number"
+        : "National ID number",
+      details.document_number,
+    ],
+  ];
+  return (
+    <section className="grid justify-items-start gap-3 rounded-lg border p-3">
+      <h3 className="font-medium">Private identity details</h3>
+      <dl className="grid w-full gap-2 sm:grid-cols-2">
+        {entries.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="break-words text-sm">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => setState({})}
+      >
+        Hide identity details
+      </Button>
+    </section>
+  );
+}
+
 function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
   const path = reviewPath + "/" + application.id;
   const reading = useRef(null);
@@ -384,6 +454,9 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
         </div>
       </CardHeader>
       <CardContent className="grid gap-4">
+        {application.has_identity_details && (
+          <PrivateIdentityDetails path={path} read={decide} />
+        )}
         {document ? (
           <img
             src={document}

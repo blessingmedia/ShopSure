@@ -110,6 +110,11 @@ export function registerPilotRetailer(
       ? ", true as selfie_required, verification_selfie is not null as has_selfie"
       : "") +
     (syntheticOnly ? ", true as synthetic_only" : "");
+  const reviewDetail =
+    detail +
+    (onboardingSecret
+      ? ", identity_details is not null as has_identity_details"
+      : "");
   const mediaColumn = (kind) => {
     if (kind === "document") return "verification_image";
     if (selfieRequired && kind === "selfie") return "verification_selfie";
@@ -388,7 +393,7 @@ export function registerPilotRetailer(
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const { rows } = await db.query(
-          `select ${detail},
+          `select ${reviewDetail},
             to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_time
            from shopsure.retailer_applications
            where status=$2 and user_id<>$1
@@ -415,6 +420,34 @@ export function registerPilotRetailer(
       }),
     );
   });
+
+  if (onboardingSecret) {
+    app.get(staffPath + "/:id/identity", async (c) => {
+      const actor = await reviewer(c);
+      const id = validated(z.uuid(), c.req.param("id"));
+      c.header("Cache-Control", "private, no-store");
+      return c.json(
+        await onboarding(pool, actor, async (db) => {
+          const {
+            rows: [record],
+          } = await db.query(
+            `select user_id, identity_details from shopsure.retailer_applications
+             where id=$1 and status='submitted' and user_id<>$2 and identity_details is not null for share`,
+            [id, actor.userId],
+          );
+          if (!record) throw new HttpError(404, "application_not_found");
+          const details = openOnboardingDetails(
+            onboardingSecret,
+            record.user_id,
+            "retailer",
+            record.identity_details,
+          );
+          await audit(db, actor.userId, "retailer_identity_details_viewed", id);
+          return details;
+        }),
+      );
+    });
+  }
 
   app.get(staffPath + "/:id/:kind", async (c) => {
     const kind = c.req.param("kind");

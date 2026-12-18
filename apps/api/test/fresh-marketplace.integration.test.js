@@ -658,6 +658,21 @@ test(
         ).json();
         assert.equal(submitted.status, "submitted");
         assert.ok(!JSON.stringify(submitted).includes(details.document_number));
+        const identityPath = `/api/admin/retailer-applications/${submitted.id}/identity`;
+        await request(identityPath, {
+          targetApp,
+          session: applicant,
+          status: 403,
+        });
+        const reviewed = await request(identityPath, {
+          targetApp,
+          session: staff,
+        });
+        assert.equal(
+          reviewed.headers.get("cache-control"),
+          "private, no-store",
+        );
+        assert.deepEqual(await reviewed.json(), details);
         await post(
           applicationPath + "/submit",
           { revision: draft.revision, code },
@@ -673,6 +688,7 @@ test(
           },
           staff,
         );
+        await request(identityPath, { targetApp, session: staff, status: 404 });
       },
     );
 
