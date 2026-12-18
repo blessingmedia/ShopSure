@@ -1,5 +1,13 @@
 # ShopSure — current engineering continuation
 
+## 18 December - Main House release candidate and hosting
+
+- The release candidate is [draft PR 10](https://github.com/blessingmedia/ShopSure/pull/10), stacked on the QA 60 Studio branch. It combines the Studio and partner fulfilment patches with six-digit signup, customer and staff recovery, manual selfie-to-document review, durable company-email notices, and the larger adaptive Android icon. Premium eligibility and priority delivery come from the API. Shop by Image also requires the private embedding service. Paid signup and subscription billing remain open.
+- The existing production target is [EasyPanel shopsure / api](https://54llhf.easypanel.host/projects/shopsure/app/api). Its generated HTTPS origin is `https://shopsure-api.54llhf.easypanel.host`. The displayed deployment source was `ops/staff-live-data-20261123`. Preserve the existing database and capture the running revision and a restore point before a production change. The QA Android target remains `shopsure/shopsure-qa-api`.
+- Created the direct-upload Pages projects in the ShopSure Cloudflare profile. Operations was assigned `https://shopsure-operations.pages.dev` and Control was assigned `https://shopsure-control-1li.pages.dev`. Build each workspace with both exact origins, the existing production API origin, and the production Turnstile public site key covering both Pages hostnames. The matching secret belongs in EasyPanel. Pages asset upload and coordinated API rollout are pending.
+- API tests passed locally with three PostgreSQL suites deferred to GitHub CI. The focused native suite passed 63 tests. Both dashboard bundles built against the local test configuration. GitHub CI ran 70 Chromium tests across both dashboards, with eight role-specific skips. The [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50324242992) passed with both new retailer and Premium checks. The [signed Android run](https://github.com/blessingmedia/ShopSure/actions/runs/50322912835) passed with the existing QA package, signer and HTTPS origin. The signed artifact zip SHA-256 is `c109d18aaccacceef6f54ce65624733b63f8a3d430a3d28fe32eb9a70727df0e`. The Samsung last reported QA 60 before disconnecting, so the new device acceptance is pending.
+- Enable retailer selfie screening, mail outbox and Premium only after the corresponding reviewed SQL scripts are applied to the intended database. Production company email is pending domain and sender verification. The demo's public catalogue remains the only customer-facing shopping surface. Retailers use the private Studio workspace.
+
 **17 December 2026 (Africa/Harare) · NO-GO for production.**
 
 ## 17 December · Shared retailer rehearsal candidate
