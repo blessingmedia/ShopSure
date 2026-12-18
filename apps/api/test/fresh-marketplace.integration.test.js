@@ -2369,7 +2369,28 @@ test(
         const applicant = await enroll("face-review");
         const bystander = await enroll("face-review-bystander");
         fixturePeer += 1;
-        const reviewer = await signIn(administrator, true);
+        const reviewerCredentials = {
+          email: "fresh-face-review-staff@example.invalid",
+          password: secureFixtureValue(),
+        };
+        const reviewerProvisioned = execFileSync(
+          process.execPath,
+          nodeArgs("provision"),
+          {
+            encoding: "utf8",
+            timeout: 10_000,
+            env: {
+              ...env,
+              AUTH_ALLOW_SIGNUP: "false",
+              PROVISION_ROLE: "admin",
+              PROVISION_NAME: "Face review staff fixture",
+              PROVISION_EMAIL: reviewerCredentials.email,
+              PROVISION_PASSWORD: reviewerCredentials.password,
+            },
+          },
+        );
+        assert.match(reviewerProvisioned, /account_provisioned/);
+        const reviewer = await signIn(reviewerCredentials, true);
         const targetApp = createApp({
           ...appOptions,
           config: {
