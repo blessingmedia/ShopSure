@@ -22,8 +22,14 @@
   passed mobile typecheck, lint, 155 mobile tests and
   [GitHub CI](https://github.com/blessingmedia/ShopSure/actions/runs/50336745904).
   The [signed Android build](https://github.com/blessingmedia/ShopSure/actions/runs/50336745998)
-  is the candidate for the next in-place Samsung check. Keep the existing
-  signed install until the new artifact hash, package and signer have been verified.
+  passed and produced QA 64, package `com.shopsure.pilotci`, with the existing
+  QA signer. The ZIP SHA-256 is
+  `da7be233fef9112b95f3f67fa5ac0570fa2ff79066817ac4ba5013351458c073`.
+  The APK SHA-256 is
+  `0d9e88b62b1f8e9a41229b124d8f13c64e442bc664e0c46c4c587425511763bb`.
+  The automated transfer could not download the file to the workspace. QA 62
+  remains installed pending download, local signature verification and the
+  in-place Samsung upgrade.
 - Email signup, recovery and application notifications are deferred pending the
   verified sender. Shared Operations and Control acceptance, staff invitations,
   end-to-end Courier and Collect handoffs and dated retailer sales reporting
