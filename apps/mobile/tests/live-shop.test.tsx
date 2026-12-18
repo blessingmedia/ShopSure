@@ -1128,6 +1128,39 @@ it("opens an owned draft and keeps publication disabled below the photo minimum"
   expect(screen.getByLabelText("Stock · M")).toHaveProp("value", "1");
 });
 
+it("filters the connected Studio catalogue by actual listing state and stock", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/products") {
+      const listing = { base_minor: 125, photo_keys: [] };
+      return [
+        { ...listing, id: "draft", name: "Blazer draft", active: false,
+          review_state: "draft", variants: [{ id: "small", size: "S", stock: 1 }] },
+        { ...listing, id: "ready", name: "Blue blazer", active: true,
+          review_state: "published", variants: [{ id: "medium", size: "M", stock: 2 }] },
+        { ...listing, id: "sold", name: "Green blazer", active: true,
+          review_state: "published", variants: [{ id: "large", size: "L", stock: 0 }] },
+      ] as never;
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Filter Low stock" }));
+  expect(screen.getByRole("button", { name: "Manage Blue blazer" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Manage Green blazer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Manage Blazer draft" })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText("Search products"), "  GREEN  ");
+  expect(screen.getByText("No products match")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Filter Published" }));
+  expect(screen.getByRole("button", { name: "Manage Green blazer" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Manage Blue blazer" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Filter Draft" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByLabelText("Search products")).toHaveProp("value", "");
+  expect(screen.getByRole("button", { name: "Manage Blazer draft" })).toBeTruthy();
+});
+
 it("edits Studio details and replaces the selected photo before publishing", async () => {
   const productsPath = "/api/retailer/products";
   const productPath = `${productsPath}/draft`;
