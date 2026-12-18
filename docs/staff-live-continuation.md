@@ -1,5 +1,21 @@
 # ShopSure — current engineering continuation
 
+## 18 December - QA order 9082bad5 fulfilment
+
+- The signed-in Operations Shipments workspace found the same QA order,
+  `9082bad5-4c7f-418e-943e-0db3c671e23e`, ready in Studio. Operations marked it
+  packed and assigned it to the explicitly named synthetic QA Courier.
+- The assigned Courier exercised the live QA API with the native client
+  origin. The order moved from assigned to in transit and appeared in the
+  assigned Harare collection centre's scoped web staff queue. The Samsung
+  retained its original customer session.
+- The centre-scoped pickup operator received the shipment in the QA Shipments
+  workspace. Operations and the Samsung now show ready for pickup. Collect
+  rejected an invalid pickup code and kept the order eligible for release.
+- Final release and the customer's Collected receipt require the valid code
+  shown by the Samsung order. Device input paused during a separate call.
+  Mail-dependent flows remain deferred.
+
 ## 18 December - Connected workspace polish
 
 - Android QA 62 replaced QA 60 in place with the existing signer and retained the
