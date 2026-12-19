@@ -24,6 +24,7 @@ export async function catalogue(
       select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor
         ${includeDetails || category ? ", p.pilot_category as category" : ""}
         ${includeDetails ? ", p.pilot_description as description" : ""}
+        ${id ? ", p.size_guide" : ""}
       from shopsure.products p
       where p.active
         and ($1::uuid is null or p.id > $1)
@@ -41,6 +42,7 @@ export async function catalogue(
     from page p cross join lateral (
       select json_agg(jsonb_build_object('id',v.id,'size',v.size,'inStock',v.stock > 0)
         || jsonb_strip_nulls(jsonb_build_object('colour',v.colour))
+        || case when $3::uuid is not null then jsonb_build_object('stock',v.stock) else '{}'::jsonb end
         order by v.size,v.colour,v.id) as variants
       from (
         select v.id, v.size, v.stock, to_jsonb(v)->>'colour' as colour
@@ -126,7 +128,7 @@ export async function cart(pool, customerId) {
   });
 }
 
-export async function readCheckoutCart(db, customerId, reserve = false) {
+async function readCheckoutLines(db, customerId, reserve, group) {
   if (reserve) {
     // Studio and suspension lock the retailer before product rows.
     await db.query(
@@ -134,8 +136,9 @@ export async function readCheckoutCart(db, customerId, reserve = false) {
          select p.retailer_id from shopsure.cart_items c
          join shopsure.variants v on v.id=c.variant_id
          join shopsure.products p on p.id=v.product_id where c.customer_id=$1
+           and ($2::uuid is null or p.retailer_id=$2)
        ) order by r.id for share`,
-      [customerId],
+      [customerId, group ?? null],
     );
   }
   const { rows: lines } = await db.query(
@@ -145,13 +148,15 @@ export async function readCheckoutCart(db, customerId, reserve = false) {
       join shopsure.products p on p.id=v.product_id
       join shopsure.retailers r on r.id=p.retailer_id
       left join shopsure.pickup_sites s on s.id=r.pickup_site_id
-      where c.customer_id=$1 order by v.id ${reserve ? "for update of v for share of p" : ""}`,
-    [customerId],
+      where c.customer_id=$1 and ($2::uuid is null or p.retailer_id=$2)
+      order by v.id ${reserve ? "for update of v for share of p" : ""}`,
+    [customerId, group ?? null],
   );
   if (!lines.length) throw new HttpError(409, "cart_empty");
-  const first = lines[0];
-  if (lines.some((line) => line.retailer_id !== first.retailer_id))
-    throw new HttpError(409, "select_one_retailer");
+  return lines;
+}
+
+function checkoutGroupIssue(lines) {
   if (
     lines.some(
       (line) =>
@@ -160,10 +165,16 @@ export async function readCheckoutCart(db, customerId, reserve = false) {
         (line.requires_size && !line.size?.trim()),
     )
   ) {
-    throw new HttpError(409, "variant_unavailable");
+    return "variant_unavailable";
   }
-  if (!first.pickup_site_id)
-    throw new HttpError(409, "pickup_site_unavailable");
+  if (!lines[0].pickup_site_id) return "pickup_site_unavailable";
+  return null;
+}
+
+function pricedCheckoutGroup(lines) {
+  const issue = checkoutGroupIssue(lines);
+  if (issue) throw new HttpError(409, issue);
+  const first = lines[0];
   return {
     lines,
     retailerId: first.retailer_id,
@@ -175,25 +186,56 @@ export async function readCheckoutCart(db, customerId, reserve = false) {
   };
 }
 
-export async function checkoutPreview(pool, customerId) {
-  const { lines, pickup, subtotal } = await customerTransaction(
-    pool,
-    customerId,
-    (db) => readCheckoutCart(db, customerId),
-  );
+export async function readCheckoutCart(db, customerId, reserve = false, group) {
+  const lines = await readCheckoutLines(db, customerId, reserve, group);
+  if (lines.some((line) => line.retailer_id !== lines[0].retailer_id))
+    throw new HttpError(409, "select_one_retailer");
+  return pricedCheckoutGroup(lines);
+}
+
+function previewItems(lines) {
+  return lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
+    variant_id: id,
+    name,
+    size,
+    ...(colour && { colour }),
+    quantity,
+    unit_minor,
+  }));
+}
+
+function checkoutGroupPreview({ lines, pickup, subtotal }) {
   return {
     currency: "USD",
     subtotal_minor: subtotal,
     pickup_site: pickup,
-    items: lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
-      variant_id: id,
-      name,
-      size,
-      ...(colour && { colour }),
-      quantity,
-      unit_minor,
-    })),
+    items: previewItems(lines),
   };
+}
+
+export async function checkoutPreview(pool, customerId, allowGroups = false) {
+  return customerTransaction(pool, customerId, async (db) => {
+    if (!allowGroups)
+      return checkoutGroupPreview(await readCheckoutCart(db, customerId));
+    const groups = Map.groupBy(
+      await readCheckoutLines(db, customerId, false),
+      (line) => line.retailer_id,
+    );
+    if (groups.size === 1)
+      return checkoutGroupPreview(
+        pricedCheckoutGroup(groups.values().next().value),
+      );
+    return {
+      groups: Array.from(groups, ([checkout_group, lines]) => {
+        const issue = checkoutGroupIssue(lines);
+        if (issue) return { checkout_group, issue, items: previewItems(lines) };
+        return {
+          checkout_group,
+          ...checkoutGroupPreview(pricedCheckoutGroup(lines)),
+        };
+      }),
+    };
+  });
 }
 
 export async function checkout(pool, customerId, key) {

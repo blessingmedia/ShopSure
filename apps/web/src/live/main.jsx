@@ -59,6 +59,8 @@ const control = workspaceKey === "control";
 const variant = loginVariants[control ? "control" : "operations"];
 const { title, roles: accepted } = variant;
 const staffSignIn = "/api/auth/staff/sign-in/email";
+const staffRecovery = (step, body) =>
+  api("/api/auth/staff/email-recovery" + (step ? "/" + step : ""), body);
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -412,7 +414,13 @@ function Workspace() {
   if (!account) {
     if (!control && window.location.pathname === "/staff-invitation")
       return <StaffInvitationRedeem request={api} />;
-    return <WorkspaceLogin variant={variant} onSignIn={signIn} />;
+    return (
+      <WorkspaceLogin
+        variant={variant}
+        onSignIn={signIn}
+        onRecovery={staffRecovery}
+      />
+    );
   }
 
   if (!accepted.includes(account.role)) {

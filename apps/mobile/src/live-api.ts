@@ -18,16 +18,17 @@ const authScheme =
 const authStoragePrefix = "shopsure-live";
 
 export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;
-export const googleQaEnabled =
-  process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA === "1" &&
-  Platform.OS === "android" &&
-  authScheme === "shopsure-pilotci" &&
+export const googleSignInEnabled =
+  ((authScheme === "shopsure-pilotci" && Platform.OS === "android" &&
+    process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA === "1") ||
+    (authScheme === "shopsure" && (Platform.OS === "android" || Platform.OS === "ios") &&
+      process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_LIVE === "1")) &&
   typeof apiOrigin === "string" &&
   apiOrigin.startsWith("https://");
 
 // Expo WebBrowser binds the browser completion to the per-attempt return URL.
 const googleReturn = () =>
-  `shopsure-pilotci://oauth?returnNonce=${Crypto.randomUUID()}`;
+  `${authScheme}://oauth?returnNonce=${Crypto.randomUUID()}`;
 export const liveAuth = apiOrigin
   ? createAuthClient({
       baseURL: apiOrigin,
@@ -44,7 +45,7 @@ export const liveAuth = apiOrigin
   : null;
 
 export async function beginGoogleSignIn() {
-  if (!googleQaEnabled || !liveAuth) throw new Error("Google sign-in is unavailable.");
+  if (!googleSignInEnabled || !liveAuth) throw new Error("Google sign-in is unavailable.");
   const returnURL = googleReturn();
   const result = await liveAuth.signIn.social({
     provider: "google",
@@ -56,7 +57,7 @@ export async function beginGoogleSignIn() {
 }
 
 export async function readGoogleLink() {
-  if (!googleQaEnabled) return false;
+  if (!googleSignInEnabled) return false;
   const status = await liveRequest<{ linked: boolean }>(
     "/api/auth/google-link",
     "GET",
@@ -67,7 +68,7 @@ export async function readGoogleLink() {
 }
 
 export async function beginGoogleLink() {
-  if (!googleQaEnabled || !liveAuth) throw new Error("Google linking is unavailable.");
+  if (!googleSignInEnabled || !liveAuth) throw new Error("Google linking is unavailable.");
   const returnURL = googleReturn();
   const result = await liveAuth.linkSocial(
     {
@@ -123,6 +124,9 @@ export async function liveRequest<T>(
     }),
     credentials: "omit",
     headers: {
+      ...(!publicRead && Platform.OS !== "web" && authScheme === "shopsure-pilotci" && {
+        "expo-origin": `${authScheme}://`,
+      }),
       ...headers,
       ...(cookie && { Cookie: cookie }),
       ...((body || upload) && {
@@ -131,6 +135,16 @@ export async function liveRequest<T>(
       }),
     },
     body: upload?.bytes ?? (body && JSON.stringify(body)),
+  });
+}
+
+export function submitEmailAccess(
+  flow: "email-signup" | "email-recovery",
+  step: "request" | "confirm",
+  body: object,
+) {
+  return liveRequest<{ ok: boolean }>(`/api/auth/${flow}/${step}`, "POST", body, {
+    headers: { "expo-origin": `${authScheme}://` },
   });
 }
 

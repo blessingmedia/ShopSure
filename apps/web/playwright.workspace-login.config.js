@@ -5,7 +5,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: 4,
   webServer: [4174, 4175].map((port, index) => ({
-    command: `npm run preview -- --host 127.0.0.1 --strictPort --port ${port} --outDir dist-${index ? "control" : "operator"}`,
+    command: `npm run preview -- --configLoader runner --host 127.0.0.1 --strictPort --port ${port} --outDir dist-${index ? "control" : "operator"}`,
     url: `http://127.0.0.1:${port}`,
   })),
   projects: [

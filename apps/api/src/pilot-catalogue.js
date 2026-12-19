@@ -27,6 +27,19 @@ const name = (max) =>
     .max(max)
     .regex(/^[^\p{Cc}]+$/u);
 const baseMinor = z.number().int().min(1).max(1000000);
+const sizeGuide = z
+  .array(z.strictObject({ size: name(40), measurements: name(120) }))
+  .max(16)
+  .refine(
+    (rows) =>
+      new Set(rows.map(({ size }) => size.toLowerCase())).size === rows.length,
+  );
+
+function verifyGuide(rows, variants) {
+  const sizes = new Set(variants.map(({ size }) => size?.toLowerCase()));
+  if (rows.some(({ size }) => !sizes.has(size.toLowerCase())))
+    throw new HttpError(400, "size_guide_unknown_size");
+}
 const details = {
   category: z.enum(listingCategories),
   description: z
@@ -41,6 +54,7 @@ const detailsUpdate = z.strictObject({
   name: name(120),
   base_minor: baseMinor,
   expected_revision: z.uuid().nullable(),
+  size_guide: sizeGuide.optional(),
 });
 function uniqueOptions(variants) {
   const pairs = variants.map(({ size, colour }) =>
@@ -76,6 +90,7 @@ const product = z
 const productWithDetails = product.safeExtend({
   description: details.description.optional(),
   category: details.category.optional(),
+  size_guide: sizeGuide.optional(),
 });
 const gallery = z
   .strictObject({
@@ -197,6 +212,7 @@ export function registerPilotCatalogue(
     invalidate,
     studioDetails = false,
     catalogueReview = false,
+    manualReview = false,
   },
 ) {
   const path = "/api/retailer/products";
@@ -234,7 +250,7 @@ export function registerPilotCatalogue(
          ${
            studioDetails
              ? `p.pilot_category as category, p.pilot_description as description,
-         p.pilot_details_revision as details_revision, ${customerPriceMinorSql} as price_minor,`
+         p.pilot_details_revision as details_revision, p.size_guide, ${customerPriceMinorSql} as price_minor,`
              : ""
          }
          array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
@@ -277,6 +293,7 @@ export function registerPilotCatalogue(
   app.post(path, async (c) => {
     const actor = await identity(c, ["customer", "retailer"]);
     const input = await json(c, studioDetails ? productWithDetails : product);
+    if (input.size_guide) verifyGuide(input.size_guide, input.variants);
     return c.json(
       await withPilotRetailer(pool, actor, async (db, retailerId) => {
         if (studioDetails) {
@@ -303,12 +320,13 @@ export function registerPilotCatalogue(
         if (studioDetails) {
           await db.query(
             `update shopsure.products set pilot_category=$2, pilot_description=$3,
-             pilot_details_revision=$4 where id=$1`,
+             pilot_details_revision=$4,size_guide=$5 where id=$1`,
             [
               id,
               input.category ?? null,
               input.description ?? null,
               randomUUID(),
+              input.size_guide ? JSON.stringify(input.size_guide) : null,
             ],
           );
         }
@@ -352,11 +370,19 @@ export function registerPilotCatalogue(
             record.pilot_details_revision
           )
             throw new HttpError(409, "product_details_changed");
+          if (input.size_guide) {
+            const { rows } = await db.query(
+              "select size from shopsure.variants where product_id=$1",
+              [id],
+            );
+            verifyGuide(input.size_guide, rows);
+          }
           const {
             rows: [updated],
           } = await db.query(
             `update shopsure.products p set name=$2, base_minor=$3, pilot_category=$4,
-           pilot_description=$5, pilot_details_revision=$6 where id=$1
+           pilot_description=$5, pilot_details_revision=$6,
+           size_guide=coalesce($7::jsonb,size_guide) where id=$1
            returning id,name,base_minor,pilot_category as category,pilot_description as description,
              pilot_details_revision as details_revision,${customerPriceMinorSql} as price_minor`,
             [
@@ -366,6 +392,7 @@ export function registerPilotCatalogue(
               input.category,
               input.description,
               randomUUID(),
+              input.size_guide ? JSON.stringify(input.size_guide) : null,
             ],
           );
           await audit(db, actor.userId, "pilot_product_details_updated", id);
@@ -495,7 +522,8 @@ export function registerPilotCatalogue(
         };
         if (
           active &&
-          (record.active || record.review_state === "pending_review")
+          (record.active ||
+            (manualReview && record.review_state === "pending_review"))
         )
           return current;
         if (!active && !record.active && record.review_state === "withdrawn")
@@ -508,6 +536,29 @@ export function registerPilotCatalogue(
            pilot_review_revision=$3, pilot_review_reason=null where id=$1`,
           [id, review_state, review_revision],
         );
+        if (active && !manualReview) {
+          // The same validated revision moves through both states under the
+          // existing listing lock. No pending listing is visible mid-publish.
+          await db.query(
+            `update shopsure.products set active=true, image_key=$2,
+              pilot_review_state='published' where id=$1`,
+            [id, photo_keys[0]],
+          );
+          await auditReview(
+            db,
+            actor.userId,
+            "pilot_product_published",
+            id,
+            review_revision,
+          );
+          return {
+            ...current,
+            active: true,
+            review_state: "published",
+            review_revision,
+            review_reason: null,
+          };
+        }
         await auditReview(
           db,
           actor.userId,

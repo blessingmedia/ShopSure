@@ -8,6 +8,10 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.shopsure.demo",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-adaptive-foreground.png",
+        "backgroundColor": "#f7f6f2"
+      },
       "permissions": [
         "CAMERA"
       ]

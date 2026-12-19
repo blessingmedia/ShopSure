@@ -1,15 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, ScrollView, View } from "react-native";
+import { Keyboard, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { listingCategories, lowStockVariants, minimumListingPhotos } from "@shopsure/core/studio/domain.js";
 import { chooseImageUpload } from "./customer-photo";
+import { IconAction } from "./catalog";
 import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
-import { useLiveShop, type LiveProduct } from "./live-shop";
+import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
+import { LiveStudioSales } from "./live-studio-sales";
 import { DetailGallery, ProductDescription } from "./product-presentation";
 import { StudioHeader, StudioNavigation, studioTabs } from "./studio-overview";
+import { WorkspaceMetrics, WorkspaceStatus } from "./workspace-ui";
 import {
   Button,
   Card,
@@ -24,6 +28,7 @@ import {
   Skeleton,
   money,
   useMoney,
+  useTokens,
 } from "./ui";
 
 type Variant = {
@@ -45,6 +50,7 @@ type Product = {
   review_reason?: string | null;
   variants: Variant[];
   photo_keys: string[];
+  size_guide?: LiveSizeMeasurement[] | null;
 };
 const cataloguePath = "/api/retailer/products";
 const reviewLabels = {
@@ -80,6 +86,7 @@ const messages: Record<string, string> = {
   product_needs_details: "Add a category and description before publishing.",
   product_needs_valid_variants_and_price: "Check the base price, variants and stock before submitting.",
   product_needs_shoe_sizes: "Add a size to each footwear variant before submitting.",
+  size_guide_unknown_size: "A size-guide row doesn’t match a listed size. Refresh the listing and check the guide.",
   product_is_pending_review: "Withdraw the submission before editing this product.",
   pilot_product_blocked: "This listing was withdrawn by ShopSure. Contact Operations for help.",
   variant_options_locked: "Published variant options are retained for order history. Add a new option and update stock instead.",
@@ -180,10 +187,11 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {tab === "Overview" && (
         <>
           <StudioStoreIdentity />
-          <Button title="Add product" variant="studio" disabled={busy || !!error} onPress={() => {
+          <Button title="Add product" icon="add-outline" disabled={busy || !!error} onPress={() => {
             setTab("Products");
             setCreating(true);
           }} />
+          <Heading>Catalogue at a glance</Heading>
           {products && <StudioCatalogueSnapshot products={products} />}
           {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
         </>
@@ -192,10 +200,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {tab === "Insights" && <>
         <Heading>Catalogue insights</Heading>
         {products && <StudioCatalogueSnapshot products={products} />}
+        <LiveStudioSales />
       </>}
       {tab === "Orders" && <LiveStudioOrders mode="embedded" />}
-      {productPage && !preview && <>
-        <Heading>Products</Heading>
+      {productPage && !preview && !creating && !product && <>
+        <View style={{ gap: 4 }}>
+          <Heading>Products</Heading>
+          {products && <Label meta>{results?.length ?? 0} of {products.length} listings</Label>}
+        </View>
         <Row><Label>Display currency</Label><CurrencySwitch /></Row>
         <CurrencyNote />
       </>}
@@ -222,6 +234,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             <>
               <Field
                 label="Search products"
+                hideLabel
                 placeholder="Search by product name"
                 value={query}
                 onChangeText={setQuery}
@@ -239,7 +252,8 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                     title={status}
                     accessibilityLabel={`Filter ${status}`}
                     selected={filter === status}
-                    variant={filter === status ? "studio" : "outline"}
+                    variant={filter === status ? "secondary" : "outline"}
+                    shape="pill"
                     onPress={() => {
                       Keyboard.dismiss();
                       setFilter(status);
@@ -249,6 +263,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
               </ScrollView>
               <Button
                 title="Create product draft"
+                icon="add-outline"
                 disabled={busy}
                 onPress={() => setCreating(true)}
               />
@@ -264,26 +279,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
               )}
             </>
           )}
-          {results?.map((item) => (
-            <Card key={item.id}>
-              <Heading>{item.name}</Heading>
-              <Label>
-                {productStatus(item)} · Base {money(item.base_minor)}
-              </Label>
-              <Button
-                title={"Manage " + item.name}
-                variant="secondary"
-                disabled={busy}
-                onPress={() => setSelected(item.id)}
-              />
-              {productStatus(item) === "Published" && item.active && <Button
-                title="Customer product preview"
-                accessibilityLabel={"Preview " + item.name + " as a customer"}
-                variant="outline"
-                onPress={() => setPreview(item.id)}
-              />}
-            </Card>
-          ))}
+          {!!results?.length && (
+            <StudioProductGrid
+              products={results}
+              busy={busy}
+              onManage={setSelected}
+              onPreview={setPreview}
+            />
+          )}
         </>
       )}
       {creating && (
@@ -336,18 +339,88 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   );
 }
 
+function StudioProductGrid({ products, busy, onManage, onPreview }: {
+  products: Product[];
+  busy: boolean;
+  onManage: (id: string) => void;
+  onPreview: (id: string) => void;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width >= 340 && fontScale <= 1.3 ? 2 : 1;
+  const t = useTokens();
+  const [cookie, setCookie] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+    void Promise.resolve(liveAuth?.getCookie()).then((value) => {
+      if (mounted && value) setCookie(value);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+      {products.map((item) => {
+        const status = productStatus(item);
+        const cover = item.photo_keys[0];
+        return (
+          <View key={item.id} style={{ width: columns === 2 ? "48%" : "100%" }}>
+            <Card spacing="compact" fill>
+              {apiOrigin && cookie && cover ? (
+                <Photo
+                  name={new URL(`${cataloguePath}/${item.id}/photo/${cover}`, apiOrigin).href}
+                  label={item.name}
+                  headers={{ Cookie: cookie }}
+                  aspectRatio={1}
+                />
+              ) : (
+                <View accessibilityLabel="No cover photo" style={{
+                  aspectRatio: 1, borderRadius: 8, alignItems: "center",
+                  justifyContent: "center", backgroundColor: t.accent,
+                }}>
+                  <Ionicons name="image-outline" size={24} color={t.muted} aria-hidden />
+                </View>
+              )}
+              <WorkspaceStatus label={status} tone={
+                status === "Published" ? "active" :
+                  status === "Pending review" || status === "Changes requested" ? "attention" :
+                    status === "Rejected" || status === "Withdrawn" ? "danger" : "neutral"
+              } />
+              <View style={{ flex: 1 }}><Label strong>{item.name}</Label></View>
+              <Label meta>Base {money(item.base_minor)}</Label>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <View style={{ flex: 1 }}>
+                  <Button title="Manage" accessibilityLabel={`Manage ${item.name}`}
+                    variant="secondary" disabled={busy} onPress={() => onManage(item.id)} />
+                </View>
+                {status === "Published" && item.active && <IconAction
+                  name="eye-outline"
+                  label={`Preview ${item.name} as a customer`}
+                  disabled={busy}
+                  onPress={() => onPreview(item.id)}
+                />}
+              </View>
+            </Card>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
   const published = products.filter((item) => item.active && productStatus(item) === "Published");
   const low = published.reduce((count, item) => count + lowStockVariants(item).length, 0);
   const pending = products.filter((item) => item.review_state === "pending_review").length;
-  return <Row>
-    <Card><Heading>{published.length}</Heading><Label>Active products</Label></Card>
-    <Card><Heading>{low}</Heading><Label>Low-stock variants</Label></Card>
-    <Card><Heading>{pending}</Heading><Label>In review</Label></Card>
-  </Row>;
+  return <WorkspaceMetrics metrics={[
+    { label: "Active products", value: published.length, icon: "cube-outline" },
+    { label: "Low-stock variants", value: low, icon: "alert-circle-outline" },
+    { label: "In review", value: pending, icon: "clipboard-outline" },
+  ]} />;
 }
 
 function StudioStoreIdentity() {
+  const t = useTokens();
   const [attempt, setAttempt] = useState(0);
   const [profile, setProfile] = useState<{ shop_name: string; status: string } | null>();
   const [failed, setFailed] = useState(false);
@@ -370,13 +443,50 @@ function StudioStoreIdentity() {
   if (profile === undefined) return <Skeleton />;
   if (profile === null) return <Empty title="No retailer application profile" action="Open Me" onPress={() => router.dismissTo("/(tabs)/profile")} />;
   return <Card>
-    <Label strong>Your store</Label>
-    <Heading>{profile.shop_name}</Heading>
-    <Label>{profile.status === "approved" ? "Approved retailer" : "Application status: " + profile.status.replace(/_/g, " ")}</Label>
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+      <View style={{ backgroundColor: t.accent, borderRadius: 8, padding: 10 }}>
+        <Ionicons name="storefront-outline" color={t.primary} size={24} aria-hidden />
+      </View>
+      <View style={{ flex: 1, gap: 6 }}>
+        <Heading>{profile.shop_name}</Heading>
+        <WorkspaceStatus
+          label={profile.status === "approved" ? "Approved retailer" : profile.status.replace(/_/g, " ")}
+          tone={profile.status === "approved" ? "active" : "neutral"}
+        />
+      </View>
+    </View>
   </Card>;
 }
 
 type ProductForm = { name: string; price: string; category: string; description: string };
+
+function guideSizes(variants: readonly { size?: string | null }[]) {
+  return [...new Map(variants.flatMap(({ size }) => size?.trim() ? [[size.trim().toLowerCase(), size.trim()] as const] : [])).values()];
+}
+
+function sizeGuideRows(sizes: readonly string[], values: Record<string, string>): LiveSizeMeasurement[] {
+  return sizes.flatMap(size => {
+    const measurements = values[size.toLowerCase()]?.trim();
+    return measurements ? [{ size, measurements }] : [];
+  });
+}
+
+function SizeGuideFields({ sizes, values, onChange, busy }: {
+  sizes: readonly string[];
+  values: Record<string, string>;
+  onChange: (next: Record<string, string>) => void;
+  busy: boolean;
+}) {
+  if (!sizes.length) return null;
+  return <>
+    <Label strong>Size guide</Label>
+    <Label meta>Optional. Enter garment measurements and include units, for example Waist 72 cm, Length 95 cm.</Label>
+    {sizes.map(size => <Field key={size} label={`Measurements for ${size}`}
+      value={values[size.toLowerCase()] ?? ""}
+      onChangeText={measurements => onChange({ ...values, [size.toLowerCase()]: measurements })}
+      editable={!busy} maxLength={120} />)}
+  </>;
+}
 
 function validBasePrice(value: string) {
   return /^\d{1,7}$/.test(value) && Number(value) >= 1 && Number(value) <= 1000000;
@@ -420,11 +530,16 @@ function NewProduct({
   studioDetails: boolean;
 }) {
   const [form, setForm] = useState<ProductForm>({ name: "", price: "", category: "", description: "" });
+  const [step, setStep] = useState<"details" | "options">("details");
+  const [guideValues, setGuideValues] = useState<Record<string, string>>({});
   const [variants, setVariants] = useState([
     { size: "", colour: "", stock: "" },
   ]);
+  const canContinue = Boolean(form.name.trim() && validBasePrice(form.price));
+  const sizes = guideSizes(variants);
+  const guide = sizeGuideRows(sizes, guideValues);
   const canSave =
-    form.name.trim() && validBasePrice(form.price) &&
+    canContinue && variants.every(v => Boolean(v.size.trim()) === Boolean(variants[0].size.trim())) &&
     variants.every((v) => stockCount(v.stock)) &&
     new Set(
       variants.map(({ size, colour }) =>
@@ -448,7 +563,13 @@ function NewProduct({
   return (
     <Card>
       <Heading>Product draft</Heading>
-      <ProductFields form={form} change={setForm} studioDetails={studioDetails} busy={busy} />
+      {step === "details" ? <>
+        <Label meta>Step 1 of 3 · Product details</Label>
+        <ProductFields form={form} change={setForm} studioDetails={studioDetails} busy={busy} />
+        <Button title="Continue to variants" disabled={busy || !canContinue} onPress={() => setStep("options")} />
+        <Button title="Back to products" variant="secondary" onPress={cancel} />
+      </> : <>
+      <Label meta>Step 2 of 3 · Variants and measurements</Label>
       {variants.map((variant, index) => (
         <View key={index} style={{ gap: 8 }}>
           <Field
@@ -501,6 +622,7 @@ function NewProduct({
           onPress={() => setVariants(variants.slice(0, -1))}
         />
       )}
+      {studioDetails && <SizeGuideFields sizes={sizes} values={guideValues} onChange={setGuideValues} busy={busy} />}
       <Button
         title="Save draft"
         disabled={busy || !canSave}
@@ -510,6 +632,7 @@ function NewProduct({
             base_minor: Number(form.price),
             ...(studioDetails && form.category && { category: form.category }),
             ...(studioDetails && form.description.trim() && { description: form.description }),
+            ...(studioDetails && guide.length && { size_guide: guide }),
             variants: variants.map((v) => ({
               size: v.size.trim() || null,
               ...(v.colour.trim() && { colour: v.colour.trim() }),
@@ -518,7 +641,8 @@ function NewProduct({
           })
         }
       />
-      <Button title="Back to products" variant="secondary" onPress={cancel} />
+      <Button title="Back to details" variant="secondary" disabled={busy} onPress={() => setStep("details")} />
+      </>}
     </Card>
   );
 }
@@ -577,7 +701,9 @@ function ManageProduct({
     <>
       <Card>
         <Heading>{product.name}</Heading>
-        <Label strong>{productStatus(product)}</Label>
+        <WorkspaceStatus label={productStatus(product)} tone={
+          product.active ? "active" : pendingReview ? "attention" : "neutral"
+        } />
         {product.review_reason && <Label>{product.review_reason}</Label>}
         {pendingReview && <Label meta>ShopSure will review the photos, details and variants before publication.</Label>}
         <Label>Retailer base price: {money(product.base_minor)}</Label>
@@ -595,6 +721,7 @@ function ManageProduct({
           <EditProductDetails key={product.details_revision ?? "legacy"} product={product} busy={busy}
             cancel={() => setEditing(false)} save={(body) => write("details", body, () => setEditing(false))} />
         )}
+        {editable && studioDetails && keys.length < minimumListingPhotos && <Heading>Photos and publication</Heading>}
         {photo && apiOrigin && cookie && (
           <Photo
             key={photo}
@@ -670,7 +797,7 @@ function ManageProduct({
         <Button
           title={pendingReview ? "Withdraw submission" : product.active
             ? reviewWorkflow ? "Withdraw listing" : "Unpublish"
-            : reviewWorkflow ? "Submit for review" : "Publish product"}
+            : "Publish product"}
           disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || editing))}
           onPress={() => write("publication", { active: editable })}
         />
@@ -764,12 +891,21 @@ function EditProductDetails({ product, busy, save, cancel }: {
     category: product.category ?? "",
     description: product.description ?? "",
   });
+  const sizes = guideSizes(product.variants);
+  const [guideValues, setGuideValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries((product.size_guide ?? []).map(row => [row.size.toLowerCase(), row.measurements])),
+  );
+  const guide = sizeGuideRows(sizes, guideValues);
   return <>
     <ProductFields form={form} change={setForm} studioDetails busy={busy} />
+    <SizeGuideFields sizes={sizes} values={guideValues} onChange={setGuideValues} busy={busy} />
     <Button title="Save product details"
       disabled={busy || !form.name.trim() || !form.category || !form.description.trim() || !validBasePrice(form.price)}
       onPress={() => save({ name: form.name, category: form.category, description: form.description,
-        base_minor: Number(form.price), expected_revision: product.details_revision ?? null })} />
+        base_minor: Number(form.price), expected_revision: product.details_revision ?? null,
+        ...(guide.length || product.size_guide?.length
+          ? { size_guide: guide }
+          : {}) })} />
     <Button title="Cancel editing" variant="secondary" disabled={busy} onPress={cancel} />
   </>;
 }

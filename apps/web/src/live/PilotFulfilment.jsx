@@ -129,6 +129,11 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
           {order.method === "pickup" ? "Pickup" : "Delivery"}
         </span>
       </div>
+      {order.priority_delivery && (
+        <div>
+          <Badge variant="secondary">Priority delivery</Badge>
+        </div>
+      )}
       {action === "pack" && order.retailer_ready === true && (
         <div>
           <Badge variant="success-light">Ready in Studio</Badge>

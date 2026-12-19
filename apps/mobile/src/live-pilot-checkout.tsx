@@ -44,6 +44,7 @@ type Quote = Price & {
   quote_id: string;
   expires_at: number;
   quote_signature: string;
+  checkout_group?: string;
 };
 type Receipt = Price & { id: string };
 
@@ -61,7 +62,10 @@ const messages: Record<string, string> = {
   pilot_zwg_amount_out_of_range: "This amount cannot be quoted in ZiG. Choose USD and request a fresh quote.",
 };
 
-export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
+export function LivePilotCheckout({ preview, onSelectGroup }: {
+  preview: CheckoutPreview;
+  onSelectGroup?: () => void;
+}) {
   const { currency, quoteAvailable, refresh } = useMoney();
   const [chosenCurrency, setChosenCurrency] = useState<DisplayCurrency | null>(null);
   const quoteCurrency = chosenCurrency ?? (quoteAvailable ? currency : "USD");
@@ -105,6 +109,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           quote_id,
           expires_at,
           quote_signature,
+          checkout_group,
         } = quote;
         setReceipt(
           await sendPilotCheckout<Receipt>("confirm", {
@@ -113,6 +118,7 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
             expires_at,
             quote_signature,
             idempotency_key: quote_id,
+            ...(checkout_group && { checkout_group }),
           }),
         );
         setUnknown(false);
@@ -127,8 +133,13 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
           method === "pickup"
             ? { ...contact, method }
             : { ...contact, method, address: { street, area, town } };
-        const result = await sendPilotCheckout<Quote>("quote", quoteCurrency === "ZWG" ? { currency: "ZWG", details } : details);
+        const result = await sendPilotCheckout<Quote>("quote",
+          quoteCurrency === "ZWG" || preview.checkout_group
+            ? { details, ...(quoteCurrency === "ZWG" && { currency: "ZWG" }), ...(preview.checkout_group && { checkout_group: preview.checkout_group }) }
+            : details,
+        );
         if (result.currency !== quoteCurrency) throw Error("Unexpected quote currency");
+        if (result.checkout_group !== preview.checkout_group) throw Error("Unexpected checkout group");
         setQuote(result);
       }
     } catch (failure) {
@@ -181,6 +192,8 @@ export function LivePilotCheckout({ preview }: { preview: CheckoutPreview }) {
         onPress={()=>receipt?router.replace({pathname:"/order/[id]",params:{id:receipt.id}}):void submit()}/>
       {unknown && !receipt && <Button title="View orders" variant="outline" disabled={pending} onPress={() => router.push("/orders")}/>}
       {quote&&!receipt&&!unknown&&<Button title="Edit details" variant="outline" disabled={pending} onPress={()=>{setQuote(undefined);setError("");}}/>}
+      {onSelectGroup && !review && <Button title="Choose another group" variant="outline" disabled={pending} onPress={onSelectGroup} />}
+      {receipt && preview.checkout_group && <Button title="Back to remaining items" variant="outline" onPress={() => router.replace("/(tabs)/bag")} />}
     </>}>
     <CheckoutProgress step={receipt?3:quote?2:1}/>
     {receipt&&<Card><Label strong>Order reference {receipt.id}</Label><Label>No payment was taken.</Label><Label meta>Follow the progress of your order in My orders.</Label></Card>}

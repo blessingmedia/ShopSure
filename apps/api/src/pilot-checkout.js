@@ -1,3 +1,4 @@
+import { hasPremium } from "./premium.js";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { convertMinor } from "../../../packages/core/domain/exchange-rate.js";
@@ -45,7 +46,14 @@ export const pilotDetails = z.discriminatedUnion("method", [
 ]);
 export const pilotQuoteInput = z.union([
   pilotDetails,
-  z.strictObject({ currency: z.literal("ZWG"), details: pilotDetails }),
+  z.strictObject({
+    currency: z.literal("ZWG").optional(),
+    details: pilotDetails,
+    checkout_group: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
+  }),
 ]);
 const quoteId = z.uuid();
 const signature = z.string().regex(/^[0-9a-f]{64}$/);
@@ -55,6 +63,10 @@ export const pilotConfirmation = z.strictObject({
   quote_id: quoteId,
   expires_at: z.number().int().positive(),
   quote_signature: signature,
+  checkout_group: z
+    .uuid()
+    .transform((value) => value.toLowerCase())
+    .optional(),
 });
 
 const quoteLifetimeMs = 5 * 60 * 1000;
@@ -158,9 +170,12 @@ export function quotePilotCheckout(
   exchangeRate,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
-    const zwg = input.currency === "ZWG";
-    const cart = await readCheckoutCart(db, customerId);
-    const usd = await snapshot(db, zwg ? input.details : input, cart);
+    const wrapped = "details" in input;
+    const zwg = wrapped && input.currency === "ZWG";
+    const group = wrapped ? input.checkout_group : undefined;
+    const cart = await readCheckoutCart(db, customerId, false, group);
+    const usd = await snapshot(db, wrapped ? input.details : input, cart);
+    if (group) usd.checkout_group = group;
     const rate = zwg ? await exchangeRate(db, "share") : null;
     if (zwg && rate.availability !== "available")
       throw new HttpError(409, "pilot_zwg_unavailable");
@@ -195,10 +210,17 @@ export function confirmPilotCheckout(
   exchangeRate,
   exchangeEnabled,
   studioFulfilment = false,
+  premiumEnabled = false,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
-    const { idempotency_key, quote_id, expires_at, quote_signature, details } =
-      input;
+    const {
+      idempotency_key,
+      quote_id,
+      expires_at,
+      quote_signature,
+      details,
+      checkout_group,
+    } = input;
     await lockCart(db, customerId);
     const {
       rows: [prior],
@@ -215,6 +237,7 @@ export function confirmPilotCheckout(
         prior.quote_signature !== quote_signature ||
         prior.quote_id !== quote_id ||
         prior.quote_expires_at !== String(expires_at) ||
+        prior.snapshot.checkout_group !== checkout_group ||
         JSON.stringify(pilotDetails.parse(prior.snapshot.recipient)) !==
           JSON.stringify(details)
       ) {
@@ -240,8 +263,9 @@ export function confirmPilotCheckout(
           [quote_id, customerId],
         )
       ).rows[0];
-    const cart = await readCheckoutCart(db, customerId, true);
+    const cart = await readCheckoutCart(db, customerId, true, checkout_group);
     const usd = await snapshot(db, details, cart);
+    if (checkout_group) usd.checkout_group = checkout_group;
     let quote = usd;
     if (persisted) {
       const rate = await exchangeRate(db, "share");
@@ -281,9 +305,13 @@ export function confirmPilotCheckout(
         quote,
       ],
     );
+    const priorityDelivery =
+      premiumEnabled &&
+      details.method === "delivery" &&
+      (await hasPremium(db, customerId));
     await db.query(
-      `insert into shopsure.pilot_pickups(id,customer_id,centre_id,method,delivery_address,items)
-       values($1,$2,$3,$4,$5,$6)`,
+      `insert into shopsure.pilot_pickups(id,customer_id,centre_id,method,delivery_address,items${premiumEnabled ? ",priority_delivery" : ""})
+       values($1,$2,$3,$4,$5,$6${premiumEnabled ? ",$7" : ""})`,
       [
         id,
         customerId,
@@ -291,6 +319,7 @@ export function confirmPilotCheckout(
         details.method,
         details.method === "delivery" ? details.address : null,
         JSON.stringify(quote.items),
+        ...(premiumEnabled ? [priorityDelivery] : []),
       ],
     );
     if (studioFulfilment) {
@@ -302,9 +331,10 @@ export function confirmPilotCheckout(
         [line.variant_id, line.quantity],
       );
     }
-    await db.query("delete from shopsure.cart_items where customer_id=$1", [
-      customerId,
-    ]);
+    await db.query(
+      "delete from shopsure.cart_items where customer_id=$1 and variant_id=any($2::uuid[])",
+      [customerId, cart.lines.map(({ id }) => id)],
+    );
     await audit(db, customerId, "pilot_order_confirmed", id);
     return { created: true, order: { id, created_at, ...quote } };
   });

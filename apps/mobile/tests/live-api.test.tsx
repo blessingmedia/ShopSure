@@ -114,7 +114,10 @@ it("revokes the authenticated session before clearing its native cookie", async 
   expect(requestJson).toHaveBeenLastCalledWith(
     "https://example.invalid/api/me",
     expect.objectContaining({
-      headers: { Cookie: "shopsure.session_token=fixture" },
+      headers: {
+        Cookie: "shopsure.session_token=fixture",
+        "expo-origin": "shopsure-pilotci://",
+      },
     }),
   );
   expect(mockSetItemAsync).toHaveBeenCalledWith("shopsure-live_cookie", "{}");

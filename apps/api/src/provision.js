@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { pilotCheckoutEnabled, readConfig } from "./config.js";
+import {
+  pilotCheckoutEnabled,
+  qaCourierHandoffEnabled,
+  readConfig,
+} from "./config.js";
 import { openDatabase, transaction } from "./db.js";
 import {
   insertProvisionedAccount,
@@ -40,7 +44,11 @@ try {
     PROVISION_RETAILER_ID: retailerId,
     PROVISION_PICKUP_SITE_ID: pickupSiteId,
   } = input.data;
-  if (role === "deliverer" && !pilotCheckoutEnabled(config))
+  if (
+    role === "deliverer" &&
+    !pilotCheckoutEnabled(config) &&
+    !(qaCourierHandoffEnabled(config) && email.endsWith("@example.invalid"))
+  )
     throw new Error("Courier provisioning requires the isolated pilot");
   if ((role === "retailer") !== Boolean(retailerId))
     throw new Error("Retailer role requires a retailer ID");

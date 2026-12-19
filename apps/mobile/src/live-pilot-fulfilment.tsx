@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { liveRequest } from "./live-api";
 import {
@@ -6,11 +7,14 @@ import {
   Card,
   Empty,
   Field,
+  Heading,
   Label,
   Notice,
+  Row,
   Screen,
   Skeleton,
 } from "./ui";
+import { WorkspaceHeader, WorkspaceMetrics, WorkspaceStatus } from "./workspace-ui";
 
 export type PilotStaffRole = "deliverer" | "pickup_operator";
 type StaffAction = "dispatch" | "receive" | "release" | "deliver";
@@ -30,15 +34,17 @@ type PilotOrder = {
 };
 
 export const pilotStatus: Readonly<Record<string, string>> = {
-  pilot_confirmed: "Pilot order confirmed",
+  pilot_confirmed: "Order confirmed",
   pilot_packed: "Packed",
   pilot_assigned: "Courier assigned",
   pilot_in_transit: "In transit",
   pilot_ready_for_pickup: "Ready for pickup",
   pilot_released: "Collected",
   pilot_delivered: "Delivered",
-  pilot_canceled: "Pilot order canceled",
+  pilot_canceled: "Cancelled",
 };
+
+const completed = new Set(["pilot_released", "pilot_delivered", "pilot_canceled"]);
 
 const actions: Record<PilotStaffRole, Record<string, [StaffAction, string]>> = {
   deliverer: { pilot_assigned: ["dispatch", "Dispatch to centre"] },
@@ -65,8 +71,12 @@ export function LivePilotStaffWorkspace({
   const writing = useRef(false);
 
   function sessionExpired(failure: unknown) {
-    if (failure instanceof ApiFailure && [401, 403].includes(failure.status))
+    if (failure instanceof ApiFailure && [401, 403].includes(failure.status)) {
+      setOrders(undefined);
       onExpired();
+      return true;
+    }
+    return false;
   }
 
   async function refresh() {
@@ -80,7 +90,7 @@ export function LivePilotStaffWorkspace({
       );
       setOrders(next.orders);
     } catch (failure) {
-      sessionExpired(failure);
+      if (sessionExpired(failure)) return;
       setOrders((current) =>
         current?.map(({ destination: _destination, ...order }) => order),
       );
@@ -127,31 +137,62 @@ export function LivePilotStaffWorkspace({
     }
   }
 
+  const courier = role === "deliverer";
+  const title = courier ? "Courier" : "Collect";
+  const finished = orders?.filter((order) => completed.has(order.status)) ?? [];
+  const open = orders?.filter((order) => !completed.has(order.status)) ?? [];
+  const visible = [...open, ...finished];
+
   return (
     <Screen
-      title={role === "deliverer" ? "ShopSure Courier" : "ShopSure Collect"}
+      title={title}
       back={false}
+      density="compact"
+      header={<WorkspaceHeader title={title} action={
+        <Button
+          title="Sign out"
+          variant="outline"
+          disabled={Boolean(pendingOrder)}
+          onPress={() => void signOut()}
+        />
+      } />}
     >
-      {error && <Notice message={error} retry={() => void refresh()} />}
-      {loading && <Skeleton />}
+      <View style={{ gap: 4 }}>
+        <Heading>{courier ? "Assigned deliveries" : "Collection queue"}</Heading>
+        <Label meta>{courier ? "Pickups and deliveries assigned to you" : "Parcels assigned to your collection centre"}</Label>
+      </View>
+      {error && <Notice message={error} retry={() => void refresh()} retryLabel="Refresh orders" />}
+      {loading && <View accessibilityLabel="Loading orders" accessibilityLiveRegion="polite" style={{ gap: 16 }}>
+        <Card><Skeleton /><Skeleton /></Card>
+        <Card><Skeleton /><Skeleton /></Card>
+      </View>}
       {!loading && !error && orders?.length === 0 && (
         <Empty
-          title="No pilot orders in your queue"
+          title={courier ? "No assigned deliveries" : "No parcels at this centre"}
           action="Refresh orders"
           onPress={() => void refresh()}
         />
       )}
+      {!loading && !error && !!orders?.length && <WorkspaceMetrics metrics={[
+        { label: "Open", value: open.length, icon: "cube-outline" },
+        { label: courier ? "On route" : "Awaiting collection",
+          value: open.filter((order) => order.status === (courier ? "pilot_in_transit" : "pilot_ready_for_pickup")).length,
+          icon: courier ? "navigate-outline" : "scan-outline" },
+        { label: "Completed", value: finished.filter((order) => order.status !== "pilot_canceled").length, icon: "checkmark-circle-outline" },
+      ]} />}
       {!loading &&
-        orders?.map((order) => (
-          <PilotStaffOrder
-            key={order.id}
-            order={order}
-            role={role}
-            save={save}
-            refresh={refresh}
-            pending={pendingOrder === order.id}
-            disabled={Boolean(pendingOrder || error)}
-          />
+        visible.map((order, index) => (
+          <React.Fragment key={order.id}>
+            {index === open.length && <Heading>History</Heading>}
+            <PilotStaffOrder
+              order={order}
+              role={role}
+              save={save}
+              refresh={refresh}
+              pending={pendingOrder === order.id}
+              disabled={Boolean(pendingOrder || error)}
+            />
+          </React.Fragment>
         ))}
       {!loading && !error && Boolean(orders?.length) && (
         <Button
@@ -161,12 +202,6 @@ export function LivePilotStaffWorkspace({
           onPress={() => void refresh()}
         />
       )}
-      <Button
-        title="Sign out"
-        variant="secondary"
-        disabled={Boolean(pendingOrder)}
-        onPress={() => void signOut()}
-      />
     </Screen>
   );
 }
@@ -228,10 +263,18 @@ function PilotStaffOrder({
 
   return (
     <Card>
-      <Label strong>Order {order.id.slice(0, 8)}</Label>
-      <Label>{pilotStatus[order.status] ?? order.status}</Label>
+      <View style={{ gap: 6 }}>
+        <Label meta>{delivery ? "Home delivery" : "Collection centre"}</Label>
+        <Row>
+          <Label strong>Order {order.id.slice(0, 8).toUpperCase()}</Label>
+          <WorkspaceStatus
+            label={pilotStatus[order.status] ?? "Check order status"}
+            tone={order.status === "pilot_canceled" ? "danger" : available ? "active" : "neutral"}
+          />
+        </Row>
+      </View>
       {order.centre_id && (
-        <Label meta>Pickup centre {order.centre_name ?? order.centre_id}</Label>
+        <Label>{order.centre_name ?? "Assigned collection centre"}</Label>
       )}
       {order.destination && (
         <Label>
