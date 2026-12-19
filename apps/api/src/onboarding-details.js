@@ -5,7 +5,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import { z } from "zod";
-import { normalizeDocumentNumber } from "@shopsure/core/domain/zimbabwe-id.js";
+import { normalizeDocumentNumber } from "../../../packages/core/domain/zimbabwe-id.js";
 
 const text = (max) =>
   z
