@@ -15,6 +15,7 @@ export async function catalogue(
     id = null,
     variantLimit = null,
     includeDetails = false,
+    includeCategory = false,
     category = null,
   } = {},
 ) {
@@ -22,7 +23,7 @@ export async function catalogue(
     `
     with page as materialized (
       select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor
-        ${includeDetails || category ? ", p.pilot_category as category" : ""}
+        ${includeDetails || includeCategory || category ? ", p.pilot_category as category" : ""}
         ${includeDetails ? ", p.pilot_description as description" : ""}
         ${id ? ", p.size_guide" : ""}
       from shopsure.products p

@@ -945,6 +945,11 @@ test(
     const categories = () =>
       json(`${cataloguePath}/categories`, { session: buyer });
     assert.deepEqual((await categories()).sort(), ["Bags", "Shoes"]);
+    const publicBag = (await browse("limit=12")).find(
+      (row) => row.id === bag.id,
+    );
+    assert.equal(publicBag.category, "Bags");
+    assert.equal(Object.hasOwn(publicBag, "description"), false);
     const detail = await json(`${cataloguePath}/${bag.id}`, { session: buyer });
     assert.equal(detail.description, bag.description);
     assert.equal(detail.category, "Bags");

@@ -864,7 +864,12 @@ export function createApp({
         "Content-Type": "application/json; charset=UTF-8",
       });
     }
-    return c.json(await search.readCatalogue(options));
+    return c.json(
+      await search.readCatalogue({
+        ...options,
+        includeCategory: publicCatalogueCategories,
+      }),
+    );
   });
 
   app.get("/api/catalogue/categories", async (c) => {
