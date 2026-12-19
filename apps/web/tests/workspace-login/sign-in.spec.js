@@ -1572,7 +1572,7 @@ test("staff privately opens a verification image and records a revision-checked 
   });
   await expect(change).toBeDisabled();
   await page
-    .getByLabel("Reason for changes or rejection")
+    .getByLabel("Reason shown to the applicant")
     .fill("Correct the shop name");
   await change.click();
   await expect(

@@ -545,10 +545,18 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
             />
             <div className="grid gap-2">
               <label className="text-sm font-medium" htmlFor={reasonId}>
-                Reason for changes or rejection
+                Reason shown to the applicant
               </label>
+              <p
+                id={reasonId + "-help"}
+                className="text-sm text-muted-foreground"
+              >
+                Explain the decision in plain language. Keep internal notes and
+                identity numbers out of this message.
+              </p>
               <Input
                 id={reasonId}
+                aria-describedby={reasonId + "-help"}
                 maxLength={400}
                 value={reason}
                 disabled={saving}
