@@ -18,6 +18,7 @@ import type { PilotStaffRole } from "./live-pilot-fulfilment";
 import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
 export const cataloguePageSize = 12;
+export type LiveSizeMeasurement = { size: string; measurements: string };
 
 export type LiveProduct = {
   id: string;
@@ -27,12 +28,14 @@ export type LiveProduct = {
   description?: string | null;
   category?: string | null;
   photo_keys?: string[];
+  size_guide?: LiveSizeMeasurement[] | null;
   variants: {
     id: string;
     size: string | null;
     colour?: string | null;
     color?: string | null;
     inStock: boolean;
+    stock?: number;
   }[];
 };
 export async function readCataloguePage(path: string, signal?: AbortSignal) {
@@ -80,7 +83,12 @@ export type CheckoutPreview = {
   subtotal_minor: number;
   pickup_site: { id: string; name: string };
   items: LiveLine[];
+  checkout_group?: string;
 };
+type CheckoutGroup = { checkout_group: string } & (
+  CheckoutPreview | { items: CheckoutPreview["items"]; issue: "variant_unavailable" | "pickup_site_unavailable" }
+);
+type CheckoutOptions = CheckoutPreview | { groups: CheckoutGroup[] };
 
 const checkoutMessages: Record<string, string> = {
   cart_empty: "Your bag is empty. Add an item before checking collection.",
@@ -240,7 +248,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
   const orders = useRead(() => liveRequest<LiveOrder[]>("/api/orders"), revoke);
   const checkout = useRead(async () => {
     try {
-      return await liveRequest<CheckoutPreview>("/api/checkout/preview");
+      return await liveRequest<CheckoutOptions>("/api/checkout/preview");
     } catch (failure) {
       if (failure instanceof ApiFailure) {
         if (failure.status === 404 && failure.code === "not_found") return null;

@@ -2753,6 +2753,121 @@ test(
     );
 
     await t.test(
+      "mixed bags keep independently fulfilled items and their size guides",
+      async () => {
+        const otherSeller = await enroll("mixed-seller");
+        const customer = await enroll("mixed-customer");
+        await applyForStudio(otherSeller, "Studio Two");
+        const targetApp = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_CATALOGUE_MANUAL_REVIEW: "false" },
+        });
+        const sizeGuide = [{ size: "M", measurements: "Chest 96 cm" }];
+        async function list(name, session) {
+          const draft = await json(studioPath, {
+            method: "POST",
+            session,
+            targetApp,
+            status: 201,
+            body: {
+              name,
+            category: "Women",
+              description: "Synthetic top for mixed fulfilment.",
+              base_minor: 125,
+              variants: [{ size: "M", colour: "Navy", stock: 2 }],
+              size_guide: sizeGuide,
+            },
+          });
+          for (const image of photos) {
+            await request(`${studioPath}/${draft.id}/photo`, {
+              method: "PUT",
+              session,
+              targetApp,
+              image,
+              status: 201,
+            });
+          }
+          const listing = await json(`${studioPath}/${draft.id}/publication`, {
+            method: "PUT",
+            session,
+            targetApp,
+            body: { active: true },
+          });
+          assert.equal(listing.active, true);
+          const detail = await json(`${cataloguePath}/${draft.id}`, {
+            targetApp,
+          });
+          assert.deepEqual(detail.size_guide, sizeGuide);
+          assert.equal(detail.variants[0].stock, 2);
+          return detail.variants[0].id;
+        }
+        const first = await list("Mixed top A", seller);
+        const second = await list("Mixed top B", otherSeller);
+        for (const variantId of [first, second]) {
+          await request("/api/cart", {
+            method: "PUT",
+            session: customer,
+            targetApp,
+            body: { variantId, quantity: 1 },
+            headers: { "x-shopsure-cart-quantity": "0" },
+          });
+        }
+        const context = { targetApp, session: customer };
+        const preview = () => json("/api/checkout/preview", context);
+        const { groups } = await preview();
+        assert.equal(groups.length, 2);
+        const { checkout_group } = groups.find(
+          ({ items }) => items[0].variant_id === first,
+        );
+        await owner.query("update shopsure.variants set stock=0 where id=$1", [
+          second,
+        ]);
+        const blocked = (await preview()).groups.find(
+          ({ items }) => items[0].variant_id === second,
+        );
+        assert.equal(blocked.issue, "variant_unavailable");
+        const details = {
+          method: "pickup",
+          recipient: "Mixed order tester",
+          phone: "+263 771 234 567",
+        };
+        const quote = await json("/api/checkout/pilot/quote", {
+          ...context,
+          method: "POST",
+          body: { details, checkout_group },
+        });
+        const body = {
+          details,
+          checkout_group,
+          quote_id: quote.quote_id,
+          expires_at: quote.expires_at,
+          quote_signature: quote.quote_signature,
+          idempotency_key: randomUUID(),
+        };
+        const order = await json("/api/checkout/pilot/confirm", {
+          ...context,
+          method: "POST",
+          body,
+          status: 201,
+        });
+        const replay = await json("/api/checkout/pilot/confirm", {
+          ...context,
+          method: "POST",
+          body,
+          status: 200,
+        });
+        assert.equal(replay.id, order.id);
+        await owner.query("update shopsure.variants set stock=2 where id=$1", [
+          second,
+        ]);
+        assert.deepEqual(
+          (await preview()).items.map(({ variant_id }) => variant_id),
+          [second],
+        );
+      },
+    );
+
+    await t.test(
       "Premium eligibility is server scoped and expires",
       async () => {
         const premiumCustomer = await enroll("premium-customer");

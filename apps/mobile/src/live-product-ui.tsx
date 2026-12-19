@@ -65,10 +65,11 @@ const colourFills = new Map(Object.entries({
   tortoiseshell: "#765037",
 }));
 
-export function ColourSwatches({ colours, selected, onSelect }: {
+export function ColourSwatches({ colours, selected, onSelect, unavailable = [] }: {
   colours: string[];
   selected: string | undefined;
   onSelect: (colour: string) => void;
+  unavailable?: string[];
 }) {
   const tokens = useTokens();
   const [preview, setPreview] = useState<string>();
@@ -95,10 +96,12 @@ export function ColourSwatches({ colours, selected, onSelect }: {
       >
         {colours.map((value) => {
           const active = value === selected;
+          const disabled = unavailable.includes(value);
           const fill = colourFills.get(value.trim().toLowerCase());
           return (
             <Pressable key={value} accessibilityRole="button"
-              accessibilityLabel={colourName(value)} accessibilityState={{ selected: active }}
+              accessibilityLabel={colourName(value)} accessibilityState={{ selected: active, disabled }}
+              disabled={disabled}
               onLongPress={() => {
                 clearTimeout(timeout.current);
                 setPreview(value);
@@ -109,7 +112,7 @@ export function ColourSwatches({ colours, selected, onSelect }: {
                 setPreview(undefined);
                 onSelect(value);
               }}
-              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : 1 }}>
               <View style={{
                 width: 36, height: 36, borderRadius: 18, borderWidth: 2,
                 borderColor: active ? tokens.foreground : "transparent",
@@ -147,10 +150,11 @@ export function ProductDetailSkeleton() {
   );
 }
 
-export function SizeGuideDrawer({ visible, close, sizes }: {
+export function SizeGuideDrawer({ visible, close, sizes, measurements = [] }: {
   visible: boolean;
   close: () => void;
   sizes: string[];
+  measurements?: readonly { size: string; measurements: string }[];
 }) {
   const tokens = useTokens();
   const { height } = useWindowDimensions();
@@ -163,8 +167,10 @@ export function SizeGuideDrawer({ visible, close, sizes }: {
           <ScrollView>
             <Card>
               <Heading>Size guide</Heading>
-              <Label>Choose from the sizes listed below. Available sizes can vary by colour.</Label>
-              {sizes.length > 0 && (
+              <Label>{measurements.length
+                ? "Compare these garment measurements with a similar item that fits you."
+                : "Garment measurements haven’t been provided for this product."}</Label>
+              {measurements.length > 0 && (
                 <View style={{ gap: 8 }}>
                   <View style={{ flexDirection: "row", backgroundColor: tokens.accent, padding: 8 }}>
                     <View style={{ flex: 1 }}><Label strong>Size</Label></View>
@@ -173,7 +179,7 @@ export function SizeGuideDrawer({ visible, close, sizes }: {
                   {sizes.map(size => (
                     <View key={size} style={{ flexDirection: "row", paddingHorizontal: 8 }}>
                       <View style={{ flex: 1 }}><Label strong>{size}</Label></View>
-                      <View style={{ flex: 2 }}><Label meta>Not supplied</Label></View>
+                      <View style={{ flex: 2 }}><Label meta>{measurements.find(row => row.size.toLowerCase() === size.toLowerCase())?.measurements ?? "Not supplied"}</Label></View>
                     </View>
                   ))}
                 </View>
