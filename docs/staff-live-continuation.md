@@ -30,8 +30,9 @@
   and Control at 320, 390, 768 and 1440 pixels, including resend clearing
   the previous code and submission with a synthetic provider response.
   The focused native component suite passed 59 tests. The API suite passed
-  55 tests on Windows. The three PostgreSQL suites ran in the restricted
-  CI rehearsal because the local database client could not connect.
+  55 tests on Windows. PostgreSQL tests ran in GitHub CI because the local
+  database client could not connect. The restricted rehearsal ran the
+  commerce and fresh-marketplace suites under isolated database roles.
 - [Candidate CI](https://github.com/blessingmedia/ShopSure/actions/runs/50527571112)
   and the [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50527571107)
   passed at `372d11b1`. The same source drives the
