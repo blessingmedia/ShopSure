@@ -356,8 +356,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
     }
   }
   const catalogue = shop.catalogue.value ?? [];
-  const matches = filtered ? (search?.products ?? []) : mode === "trends"
-    ? catalogue.filter(p => p.variants.some(v => v.inStock)) : catalogue;
+  const matches = filtered ? (search?.products ?? []) : catalogue;
   const retryCatalogue = () => void Promise.all([shop.catalogue.refresh(), refreshCurrency()]);
   const retrySearch = () => {
     if (retryAt.current > new Date().getTime()) return;
@@ -379,7 +378,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
   };
   return (
     <Screen
-      title={mode === "search" ? "Search" : mode === "categories" ? "Categories" : mode === "trends" ? "Explore styles" : "Shop"}
+      title={mode === "search" ? "Search" : mode === "categories" ? "Categories" : "Shop"}
       back={mode === "search"}
       header={mode !== "search" ? <LiveDeliveryHeader /> : <SearchHeader label="Search products" query={query} onChange={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
       density="compact"
@@ -391,7 +390,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
           !!(filtered ? search?.products && !search.error : shop.catalogue.value && !shop.catalogue.error && !canLoadCatalogue) && (
             <ShoppingEmpty
               kind={filtered ? "search" : "catalogue"}
-              title={filtered ? "No matching styles" : mode === "trends" ? "No in-stock picks right now" : "No styles to show yet"}
+              title={filtered ? "No matching styles" : "No styles to show yet"}
               description={filtered
                 ? (category && !term ? "Try another category or browse the full catalogue." : "Try a different product name.")
                 : "Check again for the latest available styles."}
@@ -416,11 +415,9 @@ export function LiveBrowse({ mode }: { mode: string }) {
     >
       {mode !== "search" && <View style={{ gap: 10 }}>
         {mode === "categories" && <Heading>Shop by style</Heading>}
-        {mode === "trends" && <><Heading>Styles to explore</Heading><Label meta>Available picks from our catalogue.</Label></>}
         {mode === "home" && <HotDeals catalogue={catalogue} />}
         {mode === "categories" && <LiveCategoryDiscovery />}
         {mode === "home" && <Heading>Discover your style</Heading>}
-        {mode === "trends" && <Label strong>In-stock picks</Label>}
       </View>}
       {mode === "search" && !!category && <Label strong>{category}</Label>}
       <WishlistNotice />
@@ -671,13 +668,14 @@ function SignedInBag() {
   const blocked=shop.busy||shop.bag.loading||hasError;
   const productFor=(id:string)=>shop.catalogue.value?.find(p=>p.variants.some(v=>v.id===id));
   const unavailable=(line:NonNullable<typeof lines>[number])=>line.withdrawn===true||productFor(line.variant_id)?.variants.find(v=>v.id===line.variant_id)?.inStock===false;
-  const invalid=lines?.some(unavailable)??false;
+  const hasUnavailable = lines?.some(unavailable) ?? false;
+  const allWithdrawn = lines?.every((line) => line.withdrawn) ?? false;
   return <Screen title={count===undefined?"My bag":"My bag ("+count+")"} back={false} density="compact"
     overlay={confirmation}
     footer={count?<>
       <PriceRow label="Subtotal" value={moneyLines(lines!)} total/>
       <Label meta>Shipping calculated at checkout</Label>
-      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||invalid} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
+      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||allWithdrawn} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
     </>:undefined}>
     <BagNotice/>
     {!lines&&!hasError&&<Skeleton/>}
@@ -689,7 +687,9 @@ function SignedInBag() {
         <Button title="Change" variant="outline" onPress={()=>router.push("/preferences")}/>
         <CurrencySwitch/>
       </View>
-      {invalid&&<Notice message="Remove unavailable items before checking out."/>}
+      {hasUnavailable && <Notice message={allWithdrawn
+        ? "Remove unavailable items before checking out."
+        : "Some items may be unavailable. Checkout will check each group separately."} />}
       {lines.map(line=>{
         const p=productFor(line.variant_id),missing=unavailable(line);
         const photoKey=p?.image_key;
@@ -741,6 +741,7 @@ export function LiveCheckout() {
           <Button title={`Check out group ${index + 1}`} onPress={() => setSelectedGroup(group.checkout_group)} />
         </>}
       </Card>)}
+      <Button title="Back to bag" variant="secondary" onPress={() => router.replace("/(tabs)/bag")} />
     </Screen>
   );
 

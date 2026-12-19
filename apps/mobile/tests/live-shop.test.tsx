@@ -19,6 +19,7 @@ import { LiveRetailerStudio } from "../src/live-retailer-studio";
 import { LiveStudioOrders } from "../src/live-studio-orders";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
 import { LiveCustomerGate, useLiveShop } from "../src/live-shop";
+import { LiveTrends } from "../src/live-trends";
 import {
   LiveBag,
   LiveBrowse,
@@ -116,6 +117,34 @@ it("loads connected Categories from the catalogue API and links to the selected 
     "/api/catalogue/categories", "GET", undefined, expect.objectContaining({ signal: expect.anything() }),
   );
   expect(router.push).toHaveBeenLastCalledWith({ pathname: "/search", params: { category: "Bags" } });
+});
+
+it("shows varied in-stock catalogue picks in Trends and opens the selected product", async () => {
+  const products = [
+    { id: "a", name: "Black blazer", category: "Jackets", count: 3 },
+    { id: "b", name: "Blue jacket", category: "Jackets", count: 2 },
+    { id: "c", name: "Brown handbag", category: "Bags", count: 1 },
+    { id: "d", name: "Sold out dress", category: "Dresses", count: 0 },
+  ].map(({ id, name, category, count }) => ({
+    id, name, category, price_minor: 1500, image_key: id,
+    variants: Array.from({ length: Math.max(1, count) }, (_, index) => ({
+      id: id + index, size: null, inStock: count !== 0,
+    })),
+  }));
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path.startsWith("/api/catalogue?")) return products as never;
+    return [] as never;
+  });
+
+  await render(<LiveCustomerGate><LiveTrends /></LiveCustomerGate>);
+  const buttons = await screen.findAllByRole("button", { name: /^View / });
+  expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual([
+    "View Black blazer", "View Brown handbag", "View Blue jacket",
+  ]);
+  expect(screen.queryByText("Sold out dress")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "View Brown handbag" }));
+  expect(router.push).toHaveBeenLastCalledWith("/product/c");
 });
 
 it("shows recovery if startup fails and restores guest shopping after Retry", async () => {
@@ -1828,6 +1857,46 @@ it("keeps a withdrawn item removable and disables pilot checkout", async () => {
   expect(
     screen.getByRole("button", { name: "Remove Fixture tee" }),
   ).toBeEnabled();
+});
+
+it("lets a shopper check out a healthy retailer group while a withdrawn item stays in the bag", async () => {
+  const withdrawn = {
+    variant_id: "withdrawn", name: "Withdrawn jacket", size: "M",
+    quantity: 1, unit_minor: 500, withdrawn: true,
+  };
+  const healthy = {
+    variant_id: "healthy", name: "Available shirt", size: "L",
+    quantity: 1, unit_minor: 850,
+  };
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") return { role: "customer", pilot_checkout: true } as never;
+    if (path === "/api/cart") return [withdrawn, healthy] as never;
+    if (path === "/api/checkout/preview") return {
+      groups: [
+        { checkout_group: "first", issue: "variant_unavailable", items: [withdrawn] },
+        { checkout_group: "second", currency: "USD", subtotal_minor: 850,
+          pickup_site: { id: "centre", name: "Collection centre" }, items: [healthy] },
+      ],
+    } as never;
+    return [] as never;
+  });
+
+  const view = await render(<LiveCustomerGate><LiveBag /></LiveCustomerGate>);
+  expect(await screen.findByText("This item is no longer available.")).toBeTruthy();
+  const checkout = screen.getByRole("button", { name: "Continue to checkout" });
+  expect(checkout).toBeEnabled();
+  await fireEvent.press(checkout);
+  expect(router.push).toHaveBeenLastCalledWith("/checkout");
+  await view.rerender(<LiveCustomerGate><LiveCheckout /></LiveCustomerGate>);
+  expect(await screen.findByText(/An item in this group is unavailable/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Check out group 1" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Check out group 2" }));
+  expect(await screen.findByRole("button", { name: "Review quote" })).toBeTruthy();
+  expect(request.mock.calls.some(([path, method]) =>
+    path === "/api/cart" && method && method !== "GET",
+  )).toBe(false);
 });
 
 it("offers one bag refresh after an unconfirmed write and keeps the confirmed line", async () => {

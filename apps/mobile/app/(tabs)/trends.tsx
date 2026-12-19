@@ -1,5 +1,5 @@
 import React from "react";
 import { apiOrigin } from "../../src/live-api";
-import { LiveBrowse } from "../../src/live-screens";
+import { LiveTrends } from "../../src/live-trends";
 import { Browse } from "../../src/catalog";
-export default function Page() { return apiOrigin ? <LiveBrowse mode="trends" /> : <Browse mode="trends" />; }
+export default function Page() { return apiOrigin ? <LiveTrends /> : <Browse mode="trends" />; }

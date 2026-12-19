@@ -17,6 +17,21 @@ The 18 December backup target falls after the 15 December pilot. Schema-dependen
 
 The [PostgreSQL 18.7 CI rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/46192483657) restored a synthetic schema-007 dump, matched its migration ledger and catalogue fixture, and passed the restricted-runtime suite on the restore. DR-195 still requires a separately stored production backup and an authorized restore from that backup.
 
+## Six-month support and release evidence
+
+The support window starts at production acceptance. These are proposed targets for the release owner to approve with named coverage and alert recipients. Measure them in isolation before making customer commitments.
+
+| Signal | Proposed target | How to measure |
+| --- | --- | --- |
+| API readiness | At least 99.9% over a rolling 30 days | Check readiness every five minutes. Record failed and missing samples separately. |
+| Checkout outcome | At least 99.5% of eligible confirmation attempts reach a known result within two minutes | Count server failures and unknown outcomes. Track expected validation declines separately. Alert immediately on confirmed duplicate orders or negative stock. |
+| Checkout latency | p95 below two seconds for the API confirmation step | Measure by currency and fulfilment method in isolated load tests. Exclude provider latency from this timer and track it separately. |
+| Primary data recovery | Restore within two hours, with at most 24 hours of data loss | Measure database and upload restore times together from a separately stored encrypted backup. Confirm the age of the newest verified recovery point. |
+
+Before release, run the existing CI and restricted PostgreSQL suites, verify a synthetic order across all authorized roles, independently restore the backup in isolation, and record the compatible rollback image. Tie evidence to the API commit, migration ledger, dashboard build and signed mobile version. Verify the alert path with a synthetic failure before relying on it.
+
+During the support window, triage checkout or data-integrity incidents first, then access and fulfilment failures, then cosmetic defects. Record the incident owner, start time, customer impact, mitigation, recovery checks and follow-up. Review alerts and dependencies weekly, repeat the isolated restore at least monthly, and reassess the targets against observed results. Run the backup and rollback procedure again after changes to schema, storage or runtime roles. Follow the existing approval process for production actions and keep test data and secrets out of incident logs.
+
 ### 29 November release evidence
 
 - The last independently recorded production database was PostgreSQL 18.7 with migrations 001–007. The last recorded API was `ef900b37d5c2ecbef699536010a8c9aedf6ad91c`, OCI manifest `sha256:b35111f4c92a2856d116a492ddc59e4bcf8bd56bab5364bf6fdc0026c55c7c7d`. Its recorded rollback is `e87d41006b7789a8e9d696524898c8f00758a3f3`, OCI manifest `sha256:96387dcc945fb45052536cf210440fc8ddebe0909520f85f921bcedec6e21b4d`. Re-read these from the running service and inventory live grants, role memberships, table ownership and RLS through the read-only production connection before release. The candidate inventory is available below.

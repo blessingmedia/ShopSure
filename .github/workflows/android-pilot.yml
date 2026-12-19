@@ -20,6 +20,8 @@ on:
         .github/scripts/android-studio-fixtures.mjs,
         apps/mobile/src/bag-ui.tsx,
         apps/mobile/src/live-shop.tsx,
+        apps/mobile/src/live-screens.tsx,
+        apps/mobile/src/live-trends.tsx,
         apps/mobile/src/live-retailer-studio.tsx,
         packages/core/services/api-request.js,
       ]

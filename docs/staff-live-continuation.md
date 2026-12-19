@@ -1,5 +1,43 @@
 # ShopSure — current engineering continuation
 
+## 19 December - checkout and discovery checkpoint
+
+- The production skill arsenal is incorporated from `be76a0a` by exact
+  document blob. The nine ShopSure skills and 28 adapted P0 skills are
+  installed in the active repository. Codex discovered all 40 repository
+  skills, including the three existing ones. Sources and exclusions are in
+  [the installation record](codex-production-skill-sources.md).
+- The bag allows checkout to proceed when at least one line has not been
+  withdrawn. The API still verifies each retailer group and blocks only
+  the groups it marks unavailable. An entirely withdrawn bag keeps its
+  remove controls and does not open checkout. Group selection now has
+  a direct return to the bag.
+- The connected Trends tab presents a single-column product feed. It
+  filters to in-stock products with a catalogue photo and ranks each loaded
+  page by available variant count, with categories interleaved. Existing cards
+  remain in order as later pages arrive. The feed uses public catalogue
+  data and has no personalized ranking or event collection yet.
+- PC mobile checks passed typecheck, native lint, and focused tests for
+  in-stock discovery, opening a healthy checkout group and retaining
+  controls for withdrawn items. The six-month [support targets and restore
+  gates](recovery.md#six-month-support-and-release-evidence) are proposed until
+  operational owners and production measurements are confirmed.
+- The next connected acceptance must match the signed app and QA backend.
+  Prior device, mail and collection evidence applies to the recorded
+  versions. Production sender, paid checkout, live retailer-decision mail,
+  operational restore, and physical acceptance remain release gates.
+
+- Signed ARM64 build 69 is at
+  [the GitHub artifact](https://github.com/blessingmedia/ShopSure/actions/runs/50527571085/artifacts/17325529430).
+  GitHub verified package, QA backend, native callback and the existing QA
+  signing certificate before upload. Archive SHA-256
+  `83501a98baae09324c33f4f5eb1e61bf17808ca93e7792ac13d50d4b038c4a4b`.
+  APK SHA-256 `f83cfaadbb7fb52342c98d930aaae3b2fdb7fe0462495e9207382f31990c491e`.
+  The local download was unavailable. The signed build covers the API/mobile
+  source at `372d11b1`. Follow-up changes affect dashboard recovery, tests
+  and this handoff.
+
+
 ## 19 December - PC-only release qualification
 
 - The engineering target remains `integration/pilot-recovery-20261214`.
