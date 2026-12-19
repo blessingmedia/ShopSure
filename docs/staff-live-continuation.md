@@ -17,15 +17,29 @@
   page by available variant count, with categories interleaved. Existing cards
   remain in order as later pages arrive. The feed uses public catalogue
   data and has no personalized ranking or event collection yet.
-- PC mobile checks passed typecheck, native lint, and focused tests for
-  in-stock discovery, opening a healthy checkout group and retaining
-  controls for withdrawn items. The six-month [support targets and restore
+- PC mobile checks passed typecheck, native lint and all 159 mobile tests.
+  These include in-stock discovery, opening a healthy checkout group and
+  retaining controls for withdrawn items. One local dashboard fixture
+  could not connect to its loopback test server under Windows sandboxing.
+  The [exact-source CI](https://github.com/blessingmedia/ShopSure/actions/runs/50532649202)
+  runs the full web and mobile suites. The six-month [support targets and restore
   gates](recovery.md#six-month-support-and-release-evidence) are proposed until
   operational owners and production measurements are confirmed.
 - The next connected acceptance must match the signed app and QA backend.
+  The [isolated Android run](https://github.com/blessingmedia/ShopSure/actions/runs/50532649301)
+  tracks this mobile source.
   Prior device, mail and collection evidence applies to the recorded
   versions. Production sender, paid checkout, live retailer-decision mail,
   operational restore, and physical acceptance remain release gates.
+
+| Role or service | Evidence on record | Current acceptance gap |
+| --- | --- | --- |
+| Customer | Build 68 completed live signup, password reset and collection checkout. PC tests cover mixed and withdrawn bag items, quote recovery and role boundaries. | Replay the new Trends and grouped checkout on the Samsung. Verify the approved live Google OAuth test account and a complete Paynow sandbox payment before production activation. |
+| Retailer | Earlier connected listing publication and size-guide checks, plus PostgreSQL review and stock rules. | Replay application OTP, ID/selfie review, decision email and the production manual publication policy with the matching API. |
+| Deliverer | Build 68 dispatched an assigned collection order. The restricted rehearsal checks assignment and transition rules. | Verify invited-account activation, direct-delivery proof and reassignment or delivery exceptions on the new candidate. |
+| Collect | The QA dashboard received and released a collection order. It rejected an incorrect code and the customer saw Collected. | Recheck account invitation and scope, then repeat invalid-code and duplicate-release checks on the next connected candidate. |
+| Operations | Earlier QA packing and courier assignment, plus Chromium sign-in and recovery checks. | Complete live applicant review and decision emails, and qualify the outstanding staff product CRUD actions. |
+| Control | Chromium sign-in and recovery checks and scoped administrative API tests. | Confirm production currency policy, staff controls and authorised release settings. Rehearse backup restoration and compatible rollback with the assigned operational owners. |
 
 - Signed ARM64 build 69 is at
   [the GitHub artifact](https://github.com/blessingmedia/ShopSure/actions/runs/50527571085/artifacts/17325529430).
