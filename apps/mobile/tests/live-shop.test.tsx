@@ -2300,6 +2300,7 @@ it("keeps Studio Orders reachable when the independent catalogue request fails",
 });
 
 it("uses the approved store, owned order and public listing in the connected Studio tabs", async () => {
+  let salesAttempts = 0;
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me")
       return { role: "customer", pilot_retailer: true, pilot_studio_fulfilment: true } as never;
@@ -2310,6 +2311,12 @@ it("uses the approved store, owned order and public listing in the connected Stu
         active: true, review_state: "published", photo_keys: [], variants: [] }] as never;
     if (path === "/api/retailer/studio/orders")
       return { orders: [{ id: "order", items: [{ name: "Fixture blazer", quantity: 1 }], ready: false }] } as never;
+    if (path === "/api/retailer/studio/sales?days=7") return { days: [] } as never;
+    if (path === "/api/retailer/studio/sales?days=30") {
+      salesAttempts += 1;
+      if (salesAttempts === 1) throw new Error("Synthetic connection failure");
+      return { days: [{ day: "2026-12-06", orders: 2, gross_minor: "1725" }] } as never;
+    }
     if (path === "/api/catalogue/fixture")
       return { id: "fixture", name: "Fixture blazer", image_key: null, price_minor: 325,
         variants: [{ id: "real-option", size: "M", colour: "Blue", inStock: true }] } as never;
@@ -2320,6 +2327,13 @@ it("uses the approved store, owned order and public listing in the connected Stu
   expect(await screen.findByText("1 awaiting readiness")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Insights" }));
   expect(await screen.findByText("Catalogue insights")).toBeTruthy();
+  expect(await screen.findByText("No paid orders in this period")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Last 30 days" }));
+  expect(await screen.findByText("Sales activity could not be loaded.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("6 Dec 2026")).toBeTruthy();
+  expect(screen.getByText("2 paid orders")).toBeTruthy();
+  expect(screen.getByText("US$17.25")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Store" }));
   expect(await screen.findByText("Approved retailer")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Products" }));

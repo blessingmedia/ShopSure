@@ -92,6 +92,7 @@ import {
 } from "./pilot-retailer.js";
 import {
   listPilotStudioOrders,
+  listStudioSales,
   markPilotStudioOrderReady,
 } from "./pilot-studio-fulfilment.js";
 import {
@@ -1054,6 +1055,12 @@ export function createApp({
     });
   }
   if (studioFulfilment) {
+    app.get("/api/retailer/studio/sales", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      const days = validated(z.enum(["7", "30"]), c.req.query("days") ?? "7");
+      return c.json({ days: await listStudioSales(pool, actor, Number(days)) });
+    });
     app.get("/api/retailer/studio/orders", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer", "retailer"]);

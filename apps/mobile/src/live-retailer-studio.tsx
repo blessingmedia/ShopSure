@@ -10,6 +10,7 @@ import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
+import { LiveStudioSales } from "./live-studio-sales";
 import { DetailGallery, ProductDescription } from "./product-presentation";
 import { StudioHeader, StudioNavigation, studioTabs } from "./studio-overview";
 import { WorkspaceMetrics, WorkspaceStatus } from "./workspace-ui";
@@ -197,6 +198,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {tab === "Insights" && <>
         <Heading>Catalogue insights</Heading>
         {products && <StudioCatalogueSnapshot products={products} />}
+        <LiveStudioSales />
       </>}
       {tab === "Orders" && <LiveStudioOrders mode="embedded" />}
       {productPage && !preview && !creating && !product && <>

@@ -1806,6 +1806,50 @@ test(
 
         const before = await currentStock();
         const order = await issueOrder();
+        const sales = "/api/retailer/studio/sales";
+        const sellerStudio = await json("/api/retailer/studio/access", {
+          session: seller,
+        });
+        const otherStudio = await json("/api/retailer/studio/access", {
+          session: otherSeller,
+        });
+        const reportingFixtures = [randomUUID(), randomUUID(), randomUUID()];
+        const {
+          rows: [paid],
+        } = await owner.query(
+          `insert into shopsure.orders(id,customer_id,retailer_id,checkout_key,status,total_minor,created_at)
+           values ($1,$4,$5,$1,'paid',1725,now()-interval '12 days'),
+                  ($2,$4,$5,$2,'awaiting_payment',5000,now()-interval '12 days'),
+                  ($3,$4,$6,$3,'paid',9999,now()-interval '12 days')
+           returning to_char(created_at at time zone 'Africa/Harare','YYYY-MM-DD') as day`,
+          [
+            ...reportingFixtures,
+            customer.id,
+            sellerStudio.retailer_id,
+            otherStudio.retailer_id,
+          ],
+        );
+        try {
+          await request(sales, { status: 401 });
+          await request(sales, { session: customer, status: 403 });
+          await request(sales + "?days=365", { session: seller, status: 400 });
+          assert.deepEqual(await json(sales, { session: seller }), {
+            days: [],
+          });
+          const report = await request(sales + "?days=30", { session: seller });
+          assert.equal(
+            report.headers.get("cache-control"),
+            "private, no-store",
+          );
+          assert.deepEqual(await report.json(), {
+            days: [{ day: paid.day, orders: 1, gross_minor: "1725" }],
+          });
+        } finally {
+          await owner.query(
+            "delete from shopsure.orders where id=any($1::uuid[])",
+            [reportingFixtures],
+          );
+        }
         const original = await persistedOrder(order.id);
         assert.equal(await currentStock(), before - 1);
         const owned = siteOrder(await list(seller), order.id);
