@@ -1,14 +1,35 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { ApiFailure } from "@shopsure/core/services/api-request.js";
+import { requestJson } from "@shopsure/core/services/api-request.js";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 
 const mockRequest = jest.fn();
 jest.mock("../src/live-shop", () => ({
   useLiveShop: () => ({ pilotRetailer: true, requestWithSession: mockRequest }),
 }));
+const mockPhoto = { mime: "image/jpeg", bytes: new ArrayBuffer(24) };
 jest.mock("../src/retailer-document-camera", () => ({
-  RetailerDocumentCamera: () => null,
+  RetailerDocumentCamera: ({
+    onConfirm,
+    notice,
+    uploading,
+  }: {
+    onConfirm: (photo: typeof mockPhoto) => Promise<void>;
+    notice: string;
+    uploading: boolean;
+  }) => {
+    const { Button, Text, View } = require("react-native");
+    return (
+      <View>
+        {!!notice && <Text>{notice}</Text>}
+        <Button
+          title="Confirm fixture photo"
+          disabled={uploading}
+          onPress={() => onConfirm(mockPhoto)}
+        />
+      </View>
+    );
+  },
 }));
 
 const path = "/api/retailer/application";
@@ -36,12 +57,26 @@ const draft = {
 };
 
 beforeEach(() => mockRequest.mockReset());
+afterEach(() => jest.restoreAllMocks());
+
+function timeoutAtTransport(method: string, timeoutMs = 10) {
+  jest.spyOn(global, "fetch").mockImplementationOnce(
+    (_, options) =>
+      new Promise((_, reject) => {
+        options?.signal?.addEventListener("abort", () =>
+          reject(new Error("fixture deadline")),
+        );
+      }),
+  );
+  return () =>
+    requestJson("https://fixture.invalid" + path, { method, timeoutMs });
+}
 
 it("reconciles a persisted details save after timeout and opens the document step", async () => {
   mockRequest
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce(policy)
-    .mockRejectedValueOnce(new ApiFailure({ code: "timeout", mutation: true }))
+    .mockImplementationOnce(timeoutAtTransport("PUT"))
     .mockResolvedValueOnce(draft)
     .mockResolvedValueOnce({ ...policy, draft: details });
   await render(<LiveRetailerApplication />);
@@ -82,9 +117,7 @@ it("resumes an attached document and confirms a submission after a lost response
   mockRequest
     .mockResolvedValueOnce({ ...draft, has_document: true })
     .mockResolvedValueOnce({ ...policy, draft: details })
-    .mockRejectedValueOnce(
-      new ApiFailure({ code: "connection_failed", mutation: true }),
-    )
+    .mockImplementationOnce(timeoutAtTransport("POST"))
     .mockResolvedValueOnce({
       ...draft,
       status: "submitted",
@@ -99,4 +132,87 @@ it("resumes an attached document and confirms a submission after a lost response
   expect(
     mockRequest.mock.calls.filter((args) => args[1] === "POST"),
   ).toHaveLength(1);
+});
+
+it("keeps an unsaved passport form through a timed-out first write and allows one retry", async () => {
+  const timeout = timeoutAtTransport("PUT", 250);
+  let attempts = 0;
+  mockRequest.mockImplementation(async (route, method) => {
+    if (route === path + "/requirements") return policy;
+    if (method !== "PUT") return null;
+    return ++attempts === 1 ? timeout() : draft;
+  });
+  await render(<LiveRetailerApplication />);
+  await fireEvent.changeText(
+    await screen.findByLabelText("Shop name"),
+    draft.shop_name,
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Passport" }));
+  await fireEvent.press(
+    screen.getByRole("checkbox", { name: "I am 18 or older" }),
+  );
+  await fireEvent.press(
+    screen.getByRole("checkbox", { name: "I agree to private staff review" }),
+  );
+  await fireEvent.changeText(screen.getByLabelText("Passport number"), "x");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await fireEvent.changeText(
+    screen.getByLabelText("Passport number"),
+    "test0001",
+  );
+  const advance = screen.getByRole("button", { name: "Continue" });
+  await fireEvent.press(advance);
+  const saving = screen.getByRole("button", { name: "Please wait" });
+  expect(saving).toBeDisabled();
+  await fireEvent.press(saving);
+  expect(await screen.findByText(/could not confirm the save/i)).toBeTruthy();
+  expect(
+    mockRequest.mock.calls.filter((args) => args[1] === "PUT"),
+  ).toHaveLength(1);
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Refresh application" }),
+  );
+  expect(screen.getByLabelText("Passport number").props.value).toBe("TEST0001");
+  expect(screen.getByLabelText("Shop name").props.value).toBe(draft.shop_name);
+  const retry = await screen.findByRole("button", { name: "Continue" });
+  expect(retry).toBeEnabled();
+  await fireEvent.press(retry);
+  expect(
+    await screen.findByRole("button", { name: "Open document camera" }),
+  ).toBeTruthy();
+  const writes = mockRequest.mock.calls.filter((args) => args[1] === "PUT");
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+});
+
+it("keeps the document preview available after an upload timeout and retries the same bytes", async () => {
+  mockRequest
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ ...policy, draft: details })
+    .mockImplementationOnce(timeoutAtTransport("PUT"))
+    .mockResolvedValueOnce({
+      ...draft,
+      has_document: true,
+      revision: "uploaded-revision",
+    });
+  await render(<LiveRetailerApplication />);
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Open document camera" }),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm fixture photo" }),
+  );
+  expect(await screen.findByText(/could not confirm the save/i)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Confirm fixture photo" }),
+  );
+  expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: "Confirm fixture photo" }),
+  ).toBeNull();
+  const writes = mockRequest.mock.calls.filter((args) => args[1] === "PUT");
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[1]?.[3].upload).toBe(mockPhoto);
 });

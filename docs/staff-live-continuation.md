@@ -1,5 +1,68 @@
 # ShopSure — current engineering continuation
 
+## 20 December — Sprint 01 acceptance checkpoint
+
+**Release decision: BLOCKED.** Draft PR #13 remains open. The inspected checkpoint
+`5921763006de0ff72173dea7f7c04ab95354526e` passed
+[push CI](https://github.com/blessingmedia/ShopSure/actions/runs/50541101479).
+[Signed Android build 72](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850/artifacts/17330434756)
+is the isolated ARM64 `com.shopsure.pilotci` candidate from `e4afc52a`.
+This checkpoint changes tests and documentation only.
+
+### QA match and timeout evidence
+
+- The isolated API returned `{"status":"ready"}` after a browser reload.
+  EasyPanel showed `release/main-house-flows-20261218` as its source.
+  The branch head at inspection was `9dab256e`, 15 commits behind the
+  inspected PR checkpoint. The new API contains changes but the comparison
+  has no migration-file changes. Deployment history shows an older build
+  label but did not establish the running image SHA. The exact deployed
+  image and rollback, live migration ledger and restricted role grants,
+  storage permissions and notification worker remain unverified for the
+  candidate.
+- The isolated Operations page showed the staff sign-in screen. Its
+  deployment revision and authenticated session were not verified.
+  Resend lists `qa-mail.shopsure.co.zw` as verified and enabled for sending.
+  That does not establish the runtime sender or receipt.
+- The original timeout remains unconfirmed. The available evidence did not
+  tie it to a request ID, timestamp, app build or API image. On the matched
+  candidate, correlate request IDs and response status with client network
+  timing, authentication, transactions and storage outcomes. Keep ID
+  numbers, images and credentials out of evidence.
+- Controlled component checks use the request client's abort timer with
+  a synthetic transport. They cover the persisted save and submission after
+  a lost response, as well as an unsaved passport form after timeout,
+  refresh, duplicate tap protection and a repeat save with the same payload.
+  A separate upload check confirms the preview stays available after timeout
+  and the next confirmation sends the same bytes.
+  These checks establish client behavior under injection, not hosted
+  network, API or storage behavior.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| Android full applicant journey | BLOCKED | ADB could not create its interrupt socket on this host. No configured camera-capable emulator was available. No device replay or recording. |
+| National ID formatting | BLOCKED | Component typing and paste checks passed. Native keyboard and caret acceptance remains open. |
+| Camera-only capture | BLOCKED | Component permission denial, Settings recovery, framing, preview and retake exercised. A native camera recording is pending. |
+| Passport capture | BLOCKED | Passport selection and formatting are exercised in a component. Camera capture is pending. |
+| Hosted submission | BLOCKED | No candidate was written to the unmatched environment. API image and ledger remain unpinned. |
+| Operations approval | BLOCKED | The approved reviewer session and a matched synthetic applicant are required. No persisted decision or reviewer audit observed. |
+| Operations rejection | BLOCKED | The approved reviewer session and a second matched synthetic applicant are required. No persisted rejection or reviewer audit observed. |
+| Company email receipt | BLOCKED | Domain verification passed. No matched applicant email was traced from the worker through provider acceptance to a test inbox. |
+| Failure recovery | BLOCKED | Controlled component timeout checks passed. Hosted upload, device interruption, restart and original incident replay remain open. |
+| Sensitive document protection | BLOCKED | [Restricted PostgreSQL fixture checks](https://github.com/blessingmedia/ShopSure/actions/runs/50539938498) passed. Hosted storage, session and cross-applicant authorisation remain to verify. |
+| Document retention | BLOCKED | The owner confirmed there is no approved policy. No automatic deletion was enabled. |
+| iOS acceptance | BLOCKED | The shared Expo source is available. This Windows workspace had no iOS toolchain or simulator for build validation or runtime acceptance. |
+
+### Retention decisions awaiting approval
+
+The policy owner needs to define what starts the inactivity clock, how an
+applicant can resume or withdraw, and when abandoned or withdrawn documents
+are deleted. The approval also needs to define the minimum audit record, any
+legal hold, backup expiry, and the roles allowed to inspect or run deletion.
+Verify the approved implementation with synthetic resume, withdrawal, denied
+access and post-deletion storage and audit checks. No period is assumed.
+Keep the historical fixture privacy assessment in the private owner channel.
+
 ## Retailer acceptance sprint 01
 
 [Draft PR #13](https://github.com/blessingmedia/ShopSure/pull/13) is based on
