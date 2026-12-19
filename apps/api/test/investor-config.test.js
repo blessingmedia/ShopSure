@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   catalogueManualReviewRequired,
+  catalogueReviewEnabled,
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
   qaCheckoutEnabled,
@@ -29,12 +30,20 @@ const investor = {
 };
 
 test("catalogue review defaults on and an investor flag cannot disable it", () => {
-  assert.equal(catalogueManualReviewRequired(readConfig(investor)), true);
+  const defaultInvestor = readConfig(investor);
+  assert.equal(catalogueReviewEnabled(defaultInvestor), true);
+  assert.equal(catalogueManualReviewRequired(defaultInvestor), true);
   const explicit = { ...investor, PILOT_CATALOGUE_MANUAL_REVIEW: "false" };
-  assert.equal(catalogueManualReviewRequired(readConfig(explicit)), true);
+  const explicitInvestor = readConfig(explicit);
+  assert.equal(catalogueReviewEnabled(explicitInvestor), true);
+  assert.equal(catalogueManualReviewRequired(explicitInvestor), true);
   assert.equal(
     catalogueManualReviewRequired(
-      readConfig({ ...base, NODE_ENV: "test", PILOT_CATALOGUE_MANUAL_REVIEW: "false" }),
+      readConfig({
+        ...base,
+        NODE_ENV: "test",
+        PILOT_CATALOGUE_MANUAL_REVIEW: "false",
+      }),
     ),
     false,
   );
@@ -49,7 +58,8 @@ test("restricted email normalizes pasted recipients and rejects a missing or mal
   };
   const config = readConfig({
     ...enabled,
-    AUTH_EMAIL_OTP_RECIPIENTS: " First@example.invalid, second@example.invalid, first@example.invalid, ",
+    AUTH_EMAIL_OTP_RECIPIENTS:
+      " First@example.invalid, second@example.invalid, first@example.invalid, ",
   });
   assert.equal(
     config.AUTH_EMAIL_OTP_RECIPIENTS,

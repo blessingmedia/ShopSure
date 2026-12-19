@@ -525,7 +525,10 @@ test(
     }
     async function submitProduct(id) {
       const listings = await json(studioPath, { session: seller });
-      assert.equal(listings.find((listing) => listing.id === id).review_required, true);
+      assert.equal(
+        listings.find((listing) => listing.id === id).review_required,
+        true,
+      );
       const submission = await publish(id, true);
       assert.equal(submission.active, false);
       assert.equal(submission.review_state, "pending_review");

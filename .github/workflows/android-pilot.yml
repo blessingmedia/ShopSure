@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification, integration/android-pilot-20261205, integration/pilot-recovery-20261214, qa/storefront-production-readiness-20261217, feat/main-house-integrated-qa, release/main-house-flows-20261218]
+    branches: [ops/dr-201-live-native-tabs, qa/shopsure-investor-release, feat/dr-205-pilot-registration, feat/dr-208-studio-product-lifecycle, release/shopsure-investor-v2, release/shopsure-investor-v2-qualification, integration/android-pilot-20261205, integration/pilot-recovery-20261214, qa/storefront-production-readiness-20261217, feat/main-house-integrated-qa, release/main-house-flows-20261218, feat/production-studio-qualification-20261219]
     paths:
       [
         .github/workflows/android-pilot.yml,
@@ -43,18 +43,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Select explicitly approved isolated HTTPS QA origin
-        if: ${{ inputs.qa_https || github.ref_name == 'qa/storefront-production-readiness-20261217' || github.ref_name == 'feat/main-house-integrated-qa' || github.ref_name == 'release/main-house-flows-20261218' }}
+        if: ${{ inputs.qa_https || github.ref_name == 'qa/storefront-production-readiness-20261217' || github.ref_name == 'feat/main-house-integrated-qa' || github.ref_name == 'release/main-house-flows-20261218' || github.ref_name == 'feat/production-studio-qualification-20261219' }}
         env:
           QA_ORIGIN: ${{ vars.SHOPSURE_QA_HTTPS_ORIGIN }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF_NAME" == 'qa/storefront-production-readiness-20261217' || "$GITHUB_REF_NAME" == 'fix/samsung-storefront-v54-acceptance' || "$GITHUB_REF_NAME" == 'feat/main-house-integrated-qa' || "$GITHUB_REF_NAME" == 'release/main-house-flows-20261218' ]]; then
+          if [[ "$GITHUB_REF_NAME" == 'qa/storefront-production-readiness-20261217' || "$GITHUB_REF_NAME" == 'fix/samsung-storefront-v54-acceptance' || "$GITHUB_REF_NAME" == 'feat/main-house-integrated-qa' || "$GITHUB_REF_NAME" == 'release/main-house-flows-20261218' || "$GITHUB_REF_NAME" == 'feat/production-studio-qualification-20261219' ]]; then
             test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
             test "$QA_ORIGIN" = 'https://shopsure-shopsure-qa-api.54llhf.easypanel.host'
           fi
           case "$GITHUB_REF_NAME" in
-            integration/pilot-recovery-20261214|qa/dr214-native-google-controls-20261215|qa/dr214-return-nonce-20261215|qa/storefront-production-readiness-20261217|fix/samsung-storefront-v54-acceptance|feat/main-house-integrated-qa|release/main-house-flows-20261218) ;;
+            integration/pilot-recovery-20261214|qa/dr214-native-google-controls-20261215|qa/dr214-return-nonce-20261215|qa/storefront-production-readiness-20261217|fix/samsung-storefront-v54-acceptance|feat/main-house-integrated-qa|release/main-house-flows-20261218|feat/production-studio-qualification-20261219) ;;
             *) echo "HTTPS Google QA is restricted to the reviewed engineering branches." >&2; exit 1 ;;
           esac
           test "$APK_PACKAGE" = com.shopsure.pilotci
@@ -69,6 +69,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == 'fix/samsung-storefront-v54-acceptance' ]]; then ((version_code > 54)); fi
           if [[ "$GITHUB_REF_NAME" == 'feat/main-house-integrated-qa' ]]; then ((version_code > 57)); fi
           if [[ "$GITHUB_REF_NAME" == 'release/main-house-flows-20261218' ]]; then ((version_code > 60)); fi
+          if [[ "$GITHUB_REF_NAME" == 'feat/production-studio-qualification-20261219' ]]; then ((version_code > 68)); fi
           ((version_code > 2 && version_code <= 2100000000))
           {
             echo "EXPO_PUBLIC_API_URL=$QA_ORIGIN"
@@ -242,7 +243,7 @@ jobs:
           retention-days: ${{ env.PILOT_ABI == 'arm64-v8a' && 30 || 3 }}
   smoke:
     needs: build
-    if: ${{ !cancelled() && !inputs.qa_https && github.ref_name != 'qa/storefront-production-readiness-20261217' && github.ref_name != 'feat/main-house-integrated-qa' && github.ref_name != 'release/main-house-flows-20261218' && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && github.ref_name != 'integration/android-pilot-20261205' && github.ref_name != 'integration/pilot-recovery-20261214' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
+    if: ${{ !cancelled() && !inputs.qa_https && github.ref_name != 'qa/storefront-production-readiness-20261217' && github.ref_name != 'feat/main-house-integrated-qa' && github.ref_name != 'release/main-house-flows-20261218' && github.ref_name != 'feat/production-studio-qualification-20261219' && github.ref_name != 'qa/shopsure-investor-release' && github.ref_name != 'release/shopsure-investor-v2' && github.ref_name != 'release/shopsure-investor-v2-qualification' && github.ref_name != 'integration/android-pilot-20261205' && github.ref_name != 'integration/pilot-recovery-20261214' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.apk_run_id)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

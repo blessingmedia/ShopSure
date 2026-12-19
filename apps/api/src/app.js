@@ -55,6 +55,7 @@ import {
   googleAccountOrigin,
   internalRelease,
   catalogueManualReviewRequired,
+  catalogueReviewEnabled,
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
@@ -331,12 +332,7 @@ export function createApp({
   const visualSearch = createVisualSearch(pool, config, {
     includeDetails: studioDetails,
   });
-  const catalogueReview =
-    pilotCatalogue &&
-    (qaMarketplace ||
-      internal ||
-      (config.NODE_ENV === "test" &&
-        config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
+  const catalogueReview = pilotCatalogue && catalogueReviewEnabled(config);
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
   const customerNotifications =
     qaCheckout || (customerState && pilotCheckout && pilotRetailer);

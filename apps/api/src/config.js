@@ -210,6 +210,14 @@ export function qaMarketplaceEnabled(config) {
   return config.QA_MARKETPLACE_ENABLED === "true" && qaCheckoutEnabled(config);
 }
 
+export function catalogueReviewEnabled(config) {
+  return (
+    config.NODE_ENV === "production" ||
+    (config.NODE_ENV === "test" &&
+      config.PILOT_CATALOGUE_REVIEW_ENABLED === "true")
+  );
+}
+
 export function catalogueManualReviewRequired(config) {
   return (
     config.PILOT_CATALOGUE_MANUAL_REVIEW !== "false" ||
