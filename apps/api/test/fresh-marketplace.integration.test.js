@@ -2769,7 +2769,7 @@ test(
             status: 201,
             body: {
               name,
-            category: "Women",
+              category: "Women",
               description: "Synthetic top for mixed fulfilment.",
               base_minor: 125,
               variants: [{ size: "M", colour: "Navy", stock: 2 }],
