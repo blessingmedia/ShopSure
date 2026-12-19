@@ -8,13 +8,34 @@ function database(run) {
     async connect() {
       return {
         async query(sql, params) {
-          return params ? { rows: await run(params) } : {};
+          return params ? { rows: await run(params, sql) } : {};
         },
         release() {},
       };
     },
   };
 }
+
+test("public pages can expose categories without descriptions or cache mixing", async () => {
+  let reads = 0;
+  const search = createCatalogueSearch(
+    database(async (_params, sql) => {
+      reads++;
+      assert.doesNotMatch(sql, /pilot_description/);
+      return /pilot_category as category/.test(sql)
+        ? [{ id: "sample", category: "Bags" }]
+        : [{ id: "sample" }];
+    }),
+  );
+  assert.deepEqual(await search.readCatalogue({ limit: 12 }), [
+    { id: "sample" },
+  ]);
+  const options = { limit: 12, includeCategory: true };
+  const expected = [{ id: "sample", category: "Bags" }];
+  assert.deepEqual(await search.readCatalogue(options), expected);
+  assert.deepEqual(await search.readCatalogue(options), expected);
+  assert.equal(reads, 2);
+});
 
 test("normalizes and coalesces equivalent searches, then expires cached previews", async () => {
   let now = 0;

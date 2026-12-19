@@ -524,6 +524,11 @@ test(
       return { ...draft, category, description };
     }
     async function submitProduct(id) {
+      const listings = await json(studioPath, { session: seller });
+      assert.equal(
+        listings.find((listing) => listing.id === id).review_required,
+        true,
+      );
       const submission = await publish(id, true);
       assert.equal(submission.active, false);
       assert.equal(submission.review_state, "pending_review");
@@ -940,6 +945,11 @@ test(
     const categories = () =>
       json(`${cataloguePath}/categories`, { session: buyer });
     assert.deepEqual((await categories()).sort(), ["Bags", "Shoes"]);
+    const publicBag = (await browse("limit=12")).find(
+      (row) => row.id === bag.id,
+    );
+    assert.equal(publicBag.category, "Bags");
+    assert.equal(Object.hasOwn(publicBag, "description"), false);
     const detail = await json(`${cataloguePath}/${bag.id}`, { session: buyer });
     assert.equal(detail.description, bag.description);
     assert.equal(detail.category, "Bags");

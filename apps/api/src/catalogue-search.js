@@ -52,13 +52,14 @@ export function createCatalogueSearch(pool, clock = () => performance.now()) {
   }
 
   async function readCatalogue(options) {
-    const { limit, after, id, category, categoriesOnly } = options;
+    const { limit, after, id, category, categoriesOnly, includeCategory } =
+      options;
     const sharePage =
       categoriesOnly ||
       (!after && !id && limit >= 1 && limit <= searchPageLimit);
     const pageKey = categoriesOnly
       ? "categories"
-      : `page:${limit}:${category ?? ""}`;
+      : `page:${limit}:${category ?? ""}:${Boolean(includeCategory)}`;
     const shareKey = sharePage ? pageKey : id;
     if (sharePage) {
       const saved = firstPages.get(shareKey);

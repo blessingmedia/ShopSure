@@ -86,6 +86,16 @@ test(
       name: "Customer fixture",
       password: randomUUID(),
     };
+    const cooldown = await post(signup + "/request", { email: customer });
+    assert.equal(cooldown.status, 200);
+    assert.deepEqual(await cooldown.json(), { ok: true });
+    assert.equal(messages.length, 1);
+    const incorrect = await post(signup + "/confirm", {
+      ...signupBody,
+      code: signupCode === "000000" ? "000001" : "000000",
+    });
+    assert.equal(incorrect.status, 403);
+    assert.equal((await incorrect.json()).error, "email_code_invalid");
     const signupResponses = await Promise.all([
       post(signup + "/confirm", signupBody),
       post(signup + "/confirm", signupBody),
@@ -139,5 +149,13 @@ test(
       ).rowCount,
       0,
     );
+    const duplicate = await post(signup + "/request", { email: customer });
+    assert.equal(duplicate.status, 200);
+    assert.deepEqual(await duplicate.json(), { ok: true });
+    assert.equal(messages.length, 2);
+    const limited = await post(signup + "/request", { email: customer });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+    assert.equal(messages.length, 2);
   },
 );

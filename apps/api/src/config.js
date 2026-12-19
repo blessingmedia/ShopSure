@@ -62,7 +62,7 @@ const schema = z.object({
   AUTH_EMAIL_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_PREMIUM_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_SELFIE_REQUIRED: z.enum(["true", "false"]).default("false"),
-  PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("false"),
+  PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("true"),
   ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_PUBLIC: z.enum(["true", "false"]).default("false"),
   RETAILER_EMAIL_UPDATES_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -210,6 +210,21 @@ export function qaMarketplaceEnabled(config) {
   return config.QA_MARKETPLACE_ENABLED === "true" && qaCheckoutEnabled(config);
 }
 
+export function catalogueReviewEnabled(config) {
+  return (
+    config.NODE_ENV === "production" ||
+    (config.NODE_ENV === "test" &&
+      config.PILOT_CATALOGUE_REVIEW_ENABLED === "true")
+  );
+}
+
+export function catalogueManualReviewRequired(config) {
+  return (
+    config.PILOT_CATALOGUE_MANUAL_REVIEW !== "false" ||
+    (config.NODE_ENV !== "test" && !qaMarketplaceEnabled(config))
+  );
+}
+
 export function pilotStaffInvitationsEnabled(config) {
   return (
     (config.NODE_ENV === "test" || internalRelease(config)) &&
@@ -228,6 +243,10 @@ export function readConfig(env = process.env) {
     );
   }
   const config = result.data;
+  const recipients = config.AUTH_EMAIL_OTP_RECIPIENTS.split(",")
+    .map((recipient) => recipient.trim().toLowerCase())
+    .filter(Boolean);
+  config.AUTH_EMAIL_OTP_RECIPIENTS = [...new Set(recipients)].join(",");
   const publicMail = config.AUTH_EMAIL_OTP_PUBLIC === "true";
   if (
     config.AUTH_EMAIL_OTP_ENABLED === "true" ||
@@ -237,9 +256,8 @@ export function readConfig(env = process.env) {
       !config.AUTH_EMAIL_OTP_SENDER ||
       !config.AUTH_EMAIL_OTP_RESEND_KEY ||
       (!publicMail &&
-        !config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").every(
-          (value) => z.email().safeParse(value.trim()).success,
-        ))
+        (!recipients.length ||
+          !recipients.every((value) => z.email().safeParse(value).success)))
     )
       throw new Error(
         "ShopSure email requires a sender, provider credential and recipient policy",

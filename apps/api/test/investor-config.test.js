@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  catalogueManualReviewRequired,
+  catalogueReviewEnabled,
   pilotCheckoutEnabled,
   pilotStaffInvitationsEnabled,
   qaCheckoutEnabled,
@@ -27,6 +29,50 @@ const investor = {
   TURNSTILE_SECRET_KEY: "synthetic-non-dummy-turnstile-key",
 };
 
+test("catalogue review defaults on and an investor flag cannot disable it", () => {
+  const defaultInvestor = readConfig(investor);
+  assert.equal(catalogueReviewEnabled(defaultInvestor), true);
+  assert.equal(catalogueManualReviewRequired(defaultInvestor), true);
+  const explicit = { ...investor, PILOT_CATALOGUE_MANUAL_REVIEW: "false" };
+  const explicitInvestor = readConfig(explicit);
+  assert.equal(catalogueReviewEnabled(explicitInvestor), true);
+  assert.equal(catalogueManualReviewRequired(explicitInvestor), true);
+  assert.equal(
+    catalogueManualReviewRequired(
+      readConfig({
+        ...base,
+        NODE_ENV: "test",
+        PILOT_CATALOGUE_MANUAL_REVIEW: "false",
+      }),
+    ),
+    false,
+  );
+});
+
+test("restricted email normalizes pasted recipients and rejects a missing or malformed allowlist", () => {
+  const enabled = {
+    ...base,
+    AUTH_EMAIL_OTP_ENABLED: "true",
+    AUTH_EMAIL_OTP_SENDER: "accounts@example.invalid",
+    AUTH_EMAIL_OTP_RESEND_KEY: "fixture-only",
+  };
+  const config = readConfig({
+    ...enabled,
+    AUTH_EMAIL_OTP_RECIPIENTS:
+      " First@example.invalid, second@example.invalid, first@example.invalid, ",
+  });
+  assert.equal(
+    config.AUTH_EMAIL_OTP_RECIPIENTS,
+    "first@example.invalid,second@example.invalid",
+  );
+  for (const list of [" , ", "first@example.invalid, not-an-email"]) {
+    assert.throws(
+      () => readConfig({ ...enabled, AUTH_EMAIL_OTP_RECIPIENTS: list }),
+      /sender, provider credential and recipient policy/,
+    );
+  }
+});
+
 test("HTTPS QA checkout is opt-in and does not open the staff pilot", () => {
   const qa = {
     ...base,
@@ -44,6 +90,12 @@ test("HTTPS QA checkout is opt-in and does not open the staff pilot", () => {
   const marketplace = { ...enabled, QA_MARKETPLACE_ENABLED: "true" };
   const studio = readConfig(marketplace);
   assert.equal(qaMarketplaceEnabled(studio), true);
+  assert.equal(catalogueManualReviewRequired(studio), true);
+  const autoPublishQa = readConfig({
+    ...marketplace,
+    PILOT_CATALOGUE_MANUAL_REVIEW: "false",
+  });
+  assert.equal(catalogueManualReviewRequired(autoPublishQa), false);
   assert.equal(pilotCheckoutEnabled(studio), false);
   assert.equal(pilotStaffInvitationsEnabled(studio), false);
   assert.throws(() =>

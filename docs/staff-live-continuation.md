@@ -1,5 +1,114 @@
 # ShopSure — current engineering continuation
 
+## 19 December - checkout and discovery checkpoint
+
+- The production skill arsenal is incorporated from `be76a0a` by exact
+  document blob. The nine ShopSure skills and 28 adapted P0 skills are
+  installed in the active repository. Codex discovered all 40 repository
+  skills, including the three existing ones. Sources and exclusions are in
+  [the installation record](codex-production-skill-sources.md).
+- The bag allows checkout to proceed when at least one line has not been
+  withdrawn. The API still verifies each retailer group and blocks only
+  the groups it marks unavailable. An entirely withdrawn bag keeps its
+  remove controls and does not open checkout. Group selection now has
+  a direct return to the bag.
+- The connected Trends tab presents a single-column product feed. It
+  filters to in-stock products with a catalogue photo and ranks each loaded
+  page by available variant count, with categories interleaved. Existing cards
+  remain in order as later pages arrive. The feed uses public catalogue
+  data and has no personalized ranking or event collection yet.
+- The isolated HTTPS catalogue returned 12 eligible products and omitted their
+  categories. Backend commit `95a61cf` adds public category labels through the
+  existing category flag and isolates the cached response variants. Local API
+  checks passed 56 tests and skipped three PostgreSQL-gated suites. The category
+  change has no migration and still needs a matched hosted replay.
+  [Backend CI](https://github.com/blessingmedia/ShopSure/actions/runs/50533645755).
+- PC mobile checks passed typecheck, native lint and all 159 mobile tests.
+  These include in-stock discovery, opening a healthy checkout group and
+  retaining controls for withdrawn items. One local dashboard fixture
+  could not connect to its loopback test server under Windows sandboxing.
+  The [exact-source CI](https://github.com/blessingmedia/ShopSure/actions/runs/50532649202)
+  runs the full web and mobile suites. The six-month [support targets and restore
+  gates](recovery.md#six-month-support-and-release-evidence) are proposed until
+  operational owners and production measurements are confirmed.
+- Signed ARM64 Android build 70, package `com.shopsure.pilotci`, was produced
+  from mobile source `bfdeebc`. CI checked its isolated HTTPS configuration,
+  deep link, package version and QA signer. Download
+  [shopsure-isolated-pilot-arm64](https://github.com/blessingmedia/ShopSure/actions/runs/50532649301/artifacts/17328086726).
+  The archive SHA-256 is
+  `1677dda7856c80bbe912530b1e9b76e01a21a7f3d89f587fc5e4a1fd070c4ae4`.
+  Extract the archive and compare the APK against its metadata before
+  installing over the existing isolated package. Use the matched QA API and
+  preserve the existing app data. Physical-device acceptance is pending.
+  Prior device, mail and collection evidence applies to the recorded
+  versions. Production sender, paid checkout, live retailer-decision mail,
+  operational restore, and physical acceptance remain release gates.
+
+| Role or service | Evidence on record | Current acceptance gap |
+| --- | --- | --- |
+| Customer | Build 68 completed live signup, password reset and collection checkout. PC tests cover mixed and withdrawn bag items, quote recovery and role boundaries. | Replay the new Trends and grouped checkout on the Samsung. Verify the approved live Google OAuth test account and a complete Paynow sandbox payment before production activation. |
+| Retailer | Earlier connected listing publication and size-guide checks, plus PostgreSQL review and stock rules. | Replay application OTP, ID/selfie review, decision email and the production manual publication policy with the matching API. |
+| Deliverer | Build 68 dispatched an assigned collection order. The restricted rehearsal checks assignment and transition rules. | Verify invited-account activation, direct-delivery proof and reassignment or delivery exceptions on the new candidate. |
+| Collect | The QA dashboard received and released a collection order. It rejected an incorrect code and the customer saw Collected. | Recheck account invitation and scope, then repeat invalid-code and duplicate-release checks on the next connected candidate. |
+| Operations | Earlier QA packing and courier assignment, plus Chromium sign-in and recovery checks. | Complete live applicant review and decision emails, and qualify the outstanding staff product CRUD actions. |
+| Control | Chromium sign-in and recovery checks and scoped administrative API tests. | Confirm production currency policy, staff controls and authorised release settings. Rehearse backup restoration and compatible rollback with the assigned operational owners. |
+
+- Signed ARM64 build 69 is at
+  [the GitHub artifact](https://github.com/blessingmedia/ShopSure/actions/runs/50527571085/artifacts/17325529430).
+  GitHub verified package, QA backend, native callback and the existing QA
+  signing certificate before upload. Archive SHA-256
+  `83501a98baae09324c33f4f5eb1e61bf17808ca93e7792ac13d50d4b038c4a4b`.
+  APK SHA-256 `f83cfaadbb7fb52342c98d930aaae3b2fdb7fe0462495e9207382f31990c491e`.
+  The local download was unavailable. The signed build covers the API/mobile
+  source at `372d11b1`. Follow-up changes affect dashboard recovery, tests
+  and this handoff.
+
+
+## 19 December - PC-only release qualification
+
+- The engineering target remains `integration/pilot-recovery-20261214`.
+  GitHub reported its head as `3d66262f` and the active isolated deployment
+  branch `release/main-house-flows-20261218` at `9dab256e`, 63 commits ahead
+  with no divergence. Merged PR #11 and the branded email work are in the
+  candidate. Keep the older dirty engineering checkout and UI prototype intact.
+- Prior QA acceptance used signed build 68 against the isolated API. Signup
+  and customer recovery used delivered six-digit codes. Staff recovery used a
+  temporary Collect identity that was removed after the test. Collection order
+  `4E66D5AC` crossed Studio, Operations, Courier and Collect with no payment.
+  This is historical evidence for that build. The owner requested PC-only
+  testing for the new candidate and the handset was left alone.
+- Studio uses the server's review policy to label submission. Manual listing
+  review is the default and the opt-out is limited to tests and the isolated
+  QA marketplace. Operations must approve a submission before it is visible
+  in the catalogue. Previously published records require a separate provenance
+  review before carrying any catalogue into production.
+- The restricted email recipient configuration accepts pasted lists with trailing
+  commas and still requires at least one valid address when public mail is off.
+  The Resend account lists only `qa-mail.shopsure.co.zw` as verified.
+  Production sending, paid checkout and live image matching remain separate
+  release checks. Live retailer review and application decision email still
+  need a connected acceptance run.
+
+- Workspace recovery now keeps its instructions, fields and return action
+  in view on a 390 × 844 phone-sized window. Chromium verified Operations
+  and Control at 320, 390, 768 and 1440 pixels, including resend clearing
+  the previous code and submission with a synthetic provider response.
+  The focused native component suite passed 59 tests. The API suite passed
+  55 tests on Windows. PostgreSQL tests ran in GitHub CI because the local
+  database client could not connect. The restricted rehearsal ran the
+  commerce and fresh-marketplace suites under isolated database roles.
+- [Candidate CI](https://github.com/blessingmedia/ShopSure/actions/runs/50527571112)
+  and the [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50527571107)
+  passed at `372d11b1`. The same source drives the
+  [signed ARM64 Android run](https://github.com/blessingmedia/ShopSure/actions/runs/50527571085).
+  Later changes to the staff recovery layout are web-only.
+- For physical acceptance, check the APK package `com.shopsure.pilotci`,
+  increasing versionCode, archive and APK checksums, existing signer,
+  `shopsure-pilotci` callback and isolated API before an in-place upgrade.
+  Match the QA API to the signed candidate and replay OTP and recovery,
+  retailer submission through Operations approval, and a mixed bag order
+  through Courier and Collect. Keep production deployment on a separate approval.
+
 ## 18 December - QA order 9082bad5 fulfilment
 
 - The signed-in Operations Shipments workspace found the same QA order,

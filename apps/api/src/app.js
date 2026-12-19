@@ -54,6 +54,8 @@ import { createPayments } from "./payments.js";
 import {
   googleAccountOrigin,
   internalRelease,
+  catalogueManualReviewRequired,
+  catalogueReviewEnabled,
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
@@ -330,12 +332,7 @@ export function createApp({
   const visualSearch = createVisualSearch(pool, config, {
     includeDetails: studioDetails,
   });
-  const catalogueReview =
-    pilotCatalogue &&
-    (qaMarketplace ||
-      internal ||
-      (config.NODE_ENV === "test" &&
-        config.PILOT_CATALOGUE_REVIEW_ENABLED === "true"));
+  const catalogueReview = pilotCatalogue && catalogueReviewEnabled(config);
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
   const customerNotifications =
     qaCheckout || (customerState && pilotCheckout && pilotRetailer);
@@ -867,7 +864,12 @@ export function createApp({
         "Content-Type": "application/json; charset=UTF-8",
       });
     }
-    return c.json(await search.readCatalogue(options));
+    return c.json(
+      await search.readCatalogue({
+        ...options,
+        includeCategory: publicCatalogueCategories,
+      }),
+    );
   });
 
   app.get("/api/catalogue/categories", async (c) => {
@@ -1078,7 +1080,7 @@ export function createApp({
     registerPilotCatalogue(app, {
       studioDetails,
       catalogueReview,
-      manualReview: config.PILOT_CATALOGUE_MANUAL_REVIEW === "true",
+      manualReview: catalogueManualReviewRequired(config),
       pool,
       identity,
       json,

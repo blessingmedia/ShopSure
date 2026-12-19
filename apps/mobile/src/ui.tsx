@@ -466,6 +466,7 @@ export function Screen({
   density?: "default" | "compact";
   list?: {
     data: any[];
+    columns?: 1 | 2;
     renderItem: ListRenderItem<any>;
     empty: React.ReactNode;
     footer?: React.ReactNode;
@@ -518,11 +519,13 @@ export function Screen({
           <FlatList
             data={list.data}
             renderItem={(info) => (
-              <View style={{ width: "48%" }}>{list.renderItem(info)}</View>
+              <View style={{ width: list.columns === 1 ? "100%" : "48%" }}>
+                {list.renderItem(info)}
+              </View>
             )}
             keyExtractor={(item) => item.id}
-            numColumns={2}
-            columnWrapperStyle={{ gap: 12 }}
+            numColumns={list.columns ?? 2}
+            columnWrapperStyle={list.columns === 1 ? undefined : { gap: 12 }}
             contentContainerStyle={[
               s.content,
               density === "compact" && {

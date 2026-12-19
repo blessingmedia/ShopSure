@@ -180,6 +180,10 @@
   position: relative;
 }
 
+.workspace-login[data-recovering] .workspace-login-field [data-slot="input"] {
+  min-height: 2.75rem;
+}
+
 .workspace-login-verification:not([data-interactive]) {
   position: absolute;
   inline-size: 100%;
@@ -342,6 +346,10 @@
 
   .workspace-login-visual {
     height: clamp(11.25rem, 50vw, 14rem);
+  }
+
+  .workspace-login[data-recovering] .workspace-login-visual {
+    height: 7rem;
   }
 
   .workspace-login-visual img {
