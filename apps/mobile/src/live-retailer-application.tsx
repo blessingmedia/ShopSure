@@ -347,6 +347,13 @@ export function LiveRetailerApplication() {
       ).split(/\s+/);
       setRequirements(effective);
       setRecord(latest);
+      if (
+        record !== undefined &&
+        step === 0 &&
+        latest?.id === record?.id &&
+        latest?.revision === record?.revision
+      )
+        return;
       setShopName(latest?.shop_name ?? "");
       setLegalName(latest?.legal_name ?? policy.name ?? "");
       setDetails({
@@ -391,7 +398,7 @@ export function LiveRetailerApplication() {
         `${path}/${kind}/${record.revision}`,
         "PUT",
         undefined,
-        { upload },
+        { upload, timeoutMs: 35000 },
       ),
     );
     if (kind === "document") setCameraOpen(false);

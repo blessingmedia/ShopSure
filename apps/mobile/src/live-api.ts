@@ -90,8 +90,10 @@ export async function liveRequest<T>(
     signal,
     headers,
     upload,
+    timeoutMs,
   }: {
     signal?: AbortSignal;
+    timeoutMs?: number;
     headers?: Record<string, string>;
     upload?: { mime: string; bytes: ArrayBuffer };
   } = {},
@@ -107,6 +109,7 @@ export async function liveRequest<T>(
   return requestJson<T>(new URL(path, apiOrigin).href, {
     method,
     signal,
+    timeoutMs,
     ...(traceNetwork && {
       onResponse: ({ status, durationMs, contentLength }) => {
         const route = path
