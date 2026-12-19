@@ -77,19 +77,23 @@ export function listPilotFulfilment(
   actor,
   filters,
   studioFulfilment = false,
+  premiumEnabled = false,
 ) {
   if (filters && !staff.includes(actor.role))
     throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
     const pageSize = 25;
     const studioStaff = studioFulfilment && staff.includes(actor.role);
+    const showPriority = premiumEnabled && staff.includes(actor.role);
+    const orderFields = showPriority ? `${fields}, priority_delivery` : fields;
     const projection = studioStaff
-      ? `${fields}, (select s.ready from shopsure.pilot_studio_orders s
+      ? `${orderFields}, (select s.ready from shopsure.pilot_studio_orders s
            where s.id=pilot_pickups.id) as retailer_ready,
           (select r.display_name from shopsure.pilot_studio_orders s
            join shopsure.retailers r on r.id=s.retailer_id
            where s.id=pilot_pickups.id) as studio_name`
-      : fields;
+      : orderFields;
+    const deliveryPriority = showPriority ? "priority_delivery desc," : "";
     const queuePriority = studioStaff
       ? `case when status='pilot_packed' then 0
               when status='pilot_confirmed' and exists (
@@ -98,14 +102,14 @@ export function listPilotFulfilment(
               ) then 1 else 2 end,`
       : "";
     const orders = filters
-      ? await searchOrders(db, filters, pageSize, projection)
+      ? await searchOrders(db, filters, pageSize, projection, showPriority)
       : (
           await db.query(
             `select ${projection}, case when method='delivery' and status='pilot_in_transit'
               and courier_id=$1 then delivery_address end as destination
              from shopsure.pilot_pickups
              order by (status in ('pilot_released','pilot_delivered','pilot_canceled')),
-               ${queuePriority} id limit 100`,
+               ${queuePriority} ${deliveryPriority} id limit 100`,
             [actor.role === "deliverer" ? actor.userId : null],
           )
         ).rows;
@@ -136,11 +140,19 @@ async function searchOrders(
   { status, reference, after },
   pageSize,
   projection,
+  showPriority,
 ) {
   const conditions = [];
   const parameters = [];
   if (status) conditions.push(`status=$${parameters.push(status)}`);
-  if (after) conditions.push(`id>$${parameters.push(after)}::uuid`);
+  if (after) {
+    const cursor = `$${parameters.push(after)}::uuid`;
+    conditions.push(
+      showPriority
+        ? `(not priority_delivery, id) > (select not p.priority_delivery, p.id from shopsure.pilot_pickups p where p.id=${cursor})`
+        : `id>${cursor}`,
+    );
+  }
   if (reference && orderReference.test(reference)) {
     const lower = parameters.push(`${reference}-0000-0000-0000-000000000000`);
     const upper = parameters.push(`${reference}-ffff-ffff-ffff-ffffffffffff`);
@@ -151,7 +163,7 @@ async function searchOrders(
   const { rows } = await db.query(
     `select ${projection} from shopsure.pilot_pickups
      ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
-     order by id limit $${parameters.push(pageSize + 1)}`,
+     order by ${showPriority ? "priority_delivery desc," : ""} id limit $${parameters.push(pageSize + 1)}`,
     parameters,
   );
   return rows;

@@ -9,10 +9,11 @@ import React, {
 import { AccountHero } from "./profile-ui";
 import { CatalogueGridSkeleton, ShoppingEmpty } from "./discovery-ui";
 import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
+import { LiveEmailAccess } from "./live-email-access";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { beginGoogleSignIn, googleQaEnabled, liveAuth, liveRequest, signOutLiveSession } from "./live-api";
+import { beginGoogleSignIn, googleSignInEnabled, liveAuth, liveRequest, signOutLiveSession } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
 import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
@@ -546,6 +547,9 @@ export function LiveCustomerGate({
   const [signInReason, setSignInReason] = useState<string | null>(null);
   const [storeEpoch, setStoreEpoch] = useState(0);
   const [registrationAvailable, setRegistrationAvailable] = useState(false);
+  const [emailCodeAvailable, setEmailCodeAvailable] = useState(false);
+  const [detailedSignup, setDetailedSignup] = useState(false);
+  const [emailAccessMode, setEmailAccessMode] = useState<"signup" | "recovery" | null>(null);
   const [checkingRegistration, setCheckingRegistration] = useState(false);
   const [registrationCheckFailed, setRegistrationCheckFailed] = useState(false);
   const [registering, setRegistering] = useState(false);
@@ -627,11 +631,14 @@ export function LiveCustomerGate({
 
   async function checkRegistration() {
     setRegistrationAvailable(false);
+    setEmailCodeAvailable(false);
     setRegistrationCheckFailed(false);
     setCheckingRegistration(true);
     try {
-      const capability = await liveRequest<{ enabled: boolean }>("/api/auth/registration");
+      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; contactDetails?: boolean }>("/api/auth/registration");
       setRegistrationAvailable(capability?.enabled === true);
+      setEmailCodeAvailable(capability?.emailCode === true);
+      setDetailedSignup(capability?.contactDetails === true);
     } catch (failure) {
       setRegistrationCheckFailed(!(failure instanceof ApiFailure && failure.status === 404));
     } finally {
@@ -702,7 +709,7 @@ export function LiveCustomerGate({
   }
 
   async function signInWithGoogle() {
-    if (lock.current || !googleQaEnabled) return;
+    if (lock.current || !googleSignInEnabled) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -746,6 +753,7 @@ export function LiveCustomerGate({
     const closeSignIn = () => {
       if (busy) return;
       setSignInReason(null);
+      setEmailAccessMode(null);
       setRegistrationMode(false);
     };
     const title = registering ? "Create account" : "Sign in";
@@ -783,12 +791,19 @@ export function LiveCustomerGate({
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
             <Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
               <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
+                {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email} detailedSignup={detailedSignup}
+                  onBack={() => setEmailAccessMode(null)} onDone={(address) => {
+                    setEmail(address);
+                    setPassword("");
+                    setSignInReason(emailAccessMode === "signup" ? "Your account is ready. Sign in to continue." : "Password updated. Sign in with your new password.");
+                    setEmailAccessMode(null);
+                  }} /> : <>
                 <View style={{ gap: 4 }}>
                   <Heading>{registering ? "Create your ShopSure account" : "Welcome back."}</Heading>
                   <Label>{registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
                 </View>
                 {registering ? <Field label="Name" value={name} onChangeText={setName}
-                  autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions busy={busy} onGoogle={googleQaEnabled ? () => void signInWithGoogle() : undefined} />}
+                  autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions busy={busy} onGoogle={googleSignInEnabled ? () => void signInWithGoogle() : undefined} />}
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
                 {registering && <Field label="Enrollment code" value={enrollmentCode}
@@ -803,10 +818,15 @@ export function LiveCustomerGate({
                   disabled={busy || !canSubmit} onPress={() => void signIn()} />
                 {checkingRegistration && <Skeleton />}
                 {!registering && registrationCheckFailed && <Notice message="Account enrollment status is unavailable." retry={() => void checkRegistration()} />}
-                {(registering || registrationAvailable) && <AuthLink
+                {!registering && emailCodeAvailable && <>
+                  <AuthLink title="Create an account" disabled={busy} onPress={() => setEmailAccessMode("signup")} />
+                  <AuthLink title="Forgot password?" disabled={busy} onPress={() => setEmailAccessMode("recovery")} />
+                </>}
+                {(registering || (registrationAvailable && !emailCodeAvailable)) && <AuthLink
                   title={registering ? "Back to sign in" : "Create a pilot account"}
                   disabled={busy} onPress={() => setRegistrationMode(!registering)} />}
                 <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
+                </>}
               </View>
             </Screen>
           </Modal>

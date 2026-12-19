@@ -1,4 +1,3 @@
-import { BrandLogo } from "./ui";
 import React from "react";
 import { View, Text, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -10,6 +9,7 @@ import {
 import { useTokens, Label, Heading, Card, Button, Photo, Row } from "./ui";
 import { IconAction } from "./catalog";
 import { shortReference } from "./studio-orders";
+import { WorkspaceHeader } from "./workspace-ui";
 
 export const studioTabs = [
   { title: "Overview", icon: "home-outline" },
@@ -20,34 +20,11 @@ export const studioTabs = [
 ] as const;
 
 export function StudioHeader() {
-  const t = useTokens();
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderBottomWidth: 1,
-        borderColor: t.border,
-        backgroundColor: t.card,
-      }}
-    >
-      <BrandLogo
-        accessibilityLabel="ShopSure"
-        contentFit="contain"
-        style={{ width: 126, height: 48 }}
-      />
-      <View style={{ flex: 1 }}>
-        <Label strong>Studio</Label>
-      </View>
-      <IconAction
-        name="person-circle-outline"
-        label="Retailer profile"
-        onPress={() => router.dismissTo("/(tabs)/profile")}
-      />
-    </View>
+    <WorkspaceHeader title="Retailer Studio" action={
+      <IconAction name="person-circle-outline" label="Retailer profile"
+        onPress={() => router.dismissTo("/(tabs)/profile")} />
+    } />
   );
 }
 
@@ -63,7 +40,14 @@ export function StudioNavigation({
     <View
       accessibilityRole="tablist"
       accessibilityLabel="Studio navigation"
-      style={{ flexDirection: "row", gap: 4 }}
+      style={{
+        flexDirection: "row",
+        borderRadius: 24,
+        padding: 4,
+        borderWidth: 1,
+        borderColor: t.border,
+        backgroundColor: t.card,
+      }}
     >
       {studioTabs.map((item) => (
         <Pressable
@@ -74,26 +58,31 @@ export function StudioNavigation({
           onPress={() => onSelect(item.title)}
           style={({ pressed }) => ({
             flex: 1,
-            minHeight: 54,
+            minHeight: 56,
             alignItems: "center",
-            justifyContent: "center",
-            gap: 4,
-            borderRadius: 10,
-            backgroundColor: tab === item.title ? t.accent : t.card,
+            gap: 2,
             opacity: pressed ? 0.7 : 1,
           })}
         >
-          <Ionicons
-            name={item.icon}
-            color={tab === item.title ? t.primary : t.muted}
-            size={22}
-          />
+          <View style={{
+            alignSelf: "stretch",
+            marginHorizontal: 4,
+            height: 36,
+            borderRadius: 18,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: tab === item.title ? t.accent : undefined,
+          }}>
+            <Ionicons name={item.icon} color={tab === item.title ? t.primary : t.muted} size={22} aria-hidden />
+          </View>
           <Text
             style={{
               fontFamily:
                 tab === item.title ? "Inter-SemiBold" : "Inter-Regular",
               fontSize: 12,
+              lineHeight: 16,
               color: tab === item.title ? t.primary : t.muted,
+              textAlign: "center",
             }}
           >
             {item.title}

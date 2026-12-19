@@ -4,7 +4,9 @@ import { validDate } from "./rbz-source.js";
 
 export const qaNativeOrigin = "shopsure-pilotci://";
 const qaApiOrigin = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
+const liveNativeOrigin = "shopsure://";
 const qaOperatorOrigin = "https://shopsure-staff-qa-operations.pages.dev";
+const qaControlOrigin = "https://shopsure-staff-qa-control.pages.dev";
 
 export function googleLinkEnabled(config) {
   return (
@@ -15,6 +17,23 @@ export function googleLinkEnabled(config) {
     config.INTERNAL_RELEASE_ENABLED === "false" &&
     config.INVESTOR_DEMO_ENABLED === "false"
   );
+}
+
+function liveGoogleConfigured(config) {
+  return (
+    config.AUTH_GOOGLE_LIVE_NATIVE_ENABLED === "true" &&
+    config.AUTH_GOOGLE_ENABLED === "true" &&
+    internalRelease(config) &&
+    config.origins.includes(liveNativeOrigin) &&
+    !config.origins.includes(qaNativeOrigin) &&
+    config.BETTER_AUTH_URL !== qaApiOrigin
+  );
+}
+
+export function googleAccountOrigin(config) {
+  if (liveGoogleConfigured(config) && config.socialProviders.google)
+    return liveNativeOrigin;
+  return googleLinkEnabled(config) ? qaNativeOrigin : null;
 }
 
 const schema = z.object({
@@ -40,7 +59,46 @@ const schema = z.object({
   UPLOAD_ROOT: z.string().min(1).default("/app/data/uploads"),
   AUTH_ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
   AUTH_SIGNUP_PILOT_SECRET: z.string().trim().optional(),
+  AUTH_EMAIL_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_PREMIUM_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_RETAILER_SELFIE_REQUIRED: z.enum(["true", "false"]).default("false"),
+  PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("false"),
+  ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
+  AUTH_EMAIL_OTP_PUBLIC: z.enum(["true", "false"]).default("false"),
+  RETAILER_EMAIL_UPDATES_ENABLED: z.enum(["true", "false"]).default("false"),
+  AUTH_EMAIL_OTP_SENDER: z.email().optional(),
+  AUTH_EMAIL_SECURITY_SENDER: z.email().optional(),
+  RETAILER_EMAIL_SENDER: z.email().optional(),
+  SHOP_EMAIL_REPLY_TO: z.email().optional(),
+  AUTH_EMAIL_OTP_RECIPIENTS: z.string().default(""),
+  AUTH_EMAIL_OTP_RESEND_KEY: z.string().trim().min(1).optional(),
   AUTH_TRUSTED_PROXIES: z.string().default(""),
+  VISUAL_EMBEDDER_URL: z
+    .string()
+    .url()
+    .refine((value) => {
+      const url = URL.parse(value);
+      return (
+        url &&
+        ["http:", "https:"].includes(url.protocol) &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash &&
+        url.pathname === "/"
+      );
+    })
+    .optional(),
+  VISUAL_EMBEDDER_TOKEN: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{32,}$/)
+    .optional(),
+  VISUAL_SEARCH_MIN_SIMILARITY: z
+    .string()
+    .trim()
+    .min(1)
+    .pipe(z.coerce.number().min(0).max(1))
+    .optional(),
   EXCHANGE_RATES_ENABLED: z.enum(["true", "false"]).default("false"),
   RBZ_REFRESH_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
   RBZ_PUBLIC_HOLIDAYS: z
@@ -58,6 +116,7 @@ const schema = z.object({
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_RETAILER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_COURIER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -71,6 +130,7 @@ const schema = z.object({
   PAYNOW_INTEGRATION_ID: z.string().regex(/^\d+$/).optional(),
   PAYNOW_INTEGRATION_KEY: z.string().min(1).optional(),
   PAYNOW_TEST_EMAIL: z.email().optional(),
+  AUTH_GOOGLE_LIVE_NATIVE_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_GOOGLE_ENABLED: z.enum(["true", "false"]).default("false"),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
@@ -104,6 +164,12 @@ export function pilotCheckoutEnabled(config) {
 }
 
 export function qaRetailerHandoffEnabled(config) {
+  const hasExpectedOrigins =
+    config.origins.includes(qaOperatorOrigin) &&
+    (config.origins.length === 2 ||
+      (config.origins.length === 3 &&
+        config.staffOrigins.control === qaControlOrigin &&
+        config.origins.includes(qaControlOrigin)));
   return (
     config.QA_RETAILER_HANDOFF_ENABLED === "true" &&
     config.NODE_ENV === "production" &&
@@ -114,10 +180,16 @@ export function qaRetailerHandoffEnabled(config) {
     config.AUTH_ALLOW_SIGNUP === "false" &&
     config.AUTH_APPLE_ENABLED === "false" &&
     config.staffOrigins.operator === qaOperatorOrigin &&
-    config.origins.length === 2 &&
-    config.origins.includes(qaOperatorOrigin) &&
+    hasExpectedOrigins &&
     Boolean(config.TURNSTILE_SECRET_KEY) &&
     !/^[123]x0{31}AA$/.test(config.TURNSTILE_SECRET_KEY)
+  );
+}
+
+export function qaCourierHandoffEnabled(config) {
+  return (
+    config.QA_COURIER_HANDOFF_ENABLED === "true" &&
+    qaRetailerHandoffEnabled(config)
   );
 }
 
@@ -143,7 +215,7 @@ export function pilotStaffInvitationsEnabled(config) {
     (config.NODE_ENV === "test" || internalRelease(config)) &&
     pilotCheckoutEnabled(config) &&
     config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
-    config.AUTH_GOOGLE_ENABLED === "false" &&
+    (config.AUTH_GOOGLE_ENABLED === "false" || liveGoogleConfigured(config)) &&
     config.AUTH_APPLE_ENABLED === "false"
   );
 }
@@ -156,6 +228,32 @@ export function readConfig(env = process.env) {
     );
   }
   const config = result.data;
+  const publicMail = config.AUTH_EMAIL_OTP_PUBLIC === "true";
+  if (
+    config.AUTH_EMAIL_OTP_ENABLED === "true" ||
+    config.RETAILER_EMAIL_UPDATES_ENABLED === "true"
+  ) {
+    if (
+      !config.AUTH_EMAIL_OTP_SENDER ||
+      !config.AUTH_EMAIL_OTP_RESEND_KEY ||
+      (!publicMail &&
+        !config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").every(
+          (value) => z.email().safeParse(value.trim()).success,
+        ))
+    )
+      throw new Error(
+        "ShopSure email requires a sender, provider credential and recipient policy",
+      );
+    if (
+      publicMail &&
+      config.NODE_ENV === "production" &&
+      (config.BETTER_AUTH_URL === qaApiOrigin ||
+        !config.AUTH_TRUSTED_PROXIES.trim())
+    )
+      throw new Error(
+        "Public ShopSure email requires a live API and a configured trusted proxy",
+      );
+  }
   const httpsOnly = config.NODE_ENV === "production";
   function webOrigin(value) {
     const url = new URL(value);
@@ -240,6 +338,13 @@ export function readConfig(env = process.env) {
       "Signup requires the isolated pilot and a separate enrollment secret",
     );
   }
+  if (
+    config.AUTH_GOOGLE_LIVE_NATIVE_ENABLED === "true" &&
+    !liveGoogleConfigured(config)
+  )
+    throw new Error(
+      "Native Google requires the exact internal release origins",
+    );
   if (config.INTERNAL_RELEASE_ENABLED === "true") {
     const { control, operator } = config.staffOrigins;
     const exactOrigins = [control, operator, "shopsure://"];
@@ -247,7 +352,8 @@ export function readConfig(env = process.env) {
       !internalRelease(config) ||
       config.INVESTOR_DEMO_ENABLED !== "false" ||
       config.PAYNOW_MODE !== "disabled" ||
-      config.AUTH_GOOGLE_ENABLED !== "false" ||
+      (config.AUTH_GOOGLE_ENABLED !== "false" &&
+        !liveGoogleConfigured(config)) ||
       config.AUTH_APPLE_ENABLED !== "false" ||
       !env.STAFF_CONTROL_ORIGIN ||
       !env.STAFF_OPERATOR_ORIGIN ||
@@ -259,7 +365,7 @@ export function readConfig(env = process.env) {
       /^[123]x0{31}AA$/.test(config.TURNSTILE_SECRET_KEY)
     )
       throw new Error(
-        "Internal release requires production HTTPS, exact workspace origins, managed Turnstile and disabled payment and social providers",
+        "Internal release requires production HTTPS, exact workspace origins, managed Turnstile and disabled payments and approved native auth settings",
       );
   }
   if (config.INVESTOR_DEMO_ENABLED === "true") {
@@ -319,6 +425,7 @@ export function readConfig(env = process.env) {
   if (
     httpsOnly &&
     config.socialProviders.google &&
+    !liveGoogleConfigured(config) &&
     (!googleLinkEnabled(config) ||
       (config.origins.length !== 1 && !qaRetailerHandoffEnabled(config)) ||
       config.AUTH_ALLOW_SIGNUP !== "false" ||
@@ -340,7 +447,14 @@ export function readConfig(env = process.env) {
     !qaRetailerHandoffEnabled(config)
   )
     throw new Error(
-      "Retailer handoff requires the exact native and Operations QA origins, managed Turnstile and no-money QA marketplace",
+      "Retailer handoff requires exact QA origins, managed Turnstile and the no-money QA marketplace",
+    );
+  if (
+    config.QA_COURIER_HANDOFF_ENABLED === "true" &&
+    !qaCourierHandoffEnabled(config)
+  )
+    throw new Error(
+      "QA courier handoff requires the isolated retailer rehearsal",
     );
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");
@@ -358,6 +472,15 @@ export function readConfig(env = process.env) {
   ) {
     throw new Error(
       "Sandbox requires PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY and PAYNOW_TEST_EMAIL",
+    );
+  }
+  if (
+    config.VISUAL_EMBEDDER_URL &&
+    (!config.VISUAL_EMBEDDER_TOKEN ||
+      config.VISUAL_SEARCH_MIN_SIMILARITY === undefined)
+  ) {
+    throw new Error(
+      "Visual search requires the private embedder token and a calibrated similarity cutoff",
     );
   }
   return config;

@@ -167,8 +167,9 @@ test("QA native origin requires explicit opt-in outside protected releases", () 
   );
 });
 
-test("the Samsung handoff requires its exact Operations origin and managed staff verification", () => {
+test("the Samsung handoff accepts only the known QA workspace origins", () => {
   const operator = "https://shopsure-staff-qa-operations.pages.dev";
+  const control = "https://shopsure-staff-qa-control.pages.dev";
   const rehearsal = {
     ...base,
     BETTER_AUTH_URL: "https://shopsure-shopsure-qa-api.54llhf.easypanel.host",
@@ -187,11 +188,25 @@ test("the Samsung handoff requires its exact Operations origin and managed staff
   assert.equal(qaMarketplaceEnabled(config), true);
   assert.equal(pilotCheckoutEnabled(config), false);
   assert.equal(pilotStaffInvitationsEnabled(config), false);
+  const bothWorkspaces = readConfig({
+    ...rehearsal,
+    STAFF_CONTROL_ORIGIN: control,
+    TRUSTED_ORIGINS: rehearsal.TRUSTED_ORIGINS + "," + control,
+  });
+  assert.equal(qaRetailerHandoffEnabled(bothWorkspaces), true);
+  assert.equal(qaMarketplaceEnabled(bothWorkspaces), true);
+  assert.equal(pilotCheckoutEnabled(bothWorkspaces), false);
   for (const override of [
     { QA_RETAILER_HANDOFF_ENABLED: "false" },
     { STAFF_OPERATOR_ORIGIN: "https://other.pages.dev" },
     { TRUSTED_ORIGINS: operator },
     { TRUSTED_ORIGINS: rehearsal.TRUSTED_ORIGINS + ",https://other.pages.dev" },
+    { TRUSTED_ORIGINS: rehearsal.TRUSTED_ORIGINS + "," + control },
+    {
+      STAFF_CONTROL_ORIGIN: control,
+      TRUSTED_ORIGINS:
+        rehearsal.TRUSTED_ORIGINS + "," + control + ",https://other.pages.dev",
+    },
     { TURNSTILE_SECRET_KEY: undefined },
     { TURNSTILE_SECRET_KEY: "1x" + "0".repeat(31) + "AA" },
     { AUTH_ALLOW_SIGNUP: "true" },

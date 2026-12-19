@@ -30,6 +30,22 @@ export function listPilotStudioOrders(pool, actor) {
   });
 }
 
+export function listStudioSales(pool, actor, days) {
+  return withPilotRetailer(pool, actor, async (db, retailerId) => {
+    const { rows } = await db.query(
+      `select to_char(created_at at time zone 'Africa/Harare', 'YYYY-MM-DD') as day,
+              count(*)::int as orders, sum(total_minor)::text as gross_minor
+       from shopsure.orders
+       where retailer_id=$1 and status in ('paid','packed','ready_for_pickup','released')
+         and created_at >= (((now() at time zone 'Africa/Harare')::date - ($2::int - 1))::timestamp at time zone 'Africa/Harare')
+         and created_at <= now()
+       group by day order by day desc`,
+      [retailerId, days],
+    );
+    return rows;
+  });
+}
+
 export function markPilotStudioOrderReady(pool, actor, id) {
   return withPilotRetailer(pool, actor, async (db, retailerId) => {
     await lockPilotOrder(db, id);
