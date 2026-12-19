@@ -733,10 +733,10 @@ test(
       },
     );
 
+    const otherSeller = await enroll("other-seller");
     await t.test(
       "only staff can approve or inspect submitted photos",
       async () => {
-        const otherSeller = await enroll("other-seller");
         await applyForStudio(otherSeller, "Other fixture seller");
         await publish(bag.id, true, buyer, 403);
         await publish(bag.id, true, otherSeller, 404);
@@ -2755,9 +2755,7 @@ test(
     await t.test(
       "mixed bags keep independently fulfilled items and their size guides",
       async () => {
-        const otherSeller = await enroll("mixed-seller");
         const customer = await enroll("mixed-customer");
-        await applyForStudio(otherSeller, "Studio Two");
         const targetApp = createApp({
           ...appOptions,
           config: { ...config, PILOT_CATALOGUE_MANUAL_REVIEW: "false" },
