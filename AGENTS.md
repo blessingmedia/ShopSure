@@ -75,6 +75,9 @@ must be explicit; never invent signups, revenue, payments or successful writes.
   coding task. Use focused tests, independent security review as required,
   exact PostgreSQL/device/deployment evidence, scoped commits/pushes and
   issue-specific Linear updates. Use existing code and skills first.
+- Use the [production skill arsenal](docs/codex-production-skill-arsenal.md) to
+  choose relevant project skills. ShopSure role, release, and UI contracts
+  take precedence over vendor examples.
 - Access Linear only through its connector, using the linked Dr BennyT
   workspace. Keep Linear work out of browser and computer automation.
 - No secrets, private identity records, signing keys, backups or runtime
