@@ -68,6 +68,17 @@ jest.mock("../src/customer-photo", () => ({
   chooseImageUpload: jest.fn(),
 }));
 
+jest.mock("../src/retailer-document-camera", () => ({
+  RetailerDocumentCamera: ({ onConfirm }: {
+    onConfirm: (photo: { mime: "image/jpeg"; bytes: ArrayBuffer }) => Promise<void>;
+  }) => {
+    const { Button } = require("react-native");
+    return <Button title="Confirm document photo" onPress={() => void onConfirm({
+      mime: "image/jpeg", bytes: new ArrayBuffer(4),
+    })} />;
+  },
+}));
+
 beforeEach(() => {
   mockGoogleEnabled = false;
   jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
@@ -775,7 +786,7 @@ it("prefills retailer contact and submits the selfie revision with an email code
     legal_name: "Fixture applicant",
     status: "draft",
     revision: "current",
-    has_document: true,
+    has_document: false,
     has_selfie: false,
   };
   jest.mocked(chooseImageUpload).mockResolvedValue({ mime: "image/png", bytes: new ArrayBuffer(4) });
@@ -796,8 +807,10 @@ it("prefills retailer contact and submits the selfie revision with an email code
         phone: "+263771234567",
       },
     } as never;
-    if (path === "/api/retailer/application/selfie/current")
-      return { ...draft, has_selfie: true, revision: "after-selfie" } as never;
+    if (path === "/api/retailer/application/document/current")
+      return { ...draft, has_document: true, revision: "after-document" } as never;
+    if (path === "/api/retailer/application/selfie/after-document")
+      return { ...draft, has_document: true, has_selfie: true, revision: "after-selfie" } as never;
     if (path === "/api/retailer/application/submit")
       return { ...draft, status: "submitted" } as never;
     return [] as never;
@@ -813,7 +826,7 @@ it("prefills retailer contact and submits the selfie revision with an email code
   );
   expect(screen.getByLabelText("First name")).toHaveProp("value", "Fixture");
   expect(screen.getByLabelText("Residential address")).toHaveProp("value", "Synthetic address");
-  await fireEvent.changeText(screen.getByLabelText("National ID number"), "FIXTURE-123");
+  await fireEvent.changeText(screen.getByLabelText("National ID number"), "12 345678 A 90");
   await fireEvent.press(
     screen.getByRole("checkbox", { name: "I am 18 or older", checked: false }),
   );
@@ -826,7 +839,9 @@ it("prefills retailer contact and submits the selfie revision with an email code
   await fireEvent.press(
     screen.getByRole("button", { name: "Continue" }),
   );
-  expect(await screen.findByText("ID photo attached")).toBeTruthy();
+  await fireEvent.press(await screen.findByRole("button", { name: "Open document camera" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Confirm document photo" }));
+  expect(await screen.findByText("Photo attached")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Open front camera" }));
   expect(chooseImageUpload).toHaveBeenCalledWith("camera");
@@ -837,7 +852,7 @@ it("prefills retailer contact and submits the selfie revision with an email code
   await fireEvent.press(
     screen.getByRole("button", { name: "Submit application" }),
   );
-  expect(await screen.findByText("Application submitted successfully")).toBeTruthy();
+  expect(await screen.findByText("Application submitted")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Retailer Studio" })).toBeNull();
   expect(liveRequest).toHaveBeenCalledWith(
     "/api/retailer/application/submit",

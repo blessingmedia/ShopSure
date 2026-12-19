@@ -1,5 +1,56 @@
 # ShopSure — current engineering continuation
 
+## Retailer acceptance sprint 01
+
+[Draft PR #13](https://github.com/blessingmedia/ShopSure/pull/13) is based on
+PR #12 at `b05bed4`. It is for isolated acceptance only.
+
+- The reported “Please wait” flow could finish with an unconfirmed-write error
+  and no refresh action on the editable step. The original hosted timeout
+  trigger is unconfirmed. The new client reconciles draft and submission
+  state, preserves unsaved edits when the server record hasn't changed, and
+  allows retries. Identical draft writes and photo retries converge without
+  invalidating existing attachments. Different stale uploads still conflict.
+  Upload preparation bounds the long edge and retains the full photo. The
+  matching API keeps its image validation and private reviewer routes.
+- National ID numbers are stored as `12-345678A90` or the corresponding
+  seven-digit serial format. Separators and lowercase input are normalised.
+  No checksum is enforced. Passport numbers use their own shape check.
+  [Format reference](https://www.kubatana.net/wp-content/uploads/2018/07/bvranalysishighlights.pdf#page=3).
+- The document step opens the device camera with ID or passport guidance.
+  The retained selfie step follows the server policy. Preview files stay in
+  temporary app-private storage and the screen cleans up its copies on retake
+  and unmount. A device interruption or force-stop still needs a real-camera
+  replay. No identity images, numbers or tokens belong in evidence or logs.
+- The verification code, submitted state, audit event and status-email queue
+  now share a transaction. The existing reviewer session, submitted-state
+  gate and no-store response control private document access. Approval and
+  rejection clear review material under the existing decision rules.
+  Abandoned draft cleanup still requires an approved retention window.
+- Windows passed all 163 native component tests, 20 shared-domain tests,
+  mobile type checking and lint. The local API passed 56 with three
+  PostgreSQL-gated tests skipped. The exact backend `23d97332`
+  passed all 45 cases across the
+  [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50539938498),
+  including deduplicated uploads and protected review at fixture level.
+  Earlier CI exposed a missing container dependency and an outdated mobile
+  test fixture. Both are addressed in this branch.
+- The [signed isolated Android build](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850)
+  is based on `e4afc52a`. Later changes affect API
+  packaging, test assertions and this handoff. A signed build does not provide
+  physical acceptance. Windows has no configured Android AVD or iOS runtime
+  for this session. The QA Operations tab requires staff sign-in. No hosted
+  reviewer decisions or retailer email deliveries were asserted. The Linear
+  connector exposed a different workspace.
+- Continue by pairing the signed candidate with the qualified isolated API.
+  On Android and iOS, capture synthetic ID and passport photos, interrupt and
+  retry, and verify each submitted reference. Review one approval and one
+  rejection under an authorised Operations identity. Verify resulting Studio
+  access, audit records, and actual receipt of the branded emails in the
+  authorised inboxes. Record the code, environment and evidence together.
+  Continue the independent security review and retention approval before
+  production promotion.
+
 ## 19 December - checkout and discovery checkpoint
 
 - The production skill arsenal is incorporated from `be76a0a` by exact
