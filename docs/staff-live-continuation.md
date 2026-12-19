@@ -22,6 +22,9 @@ PR #12 at `b05bed4`. It is for isolated acceptance only.
   temporary app-private storage and the screen cleans up its copies on retake
   and unmount. A device interruption or force-stop still needs a real-camera
   replay. No identity images, numbers or tokens belong in evidence or logs.
+- Operations clearly labels the decision reason as text shown to the applicant.
+  The [latest product CI](https://github.com/blessingmedia/ShopSure/actions/runs/50540291512)
+  passed 163 native component and 70 Chromium tests.
 - The verification code, submitted state, audit event and status-email queue
   now share a transaction. The existing reviewer session, submitted-state
   gate and no-store response control private document access. Approval and
@@ -35,8 +38,10 @@ PR #12 at `b05bed4`. It is for isolated acceptance only.
   including deduplicated uploads and protected review at fixture level.
   Earlier CI exposed a missing container dependency and an outdated mobile
   test fixture. Both are addressed in this branch.
-- The [signed isolated Android build](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850)
-  is based on `e4afc52a`. Later changes affect API
+- [Signed isolated Android build 72](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850/artifacts/17330434756)
+  passed package, signer and isolated origin checks. Archive SHA-256
+  `51eed5be5f6f452fec9a66e724c7ad3707ee5143e98b80f87a9faa337947e9a9`.
+  It is based on `e4afc52a`. Later changes affect API
   packaging, test assertions and this handoff. A signed build does not provide
   physical acceptance. Windows has no configured Android AVD or iOS runtime
   for this session. The QA Operations tab requires staff sign-in. No hosted

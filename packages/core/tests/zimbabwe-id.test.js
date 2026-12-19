@@ -18,8 +18,8 @@ test("formats National IDs while entering an initial prefix, pasting or correcti
     caret: 1,
     reformatted: true,
   });
-  assert.deepEqual(editZimbabweId("", "79 2010460-j-04"), {
-    value: "79-2010460J04",
+  assert.deepEqual(editZimbabweId("", "00 0000000-w-00"), {
+    value: "00-0000000W00",
     caret: 13,
     reformatted: true,
   });
@@ -38,8 +38,8 @@ test("validates the complete ID shape without a checksum, with independent passp
     "12-345678A90",
   );
   assert.equal(
-    normalizeDocumentNumber("national_id", "792010460j04"),
-    "79-2010460J04",
+    normalizeDocumentNumber("national_id", "000000000w00"),
+    "00-0000000W00",
   );
   assert.equal(normalizeDocumentNumber("national_id", "12-345678A9"), null);
   assert.equal(normalizeDocumentNumber("national_id", "12-345678AB90"), null);
