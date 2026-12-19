@@ -260,7 +260,11 @@ export function registerPilotCatalogue(
        order by p.id limit $2`,
         [retailerId, productLimit],
       );
-      return c.json(rows);
+      return c.json(
+        catalogueReview
+          ? rows.map((row) => ({ ...row, review_required: manualReview }))
+          : rows,
+      );
     });
   });
 

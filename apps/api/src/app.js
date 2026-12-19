@@ -54,6 +54,7 @@ import { createPayments } from "./payments.js";
 import {
   googleAccountOrigin,
   internalRelease,
+  catalogueManualReviewRequired,
   pilotCheckoutEnabled,
   pilotEnvironmentEnabled,
   pilotStaffInvitationsEnabled,
@@ -1078,7 +1079,7 @@ export function createApp({
     registerPilotCatalogue(app, {
       studioDetails,
       catalogueReview,
-      manualReview: config.PILOT_CATALOGUE_MANUAL_REVIEW === "true",
+      manualReview: catalogueManualReviewRequired(config),
       pool,
       identity,
       json,

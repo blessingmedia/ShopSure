@@ -1,5 +1,30 @@
 # ShopSure — current engineering continuation
 
+## 19 December - PC-only release qualification
+
+- The engineering target remains `integration/pilot-recovery-20261214`.
+  GitHub reported its head as `3d66262f` and the active isolated deployment
+  branch `release/main-house-flows-20261218` at `9dab256e`, 63 commits ahead
+  with no divergence. Merged PR #11 and the branded email work are in the
+  candidate. Keep the older dirty engineering checkout and UI prototype intact.
+- Prior QA acceptance used signed build 68 against the isolated API. Signup
+  and customer recovery used delivered six-digit codes. Staff recovery used a
+  temporary Collect identity that was removed after the test. Collection order
+  `4E66D5AC` crossed Studio, Operations, Courier and Collect with no payment.
+  This is historical evidence for that build. The owner requested PC-only
+  testing for the new candidate and the handset was left alone.
+- Studio uses the server's review policy to label submission. Manual listing
+  review is the default and the opt-out is limited to tests and the isolated
+  QA marketplace. Operations must approve a submission before it is visible
+  in the catalogue. Previously published records require a separate provenance
+  review before carrying any catalogue into production.
+- The restricted email recipient configuration accepts pasted lists with trailing
+  commas and still requires at least one valid address when public mail is off.
+  The Resend account lists only `qa-mail.shopsure.co.zw` as verified.
+  Production sending, paid checkout and live image matching remain separate
+  release checks. Live retailer review and application decision email still
+  need a connected acceptance run.
+
 ## 18 December - QA order 9082bad5 fulfilment
 
 - The signed-in Operations Shipments workspace found the same QA order,

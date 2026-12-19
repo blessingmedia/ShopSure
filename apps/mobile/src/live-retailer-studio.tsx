@@ -47,6 +47,7 @@ type Product = {
   price_minor?: number;
   active: boolean;
   review_state?: "draft" | "pending_review" | "changes_requested" | "published" | "rejected" | "withdrawn";
+  review_required?: boolean;
   review_reason?: string | null;
   variants: Variant[];
   photo_keys: string[];
@@ -794,10 +795,13 @@ function ManageProduct({
           </>
         )}
         {missingDetails && editable && <Label meta>Add a category and description first.</Label>}
+        {editable && product.review_required && (
+          <Label meta>Your listing goes live after ShopSure approves it.</Label>
+        )}
         <Button
           title={pendingReview ? "Withdraw submission" : product.active
             ? reviewWorkflow ? "Withdraw listing" : "Unpublish"
-            : "Publish product"}
+            : product.review_required ? "Submit for review" : "Publish product"}
           disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || editing))}
           onPress={() => write("publication", { active: editable })}
         />

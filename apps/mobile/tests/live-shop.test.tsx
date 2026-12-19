@@ -1207,7 +1207,7 @@ it("filters the connected Studio catalogue by actual listing state and stock", a
   expect(screen.getByRole("button", { name: "Manage Blazer draft" })).toBeTruthy();
 });
 
-it("edits Studio details and replaces the selected photo before publishing", async () => {
+it("edits Studio details and photos before submitting a listing for review", async () => {
   const productsPath = "/api/retailer/products";
   const productPath = `${productsPath}/draft`;
   const expectedRevision = "3abc36e6-31a3-4fd2-aac3-92a887e1df11";
@@ -1226,6 +1226,8 @@ it("edits Studio details and replaces the selected photo before publishing", asy
     category: null as string | null,
     description: null as string | null,
     details_revision: expectedRevision,
+    review_required: true,
+    review_state: "draft",
     active: false,
     variants: [{ id: "bag", size: null, stock: 2 }],
     photo_keys: originalKeys,
@@ -1263,7 +1265,7 @@ it("edits Studio details and replaces the selected photo before publishing", asy
       return { photo_keys: product.photo_keys } as never;
     }
     if (path === `${productPath}/publication` && method === "PUT") {
-      product = { ...product, active: true };
+      product = { ...product, review_state: "pending_review" };
       return product as never;
     }
     return [] as never;
@@ -1277,7 +1279,7 @@ it("edits Studio details and replaces the selected photo before publishing", asy
   await fireEvent.press(
     await screen.findByRole("button", { name: "Manage Fixture bag" }),
   );
-  const publish = () => screen.getByRole("button", { name: "Publish product" });
+  const publish = () => screen.getByRole("button", { name: "Submit for review" });
   expect(screen.getByText("Retailer base price: US$5.00")).toBeTruthy();
   expect(screen.getByText("Customer-facing price")).toBeTruthy();
   expect(screen.getByText("US$7.25")).toBeTruthy();
@@ -1333,7 +1335,9 @@ it("edits Studio details and replaces the selected photo before publishing", asy
   expect(request).toHaveBeenCalledWith(`${productPath}/publication`, "PUT", {
     active: true,
   });
-  expect(await screen.findByRole("button", { name: "Unpublish" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Withdraw submission" })).toBeTruthy();
+  expect(screen.getByText("Pending review")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Edit product details" })).toBeNull();
 });
 
 it("creates separate Studio variants with the same size and different colours", async () => {
