@@ -17,6 +17,12 @@
   page by available variant count, with categories interleaved. Existing cards
   remain in order as later pages arrive. The feed uses public catalogue
   data and has no personalized ranking or event collection yet.
+- The isolated HTTPS catalogue returned 12 eligible products and omitted their
+  categories. Backend commit `95a61cf` adds public category labels through the
+  existing category flag and isolates the cached response variants. Local API
+  checks passed 56 tests and skipped three PostgreSQL-gated suites. The category
+  change has no migration and still needs a matched hosted replay.
+  [Backend CI](https://github.com/blessingmedia/ShopSure/actions/runs/50533645755).
 - PC mobile checks passed typecheck, native lint and all 159 mobile tests.
   These include in-stock discovery, opening a healthy checkout group and
   retaining controls for withdrawn items. One local dashboard fixture
@@ -25,9 +31,15 @@
   runs the full web and mobile suites. The six-month [support targets and restore
   gates](recovery.md#six-month-support-and-release-evidence) are proposed until
   operational owners and production measurements are confirmed.
-- The next connected acceptance must match the signed app and QA backend.
-  The [isolated Android run](https://github.com/blessingmedia/ShopSure/actions/runs/50532649301)
-  tracks this mobile source.
+- Signed ARM64 Android build 70, package `com.shopsure.pilotci`, was produced
+  from mobile source `bfdeebc`. CI checked its isolated HTTPS configuration,
+  deep link, package version and QA signer. Download
+  [shopsure-isolated-pilot-arm64](https://github.com/blessingmedia/ShopSure/actions/runs/50532649301/artifacts/17328086726).
+  The archive SHA-256 is
+  `1677dda7856c80bbe912530b1e9b76e01a21a7f3d89f587fc5e4a1fd070c4ae4`.
+  Extract the archive and compare the APK against its metadata before
+  installing over the existing isolated package. Use the matched QA API and
+  preserve the existing app data. Physical-device acceptance is pending.
   Prior device, mail and collection evidence applies to the recorded
   versions. Production sender, paid checkout, live retailer-decision mail,
   operational restore, and physical acceptance remain release gates.
