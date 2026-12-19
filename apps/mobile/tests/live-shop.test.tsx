@@ -10,6 +10,7 @@ import {
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { router } from "expo-router";
 import { chooseImageUpload } from "../src/customer-photo";
+import { BagLine } from "../src/bag-ui";
 import { beginGoogleSignIn, liveAuth, liveRequest, signOutLiveSession, submitEmailAccess } from "../src/live-api";
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveDeliveryPreferences } from "../src/live-delivery";
@@ -270,6 +271,23 @@ it("returns to the same colour and size on sign-in, writes once on explicit add,
   ).toBeTruthy();
   expect(screen.getByRole("button", { name: "Add to bag" })).toBeDisabled();
   expect(screen.queryByText("Bag Updated")).toBeNull();
+});
+
+it("opens bag removal above the scroll content and changes the bag only after confirmation", async () => {
+  const onRemove = jest.fn();
+  await render(
+    <BagLine name="Fixture dress" variant="Emerald · L" quantity={1}
+      canIncrease onDecrease={jest.fn()} onIncrease={jest.fn()} onRemove={onRemove} />,
+  );
+  const open = () => fireEvent.press(screen.getByRole("button", { name: "Remove Fixture dress" }));
+  await open();
+  expect(screen.getByText("Remove from bag?")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Keep item" }));
+  expect(onRemove).not.toHaveBeenCalled();
+  expect(screen.queryByText("Remove from bag?")).toBeNull();
+  await open();
+  await fireEvent.press(screen.getByRole("button", { name: "Remove item" }));
+  expect(onRemove).toHaveBeenCalledTimes(1);
 });
 
 it("shows confirmed product bag feedback outside the scrollable detail", async () => {

@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Label, Photo, useTokens } from "./ui";
+import { Button, Card, Heading, Label, Photo, useTokens } from "./ui";
 
 export function PriceRow({ label, value, total = false }: { label: string; value: string; total?: boolean }) {
   const t = useTokens();
@@ -49,13 +50,22 @@ export function BagLine({name,photo,variant,amount,unit,quantity,unavailable,dis
         </View>
       </View>
     </View>
-    {removing && <View style={{gap:8,backgroundColor:t.accent,padding:10,borderRadius:10}}>
-      <Label>Remove this item from your bag?</Label>
-      <View style={{flexDirection:"row",gap:8}}>
-        <View style={{flex:1}}><Button title="Keep" variant="outline" onPress={()=>setRemoving(false)}/></View>
-        <View style={{flex:1}}><Button title="Remove" disabled={disabled} onPress={()=>{setRemoving(false);onRemove();}}/></View>
-      </View>
-    </View>}
+    {removing && (
+      <Modal transparent animationType="none" onRequestClose={() => setRemoving(false)}>
+        <SafeAreaView accessibilityViewIsModal
+          style={{flex:1,justifyContent:"center",padding:20,backgroundColor:t.overlay}}>
+          <Card>
+            <Heading>Remove from bag?</Heading>
+            <Label>{name}</Label>
+            <Button title="Keep item" variant="outline" onPress={() => setRemoving(false)} />
+            <Button title="Remove item" disabled={disabled} onPress={() => {
+              setRemoving(false);
+              onRemove();
+            }} />
+          </Card>
+        </SafeAreaView>
+      </Modal>
+    )}
   </View>;
 }
 
