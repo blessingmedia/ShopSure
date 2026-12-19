@@ -23,7 +23,7 @@ grant insert on shopsure.orders, shopsure.order_items,
 grant update (status, provider_reference, payment_url, poll_url) on shopsure.orders to shopsure_runtime;
 grant update (stage) on shopsure.demo_orders to shopsure_runtime;
 grant update (stock) on shopsure.variants to shopsure_runtime;
-grant update (base_minor, markup_minor, name, image_key) on shopsure.products to shopsure_runtime;
+grant update (base_minor, markup_minor, name, image_key, size_guide) on shopsure.products to shopsure_runtime;
 grant update (display_name) on shopsure.retailers to shopsure_runtime;
 -- The runtime verifies the centre under a row lock while provisioning a pickup operator.
 grant update (name) on shopsure.pickup_sites to shopsure_runtime;

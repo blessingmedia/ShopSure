@@ -301,7 +301,10 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
         description: "A synthetic tee with a crew neck.",
         price_minor: 125,
         image_key: null,
-        variants: [{ id: "variant", size: "M", inStock: true }],
+        variants: [
+          { id: "variant", size: "M", inStock: true, stock: 3 },
+          { id: "sold-out", size: "L", inStock: false, stock: 0 },
+        ],
       } as never;
     }
     if (path === "/api/cart" && method === "PUT")
@@ -320,7 +323,9 @@ it("shows confirmed product bag feedback outside the scrollable detail", async (
   } finally {
     errors.mockRestore();
   }
-  expect(screen.getByText("Women")).toBeTruthy();
+  expect(screen.queryByText("Women")).toBeNull();
+  expect(screen.getByRole("button", { name: "L" })).toBeDisabled();
+  expect(screen.getByText("3 available in stock for this selection")).toBeTruthy();
   expect(screen.getByText(/A synthetic tee with a crew neck/)).toBeTruthy();
   expect(screen.queryByText("Bag Updated")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Add to bag" }));
@@ -1357,6 +1362,7 @@ it("creates separate Studio variants with the same size and different colours", 
     screen.getByLabelText("Base price in US cents"),
     "1200",
   );
+  await fireEvent.press(screen.getByRole("button", { name: "Continue to variants" }));
   await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
   for (const option of [1, 2]) {
     await fireEvent.changeText(

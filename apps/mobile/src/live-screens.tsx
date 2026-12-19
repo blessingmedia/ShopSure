@@ -415,12 +415,12 @@ export function LiveBrowse({ mode }: { mode: string }) {
       }}
     >
       {mode !== "search" && <View style={{ gap: 10 }}>
-        {mode === "home" && <Heading>Discover your style</Heading>}
         {mode === "categories" && <Heading>Shop by style</Heading>}
         {mode === "trends" && <><Heading>Styles to explore</Heading><Label meta>Available picks from our catalogue.</Label></>}
         {mode === "home" && <HotDeals catalogue={catalogue} />}
         {mode === "categories" && <LiveCategoryDiscovery />}
-        {mode !== "categories" && <Label strong>{mode === "trends" ? "In-stock picks" : "Shop the catalogue"}</Label>}
+        {mode === "home" && <Heading>Discover your style</Heading>}
+        {mode === "trends" && <Label strong>In-stock picks</Label>}
       </View>}
       {mode === "search" && !!category && <Label strong>{category}</Label>}
       <WishlistNotice />
@@ -545,7 +545,7 @@ export function LiveProductDetail() {
                 !variant?.inStock ||
                 (!shop.guest && (!shop.bag.value || shop.bag.loading)) ||
                 shop.busy ||
-                quantity >= 10 ||
+                quantity >= Math.min(10, variant.stock ?? 10) ||
                 Boolean(shop.bagError || shop.bag.error)
               )}
               onPress={() => {
@@ -587,7 +587,6 @@ export function LiveProductDetail() {
           <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} onZoom={setZoom} />
           {zoom && <ProductPhotoZoom photo={zoom} onClose={() => setZoom(undefined)} />}
           <Heading>{product.name}</Heading>
-          {product.category && <Label meta>{product.category}</Label>}
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
           <View style={{ gap: 12 }}>
             {colours.length > 0 && (
@@ -595,6 +594,7 @@ export function LiveProductDetail() {
                 key={product.id}
                 colours={colours}
                 selected={colour}
+                unavailable={colours.filter(value => !product.variants.some(v => colourOf(v) === value && v.inStock))}
                 onSelect={(value) => {
                   setChosenColour(value);
                   if (value === colour) return;
@@ -611,7 +611,6 @@ export function LiveProductDetail() {
                   <Text style={{color:t.primary,fontSize:14,textDecorationLine:"underline"}}>Size guide</Text>
                 </Pressable>}
               </View>
-              <Label meta>{variant?.size ?? (variant ? "One size" : "Required")}</Label>
               <View style={{flexDirection:"row",flexWrap:"wrap",gap:4}}>
                 {sizes.map(size=>{
                   const match=product.variants.find(v=>(v.size??"One size")===size && (!colours.length || colourOf(v)===colour) && v.inStock);
@@ -619,11 +618,20 @@ export function LiveProductDetail() {
                     variant={match && selected===match.id?"primary":"outline"} disabled={!match || shop.busy} onPress={()=>{if(match && match.id !== selected){setSelected(match.id);setConfirmedVariant(undefined);}}} />;
                 })}
               </View>
+              <View accessibilityLiveRegion="polite">
+                <Label meta>{variant
+                  ? !variant.inStock ? "Out of stock for this selection"
+                    : Number.isSafeInteger(variant.stock) ? `${variant.stock} available in stock for this selection`
+                    : "In stock for this selection"
+                  : product.variants.some(v => v.inStock)
+                    ? "Choose an available size"
+                    : "This item is out of stock"}</Label>
+              </View>
             </View>
           </View>
 
           {product.description && <ProductDescription key={"description:" + product.id} text={product.description} />}
-          <SizeGuideDrawer visible={guide} close={() => setGuide(false)} sizes={sizes} />
+          <SizeGuideDrawer visible={guide} close={() => setGuide(false)} sizes={sizes} measurements={product.size_guide ?? []} />
         </>
       )}
     </Screen>
@@ -704,14 +712,37 @@ function SignedInBag() {
 export function LiveCheckout() {
   const { checkout, pilotCheckout } = useLiveShop()!;
   const [opened, setOpened] = useState(false);
+  const [selectedGroup, setSelectedGroup] = useState("");
   useEffect(() => {
     void checkout.refresh();
     setOpened(true);
   }, []);
   const pending = !opened || checkout.loading;
-  const preview = !pending && !checkout.error ? checkout.value : undefined;
-  if (preview === null) return <LiveUnavailable title="Checkout" />;
-  if (pilotCheckout && preview) return <LivePilotCheckout preview={preview} />;
+  const options = !pending && !checkout.error ? checkout.value : undefined;
+  if (options === null) return <LiveUnavailable title="Checkout" />;
+  const groups = options && "groups" in options ? options.groups : undefined;
+  const selected = groups?.find(group => group.checkout_group === selectedGroup);
+  const preview = options && "items" in options ? options : selected && !("issue" in selected) ? selected : undefined;
+  if (pilotCheckout && preview)
+    return <LivePilotCheckout key={preview.checkout_group} preview={preview} onSelectGroup={groups && (() => setSelectedGroup(""))} />;
+  if (groups) return (
+    <Screen title="Checkout" density="compact">
+      <Heading>Choose a group to check out</Heading>
+      <Label>These items are fulfilled separately. The other groups stay in your bag.</Label>
+      {groups.map((group, index) => <Card key={group.checkout_group}>
+        <Heading>Group {index + 1}</Heading>
+        {group.items.map(item => <Label key={item.variant_id}>{item.quantity} × {item.name}</Label>)}
+        {"issue" in group ? (
+          <Label>{group.issue === "variant_unavailable"
+            ? "An item in this group is unavailable. Update your bag to continue."
+            : "Fulfilment is currently unavailable for these items."}</Label>
+        ) : <>
+          <PriceRow label="Items (USD)" value={money(group.subtotal_minor)} />
+          <Button title={`Check out group ${index + 1}`} onPress={() => setSelectedGroup(group.checkout_group)} />
+        </>}
+      </Card>)}
+    </Screen>
+  );
 
   return (
     <Screen title="Checkout" density="compact">

@@ -1151,7 +1151,9 @@ export function createApp({
     c.header("Cache-Control", "private, no-store");
     const actor = await identity(c, ["customer"]);
     validated(emptyObject, c.req.query());
-    return c.json(await checkoutPreview(pool, actor.userId));
+    return c.json(
+      await checkoutPreview(pool, actor.userId, pilotCheckout || qaCheckout),
+    );
   });
   if (staffFulfilment) {
     const centreState = displayNameInput.extend({ active: z.boolean() });

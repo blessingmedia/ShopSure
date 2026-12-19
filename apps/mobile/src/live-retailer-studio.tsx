@@ -8,7 +8,7 @@ import { chooseImageUpload } from "./customer-photo";
 import { IconAction } from "./catalog";
 import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
-import { useLiveShop, type LiveProduct } from "./live-shop";
+import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
 import { LiveStudioSales } from "./live-studio-sales";
 import { DetailGallery, ProductDescription } from "./product-presentation";
@@ -50,6 +50,7 @@ type Product = {
   review_reason?: string | null;
   variants: Variant[];
   photo_keys: string[];
+  size_guide?: LiveSizeMeasurement[] | null;
 };
 const cataloguePath = "/api/retailer/products";
 const reviewLabels = {
@@ -85,6 +86,7 @@ const messages: Record<string, string> = {
   product_needs_details: "Add a category and description before publishing.",
   product_needs_valid_variants_and_price: "Check the base price, variants and stock before submitting.",
   product_needs_shoe_sizes: "Add a size to each footwear variant before submitting.",
+  size_guide_unknown_size: "A size-guide row doesn’t match a listed size. Refresh the listing and check the guide.",
   product_is_pending_review: "Withdraw the submission before editing this product.",
   pilot_product_blocked: "This listing was withdrawn by ShopSure. Contact Operations for help.",
   variant_options_locked: "Published variant options are retained for order history. Add a new option and update stock instead.",
@@ -458,6 +460,34 @@ function StudioStoreIdentity() {
 
 type ProductForm = { name: string; price: string; category: string; description: string };
 
+function guideSizes(variants: readonly { size?: string | null }[]) {
+  return [...new Map(variants.flatMap(({ size }) => size?.trim() ? [[size.trim().toLowerCase(), size.trim()] as const] : [])).values()];
+}
+
+function sizeGuideRows(sizes: readonly string[], values: Record<string, string>): LiveSizeMeasurement[] {
+  return sizes.flatMap(size => {
+    const measurements = values[size.toLowerCase()]?.trim();
+    return measurements ? [{ size, measurements }] : [];
+  });
+}
+
+function SizeGuideFields({ sizes, values, onChange, busy }: {
+  sizes: readonly string[];
+  values: Record<string, string>;
+  onChange: (next: Record<string, string>) => void;
+  busy: boolean;
+}) {
+  if (!sizes.length) return null;
+  return <>
+    <Label strong>Size guide</Label>
+    <Label meta>Optional. Enter garment measurements and include units, for example Waist 72 cm, Length 95 cm.</Label>
+    {sizes.map(size => <Field key={size} label={`Measurements for ${size}`}
+      value={values[size.toLowerCase()] ?? ""}
+      onChangeText={measurements => onChange({ ...values, [size.toLowerCase()]: measurements })}
+      editable={!busy} maxLength={120} />)}
+  </>;
+}
+
 function validBasePrice(value: string) {
   return /^\d{1,7}$/.test(value) && Number(value) >= 1 && Number(value) <= 1000000;
 }
@@ -500,11 +530,16 @@ function NewProduct({
   studioDetails: boolean;
 }) {
   const [form, setForm] = useState<ProductForm>({ name: "", price: "", category: "", description: "" });
+  const [step, setStep] = useState<"details" | "options">("details");
+  const [guideValues, setGuideValues] = useState<Record<string, string>>({});
   const [variants, setVariants] = useState([
     { size: "", colour: "", stock: "" },
   ]);
+  const canContinue = Boolean(form.name.trim() && validBasePrice(form.price));
+  const sizes = guideSizes(variants);
+  const guide = sizeGuideRows(sizes, guideValues);
   const canSave =
-    form.name.trim() && validBasePrice(form.price) &&
+    canContinue && variants.every(v => Boolean(v.size.trim()) === Boolean(variants[0].size.trim())) &&
     variants.every((v) => stockCount(v.stock)) &&
     new Set(
       variants.map(({ size, colour }) =>
@@ -528,7 +563,13 @@ function NewProduct({
   return (
     <Card>
       <Heading>Product draft</Heading>
-      <ProductFields form={form} change={setForm} studioDetails={studioDetails} busy={busy} />
+      {step === "details" ? <>
+        <Label meta>Step 1 of 3 · Product details</Label>
+        <ProductFields form={form} change={setForm} studioDetails={studioDetails} busy={busy} />
+        <Button title="Continue to variants" disabled={busy || !canContinue} onPress={() => setStep("options")} />
+        <Button title="Back to products" variant="secondary" onPress={cancel} />
+      </> : <>
+      <Label meta>Step 2 of 3 · Variants and measurements</Label>
       {variants.map((variant, index) => (
         <View key={index} style={{ gap: 8 }}>
           <Field
@@ -581,6 +622,7 @@ function NewProduct({
           onPress={() => setVariants(variants.slice(0, -1))}
         />
       )}
+      {studioDetails && <SizeGuideFields sizes={sizes} values={guideValues} onChange={setGuideValues} busy={busy} />}
       <Button
         title="Save draft"
         disabled={busy || !canSave}
@@ -590,6 +632,7 @@ function NewProduct({
             base_minor: Number(form.price),
             ...(studioDetails && form.category && { category: form.category }),
             ...(studioDetails && form.description.trim() && { description: form.description }),
+            ...(studioDetails && guide.length && { size_guide: guide }),
             variants: variants.map((v) => ({
               size: v.size.trim() || null,
               ...(v.colour.trim() && { colour: v.colour.trim() }),
@@ -598,7 +641,8 @@ function NewProduct({
           })
         }
       />
-      <Button title="Back to products" variant="secondary" onPress={cancel} />
+      <Button title="Back to details" variant="secondary" disabled={busy} onPress={() => setStep("details")} />
+      </>}
     </Card>
   );
 }
@@ -677,6 +721,7 @@ function ManageProduct({
           <EditProductDetails key={product.details_revision ?? "legacy"} product={product} busy={busy}
             cancel={() => setEditing(false)} save={(body) => write("details", body, () => setEditing(false))} />
         )}
+        {editable && studioDetails && keys.length < minimumListingPhotos && <Heading>Photos and publication</Heading>}
         {photo && apiOrigin && cookie && (
           <Photo
             key={photo}
@@ -846,12 +891,21 @@ function EditProductDetails({ product, busy, save, cancel }: {
     category: product.category ?? "",
     description: product.description ?? "",
   });
+  const sizes = guideSizes(product.variants);
+  const [guideValues, setGuideValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries((product.size_guide ?? []).map(row => [row.size.toLowerCase(), row.measurements])),
+  );
+  const guide = sizeGuideRows(sizes, guideValues);
   return <>
     <ProductFields form={form} change={setForm} studioDetails busy={busy} />
+    <SizeGuideFields sizes={sizes} values={guideValues} onChange={setGuideValues} busy={busy} />
     <Button title="Save product details"
       disabled={busy || !form.name.trim() || !form.category || !form.description.trim() || !validBasePrice(form.price)}
       onPress={() => save({ name: form.name, category: form.category, description: form.description,
-        base_minor: Number(form.price), expected_revision: product.details_revision ?? null })} />
+        base_minor: Number(form.price), expected_revision: product.details_revision ?? null,
+        ...(guide.length || product.size_guide?.length
+          ? { size_guide: guide }
+          : {}) })} />
     <Button title="Cancel editing" variant="secondary" disabled={busy} onPress={cancel} />
   </>;
 }
