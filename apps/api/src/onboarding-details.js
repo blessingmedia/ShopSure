@@ -5,6 +5,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import { z } from "zod";
+import { normalizeDocumentNumber } from "@shopsure/core/domain/zimbabwe-id.js";
 
 const text = (max) =>
   z
@@ -26,15 +27,27 @@ export const contactDetails = z.strictObject({
     .refine((phone) => /^\d{7,15}$/.test(phone.replace(/\D/g, ""))),
 });
 
-export const retailerDetails = contactDetails.extend({
-  document_type: z.enum(["national_id", "passport"]),
-  document_number: z
-    .string()
-    .trim()
-    .min(4)
-    .max(40)
-    .regex(/^[A-Za-z0-9 -]+$/),
-});
+export const retailerDetails = contactDetails
+  .extend({
+    document_type: z.enum(["national_id", "passport"]),
+    document_number: z.string().max(40),
+  })
+  .transform((details, ctx) => {
+    const number = normalizeDocumentNumber(
+      details.document_type,
+      details.document_number,
+    );
+    if (!number) {
+      ctx.issues.push({
+        code: "custom",
+        input: details.document_number,
+        path: ["document_number"],
+        message: "Check the document number.",
+      });
+      return z.NEVER;
+    }
+    return { ...details, document_number: number };
+  });
 
 function key(secret) {
   return Buffer.from(

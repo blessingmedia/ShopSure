@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
@@ -171,28 +172,26 @@ export function registerPilotRetailer(
     );
   });
 
-  async function emailForSubmission(actor, current) {
-    return onboarding(pool, actor, async (db) => {
-      const {
-        rows: [account],
-      } = await db.query(
-        `select u.email from shopsure_auth."user" u join shopsure.retailer_applications a on a.user_id=u.id
+  async function emailForSubmission(db, actor, current) {
+    const {
+      rows: [account],
+    } = await db.query(
+      `select u.email from shopsure_auth."user" u join shopsure.retailer_applications a on a.user_id=u.id
          where a.user_id=$1 and a.revision=$2 and a.${editable} and u."emailVerified"
            and a.identity_details is not null and a.verification_image is not null
            ${selfieRequired ? "and a.verification_selfie is not null" : ""}`,
-        [actor.userId, current],
-      );
-      if (!account) throw new HttpError(409, "application_not_ready");
-      const cfg = retailerEmailAccess.config;
-      if (
-        cfg.AUTH_EMAIL_OTP_PUBLIC !== "true" &&
-        !cfg.AUTH_EMAIL_OTP_RECIPIENTS.split(",").some(
-          (email) => email.trim().toLowerCase() === account.email.toLowerCase(),
-        )
+      [actor.userId, current],
+    );
+    if (!account) throw new HttpError(409, "application_not_ready");
+    const cfg = retailerEmailAccess.config;
+    if (
+      cfg.AUTH_EMAIL_OTP_PUBLIC !== "true" &&
+      !cfg.AUTH_EMAIL_OTP_RECIPIENTS.split(",").some(
+        (email) => email.trim().toLowerCase() === account.email.toLowerCase(),
       )
-        throw new HttpError(403, "email_not_available");
-      return account.email;
-    });
+    )
+      throw new HttpError(403, "email_not_available");
+    return account.email;
   }
 
   async function limitApplicationCode(c) {
@@ -214,7 +213,9 @@ export function registerPilotRetailer(
       c.header("Cache-Control", "no-store");
       const { revision: current } = await json(c, revision);
       await limitApplicationCode(c);
-      const email = await emailForSubmission(actor, current);
+      const email = await onboarding(pool, actor, (db) =>
+        emailForSubmission(db, actor, current),
+      );
       const notice = await requestEmailCode(pool, retailerEmailAccess.config, {
         email,
         purpose: "retailer-application",
@@ -259,23 +260,57 @@ export function registerPilotRetailer(
     );
     return c.json(
       await onboarding(pool, actor, async (db) => {
-        const values = [actor.userId, shop_name, legal_name, randomUUID()];
+        const readDraft = async () => {
+          const {
+            rows: [row],
+          } = await db.query(
+            `select ${detail}${onboardingSecret ? ", identity_details" : ""}
+             from shopsure.retailer_applications where user_id=$1 and ${editable} for update`,
+            [actor.userId],
+          );
+          if (!row) return null;
+          const { identity_details, ...record } = row;
+          const previous = onboardingSecret
+            ? openOnboardingDetails(
+                onboardingSecret,
+                actor.userId,
+                "retailer",
+                identity_details,
+              )
+            : undefined;
+          return { record, sameDetails: isDeepStrictEqual(previous, details) };
+        };
+        const matches = (draft) =>
+          draft?.record.shop_name === shop_name &&
+          draft.record.legal_name === legal_name &&
+          draft.sameDetails;
+        const draft = await readDraft();
+        if (matches(draft)) return draft.record;
+        const next = randomUUID();
+        const values = [actor.userId, shop_name, legal_name, next];
         const {
           rows: [record],
-        } = current
-          ? await db.query(
-              `update shopsure.retailer_applications
+        } =
+          draft && current === draft.record.revision
+            ? await db.query(
+                `update shopsure.retailer_applications
                set shop_name=$2, legal_name=$3, revision=$4, consent_at=now(), updated_at=now()
                where user_id=$1 and revision=$5 and ${editable} returning ${detail}`,
-              [...values, current],
-            )
-          : await db.query(
-              `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id)
-               values($1,$2,$3,$4,$5) on conflict(user_id) do nothing returning ${detail}`,
-              [...values, randomUUID()],
-            );
-        if (!record) throw new HttpError(409, "application_locked");
-        if (onboardingSecret) {
+                [...values, current],
+              )
+            : !draft && !current
+              ? await db.query(
+                  `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id)
+                 values($1,$2,$3,$4,$5) on conflict(user_id) do nothing returning ${detail}`,
+                  [...values, randomUUID()],
+                )
+              : { rows: [] };
+        if (!record) {
+          const latest = await readDraft();
+          if (matches(latest)) return latest.record;
+          throw new HttpError(409, "application_changed");
+        }
+        if (onboardingSecret && !draft?.sameDetails) {
           await db.query(
             `update shopsure.retailer_applications
               set identity_details=$1, verification_image=null
@@ -310,8 +345,8 @@ export function registerPilotRetailer(
     const draft = await onboarding(pool, actor, (db) =>
       db.query(
         `select 1 from shopsure.retailer_applications
-         where user_id=$1 and revision=$2 and ${editable}`,
-        [actor.userId, current],
+         where user_id=$1 and ${editable}`,
+        [actor.userId],
       ),
     );
     if (!draft.rowCount) throw new HttpError(409, "application_changed");
@@ -329,7 +364,17 @@ export function registerPilotRetailer(
          where user_id=$3 and revision=$4 and ${editable} returning ${detail}`,
           [main, randomUUID(), actor.userId, current],
         );
-        if (!record) throw new HttpError(409, "application_changed");
+        if (!record) {
+          const {
+            rows: [uploaded],
+          } = await db.query(
+            `select ${detail} from shopsure.retailer_applications
+             where user_id=$1 and ${editable} and ${column}=$2`,
+            [actor.userId, main],
+          );
+          if (uploaded) return uploaded;
+          throw new HttpError(409, "application_changed");
+        }
         await audit(db, actor.userId, `retailer_${kind}_updated`, record.id);
         return record;
       }),
@@ -344,46 +389,51 @@ export function registerPilotRetailer(
         ? revision.extend({ code: z.string().regex(/^\d{6}$/) })
         : revision,
     );
-    if (retailerEmailAccess) {
-      await limitApplicationCode(c);
-      const email = await emailForSubmission(actor, current);
-      if (
-        !(await finishEmailAccess(pool, retailerEmailAccess.config, {
-          email,
-          code,
-          purpose: "retailer-application",
-          workspace: current,
-        }))
-      )
-        throw new HttpError(403, "email_code_invalid");
-    }
-    return c.json(
-      await onboarding(pool, actor, async (db) => {
-        const {
-          rows: [record],
-        } = await db.query(
-          `update shopsure.retailer_applications set status='submitted', reason=null, revision=$1, updated_at=now()
+    if (retailerEmailAccess) await limitApplicationCode(c);
+    const result = await onboarding(pool, actor, async (db) => {
+      if (retailerEmailAccess) {
+        const email = await emailForSubmission(db, actor, current);
+        const verified = await finishEmailAccess(
+          pool,
+          retailerEmailAccess.config,
+          {
+            email,
+            code,
+            purpose: "retailer-application",
+            workspace: current,
+          },
+          { db },
+        );
+        // Commit the decremented counter on invalid codes. A valid code,
+        // application state and notification commit in the same transaction.
+        if (!verified) return null;
+      }
+      const {
+        rows: [record],
+      } = await db.query(
+        `update shopsure.retailer_applications set status='submitted', reason=null, revision=$1, updated_at=now()
          where user_id=$2 and revision=$3 and ${editable} and verification_image is not null
            ${selfieRequired ? "and verification_selfie is not null" : ""}
            ${onboardingSecret ? "and identity_details is not null" : ""}
          returning ${detail}`,
-          [randomUUID(), actor.userId, current],
-        );
-        if (!record) throw new HttpError(409, "application_not_ready");
-        await audit(
-          db,
-          actor.userId,
-          "retailer_application_submitted",
-          record.id,
-        );
-        await queueNotice?.(db, {
-          id: record.revision,
-          userId: actor.userId,
-          purpose: "application",
-        });
-        return record;
-      }),
-    );
+        [randomUUID(), actor.userId, current],
+      );
+      if (!record) throw new HttpError(409, "application_not_ready");
+      await audit(
+        db,
+        actor.userId,
+        "retailer_application_submitted",
+        record.id,
+      );
+      await queueNotice?.(db, {
+        id: record.revision,
+        userId: actor.userId,
+        purpose: "application",
+      });
+      return record;
+    });
+    if (!result) throw new HttpError(403, "email_code_invalid");
+    return c.json(result);
   });
 
   app.get(staffPath, async (c) => {

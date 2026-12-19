@@ -619,7 +619,7 @@ test(
           document_type: "passport",
           document_number: "TEST-12345",
         };
-        let draft = await json(applicationPath, {
+        const saveDraft = {
           targetApp,
           method: "PUT",
           session: applicant,
@@ -630,15 +630,43 @@ test(
             consent: true,
             details,
           },
-        });
+        };
+        const [first, replay] = await Promise.all([
+          json(applicationPath, saveDraft),
+          json(applicationPath, saveDraft),
+        ]);
+        assert.deepEqual(replay, first);
+
+        let draft = first;
         for (const kind of ["document", "selfie"]) {
-          draft = await json(`${applicationPath}/${kind}/${draft.revision}`, {
+          const target = `${applicationPath}/${kind}/${draft.revision}`;
+          const upload = {
             targetApp,
             method: "PUT",
             session: applicant,
             image: await png("gray"),
+          };
+          draft = await json(target, upload);
+          assert.deepEqual(await json(target, upload), draft);
+          await request(target, {
+            ...upload,
+            image: await png("red"),
+            status: 409,
           });
         }
+        assert.deepEqual(await json(applicationPath, saveDraft), draft);
+        assert.equal(draft.has_document, true);
+        assert.equal(draft.has_selfie, true);
+        const attachments = await owner.query(
+          `select action from shopsure.audit where subject_id=$1
+             and action in ('retailer_document_updated','retailer_selfie_updated')
+             order by action`,
+          [draft.id],
+        );
+        assert.deepEqual(
+          attachments.rows.map((row) => row.action),
+          ["retailer_document_updated", "retailer_selfie_updated"],
+        );
         await post(
           applicationPath + "/email-code",
           { revision: draft.revision },

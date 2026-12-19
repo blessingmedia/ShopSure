@@ -366,6 +366,7 @@ export function createApp({
         method: c.req.method,
         route,
         status: c.res.status,
+        ...(c.get("failureCode") && { code: c.get("failureCode") }),
         elapsedMs,
       }),
     );
@@ -1830,6 +1831,11 @@ export function createApp({
   );
   app.onError((error, c) => {
     if (error instanceof HttpError) {
+      if (
+        c.req.path.startsWith("/api/retailer/application") ||
+        c.req.path.startsWith("/api/admin/retailer-applications")
+      )
+        c.set("failureCode", error.code);
       if (error.retryAfter) c.header("Retry-After", String(error.retryAfter));
       const messages = {
         400: "Check the submitted information.",

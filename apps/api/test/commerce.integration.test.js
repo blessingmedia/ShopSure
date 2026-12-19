@@ -3175,7 +3175,14 @@ test(
           const saved = await call(applicantPath, { cookie: applicantCookie });
           assert.equal(saved.status, 200);
           assert.deepEqual(await saved.json(), draft);
-          assert.equal((await save(fields)).status, 409);
+          const repeatedDraft = await save(fields);
+          assert.equal(repeatedDraft.status, 200);
+          assert.deepEqual(await repeatedDraft.json(), draft);
+          assert.equal(
+            (await save({ ...fields, shop_name: "Different fixture shop" }))
+              .status,
+            409,
+          );
           const submit = (revision, cookie = applicantCookie) =>
             call(applicantPath + "/submit", {
               method: "POST",

@@ -82,8 +82,9 @@ export function finishEmailAccess(
   pool,
   config,
   { email, purpose, workspace, code, name, password, details },
+  { db: callerTransaction } = {},
 ) {
-  return transaction(pool, async (db) => {
+  const verify = async (db) => {
     await lockProvisioningEmail(db, email);
     const key = storageKey(email, purpose, workspace);
     const {
@@ -177,7 +178,10 @@ export function finishEmailAccess(
       account.id,
     );
     return true;
-  });
+  };
+  return callerTransaction
+    ? verify(callerTransaction)
+    : transaction(pool, verify);
 }
 
 export function registerEmailAccess(

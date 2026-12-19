@@ -23,7 +23,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow ShopSure to scan parcel and pickup QR credentials.",
+          "cameraPermission": "Allow ShopSure to photograph verification documents and scan parcel or pickup codes.",
           "recordAudioAndroid": false
         }
       ],
