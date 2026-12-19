@@ -1053,14 +1053,14 @@ export function createApp({
         ...(studioFulfilment && { orders: true }),
       });
     });
-  }
-  if (studioFulfilment) {
     app.get("/api/retailer/studio/sales", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer", "retailer"]);
       const days = validated(z.enum(["7", "30"]), c.req.query("days") ?? "7");
       return c.json({ days: await listStudioSales(pool, actor, Number(days)) });
     });
+  }
+  if (studioFulfilment) {
     app.get("/api/retailer/studio/orders", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer", "retailer"]);

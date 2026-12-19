@@ -1836,7 +1836,14 @@ test(
           assert.deepEqual(await json(sales, { session: seller }), {
             days: [],
           });
-          const report = await request(sales + "?days=30", { session: seller });
+          const salesApp = createApp({
+            ...appOptions,
+            config: { ...config, PILOT_STUDIO_FULFILMENT_ENABLED: "false" },
+          });
+          const report = await request(sales + "?days=30", {
+            session: seller,
+            targetApp: salesApp,
+          });
           assert.equal(
             report.headers.get("cache-control"),
             "private, no-store",

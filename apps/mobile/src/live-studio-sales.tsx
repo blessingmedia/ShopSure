@@ -40,15 +40,21 @@ export function LiveStudioSales() {
   const refresh = () => setAttempt((current) => current + 1);
 
   useEffect(() => {
-    if (!shop?.studioFulfilment || !shop.pilotRetailer) return;
+    if (!shop?.pilotRetailer) return;
     let current = true;
     void shop
       .requestWithSession<{ days: SalesDay[] }>(
         `/api/retailer/studio/sales?days=${period}`,
       )
       .then(
-        ({ days }) => {
-          if (current) setResult({ period, attempt, days });
+        (response) => {
+          if (current) {
+            setResult(
+              Array.isArray(response?.days)
+                ? { period, attempt, days: response.days }
+                : { period, attempt, failed: true },
+            );
+          }
         },
         () => {
           if (current) setResult({ period, attempt, failed: true });
@@ -59,7 +65,7 @@ export function LiveStudioSales() {
     };
   }, [shop, period, attempt]);
 
-  if (!shop?.studioFulfilment || !shop.pilotRetailer) return null;
+  if (!shop?.pilotRetailer) return null;
   return (
     <>
       <Heading>Sales activity</Heading>
