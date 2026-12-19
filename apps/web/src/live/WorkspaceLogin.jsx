@@ -109,7 +109,11 @@ export function WorkspaceLogin({ variant, onSignIn, onRecovery }) {
   }
 
   return (
-    <main className="workspace-login" aria-labelledby="workspace-login-title">
+    <main
+      className="workspace-login"
+      aria-labelledby="workspace-login-title"
+      data-recovering={recovering ? "" : undefined}
+    >
       <Card className="workspace-login-card">
         <div className="workspace-login-visual">
           <img src={campaign} alt="" fetchPriority="high" />
@@ -123,7 +127,11 @@ export function WorkspaceLogin({ variant, onSignIn, onRecovery }) {
             <h1 id="workspace-login-title">
               {recovering ? "Reset your password" : "Welcome back"}
             </h1>
-            <p className="workspace-login-description">{variant.description}</p>
+            {!recovering && (
+              <p className="workspace-login-description">
+                {variant.description}
+              </p>
+            )}
           </header>
 
           {recovering ? (

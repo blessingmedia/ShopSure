@@ -25,6 +25,25 @@
   release checks. Live retailer review and application decision email still
   need a connected acceptance run.
 
+- Workspace recovery now keeps its instructions, fields and return action
+  in view on a 390 × 844 phone-sized window. Chromium verified Operations
+  and Control at 320, 390, 768 and 1440 pixels, including resend clearing
+  the previous code and submission with a synthetic provider response.
+  The focused native component suite passed 59 tests. The API suite passed
+  55 tests on Windows. The three PostgreSQL suites ran in the restricted
+  CI rehearsal because the local database client could not connect.
+- [Candidate CI](https://github.com/blessingmedia/ShopSure/actions/runs/50527571112)
+  and the [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50527571107)
+  passed at `372d11b1`. The same source drives the
+  [signed ARM64 Android run](https://github.com/blessingmedia/ShopSure/actions/runs/50527571085).
+  Later changes to the staff recovery layout are web-only.
+- For physical acceptance, check the APK package `com.shopsure.pilotci`,
+  increasing versionCode, archive and APK checksums, existing signer,
+  `shopsure-pilotci` callback and isolated API before an in-place upgrade.
+  Match the QA API to the signed candidate and replay OTP and recovery,
+  retailer submission through Operations approval, and a mixed bag order
+  through Courier and Collect. Keep production deployment on a separate approval.
+
 ## 18 December - QA order 9082bad5 fulfilment
 
 - The signed-in Operations Shipments workspace found the same QA order,

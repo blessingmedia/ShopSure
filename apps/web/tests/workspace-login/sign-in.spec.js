@@ -2626,6 +2626,10 @@ test("recovers the password from the selected staff workspace", async ({
   await mockApi(page, state);
   await page.goto("/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Reset your password" }),
+  ).toBeVisible();
+  await expect(page.getByText(/^Sign in to /)).toHaveCount(0);
   await page.getByLabel("Work email").fill("mistyped@example.invalid");
   await page.getByRole("button", { name: "Send email code" }).click();
   await page.getByLabel("Six-digit code").fill("000000");
@@ -2633,6 +2637,7 @@ test("recovers the password from the selected staff workspace", async ({
   await page.getByLabel("Work email").fill("staff@example.invalid");
   await page.getByRole("button", { name: "Send email code" }).click();
   const code = page.getByLabel("Six-digit code");
+  expect((await code.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await expect(code).toHaveValue("");
   await code.fill("000000");
   await page.getByRole("button", { name: "Send another code" }).click();
