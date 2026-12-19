@@ -68,3 +68,34 @@ test("redact failures", async () => {
       /^Error: mail_unconfirmed$/,
     );
 });
+
+test("branded mail keeps codes out of subjects and uses the configured sender for each role", async () => {
+  const payloads = [];
+  const send = qaMailer(
+    {
+      ...config,
+      publicMail: true,
+      securityFrom: "security@example.invalid",
+      retailerFrom: "applications@example.invalid",
+      replyTo: "support@example.invalid",
+    },
+    async (_url, options) => {
+      payloads.push(JSON.parse(options.body));
+      return Response.json({ id: "accepted" });
+    },
+  );
+  await send({ ...ctx, purpose: "staff-reset", code: "001234" });
+  await send({ ...ctx, id: randomUUID(), purpose: "approved" });
+  const [staff, approval] = payloads;
+  assert.equal(staff.from, "ShopSure Security <security@example.invalid>");
+  assert.equal(staff.reply_to, "support@example.invalid");
+  assert.match(staff.text, /001234/);
+  assert.match(staff.html, /001234/);
+  assert.doesNotMatch(staff.subject, /001234/);
+  assert.equal(
+    approval.from,
+    "ShopSure Retailer Team <applications@example.invalid>",
+  );
+  assert.match(approval.subject, /approved/);
+  assert.doesNotMatch(approval.html, />\d{6}</);
+});

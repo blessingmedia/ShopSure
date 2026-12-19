@@ -300,6 +300,10 @@ function StaffRecovery({ submit, onBack }) {
   const [error, setError] = useState("");
   const lock = useRef(false);
   const fields = useRef(null);
+  useEffect(() => {
+    fields.current?.elements[sent ? "code" : "email"]?.focus();
+  }, [sent]);
+
   async function run(confirm) {
     if (
       lock.current ||
@@ -319,7 +323,11 @@ function StaffRecovery({ submit, onBack }) {
         }),
       });
       if (confirm) onBack(true);
-      else setSent(true);
+      else {
+        const code = fields.current?.elements.code;
+        if (code) code.value = "";
+        setSent(true);
+      }
     } catch (error) {
       setError(
         error.status === 429
@@ -361,7 +369,8 @@ function StaffRecovery({ submit, onBack }) {
         {sent && (
           <>
             <p role="status">
-              If your email can receive a code, it will arrive shortly.
+              If your email can receive a code, it will arrive shortly. Enter
+              the latest code within 10 minutes.
             </p>
             <div className="workspace-login-field">
               <label htmlFor="recovery-code">Six-digit code</label>
@@ -371,7 +380,11 @@ function StaffRecovery({ submit, onBack }) {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 pattern="[0-9]{6}"
-                maxLength={6}
+                onChange={(event) => {
+                  event.currentTarget.value = event.currentTarget.value
+                    .replace(/\D/g, "")
+                    .slice(0, 6);
+                }}
                 required
                 disabled={busy}
               />
@@ -405,6 +418,19 @@ function StaffRecovery({ submit, onBack }) {
             onClick={() => void run(false)}
           >
             Send another code
+          </Button>
+        )}
+        {sent && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              setSent(false);
+              setError("");
+            }}
+          >
+            Change work email
           </Button>
         )}
         <Button

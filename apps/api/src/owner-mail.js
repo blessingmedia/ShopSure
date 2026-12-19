@@ -1,4 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { shopMailContent } from "./shop-mail-content.js";
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const address = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -57,34 +58,6 @@ export function matchesChallenge(
   );
 }
 
-const notices = new Map([
-  [
-    "application",
-    "ShopSure received your retailer application. We’ll email you when its status changes.",
-  ],
-  [
-    "approved",
-    "Your retailer application was approved. Open Retailer Studio to continue.",
-  ],
-  [
-    "correction",
-    "Your application needs an update. Open Retailer Studio for details.",
-  ],
-  ["declined", "Your application was declined. Open ShopSure for details."],
-  [
-    "product",
-    "Your product status changed. Check Retailer Studio for details.",
-  ],
-  [
-    "deliverer",
-    "You have a delivery invitation. Sign in to ShopSure to review it.",
-  ],
-  [
-    "centre",
-    "You have a collection centre invitation. Sign in to ShopSure to review it.",
-  ],
-]);
-
 export function qaMailer(options, transport = fetch) {
   return createMailer(options, transport);
 }
@@ -94,6 +67,9 @@ export function configuredMailer(config, transport = fetch) {
     {
       apiKey: config.AUTH_EMAIL_OTP_RESEND_KEY,
       from: config.AUTH_EMAIL_OTP_SENDER,
+      securityFrom: config.AUTH_EMAIL_SECURITY_SENDER,
+      retailerFrom: config.RETAILER_EMAIL_SENDER,
+      replyTo: config.SHOP_EMAIL_REPLY_TO,
       recipients: config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").map((value) =>
         value.trim().toLowerCase(),
       ),
@@ -104,12 +80,23 @@ export function configuredMailer(config, transport = fetch) {
 }
 
 function createMailer(
-  { apiKey, from, recipients, publicMail = false },
+  {
+    apiKey,
+    from,
+    securityFrom,
+    retailerFrom,
+    replyTo,
+    recipients,
+    publicMail = false,
+  },
   transport,
 ) {
   if (
     !apiKey ||
     !address.test(from) ||
+    [securityFrom, retailerFrom, replyTo].some(
+      (value) => value !== undefined && !address.test(value),
+    ) ||
     (!publicMail &&
       (!Array.isArray(recipients) ||
         !recipients.length ||
@@ -117,6 +104,11 @@ function createMailer(
   )
     throw new Error("mail_disabled");
   const allowed = new Set(recipients);
+  const identities = {
+    accounts: ["ShopSure Accounts", from],
+    security: ["ShopSure Security", securityFrom ?? from],
+    retailer: ["ShopSure Retailer Team", retailerFrom ?? from],
+  };
   return async ({ id, email, purpose, code }) => {
     if (
       !uuid.test(id) ||
@@ -124,28 +116,12 @@ function createMailer(
       (!publicMail && !allowed.has(email))
     )
       throw new Error("mail_denied");
-    let text = notices.get(purpose);
-    if (
-      purposes.includes(purpose) &&
-      typeof code === "string" &&
-      /^\d{6}$/.test(code)
-    ) {
-      const action =
-        purpose === "signup"
-          ? "registration"
-          : purpose === "retailer-application"
-            ? "retailer application"
-            : purpose === "staff-reset"
-              ? "staff password reset"
-              : "customer password reset";
-      text =
-        "Your ShopSure " +
-        action +
-        " code is " +
-        code +
-        ". It expires in 10 minutes. Never share it. Ignore this if you did not request it.";
-    }
-    if (!text) throw new Error("invalid_notice");
+    const { sender, subject, text, html } = shopMailContent(
+      purpose,
+      code,
+      !publicMail,
+    );
+    const [name, mailbox] = identities[sender];
     try {
       const result = await transport("https://api.resend.com/emails", {
         method: "POST",
@@ -157,12 +133,12 @@ function createMailer(
           "Idempotency-Key": (publicMail ? "shopsure/" : "shopsure-qa/") + id,
         },
         body: JSON.stringify({
-          from,
+          from: `${name} <${mailbox}>`,
           to: [email],
-          subject: publicMail
-            ? "ShopSure account update"
-            : "ShopSure QA | Account update",
+          subject,
           text,
+          html,
+          ...(replyTo && { reply_to: replyTo }),
         }),
       });
       if (result.ok && (await result.json()).id) return { accepted: true };

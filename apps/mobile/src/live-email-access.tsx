@@ -28,6 +28,13 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
   const detailed = signup && detailedSignup;
   const completeContact = !detailed || Boolean(firstName.trim() && surname.trim() &&
     address.trim() && /^[+0-9 ()-]+$/.test(phone) && /^\d{7,15}$/.test(phone.replace(/\D/g, "")));
+  function changeEmail() {
+    setSent(false);
+    setCode("");
+    setPassword("");
+    setVisible(false);
+    setError("");
+  }
   async function submit(confirm: boolean) {
     if (active.current) return;
     active.current = true;
@@ -73,9 +80,10 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
       </>}
     </>}
     {sent && <>
-      <Label>If your email can receive a code, it will arrive shortly. Enter all six digits.</Label>
+      <Label>If {email.trim()} can receive a code, it will arrive shortly.</Label>
+      <Label meta>Enter the latest code within 10 minutes.</Label>
       <Field label="Six-digit code" value={code} onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad"
-        autoComplete="one-time-code" maxLength={6} editable={!busy} />
+        autoComplete="one-time-code" editable={!busy} />
       {signup && !detailed && <Field label="Name" value={name} onChangeText={setName} autoComplete="name" maxLength={80} editable={!busy} />}
       <PasswordField visible={visible} onToggle={() => setVisible(!visible)} value={password}
         onChangeText={setPassword} autoComplete="new-password" placeholder="Choose a password" editable={!busy} />
@@ -85,7 +93,10 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
     <Button title={busy ? "Please wait…" : sent ? signup ? "Verify and create account" : "Save new password" : "Send email code"}
       disabled={busy || !email.trim() || !completeContact || (sent && (!/^\d{6}$/.test(code) || password.length < 12 || password.length > 128 || (signup && !detailed && !name.trim())))}
       onPress={() => void submit(sent)} />
-    {sent && <AuthLink title="Send another code" disabled={busy} onPress={() => void submit(false)} />}
+    {sent && <>
+      <AuthLink title="Send another code" disabled={busy} onPress={() => void submit(false)} />
+      <AuthLink title="Change email" disabled={busy} onPress={changeEmail} />
+    </>}
     <AuthLink title="Back to sign in" disabled={busy} onPress={onBack} />
   </>;
 }

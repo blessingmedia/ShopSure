@@ -2626,15 +2626,27 @@ test("recovers the password from the selected staff workspace", async ({
   await mockApi(page, state);
   await page.goto("/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
+  await page.getByLabel("Work email").fill("mistyped@example.invalid");
+  await page.getByRole("button", { name: "Send email code" }).click();
+  await page.getByLabel("Six-digit code").fill("000000");
+  await page.getByRole("button", { name: "Change work email" }).click();
   await page.getByLabel("Work email").fill("staff@example.invalid");
   await page.getByRole("button", { name: "Send email code" }).click();
-  await page.getByLabel("Six-digit code").fill("032519");
+  const code = page.getByLabel("Six-digit code");
+  await expect(code).toHaveValue("");
+  await code.fill("000000");
+  await page.getByRole("button", { name: "Send another code" }).click();
+  await expect(code).toHaveValue("");
+  await code.fill("032 519");
+  await expect(code).toHaveValue("032519");
   await page.getByLabel("New password").fill("fixture-password-only");
   await page.getByRole("button", { name: "Save new password" }).click();
   await expect(
     page.getByText("Password updated. Sign in with your new password."),
   ).toBeVisible();
   expect(state.recovery.map(({ path, origin }) => [path, origin])).toEqual([
+    ["/api/auth/staff/email-recovery/request", baseURL],
+    ["/api/auth/staff/email-recovery/request", baseURL],
     ["/api/auth/staff/email-recovery/request", baseURL],
     ["/api/auth/staff/email-recovery/confirm", baseURL],
   ]);
