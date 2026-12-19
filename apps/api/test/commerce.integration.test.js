@@ -3822,12 +3822,14 @@ test(
                   size: "M",
                   colour: "Cloud",
                   inStock: true,
+                  stock: 2,
                 },
                 {
                   id: product.variants[0].id,
                   size: "M",
                   colour: "Ink",
                   inStock: true,
+                  stock: 1,
                 },
               ]);
               const publicPhoto = await catalogueCall(privateImage);
