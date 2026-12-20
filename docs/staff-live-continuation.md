@@ -1,5 +1,50 @@
 # ShopSure — current engineering continuation
 
+## 20 December — owner demo qualification checkpoint
+
+Operations sign-in succeeded in the Dr BenIT Chrome profile. The live
+Retailers workspace loaded and reported an empty application queue. The
+Operations and Control recovery forms opened and returned to sign-in.
+Control remained signed out. The isolated API reported ready. These checks
+were read-only and did not establish candidate deployment parity.
+
+Windows enumerated the Samsung Android ADB interface, but ADB failed to
+create its interrupt socket on both its default and alternate server ports.
+No configured Android emulator or local iOS runtime was available. No device
+installation or trace of a new order was performed. The available Downloads
+archives topped out at build 68; use the signed build 72 artifact linked in the Sprint 01 checkpoint
+only after verifying the matching isolated backend and device bridge.
+
+| Owner demo flow | Result | Current evidence |
+| --- | --- | --- |
+| Retailer application | BLOCKED | PR #13 is still draft. Samsung control and candidate deployment are unverified. Operations queue is empty. No decision or inbox receipt for this candidate. |
+| Customer commerce | BLOCKED | Earlier build 68 checkout evidence exists. No new matched-build replay or current delivery and currency acceptance. |
+| Retailer Studio | BLOCKED | Earlier build 68 listing and fulfilment evidence exists. No new native replay. |
+| Operations | BLOCKED | Sign-in, recovery navigation and retailer workspace read passed. Candidate review, CRUD, invitations and assignments remain open. |
+| Deliverer | BLOCKED | Earlier collection-bound dispatch evidence exists. A new Delivered journey and invitation replay are pending. |
+| Collection centre | BLOCKED | Earlier collection journeys exist. No new same-release replay. |
+| Control | BLOCKED | Recovery entry and return passed. Signed-in access and role checks remain open. |
+| Premium | BLOCKED | Earlier entitlement gate passed. Live catalogue image retrieval and faster-delivery acceptance remain open. |
+
+The web package now provides `npm run build:staff-release -w @shopsure/web`.
+Build separately with `VITE_SHOPSURE_WORKSPACE=operator` and `control`, giving
+each target a separate output directory. Use the three HTTPS origins in
+`apps/web/.env.example` and the approved production Turnstile public site key.
+This mode rejects missing or mismatched origins and Cloudflare test site keys.
+The guard cannot verify DNS, widget hostname permissions, the server-side
+secret, the API readiness endpoint, CORS, session cookies, callbacks or RBAC.
+Verify these on the confirmed infrastructure before uploading either bundle.
+Local smoke bundles used a placeholder key and are for build verification only.
+
+Both dashboard smoke bundles compiled. All three release-configuration tests
+and four local retailer application component tests passed. The full web
+unit run passed 118 of 119 tests. The remaining shared-demo test received
+`EACCES` connecting to the local fixture server.
+
+No production deployment or owner prerelease was published. The next run
+starts with the matched isolated candidate and camera-capable Android.
+
+
 ## 20 December — Sprint 01 acceptance checkpoint
 
 **Release decision: BLOCKED.** Draft PR #13 remains open. The inspected checkpoint

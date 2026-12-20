@@ -2,10 +2,12 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { sharedDemoPlugin } from "./dev/sharedDemoStore.js";
+import { validateStaffReleaseEnvironment } from "./dev/staffReleaseEnvironment.js";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
   const workspace = env.VITE_SHOPSURE_WORKSPACE;
+  if (mode === "staff-release") validateStaffReleaseEnvironment(env);
   if (workspace && !["operator", "control"].includes(workspace)) {
     throw new Error("Invalid VITE_SHOPSURE_WORKSPACE");
   }
