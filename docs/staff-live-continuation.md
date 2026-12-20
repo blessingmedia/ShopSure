@@ -8,6 +8,13 @@ Operations and Control recovery forms opened and returned to sign-in.
 Control remained signed out. The isolated API reported ready. These checks
 were read-only and did not establish candidate deployment parity.
 
+- During a live Operations check, the mobile menu stayed in the DOM and
+  retained focus after its state changed to closed and Orders loaded. The
+  shared workspace shell now unmounts its navigation and search dialogs on
+  close and restores focus to their trigger buttons. A browser regression
+  pauses exit animations and checks that both workspaces remain usable.
+  Hosted retest requires an isolated dashboard with this revision.
+
 Windows enumerated the Samsung Android ADB interface, but ADB failed to
 create its interrupt socket on both its default and alternate server ports.
 No configured Android emulator or local iOS runtime was available. No device

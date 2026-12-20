@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ChartNoAxesColumn,
@@ -134,6 +134,8 @@ export function WorkspaceShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const mobileTriggerRef = useRef(null);
+  const searchTriggerRef = useRef(null);
   const { resolvedTheme } = useTheme();
   const available = (
     control && pilotFulfilment
@@ -295,6 +297,7 @@ export function WorkspaceShell({
       <div className={`${prefix}-workspace`}>
         <header className={`${prefix}-header`}>
           <Button
+            ref={mobileTriggerRef}
             type="button"
             variant="outline"
             size="icon"
@@ -311,6 +314,7 @@ export function WorkspaceShell({
           <div className={`${prefix}-header-tools staff-shell-tools`}>
             <ThemeToggle />
             <Button
+              ref={searchTriggerRef}
               type="button"
               variant="outline"
               size="sm"
@@ -354,44 +358,59 @@ export function WorkspaceShell({
           {children(active ? section : null, heading, go)}
         </main>
       </div>
-      <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>Choose a workspace section.</DialogDescription>
-          </DialogHeader>
-          <div className={`${prefix}-drawer staff-mobile-rail`}>
-            {rail(true)}
-          </div>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Find a workspace section</DialogTitle>
-            <DialogDescription>
-              Open a page in this workspace.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            type="search"
-            aria-label="Search sections"
-            placeholder="Search sections"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <nav
-            className={`${prefix}-drawer staff-search-results`}
-            aria-label="Search results"
+      {/* Removing the dialog on close releases focus even if an exit animation is suspended. */}
+      {mobileOpen && (
+        <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+          <DialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              mobileTriggerRef.current?.focus();
+            }}
           >
-            {searchResults.length ? (
-              searchResults.map(link)
-            ) : (
-              <p>No matching sections.</p>
-            )}
-          </nav>
-        </DialogContent>
-      </Dialog>
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription>Choose a workspace section.</DialogDescription>
+            </DialogHeader>
+            <div className={`${prefix}-drawer staff-mobile-rail`}>
+              {rail(true)}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {searchOpen && (
+        <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+          <DialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              searchTriggerRef.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Find a workspace section</DialogTitle>
+              <DialogDescription>
+                Open a page in this workspace.
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              type="search"
+              aria-label="Search sections"
+              placeholder="Search sections"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <nav
+              className={`${prefix}-drawer staff-search-results`}
+              aria-label="Search results"
+            >
+              {searchResults.length ? (
+                searchResults.map(link)
+              ) : (
+                <p>No matching sections.</p>
+              )}
+            </nav>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
