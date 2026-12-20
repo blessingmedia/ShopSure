@@ -1,6 +1,6 @@
 const releaseOrigins = {
   VITE_API_BASE_URL: "https://api.shopsure.co.zw",
-  VITE_STAFF_OPERATOR_ORIGIN: "https://operations.shopsure.co.zw",
+  VITE_STAFF_OPERATOR_ORIGIN: "https://ops-admin.shopsure.co.zw",
   VITE_STAFF_CONTROL_ORIGIN: "https://control.shopsure.co.zw",
 };
 

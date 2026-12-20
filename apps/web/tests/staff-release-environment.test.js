@@ -5,7 +5,7 @@ import { validateStaffReleaseEnvironment } from "../dev/staffReleaseEnvironment.
 const release = {
   VITE_SHOPSURE_WORKSPACE: "operator",
   VITE_API_BASE_URL: "https://api.shopsure.co.zw",
-  VITE_STAFF_OPERATOR_ORIGIN: "https://operations.shopsure.co.zw",
+  VITE_STAFF_OPERATOR_ORIGIN: "https://ops-admin.shopsure.co.zw",
   VITE_STAFF_CONTROL_ORIGIN: "https://control.shopsure.co.zw",
   VITE_TURNSTILE_SITE_KEY: "simulated-public-release-key",
 };
@@ -21,6 +21,7 @@ test("staff release rejects missing, insecure or non-production origins", () => 
     ["VITE_API_BASE_URL", "http://api.shopsure.co.zw"],
     ["VITE_API_BASE_URL", "https://shopsure-shopsure-qa-api.54llhf.easypanel.host"],
     ["VITE_STAFF_OPERATOR_ORIGIN", "https://shopsure-staff-qa-operations.pages.dev"],
+    ["VITE_STAFF_OPERATOR_ORIGIN", "https://operations.shopsure.co.zw"],
     ["VITE_STAFF_CONTROL_ORIGIN", ""],
   ]) {
     assert.throws(
