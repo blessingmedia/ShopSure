@@ -13,6 +13,9 @@ were read-only and did not establish candidate deployment parity.
   shared workspace shell now unmounts its navigation and search dialogs on
   close and restores focus to their trigger buttons. A browser regression
   pauses exit animations and checks that both workspaces remain usable.
+  Both rebuilt workspaces passed at 390 pixels on Chromium with synthetic
+  API responses. Menu and search navigation, Escape, and focus restoration
+  were verified with exit animations paused. Both screenshots were reviewed.
   Hosted retest requires an isolated dashboard with this revision.
 
 Windows enumerated the Samsung Android ADB interface, but ADB failed to

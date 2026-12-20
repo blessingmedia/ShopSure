@@ -297,13 +297,15 @@ export function WorkspaceShell({
       <div className={`${prefix}-workspace`}>
         <header className={`${prefix}-header`}>
           <Button
-            ref={mobileTriggerRef}
             type="button"
             variant="outline"
             size="icon"
             aria-label="Open navigation"
             className={control ? "ct-mobile-menu" : "op-menu"}
-            onClick={() => setMobileOpen(true)}
+            onClick={(event) => {
+              mobileTriggerRef.current = event.currentTarget;
+              setMobileOpen(true);
+            }}
           >
             <Menu aria-hidden="true" />
           </Button>
@@ -314,13 +316,13 @@ export function WorkspaceShell({
           <div className={`${prefix}-header-tools staff-shell-tools`}>
             <ThemeToggle />
             <Button
-              ref={searchTriggerRef}
               type="button"
               variant="outline"
               size="sm"
               className="staff-shell-search"
               aria-label="Find a workspace section"
-              onClick={() => {
+              onClick={(event) => {
+                searchTriggerRef.current = event.currentTarget;
                 setQuery("");
                 setSearchOpen(true);
               }}

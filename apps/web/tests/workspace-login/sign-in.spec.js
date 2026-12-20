@@ -1383,7 +1383,17 @@ test("workspace navigation releases focus when a dialog exit is suspended", asyn
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockApi(page, { account: workspaces[info.project.name].role });
+  await mockApi(page, {
+    account: workspaces[info.project.name].role,
+    profile: {
+      name: "Workspace Staff",
+      email: "staff@example.test",
+      session: {
+        startedAt: "2026-12-20T08:00:00Z",
+        expiresAt: "2026-12-21T08:00:00Z",
+      },
+    },
+  });
   await page.goto("/");
   await page.addStyleTag({
     content:
@@ -1414,6 +1424,10 @@ test("workspace navigation releases focus when a dialog exit is suspended", asyn
       level: 1,
     }),
   ).toBeVisible();
+  await expect(search).toBeFocused();
+  await search.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(search).toBeFocused();
 });
 
