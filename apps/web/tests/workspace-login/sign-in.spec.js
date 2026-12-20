@@ -620,7 +620,7 @@ test("restores a slow authenticated deep link and navigates without mounting sig
     }).observe(document, { childList: true, subtree: true });
   });
   await page.goto(control ? "/audit" : "/orders");
-  await expect(page.getByText("Opening workspace.")).toBeVisible();
+  await expect(page.getByText("Opening workspace…")).toBeVisible();
   await expect(page.locator(".workspace-login")).toHaveCount(0);
   release();
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
@@ -1349,7 +1349,7 @@ test("submits with Enter once, restores the session and logs out", async ({
   await fill(page);
   await page.getByLabel("Password", { exact: true }).press("Enter");
   await expect(
-    page.getByRole("button", { name: "Signing in." }),
+    page.getByRole("button", { name: "Signing in…" }),
   ).toBeDisabled();
   await page.locator("form").evaluate((form) => form.requestSubmit());
   await expect.poll(() => state.calls.length).toBe(1);
@@ -1544,7 +1544,7 @@ for (const [width, height, size] of [
   [360, 800, "compact"],
   [390, 844, "flexible"],
 ]) {
-  test(`reveals an interactive ${size} widget at ${width}x${height} only when needed`, async ({
+  test(`reveals an interactive ${size} widget at ${width}×${height} only when needed`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -2275,7 +2275,7 @@ test("product rename keeps the draft through validation, conflicts and an ambigu
     release = resolve;
   });
   await input.press("Enter");
-  await expect(page.getByRole("button", { name: "Saving." })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
   await input.press("Enter");
   release();
   await expect(page.getByRole("alert")).toContainText("could not confirm");
@@ -2392,7 +2392,7 @@ test("base price preserves a draft and checks persisted state before another wri
   });
   await input.press("Enter");
   await expect(
-    page.getByRole("button", { name: "Saving price." }),
+    page.getByRole("button", { name: "Saving price…" }),
   ).toBeDisabled();
   await input.press("Enter");
   release();
