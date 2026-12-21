@@ -1,5 +1,24 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Samsung QA build 73 installed
+
+- The owner approved an in-place app update and asked to preserve existing data.
+  The approved QA signing ref was fast-forwarded to `f1e6a1b46e017ea281f3a69b2789e9ae7e20d4d5`.
+  [Signing run 50805221864](https://github.com/blessingmedia/ShopSure/actions/runs/50805221864)
+  produced ARM64 `com.shopsure.pilotci` versionCode 73. Verified the pinned QA
+  signer, isolated `shopsure-shopsure-qa-api.54llhf.easypanel.host` bundle origin,
+  and `shopsure-pilotci://oauth` resolution on the phone. The downloaded and
+  installed APK SHA-256 both matched `2d1a92b594fe3bde0d45f0ad5488b259c549bffa3352fff9ec5f71d4f9479553`.
+- Android reported the same first-install time and application data directory
+  after the update. The existing approved session opened Studio. The handset
+  opened Orders and Products, switched from Store to Customer Area, and loaded
+  the existing two-item Bag and the checkout form. No order was submitted. The
+  handset was left on Store in Studio.
+- Hosted QA services were kept as deployed at the owner's direction. The Store
+  tab did not expose Close shop or Store settings against the current QA API.
+  Matched-service acceptance, closure and reapplication remain open. The Linear
+  connector rejected the DR-207 reference, so device evidence is recorded here.
+
 ## 21 December - Retailer application decision
 
 - The owner confirmed the previous application flow. Business documents are
