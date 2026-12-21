@@ -1671,6 +1671,7 @@ const retailerEvidenceQueues = [
   ["changes_requested", "Changes requested"],
   ["rejected", "Denied applications"],
   ["suspended", "Suspended retailers"],
+  ["closed", "Closed shops"],
 ];
 
 function RetailerEvidenceWorkspace({ version, onReviewed }) {

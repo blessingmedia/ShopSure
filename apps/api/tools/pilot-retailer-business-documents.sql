@@ -44,6 +44,23 @@ begin
 end;
 $$;
 
+alter table shopsure.retailer_applications
+  drop constraint retailer_applications_user_id_key,
+  drop constraint retailer_applications_status_check,
+  drop constraint retailer_applications_check,
+  add constraint retailer_applications_status_check
+    check (status in ('draft','submitted','changes_requested','rejected','approved','suspended','closed')),
+  add constraint retailer_application_retailer_link
+    check ((status in ('approved','suspended','closed')) = (retailer_id is not null));
+
+create unique index retailer_application_current_user_idx
+  on shopsure.retailer_applications(user_id) where status <> 'closed';
+create policy applicant_closes_shop on shopsure.retailer_applications
+  for update to shopsure_runtime
+  using (user_id=nullif(current_setting('shopsure.applicant_id',true),'') and status='approved')
+  with check (user_id=nullif(current_setting('shopsure.applicant_id',true),'')
+    and status='closed' and evidence_ended_at is not null);
+
 create index retailer_evidence_expiration_idx on shopsure.retailer_applications(evidence_ended_at)
   where evidence_ended_at is not null;
 commit;

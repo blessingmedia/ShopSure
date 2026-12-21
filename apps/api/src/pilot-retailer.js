@@ -53,6 +53,7 @@ const reviewQueue = z
         "suspended",
         "changes_requested",
         "rejected",
+        "closed",
       ])
       .default("submitted"),
     paged: z.literal("1").optional(),
@@ -105,6 +106,7 @@ export function registerPilotRetailer(
     catalogueReview = false,
     selfieRequired = false,
     businessDocuments = false,
+    studioFulfilment = false,
     syntheticOnly = false,
     queueNotice,
     onboardingSecret,
@@ -113,6 +115,7 @@ export function registerPilotRetailer(
 ) {
   const applicant = (c) => identity(c, ["customer"]);
   const reviewer = (c) => identity(c, ["admin", "superadmin"]);
+  const shopClosure = businessDocuments && studioFulfilment;
   const applicantPath = "/api/retailer/application";
   const staffPath = "/api/admin/retailer-applications";
   const businessEvidence = businessDocuments
@@ -124,6 +127,7 @@ export function registerPilotRetailer(
   const detail =
     applicationColumns +
     businessEvidence +
+    (shopClosure ? ", true as shop_closure_available" : "") +
     (selfieRequired
       ? ", true as selfie_required, verification_selfie is not null as has_selfie"
       : "") +
@@ -260,7 +264,7 @@ export function registerPilotRetailer(
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const { rows } = await db.query(
-          `select ${detail} from shopsure.retailer_applications where user_id=$1`,
+          `select ${detail} from shopsure.retailer_applications where user_id=$1 and status<>'closed'`,
           [actor.userId],
         );
         return rows[0] ?? null;
@@ -339,7 +343,7 @@ export function registerPilotRetailer(
             : !draft && !current
               ? await db.query(
                   `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id${businessDocuments ? ",business_name" : ""})
-                 values($1,$2,$3,$4,$5${businessDocuments ? ",$6" : ""}) on conflict(user_id) do nothing returning ${detail}`,
+                 values($1,$2,$3,$4,$5${businessDocuments ? ",$6" : ""}) on conflict do nothing returning ${detail}`,
                   [
                     ...values,
                     randomUUID(),
@@ -376,6 +380,76 @@ export function registerPilotRetailer(
       }),
     );
   });
+
+  if (shopClosure) {
+    app.post(applicantPath + "/:id/close", async (c) => {
+      const actor = await applicant(c);
+      const id = validated(z.uuid(), c.req.param("id"));
+      const { revision: current } = await json(c, revision);
+      const result = await onboarding(pool, actor, async (db) => {
+        const {
+          rows: [record],
+        } = await db.query(
+          `select retailer_id,status,revision from shopsure.retailer_applications
+           where id=$1 and user_id=$2 and status='approved' for update`,
+          [id, actor.userId],
+        );
+        if (!record) {
+          const prior = await db.query(
+            "select 1 from shopsure.retailer_applications where id=$1 and user_id=$2 and status='closed'",
+            [id, actor.userId],
+          );
+          if (prior.rowCount) return { closed: true };
+        }
+        if (!record || record.revision !== current)
+          throw new HttpError(409, "application_changed");
+
+        // Checkout and Studio acquire a share lock on this row before
+        // reserving stock or editing listings. Wait before reading open work.
+        await db.query(
+          "select id from shopsure.retailers where id=$1 for update",
+          [record.retailer_id],
+        );
+        await db.query(
+          "select set_config('shopsure.studio_retailer_id',$1,true)",
+          [record.retailer_id],
+        );
+        const {
+          rows: [work],
+        } = await db.query(
+          `select exists (select 1 from shopsure.pilot_studio_orders where retailer_id=$1 and not closed)
+           or exists (select 1 from shopsure.orders where retailer_id=$1
+             and status not in ('released','payment_cancelled')) as pending`,
+          [record.retailer_id],
+        );
+        if (work.pending) throw new HttpError(409, "shop_has_open_orders");
+        await db.query(
+          "update shopsure.retailers set pilot_suspended=true where id=$1",
+          [record.retailer_id],
+        );
+        if (catalogueReview)
+          await db.query(
+            `update shopsure.products set active=false, pilot_review_state='withdrawn',
+             pilot_review_revision=null,pilot_review_reason=null where retailer_id=$1
+             and pilot_catalogue and (active or pilot_review_state='pending_review')`,
+            [record.retailer_id],
+          );
+        await db.query(
+          "update shopsure.products set active=false where retailer_id=$1 and active",
+          [record.retailer_id],
+        );
+        await db.query(
+          `update shopsure.retailer_applications set status='closed', revision=$2,
+           evidence_ended_at=now(), updated_at=now() where id=$1`,
+          [id, randomUUID()],
+        );
+        await audit(db, actor.userId, "retailer_shop_closed", id);
+        return { closed: true };
+      });
+      invalidate();
+      return c.json(result);
+    });
+  }
 
   app.put(applicantPath + "/:kind/:revision", async (c) => {
     const kind = c.req.param("kind");
@@ -480,7 +554,7 @@ export function registerPilotRetailer(
   });
 
   const evidenceAvailable = `(status='submitted' or (
-    status in ('changes_requested','approved','suspended','rejected')
+    status in ('changes_requested','approved','suspended','rejected','closed')
     and (evidence_ended_at is null or evidence_ended_at +
       make_interval(days => (select days from shopsure.retailer_evidence_policy where id=1)) > now())
   ))`;
@@ -535,7 +609,7 @@ export function registerPilotRetailer(
     const { status, paged, after } = validated(reviewQueue, c.req.query());
     if (
       !businessDocuments &&
-      ["changes_requested", "rejected"].includes(status)
+      ["changes_requested", "rejected", "closed"].includes(status)
     )
       throw new HttpError(404, "not_found");
     c.header("Cache-Control", "private, no-store");

@@ -446,7 +446,7 @@ function StudioShop({ onSelect }: { onSelect: (tab: StudioTab) => void }) {
   return (
     <>
       <Heading>Store</Heading>
-      <StudioStoreIdentity />
+      <StudioStoreIdentity allowClosure />
       <Card>
         <Label strong>Workspace shortcuts</Label>
         {destinations.map(({ title, description, icon, open }) => (
@@ -484,10 +484,63 @@ function StudioShop({ onSelect }: { onSelect: (tab: StudioTab) => void }) {
   );
 }
 
-function StudioStoreIdentity() {
+type StudioStoreProfile = {
+  id: string;
+  revision: string;
+  shop_name: string;
+  status: string;
+  shop_closure_available?: boolean;
+};
+
+function StudioCloseShop({ profile }: { profile: StudioStoreProfile }) {
+  const shop = useLiveShop();
+  const lock = useRef(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function close() {
+    if (!shop || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await shop.requestWithSession(`/api/retailer/application/${profile.id}/close`, "POST", {
+        revision: profile.revision,
+      });
+      router.dismissTo("/(tabs)/profile");
+    } catch (failure) {
+      setError(
+        failure instanceof ApiFailure && failure.code === "shop_has_open_orders"
+          ? "Finish or hand off open orders before closing this shop."
+          : "ShopSure could not confirm closure. Try again to check the result.",
+      );
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+
+  return (
+    <Card>
+      <Label strong>Close shop</Label>
+      {confirm && (
+        <>
+          <Label>{`Close ${profile.shop_name}? Your listings will be unpublished and Studio access will end. You can apply again from Me.`}</Label>
+          {error && <Notice message={error} />}
+          <Button title={busy ? "Closing shop?" : "Confirm shop closure"} disabled={busy} onPress={() => void close()} />
+          <Button title="Keep shop open" variant="outline" disabled={busy} onPress={() => { setConfirm(false); setError(""); }} />
+        </>
+      )}
+      {!confirm && <Button title="Close this shop" variant="outline" onPress={() => setConfirm(true)} />}
+    </Card>
+  );
+}
+
+function StudioStoreIdentity({ allowClosure = false }: { allowClosure?: boolean } = {}) {
   const t = useTokens();
   const [attempt, setAttempt] = useState(0);
-  const [profile, setProfile] = useState<{ shop_name: string; status: string } | null>();
+  const [profile, setProfile] = useState<StudioStoreProfile | null>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
@@ -507,7 +560,8 @@ function StudioStoreIdentity() {
   if (failed) return <Notice message="Could not load the retailer profile." retry={() => setAttempt(attempt + 1)} />;
   if (profile === undefined) return <Skeleton />;
   if (profile === null) return <Empty title="No retailer application profile" action="Open Me" onPress={() => router.dismissTo("/(tabs)/profile")} />;
-  return <Card>
+  return <>
+    <Card>
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
       <View style={{ backgroundColor: t.accent, borderRadius: 8, padding: 10 }}>
         <Ionicons name="storefront-outline" color={t.primary} size={24} aria-hidden />
@@ -520,7 +574,9 @@ function StudioStoreIdentity() {
         />
       </View>
     </View>
-  </Card>;
+    </Card>
+    {allowClosure && profile.status === "approved" && profile.shop_closure_available && <StudioCloseShop profile={profile} />}
+  </>;
 }
 
 type ProductForm = { name: string; price: string; category: string; description: string };

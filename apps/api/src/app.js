@@ -1046,6 +1046,7 @@ export function createApp({
       catalogueReview,
       selfieRequired,
       businessDocuments,
+      studioFulfilment,
       syntheticOnly: qaMarketplace,
       onboardingSecret:
         config.ONBOARDING_DETAILS_ENABLED === "true"

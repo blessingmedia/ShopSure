@@ -105,6 +105,7 @@ test(
       "onboarding-details",
       "retailer-mail-outbox",
       "pilot-retailer-queue",
+      "pilot-retailer-business-documents",
       "pilot-catalogue",
       "pilot-product-details",
       "pilot-product-review",
@@ -2900,6 +2901,122 @@ test(
           (await preview()).items.map(({ variant_id }) => variant_id),
           [second],
         );
+      },
+    );
+
+    await t.test(
+      "the owner can close a shop and reapply while Operations retains its record",
+      async () => {
+        const session = await enroll("closure-seller");
+        const targetApp = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_RETAILER_BUSINESS_DOCUMENTS: "true" },
+        });
+        const fields = {
+          shop_name: "Closure fixture",
+          legal_name: "Synthetic retailer",
+          business_name: "Closure Fixture Trading",
+          adult: true,
+          consent: true,
+        };
+        const draft = await json(applicationPath, {
+          targetApp,
+          session,
+          method: "PUT",
+          body: fields,
+        });
+        let record = draft;
+        for (const [kind, colour] of [
+          ["document", "gray"],
+          ["business-registration", "purple"],
+          ["business-operating", "blue"],
+        ]) {
+          record = await json(`${applicationPath}/${kind}/${record.revision}`, {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png(colour),
+          });
+        }
+        const submitted = await json(`${applicationPath}/submit`, {
+          targetApp,
+          session,
+          method: "POST",
+          body: { revision: record.revision },
+        });
+        const staffPath = `/api/admin/retailer-applications/${record.id}`;
+        const approved = await json(staffPath + "/decision", {
+          targetApp,
+          session: staff,
+          method: "POST",
+          body: {
+            status: "approved",
+            revision: submitted.revision,
+            pickup_site_id: centre.id,
+            business_name_reviewed: true,
+          },
+        });
+        assert.equal(approved.shop_closure_available, true);
+        const closePath = `${applicationPath}/${approved.id}/close`;
+        const close = (options = {}) =>
+          json(closePath, {
+            targetApp,
+            session,
+            method: "POST",
+            body: { revision: approved.revision },
+            ...options,
+          });
+        await close({ session: buyer, status: 409 });
+        const openOrder = randomUUID();
+        await owner.query(
+          `insert into shopsure.orders(id, customer_id, retailer_id, checkout_key, status, total_minor, pickup_site_id)
+         values($1,$2,$3,$4,'awaiting_payment',100,$5)`,
+          [openOrder, buyer.id, approved.retailer_id, randomUUID(), centre.id],
+        );
+        assert.equal(
+          (await close({ status: 409 })).code,
+          "shop_has_open_orders",
+        );
+        await owner.query(
+          "update shopsure.orders set status='payment_cancelled' where id=$1",
+          [openOrder],
+        );
+        assert.deepEqual(await close(), { closed: true });
+        assert.deepEqual(await close(), { closed: true });
+        assert.equal(await json(applicationPath, { targetApp, session }), null);
+        await request("/api/retailer/studio/access", {
+          targetApp,
+          session,
+          status: 403,
+        });
+        await request(staffPath + "/business-registration", {
+          targetApp,
+          session: staff,
+        });
+        const fresh = await json(applicationPath, {
+          targetApp,
+          session,
+          method: "PUT",
+          body: fields,
+        });
+        assert.notEqual(fresh.id, approved.id);
+        const closed = await json(
+          "/api/admin/retailer-applications?status=closed",
+          { targetApp, session: staff },
+        );
+        assert.ok(
+          closed.some(
+            ({ id, evidence_available }) =>
+              id === approved.id && evidence_available,
+          ),
+        );
+        const {
+          rows: [retainedOrder],
+        } = await owner.query(
+          "select retailer_id from shopsure.orders where id=$1",
+          [openOrder],
+        );
+        assert.equal(retainedOrder.retailer_id, approved.retailer_id);
       },
     );
 

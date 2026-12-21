@@ -5370,6 +5370,7 @@ test(
             role: "admin",
             pilot_fulfilment: true,
             pilot_fulfilment_search: true,
+            operations_staff_invitations: true,
           });
 
           const { user: invitedAdmin } = await adminLogin.json();
