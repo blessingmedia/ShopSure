@@ -664,7 +664,7 @@ export function createApp({
 
   app.get("/api/auth/registration", (c) =>
     c.json({
-      ...(staffInvitations && { staffInvitations: true }),
+      ...(shifts && staffInvitations && { staffInvitations: true }),
       enabled: config.AUTH_ALLOW_SIGNUP === "true",
       ...(config.AUTH_EMAIL_OTP_ENABLED === "true" && { emailCode: true }),
       ...(config.ONBOARDING_DETAILS_ENABLED === "true" && {
