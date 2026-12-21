@@ -2,11 +2,13 @@
 -- Run under an authorized maintenance role with cross-application access.
 -- Re-run in bounded batches until it returns zero. The age is based on the
 -- latest Operations policy, and the API already blocks reads at expiry.
-with expired as (
+with retention as materialized (
+  select days from shopsure.retailer_evidence_policy where id=1 for share
+), expired as (
   select a.id
   from shopsure.retailer_applications a
-  cross join shopsure.retailer_evidence_policy p
-  where p.id=1 and a.evidence_ended_at is not null
+  cross join retention p
+  where a.evidence_ended_at is not null
     and a.evidence_ended_at + make_interval(days => p.days) <= now()
     and (a.verification_image is not null or a.verification_selfie is not null
       or a.business_registration is not null

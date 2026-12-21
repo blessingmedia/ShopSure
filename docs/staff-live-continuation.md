@@ -91,8 +91,10 @@
   Operations can revise the default 90-day denial retention with a revision
   check. Legacy evidence cleared under the earlier policy is unavailable.
 - Data changes are staged as isolated SQL tools. Apply only under the exact
-  release approval. The expiry purge tool still needs an authorized job
-  schedule and access review. The source now includes retailer-owned closure,
+  release approval. The API image packages `node apps/api/tools/purge-expired-retailer-evidence.js`
+  for a separate scheduled job with `RETAILER_EVIDENCE_MAINTENANCE_DATABASE_URL`.
+  It uses bounded batches and reports counts only. The job still needs an authorized
+  schedule and maintenance-account access review. The source includes retailer-owned closure,
   a check for outstanding orders, and a fresh application after closure.
   Closure starts the same retention window. The finance candidate snapshots
   the agreed 15% default or Operations override on new paid-path orders and

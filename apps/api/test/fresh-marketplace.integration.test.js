@@ -3257,27 +3257,49 @@ test(
           [openOrder],
         );
         assert.equal(retainedOrder.retailer_id, approved.retailer_id);
-        const purgeEvidence = await readFile(
+        const purgeEvidence = fileURLToPath(
           new URL(
-            "../tools/purge-expired-retailer-evidence.sql",
+            "../tools/purge-expired-retailer-evidence.js",
             import.meta.url,
           ),
-          "utf8",
         );
-        const purge = async () =>
-          (await owner.query(purgeEvidence)).rows[0].cleared_applications;
-        assert.equal(await purge(), "0");
+        const purge = () => {
+          const result = spawnSync(process.execPath, [purgeEvidence], {
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              RETAILER_EVIDENCE_MAINTENANCE_DATABASE_URL: databaseUrl,
+            },
+            timeout: 15000,
+          });
+          assert.equal(result.status, 0, result.stderr);
+          const { cleared, batchLimitReached } = JSON.parse(result.stdout);
+          assert.equal(batchLimitReached, false);
+          return cleared;
+        };
+        assert.equal(purge(), 0);
         await owner.query(
           "update shopsure.retailer_applications set evidence_ended_at=now()-interval '91 days' where id=$1",
           [approved.id],
+        );
+        await owner.query(
+          "update shopsure.retailer_evidence_policy set days=120 where id=1",
+        );
+        assert.equal(purge(), 0);
+        await request(staffPath + "/business-registration", {
+          targetApp,
+          session: reviewer,
+        });
+        await owner.query(
+          "update shopsure.retailer_evidence_policy set days=90 where id=1",
         );
         await request(staffPath + "/business-registration", {
           targetApp,
           session: reviewer,
           status: 404,
         });
-        assert.equal(await purge(), "1");
-        assert.equal(await purge(), "0");
+        assert.equal(purge(), 1);
+        assert.equal(purge(), 0);
         const {
           rows: [purged],
         } = await owner.query(

@@ -14,6 +14,7 @@ COPY --chown=node:node packages/core/domain/exchange-rate.js packages/core/domai
 COPY --chown=node:node packages/core/domain/zimbabwe-id.js packages/core/domain/zimbabwe-id.js
 COPY --chown=node:node packages/core/studio/domain.js packages/core/studio/domain.js
 COPY --chown=node:node apps/api/migrations apps/api/migrations
+COPY --chown=node:node apps/api/tools/purge-expired-retailer-evidence.js apps/api/tools/purge-expired-retailer-evidence.sql apps/api/tools/
 RUN apt-get update \
   && apt-get install -y --no-install-recommends poppler-utils \
   && rm -rf /var/lib/apt/lists/*
