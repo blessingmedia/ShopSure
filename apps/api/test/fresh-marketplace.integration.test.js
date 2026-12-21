@@ -3216,6 +3216,14 @@ test(
           commission_bps: 1000,
           commission_minor: null,
         });
+        const sales = await json("/api/retailer/studio/sales?days=7", {
+          targetApp,
+          session: seller,
+        });
+        assert.deepEqual(sales.commission, { current_bps: 1000 });
+        assert.ok(
+          sales.days.some(({ commission_minor }) => commission_minor === "253"),
+        );
       },
     );
 

@@ -1106,7 +1106,9 @@ export function createApp({
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer", "retailer"]);
       const days = validated(z.enum(["7", "30"]), c.req.query("days") ?? "7");
-      return c.json({ days: await listStudioSales(pool, actor, Number(days)) });
+      return c.json(
+        await listStudioSales(pool, actor, Number(days), retailerCommission),
+      );
     });
   }
   if (studioStoreSettings)

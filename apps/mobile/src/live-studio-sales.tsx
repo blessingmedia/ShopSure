@@ -15,11 +15,17 @@ import {
 
 const periods = ["7", "30"] as const;
 type Period = (typeof periods)[number];
-type SalesDay = { day: string; orders: number; gross_minor: string };
+type SalesDay = {
+  day: string;
+  orders: number;
+  gross_minor: string;
+  commission_minor?: string | null;
+};
+type SalesResponse = { days: SalesDay[]; commission?: { current_bps: number } };
 type Report = {
   period: Period;
   attempt: number;
-} & ({ days: SalesDay[] } | { failed: true });
+} & (SalesResponse | { failed: true });
 
 const formatDate = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -43,7 +49,7 @@ export function LiveStudioSales() {
     if (!shop?.pilotRetailer) return;
     let current = true;
     void shop
-      .requestWithSession<{ days: SalesDay[] }>(
+      .requestWithSession<SalesResponse>(
         `/api/retailer/studio/sales?days=${period}`,
       )
       .then(
@@ -51,7 +57,7 @@ export function LiveStudioSales() {
           if (current) {
             setResult(
               Array.isArray(response?.days)
-                ? { period, attempt, days: response.days }
+                ? { period, attempt, ...response }
                 : { period, attempt, failed: true },
             );
           }
@@ -73,6 +79,18 @@ export function LiveStudioSales() {
         Paid orders by order date in Harare. Amounts show gross order value in
         USD.
       </Label>
+      {report && !("failed" in report) && report.commission && (
+        <Card>
+          <Label strong>ShopSure commission</Label>
+          <Label>
+            Current rate for new paid orders is{" "}
+            {report.commission.current_bps / 100}%.
+          </Label>
+          <Label meta>
+            Existing orders keep the rate recorded when they were placed.
+          </Label>
+        </Card>
+      )}
       <Row>
         {periods.map((days) => (
           <Button
@@ -105,7 +123,14 @@ export function LiveStudioSales() {
                   {day.orders} {day.orders === 1 ? "paid order" : "paid orders"}
                 </Label>
               </View>
-              <Label strong>{money(Number(day.gross_minor))}</Label>
+              <View style={{ gap: 4, alignItems: "flex-end" }}>
+                <Label strong>{money(Number(day.gross_minor))}</Label>
+                {day.commission_minor != null && (
+                  <Label meta>
+                    Commission {money(Number(day.commission_minor))}
+                  </Label>
+                )}
+              </View>
             </Row>
           ))}
         </Card>
