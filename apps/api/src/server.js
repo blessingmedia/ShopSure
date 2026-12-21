@@ -5,6 +5,7 @@ import { createApp } from "./app.js";
 import {
   internalRelease,
   pilotStaffInvitationsEnabled,
+  qaCourierHandoffEnabled,
   readConfig,
 } from "./config.js";
 import { openDatabase } from "./db.js";
@@ -14,6 +15,8 @@ import { synchronizeExchangeRate } from "./exchange-rates.js";
 
 try {
   const config = readConfig();
+  const isolatedQaInvitations =
+    qaCourierHandoffEnabled(config) && pilotStaffInvitationsEnabled(config);
   const pool = openDatabase(config);
   pool.on("error", () =>
     console.error(JSON.stringify({ event: "database_connection_error" })),
@@ -38,7 +41,9 @@ try {
     peerIp: (c) => {
       const remote = getConnInfo(c).remote.address;
       if (
-        (!internalRelease(config) && config.AUTH_EMAIL_OTP_PUBLIC !== "true") ||
+        (!internalRelease(config) &&
+          !isolatedQaInvitations &&
+          config.AUTH_EMAIL_OTP_PUBLIC !== "true") ||
         !remote
       )
         return remote;
@@ -58,6 +63,7 @@ try {
       fetch: app.fetch,
       hostname:
         !internalRelease(config) &&
+        !isolatedQaInvitations &&
         (config.AUTH_ALLOW_SIGNUP === "true" ||
           pilotStaffInvitationsEnabled(config))
           ? "127.0.0.1"

@@ -172,14 +172,17 @@ export function LivePilotStaffWorkspace({
           ...(code && { code }),
         },
       );
-      if (action === "deliver") {
+      if (action === "deliver" || action === "release") {
+        const status =
+          action === "deliver" ? "pilot_delivered" : "pilot_released";
         setOrders((current) =>
           current?.map((order) =>
             order.id === id
-              ? { ...order, status: "pilot_delivered", destination: undefined }
+              ? { ...order, status, destination: undefined }
               : order,
           ),
         );
+        setTab("History");
       }
       await refresh();
     } catch (failure) {
