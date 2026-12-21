@@ -134,7 +134,9 @@ async function readCheckoutLines(db, customerId, reserve, group) {
   // Resolve its retailer here and keep that ID inside the checkout transaction.
   let retailerId = null;
   if (group) {
-    const { rows: [selected] } = await db.query(
+    const {
+      rows: [selected],
+    } = await db.query(
       `select p.retailer_id from shopsure.cart_items c
        join shopsure.variants v on v.id=c.variant_id
        join shopsure.products p on p.id=v.product_id

@@ -3013,10 +3013,7 @@ test(
         await request(staffPath + "/selfie", { targetApp, session: reviewer });
         const storePath = "/api/retailer/studio/store";
         const storeOptions = { targetApp, session };
-        const emptySettings = await json(
-          storePath,
-          storeOptions,
-        );
+        const emptySettings = await json(storePath, storeOptions);
         assert.equal(emptySettings.storefront, undefined);
         const hours = [
           { opens: "09:00", closes: "17:00" },
