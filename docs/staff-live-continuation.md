@@ -12,8 +12,10 @@
 - Android reported the same first-install time and application data directory
   after the update. The existing approved session opened Studio. The handset
   opened Orders and Products, switched from Store to Customer Area, and loaded
-  the existing two-item Bag and the checkout form. No order was submitted. The
-  handset was left on Store in Studio.
+  the existing two-item Bag and the checkout form. A follow-up on the same
+  installed build requested a USD collection quote using synthetic contact
+  details. The current QA API returned the order review, shipping and total.
+  No order was submitted. The handset was left on Store in Studio.
 - Hosted QA services were kept as deployed at the owner's direction. The Store
   tab did not expose Close shop or Store settings against the current QA API.
   Matched-service acceptance, closure and reapplication remain open. The Linear
