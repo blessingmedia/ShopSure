@@ -736,11 +736,20 @@ function Workspace() {
               version={version}
             >
               {({ centres }, refresh) => (
-                <PilotPickupCentres
-                  centres={centres}
-                  request={api}
-                  refresh={refresh}
-                />
+                <div className="grid gap-6">
+                  <PilotPickupCentres
+                    centres={centres}
+                    request={api}
+                    refresh={refresh}
+                  />
+                  {account.operations_staff_invitations === true && (
+                    <StaffInvitationIssue
+                      request={api}
+                      centres={centres.filter(({ active }) => active)}
+                      fulfilmentOnly
+                    />
+                  )}
+                </div>
               )}
             </Region>
           );

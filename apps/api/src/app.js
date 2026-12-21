@@ -680,7 +680,10 @@ export function createApp({
       return c.json({ ok: true });
     });
     app.post("/api/admin/staff-invitations", async (c) => {
-      const actor = await controlActor(c);
+      const workspace = staffOrigin(c);
+      const actor = await identity(c, [
+        workspace === "control" ? "superadmin" : "admin",
+      ]);
       const input = await json(c, staffInvitationInput);
       return c.json(await issueStaffInvitation(pool, actor.userId, input), 201);
     });
@@ -976,6 +979,8 @@ export function createApp({
         }),
       ...(staffInvitations &&
         actor.role === "superadmin" && { staff_invitations: true }),
+      ...(staffInvitations &&
+        actor.role === "admin" && { operations_staff_invitations: true }),
       ...(actor.role === "customer" && { profile_edit: true }),
       ...(customerState &&
         actor.role === "customer" && {
