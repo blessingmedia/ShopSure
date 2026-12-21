@@ -61,6 +61,11 @@ const schema = z.object({
   AUTH_SIGNUP_PILOT_SECRET: z.string().trim().optional(),
   AUTH_EMAIL_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_PREMIUM_ENABLED: z.enum(["true", "false"]).default("false"),
+  RETAILER_COMMISSION_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_RETAILER_BUSINESS_DOCUMENTS: z.enum(["true", "false"]).default("false"),
+  PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS: z
+    .enum(["true", "false"])
+    .default("false"),
   PILOT_RETAILER_SELFIE_REQUIRED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("true"),
   ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -120,6 +125,7 @@ const schema = z.object({
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_STORE_SETTINGS_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STUDIO_FULFILMENT_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),

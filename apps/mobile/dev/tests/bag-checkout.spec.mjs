@@ -30,7 +30,7 @@ for(const theme of ["light","dark"]){
       await expect(page.getByText("Review unavailable items before checking out.",{exact:true})).toBeVisible();
       await snap("04-unavailable");
       await page.getByRole("button",{name:/^Remove /}).first().click();
-      await button("Remove").click();
+      await page.getByRole("dialog").getByRole("button", { name: "Remove item", exact: true }).click();
       await expect(page.getByText("Your next favorite is waiting.",{exact:true})).toBeVisible();
       await page.goto("/screen-lab");
       await button("Checkout").click();

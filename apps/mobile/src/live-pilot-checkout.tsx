@@ -38,6 +38,7 @@ type Price = {
   effective_rate?: string;
   subtotal_minor: number;
   shipping_minor: number;
+  delivery_distance_m?: number;
   total_minor: number;
 };
 type Quote = Price & {
@@ -47,6 +48,8 @@ type Quote = Price & {
   checkout_group?: string;
 };
 type Receipt = Price & { id: string };
+
+const formatKilometres = new Intl.NumberFormat("en-ZW", { maximumFractionDigits: 3 });
 
 const messages: Record<string, string> = {
   invalid_input: "Check the recipient, contact and delivery details.",
@@ -212,6 +215,9 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
           variant={[item.colour,item.size,item.quantity+" × "+recordedMoney(item.unit_minor,review.currency)].filter(Boolean).join(" · ")}
           amount={recordedMoney(item.line_minor??item.quantity*item.unit_minor,review.currency)}/>)}
         <PriceRow label="Items" value={recordedMoney(review.subtotal_minor,review.currency)}/>
+        {review.delivery_distance_m !== undefined && (
+          <PriceRow label="Quoted route distance" value={`${formatKilometres.format(review.delivery_distance_m / 1000)} km`} />
+        )}
         <PriceRow label="Shipping" value={recordedMoney(review.shipping_minor,review.currency)}/>
       </Card>
     </>:<>

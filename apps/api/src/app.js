@@ -1,4 +1,6 @@
+import { registerRetailerCommissionRead } from "./retailer-commission-read.js";
 import { randomUUID } from "node:crypto";
+import { registerPilotStoreSettings } from "./pilot-store-settings.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createVisualSearch, maxQueryPhotoBytes } from "./visual-search.js";
@@ -267,6 +269,12 @@ export function createApp({
       throw new HttpError(413, "body_too_large");
     },
   });
+  const storeSettingsBody = bodyLimit({
+    maxSize: 64 * 1024,
+    onError: () => {
+      throw new HttpError(413, "body_too_large");
+    },
+  });
   const admins = ["admin", "superadmin"];
 
   function authHeaders(c) {
@@ -317,10 +325,14 @@ export function createApp({
     (pilotEnvironmentEnabled(config) &&
       config.PILOT_RETAILER_ENABLED === "true");
   const selfieRequired = config.PILOT_RETAILER_SELFIE_REQUIRED === "true";
+  const businessDocuments = config.PILOT_RETAILER_BUSINESS_DOCUMENTS === "true";
+  const retailerCommission = config.RETAILER_COMMISSION_ENABLED === "true";
   const retailerEmail = config.RETAILER_EMAIL_UPDATES_ENABLED === "true";
   const pilotCatalogue =
     qaMarketplace ||
     (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
+  const studioStoreSettings =
+    pilotCatalogue && config.PILOT_STORE_SETTINGS_ENABLED === "true";
   const studioDetails =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -405,11 +417,17 @@ export function createApp({
   app.use("/api/*", (c, next) => {
     if (c.req.method === "POST" && c.req.path === "/api/catalogue/image-search")
       return next();
+    if (
+      studioStoreSettings &&
+      c.req.method === "PUT" &&
+      c.req.path === "/api/retailer/studio/store"
+    )
+      return storeSettingsBody(c, next);
     const upload =
       c.req.method === "PUT" &&
       (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
         (pilotRetailer &&
-          /^\/api\/retailer\/application\/(?:document|selfie)\/[^/]+$/.test(
+          /^\/api\/retailer\/application\/(?:document|selfie|business-registration|business-operating)\/[^/]+$/.test(
             c.req.path,
           )) ||
         (pilotCatalogue &&
@@ -473,6 +491,10 @@ export function createApp({
           "select user_id from shopsure.retailer_applications limit 0",
         );
       }
+      if (studioStoreSettings)
+        await pool.query(
+          "select revision from shopsure.retailer_store_settings limit 0",
+        );
       if (studioDetails) {
         await pool.query(
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
@@ -486,6 +508,22 @@ export function createApp({
         await pool.query(
           "select verification_selfie from shopsure.retailer_applications limit 0",
         );
+      if (retailerCommission) {
+        await pool.query(
+          "select commission_override_bps, commission_revision from shopsure.retailers limit 0",
+        );
+        await pool.query(
+          "select commission_bps, commission_minor from shopsure.orders limit 0",
+        );
+      }
+      if (pilotRetailer && businessDocuments) {
+        await pool.query(
+          "select business_name, business_registration, business_operating_document, evidence_ended_at from shopsure.retailer_applications limit 0",
+        );
+        await pool.query(
+          "select days, revision from shopsure.retailer_evidence_policy limit 0",
+        );
+      }
       if (pilotRetailer && retailerEmail)
         await pool.query(
           "select id from shopsure.retailer_mail_outbox limit 0",
@@ -926,32 +964,32 @@ export function createApp({
   );
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
-    const [product] = await search.readCatalogue({
+    const [listing] = await search.readCatalogue({
       id,
       limit: 1,
       includeDetails: studioDetails,
     });
-    if (!product) throw new HttpError(404, "product_not_found");
+    if (!listing) throw new HttpError(404, "product_not_found");
     if (pilotCatalogue) {
       const { rows } = await pilotPhotoKeys(pool, id, true);
       if (rows.length)
-        return c.json({ ...product, photo_keys: rows.map(({ key }) => key) });
+        return c.json({ ...listing, photo_keys: rows.map(({ key }) => key) });
     }
-    if (qaMarketplace && product.image_key) {
+    if (qaMarketplace && listing.image_key) {
       const { rows } = await pool.query(
         `select v.key from shopsure.qa_catalogue_views v
          join shopsure.products p on p.id=v.product_id
          where p.id=$1 and p.active and not p.pilot_catalogue
            and v.cover=p.image_key and v.cover=$2 order by v.position`,
-        [id, product.image_key],
+        [id, listing.image_key],
       );
       if (rows.length === 2)
         return c.json({
-          ...product,
-          photo_keys: [product.image_key, ...rows.map(({ key }) => key)],
+          ...listing,
+          photo_keys: [listing.image_key, ...rows.map(({ key }) => key)],
         });
     }
-    return c.json(product);
+    return c.json(listing);
   });
   app.get("/api/me", async (c) => {
     const actor = await identity(
@@ -994,6 +1032,12 @@ export function createApp({
       ...(pilotRetailer &&
         (actor.role === "customer" || admins.includes(actor.role)) && {
           pilot_retailer: true,
+          ...(businessDocuments &&
+            admins.includes(actor.role) && { retailer_evidence: true }),
+        }),
+      ...(studioStoreSettings &&
+        (actor.role === "customer" || actor.role === "retailer") && {
+          studio_store_settings: true,
         }),
       ...(studioFulfilment &&
         (actor.role === "customer" || actor.role === "retailer") && {
@@ -1034,6 +1078,11 @@ export function createApp({
       invalidate: search.invalidate,
       catalogueReview,
       selfieRequired,
+      businessDocuments,
+      businessDocumentsRequired:
+        businessDocuments &&
+        config.PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS === "true",
+      studioFulfilment,
       syntheticOnly: qaMarketplace,
       onboardingSecret:
         config.ONBOARDING_DETAILS_ENABLED === "true"
@@ -1065,9 +1114,18 @@ export function createApp({
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer", "retailer"]);
       const days = validated(z.enum(["7", "30"]), c.req.query("days") ?? "7");
-      return c.json({ days: await listStudioSales(pool, actor, Number(days)) });
+      return c.json(
+        await listStudioSales(pool, actor, Number(days), retailerCommission),
+      );
     });
   }
+  if (studioStoreSettings)
+    registerPilotStoreSettings(app, {
+      pool,
+      identity,
+      json,
+      validated,
+    });
   if (studioFulfilment) {
     app.get("/api/retailer/studio/orders", async (c) => {
       c.header("Cache-Control", "private, no-store");
@@ -1425,21 +1483,66 @@ export function createApp({
     await identity(c, admins);
     return c.json(await overviewMetrics(pool));
   });
+  if (retailerCommission)
+    registerRetailerCommissionRead(app, { pool, identity, validated });
   app.get("/api/admin/retailers", async (c) => {
     await identity(c, admins);
+    const search = validated(
+      z.string().trim().max(100),
+      c.req.query("q") ?? "",
+    );
     const { rows } = await pool.query(
       `select retailer.id, retailer.display_name, site.name as pickup_site
+        ${retailerCommission ? ", retailer.commission_override_bps, retailer.commission_revision" : ""}
        from shopsure.retailers retailer
        left join shopsure.pickup_sites site on site.id=retailer.pickup_site_id
+       where $1='' or strpos(lower(retailer.display_name),lower($1))>0
        order by retailer.display_name, retailer.id limit 100`,
+      [search],
     );
     return c.json(
       rows.map((retailer) => ({
         ...retailer,
         name_editable: canRenameSampleRetailer(retailer),
+        ...(studioStoreSettings && { store_settings: true }),
       })),
     );
   });
+  if (retailerCommission)
+    app.post("/api/admin/retailers/:id/commission", async (c) => {
+      const actor = await identity(c, admins);
+      const id = validated(z.uuid(), c.req.param("id"));
+      const input = await json(
+        c,
+        z.strictObject({
+          commission_override_bps: z
+            .number()
+            .int()
+            .min(0)
+            .max(10000)
+            .nullable(),
+          revision: z.uuid(),
+        }),
+      );
+      return transaction(pool, async (db) => {
+        const staff = await db.query(
+          "select 1 from shopsure.memberships where user_id=$1 and role=$2 for share",
+          [actor.userId, actor.role],
+        );
+        if (!staff.rowCount) throw new HttpError(403, "access_denied");
+        const {
+          rows: [policy],
+        } = await db.query(
+          `update shopsure.retailers set commission_override_bps=$2, commission_revision=$3
+           where id=$1 and commission_revision=$4
+           returning commission_override_bps, commission_revision`,
+          [id, input.commission_override_bps, randomUUID(), input.revision],
+        );
+        if (!policy) throw new HttpError(409, "retailer_commission_changed");
+        await audit(db, actor.userId, "retailer_commission_changed", id);
+        return c.json(policy);
+      });
+    });
   app.post("/api/admin/retailers/:id/name", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));

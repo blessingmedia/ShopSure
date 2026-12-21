@@ -24,7 +24,7 @@ export default function StoreSettings({
     [confirmReset, setConfirmReset] = useState(false);
   const change = (patch) => setDraft({ ...draft, ...patch }),
     title = {
-      details: "Storefront details",
+      details: "Business profile",
       hours: "Business hours",
       returns: "Return policy",
       payout: "Payment settings",

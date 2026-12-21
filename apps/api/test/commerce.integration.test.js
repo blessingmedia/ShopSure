@@ -2395,7 +2395,7 @@ test(
             accounts.customer,
           );
           await pool.query(
-            "insert into shopsure.pilot_delivery_rates values ($1,'gweru',325)",
+            "insert into shopsure.pilot_delivery_rates(pickup_site_id,town_key,shipping_minor) values ($1,'gweru',325)",
             [pickup.id],
           );
           await pool.query("update shopsure.variants set stock=1 where id=$1", [
@@ -2462,15 +2462,61 @@ test(
           assert.equal(expired.status, 409);
           assert.equal((await expired.json()).code, "pilot_quote_expired");
           await pool.query(
-            "update shopsure.pilot_delivery_rates set shipping_minor=350 where pickup_site_id=$1",
+            await readFile(
+              new URL("../tools/pilot-distance-rates.sql", import.meta.url),
+              "utf8",
+            ),
+          );
+          await pool.query(
+            `update shopsure.pilot_delivery_rates
+             set distance_m=100000, per_km_milli_minor=2900, base_minor=60, minimum_minor=100
+             where pickup_site_id=$1`,
             [pickup.id],
           );
+          const distanceQuote = await post("quote", pilotCustomer, delivery);
+          assert.equal(distanceQuote.status, 200);
+          const distanceResult = await distanceQuote.json();
+          assert.equal(distanceResult.delivery_distance_m, 100000);
+          assert.equal(distanceResult.shipping_minor, 350);
           const stale = await post("confirm", pilotCustomer, input);
           assert.equal(stale.status, 409);
           assert.equal((await stale.json()).code, "pilot_quote_changed");
 
+          await pool.query(
+            await readFile(
+              new URL(
+                "../tools/pilot-delivery-area-rates.sql",
+                import.meta.url,
+              ),
+              "utf8",
+            ),
+          );
+          const townTariff = await quote(pilotCustomer, delivery, 350);
+          await pool.query(
+            `insert into shopsure.pilot_delivery_area_rates
+               (pickup_site_id,town_key,area_key,shipping_minor,distance_m,per_km_milli_minor,base_minor,minimum_minor)
+             values ($1,'gweru','fixture area',325,10000,2900,60,100)`,
+            [pickup.id],
+          );
+          const areaOffer = await post("quote", pilotCustomer, delivery);
+          assert.equal(areaOffer.status, 200);
+          const areaResult = await areaOffer.json();
+          assert.equal(areaResult.delivery_distance_m, 10000);
+          assert.equal(areaResult.shipping_minor, 100);
+          await quote(
+            pilotCustomer,
+            {
+              ...delivery,
+              address: { ...delivery.address, area: "Another Area" },
+            },
+            350,
+          );
+          const staleTown = await post("confirm", pilotCustomer, townTariff);
+          assert.equal(staleTown.status, 409);
+          assert.equal((await staleTown.json()).code, "pilot_quote_changed");
+
           const attempts = [
-            [pilotCustomer, await quote(pilotCustomer, delivery, 350)],
+            [pilotCustomer, await quote(pilotCustomer, delivery, 100)],
             [
               otherCustomer.cookie,
               await quote(otherCustomer.cookie, pickupDetails, 0),
@@ -2880,7 +2926,7 @@ test(
               const confirm = await post(
                 "confirm",
                 pilotCustomer,
-                await quote(pilotCustomer, delivery, 350),
+                await quote(pilotCustomer, delivery, 100),
               );
               assert.equal(confirm.status, 201, await confirm.clone().text());
               const order = await confirm.json();
@@ -3151,6 +3197,226 @@ test(
             adult: true,
             consent: true,
           };
+          await onboardingTest.test(
+            "business evidence is required, scoped and retained until expiry",
+            async () => {
+              await pool.query(
+                await readFile(
+                  new URL(
+                    "../tools/pilot-retailer-business-documents.sql",
+                    import.meta.url,
+                  ),
+                  "utf8",
+                ),
+              );
+              const evidenceApp = createApp({
+                config: {
+                  ...config,
+                  PILOT_RETAILER_ENABLED: "true",
+                  PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
+                  PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS: "true",
+                  UPLOAD_ROOT: uploadRoot,
+                },
+                pool: runtimePool,
+                log: () => {},
+              });
+              const evidenceCall = (path, options) =>
+                request(path, { targetApp: evidenceApp, ...options });
+              const cookie = otherCustomer.cookie;
+              const put = (path, body, type) =>
+                evidenceCall(path, { cookie, method: "PUT", type, body });
+              const retentionPath = staffPath + "/retention";
+              const draftResponse = await put(applicantPath, {
+                ...fields,
+                business_name: "Fixture Trading (Private) Limited",
+              });
+              assert.equal(draftResponse.status, 200);
+              const draft = await draftResponse.json();
+
+              try {
+                const upload = async (
+                  kind,
+                  record,
+                  bytes = image,
+                  mime = "image/png",
+                ) => {
+                  const response = await put(
+                    `${applicantPath}/${kind}/${record.revision}`,
+                    bytes,
+                    mime,
+                  );
+                  assert.equal(response.status, 200);
+                  return response.json();
+                };
+                const submitDraft = (record) =>
+                  evidenceCall(applicantPath + "/submit", {
+                    cookie,
+                    method: "POST",
+                    body: { revision: record.revision },
+                  });
+                const identityPhoto = await upload("document", draft);
+                const registration = await upload(
+                  "business-registration",
+                  identityPhoto,
+                );
+                assert.equal((await submitDraft(registration)).status, 409);
+                const evidence = await upload(
+                  "business-operating",
+                  registration,
+                );
+                assert.equal(evidence.has_business_registration, true);
+                assert.equal(evidence.has_business_operating_document, true);
+                const renameResponse = await put(applicantPath, {
+                  ...fields,
+                  business_name: "Fixture Retail (Private) Limited",
+                  revision: evidence.revision,
+                });
+                assert.equal(renameResponse.status, 200);
+                const renamed = await renameResponse.json();
+                assert.equal(renamed.has_business_registration, false);
+                assert.equal(renamed.has_business_operating_document, false);
+                assert.equal((await submitDraft(renamed)).status, 409);
+
+                const pdf = Buffer.from("%PDF-1.7\n%%EOF\n");
+                assert.equal(
+                  (
+                    await put(
+                      `${applicantPath}/business-registration/${renamed.revision}`,
+                      Buffer.from("<html>Fixture</html>"),
+                      "application/pdf",
+                    )
+                  ).status,
+                  415,
+                );
+                const replacementRegistration = await upload(
+                  "business-registration",
+                  renamed,
+                  pdf,
+                  "application/pdf",
+                );
+                const replacementEvidence = await upload(
+                  "business-operating",
+                  replacementRegistration,
+                );
+                const submitted = await submitDraft(replacementEvidence);
+                assert.equal(submitted.status, 200);
+                const { revision } = await submitted.json();
+                const decisionPath = `${staffPath}/${draft.id}/decision`;
+                const businessPath = `${staffPath}/${draft.id}/business-registration`;
+                assert.equal(
+                  (await evidenceCall(businessPath, { cookie })).status,
+                  403,
+                );
+                assert.equal(
+                  (await evidenceCall(businessPath, { cookie: admin })).status,
+                  200,
+                );
+
+                const approval = await evidenceCall(decisionPath, {
+                  cookie: admin,
+                  method: "POST",
+                  body: {
+                    revision,
+                    status: "approved",
+                    pickup_site_id: randomUUID(),
+                  },
+                });
+                assert.equal(approval.status, 409);
+                assert.equal(
+                  (await approval.json()).code,
+                  "business_document_review_required",
+                );
+                assert.equal(
+                  (
+                    await evidenceCall(decisionPath, {
+                      cookie: admin,
+                      method: "POST",
+                      body: {
+                        revision,
+                        status: "rejected",
+                        reason: "Fixture denial",
+                      },
+                    })
+                  ).status,
+                  200,
+                );
+
+                const policyResponse = await evidenceCall(retentionPath, {
+                  cookie: admin,
+                });
+                assert.equal(policyResponse.status, 200);
+                const policy = await policyResponse.json();
+                assert.equal(policy.days, 90);
+                assert.equal(
+                  (await evidenceCall(retentionPath, { cookie })).status,
+                  403,
+                );
+                const retained = await evidenceCall(businessPath, {
+                  cookie: admin,
+                });
+                assert.equal(retained.status, 200);
+                assert.equal(
+                  retained.headers.get("content-type"),
+                  "application/pdf",
+                );
+                assert.equal(
+                  retained.headers.get("content-disposition"),
+                  'attachment; filename="business-registration.pdf"',
+                );
+                assert.deepEqual(
+                  Buffer.from(await retained.arrayBuffer()),
+                  pdf,
+                );
+                assert.equal(
+                  retained.headers.get("cache-control"),
+                  "private, no-store",
+                );
+                const identityPath = `${staffPath}/${draft.id}/document`;
+                assert.equal(
+                  (await evidenceCall(identityPath, { cookie: admin })).status,
+                  200,
+                );
+                await pool.query(
+                  "update shopsure.retailer_applications set evidence_ended_at=now()-interval '91 days' where id=$1",
+                  [draft.id],
+                );
+                assert.equal(
+                  (await evidenceCall(businessPath, { cookie: admin })).status,
+                  404,
+                );
+                assert.equal(
+                  (await evidenceCall(identityPath, { cookie: admin })).status,
+                  404,
+                );
+                const edit = await evidenceCall(retentionPath, {
+                  cookie: admin,
+                  method: "POST",
+                  body: { days: 89, revision: policy.revision },
+                });
+                assert.equal(edit.status, 200);
+                assert.equal((await edit.json()).days, 89);
+                assert.equal(
+                  (
+                    await evidenceCall(retentionPath, {
+                      cookie: admin,
+                      method: "POST",
+                      body: { days: 90, revision: policy.revision },
+                    })
+                  ).status,
+                  409,
+                );
+              } finally {
+                await pool.query(
+                  "delete from shopsure.retailer_applications where id=$1",
+                  [draft.id],
+                );
+                await pool.query(
+                  "update shopsure.retailer_evidence_policy set days=90,revision=gen_random_uuid() where id=1",
+                );
+              }
+            },
+          );
+
           const save = (body, cookie = applicantCookie) =>
             call(applicantPath, { method: "PUT", cookie, body });
           assert.equal(
@@ -5187,6 +5453,7 @@ test(
             role: "admin",
             pilot_fulfilment: true,
             pilot_fulfilment_search: true,
+            operations_staff_invitations: true,
           });
 
           const { user: invitedAdmin } = await adminLogin.json();

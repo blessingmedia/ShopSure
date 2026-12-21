@@ -130,6 +130,22 @@ export async function cart(pool, customerId) {
 }
 
 async function readCheckoutLines(db, customerId, reserve, group) {
+  // The client selects a group using a variant already in its own cart.
+  // Resolve its retailer here and keep that ID inside the checkout transaction.
+  let retailerId = null;
+  if (group) {
+    const {
+      rows: [selected],
+    } = await db.query(
+      `select p.retailer_id from shopsure.cart_items c
+       join shopsure.variants v on v.id=c.variant_id
+       join shopsure.products p on p.id=v.product_id
+       where c.customer_id=$1 and c.variant_id=$2`,
+      [customerId, group],
+    );
+    if (!selected) throw new HttpError(409, "cart_empty");
+    retailerId = selected.retailer_id;
+  }
   if (reserve) {
     // Studio and suspension lock the retailer before product rows.
     await db.query(
@@ -139,7 +155,7 @@ async function readCheckoutLines(db, customerId, reserve, group) {
          join shopsure.products p on p.id=v.product_id where c.customer_id=$1
            and ($2::uuid is null or p.retailer_id=$2)
        ) order by r.id for share`,
-      [customerId, group ?? null],
+      [customerId, retailerId],
     );
   }
   const { rows: lines } = await db.query(
@@ -151,7 +167,7 @@ async function readCheckoutLines(db, customerId, reserve, group) {
       left join shopsure.pickup_sites s on s.id=r.pickup_site_id
       where c.customer_id=$1 and ($2::uuid is null or p.retailer_id=$2)
       order by v.id ${reserve ? "for update of v for share of p" : ""}`,
-    [customerId, group ?? null],
+    [customerId, retailerId],
   );
   if (!lines.length) throw new HttpError(409, "cart_empty");
   return lines;
@@ -227,7 +243,8 @@ export async function checkoutPreview(pool, customerId, allowGroups = false) {
         pricedCheckoutGroup(groups.values().next().value),
       );
     return {
-      groups: Array.from(groups, ([checkout_group, lines]) => {
+      groups: Array.from(groups.values(), (lines) => {
+        const checkout_group = lines[0].id;
         const issue = checkoutGroupIssue(lines);
         if (issue) return { checkout_group, issue, items: previewItems(lines) };
         return {

@@ -233,13 +233,13 @@ test("C: staff approval publishes the shared listing and stock edits reach Shopp
     page.getByRole("dialog").getByRole("button", { name: "M", exact: true }),
   ).toBeDisabled();
 });
-test("F: storefront uploads, collections and public preview persist together", async ({
+test("F: private business profile, collections and Studio preview persist together", async ({
   page,
 }) => {
   await enterStudio(page);
   await studioTab(page, "Store");
   await page
-    .getByRole("button", { name: "Storefront details", exact: false })
+    .getByRole("button", { name: "Business profile", exact: false })
     .click();
   await page
     .getByLabel("Store description", { exact: true })

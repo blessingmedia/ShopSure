@@ -101,6 +101,7 @@ async function mockApi(page, state) {
               }),
               ...(state.exchange && { exchange_rates: true }),
               ...(state.pilotRetailer && { pilot_retailer: true }),
+              ...(state.retailerEvidence && { retailer_evidence: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
               ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
@@ -274,6 +275,14 @@ async function mockApi(page, state) {
           next_cursor: rows.length > start + 10 ? "fixture-page-two" : null,
         });
       }
+      if (path === "/api/admin/retailer-applications/retention") {
+        if (request.method() === "POST") {
+          const next = request.postDataJSON();
+          state.retentionUpdate = next;
+          state.retention = { days: next.days, revision: "policy-next" };
+        }
+        return reply(200, state.retention);
+      }
       if (path === "/api/admin/retailer-applications/fixture-access/access") {
         const body = request.postDataJSON();
         state.accessActions.push(body);
@@ -289,7 +298,21 @@ async function mockApi(page, state) {
         return reply(200, row);
       }
       if (
-        path === "/api/admin/retailer-applications/fixture-application/document"
+        path ===
+        "/api/admin/retailer-applications/fixture-application/business-operating"
+      ) {
+        return route.fulfill({
+          status: 200,
+          headers,
+          contentType: "application/pdf",
+          body: "%PDF-1.7\n%%EOF\n",
+        });
+      }
+      if (
+        path ===
+          "/api/admin/retailer-applications/fixture-application/document" ||
+        path ===
+          "/api/admin/retailer-applications/fixture-application/business-registration"
       ) {
         state.documentReads = (state.documentReads ?? 0) + 1;
         if (state.documentReads === 1) return reply(503, {});
@@ -335,8 +358,19 @@ async function mockApi(page, state) {
             display_name: state.retailerName ?? "Sample | Fixture retailer",
             pickup_site: "Fixture centre",
             name_editable: true,
+            ...(state.commissionOrders && {
+              commission_revision: "fixture-policy",
+              commission_override_bps: null,
+            }),
           },
         ]);
+      if (path === "/api/admin/retailers/fixture-retailer/commission/orders") {
+        const next = url.searchParams.has("before");
+        return reply(
+          200,
+          next ? state.commissionOrders[1] : state.commissionOrders[0],
+        );
+      }
       if (path === "/api/admin/retailers/fixture-retailer/name") {
         state.rename = request.postDataJSON();
         state.retailerName = `Sample | ${state.rename.name}`;
@@ -1607,7 +1641,19 @@ test("staff privately opens a verification image and records a revision-checked 
   };
   await mockApi(page, state);
   await page.goto("/retailers");
+  await expect(
+    page.getByText("Select a shop from the queue to open its application."),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Fixture shop", exact: true }).click();
+  const review = page.getByRole("region", {
+    name: "Retailer review",
+    exact: true,
+  });
+  await expect(review).toBeFocused();
+  await expect(review.getByText("Fixture applicant")).toBeVisible();
+  await expect(
+    review.getByRole("region", { name: "Decision", exact: true }),
+  ).toBeVisible();
   expect(state.documentReads).toBeUndefined();
   await expect(
     page.getByRole("button", { name: "Approve", exact: true }),
@@ -1640,6 +1686,156 @@ test("staff privately opens a verification image and records a revision-checked 
   });
 });
 
+test("Operations can read commission and page through recorded paid orders", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Commission reconciliation is in Operations.",
+  );
+  const row = {
+    id: "order-first",
+    placed_at: "2026-12-21T07:00:00.123456Z",
+    commission_bps: 1500,
+    commission_minor: "152",
+    merchandise_minor: "1010",
+  };
+  await mockApi(page, {
+    account: "admin",
+    commissionOrders: [
+      { items: [row], next_cursor: { before: row.placed_at, order: row.id } },
+      {
+        items: [
+          {
+            ...row,
+            id: "order-second",
+            commission_bps: 1000,
+            commission_minor: "101",
+          },
+        ],
+        next_cursor: null,
+      },
+    ],
+  });
+  await page.goto("/retailers");
+  await page.getByRole("button", { name: /Sample.*retailer/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recorded commission" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.52", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.01", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Next page", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Previous page", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.52", { exact: true }),
+  ).toBeVisible();
+});
+
+test("retailer evidence follows the status selector and Operations can change retention", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const state = {
+    account: control ? "superadmin" : "admin",
+    pilotRetailer: true,
+    retailerEvidence: true,
+    retention: { days: 90, revision: "policy-current" },
+    accessRows: [
+      {
+        id: "fixture-application",
+        shop_name: "Retained shop",
+        legal_name: "Fixture applicant",
+        status: "rejected",
+        revision: "reviewed",
+        evidence_available: true,
+        has_document: true,
+        has_business_registration: true,
+        has_business_operating_document: true,
+      },
+      {
+        id: "fixture-expired",
+        shop_name: "Expired shop",
+        legal_name: "Fixture applicant",
+        status: "rejected",
+        revision: "expired",
+        evidence_available: false,
+        has_document: true,
+      },
+    ],
+    documentReads: 1,
+  };
+  await mockApi(page, state);
+  await page.goto("/retailers");
+  await page.getByRole("combobox", { name: "Application status" }).click();
+  await page.getByRole("option", { name: "Denied applications" }).click();
+  await page
+    .getByRole("button", { name: "Retained shop", exact: true })
+    .click();
+  await page.getByRole("button", { name: "View identity document" }).click();
+  await expect(
+    page.getByRole("img", { name: "identity document" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "View registration certificate" })
+    .click();
+  const enlarge = page.getByRole("button", {
+    name: "Enlarge registration certificate",
+  });
+  await enlarge.click();
+  const document = page.getByRole("dialog", { name: "Verification document" });
+  await expect(
+    document.getByRole("img", { name: "registration certificate" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(document).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
+  await page.getByRole("button", { name: "View operating document" }).click();
+  const pdfDownload = page.waitForEvent("download");
+  await page
+    .getByRole("link", { name: "Download operating document (PDF)" })
+    .click();
+  expect((await pdfDownload).suggestedFilename()).toBe(
+    "operating-document.pdf",
+  );
+  await page.getByRole("button", { name: "Expired shop", exact: true }).click();
+  await expect(
+    page.getByText("The retention period for these documents has ended."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "identity document" }),
+  ).toHaveCount(0);
+  const retention = page.getByRole("spinbutton", {
+    name: "Days after denial or shop closure",
+  });
+  if (control) {
+    await expect(retention).toHaveCount(0);
+  } else {
+    await expect(retention).toHaveValue("90");
+    await retention.fill("120");
+    await page.getByRole("button", { name: "Save retention policy" }).click();
+    await expect(page.getByText("Document retention saved.")).toBeVisible();
+    expect(state.retentionUpdate).toEqual({
+      days: 120,
+      revision: "policy-current",
+    });
+  }
+});
+
 test("staff retries the pickup centre list and assigns a centre on approval", async ({
   page,
 }, info) => {
@@ -1666,6 +1862,31 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
   await page.getByRole("button", { name: "Retry pickup centres" }).click();
   await page.getByRole("combobox", { name: "Pickup centre" }).click();
   await page.getByRole("option", { name: "Fixture centre" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Business documents" }),
+  ).toHaveCount(0);
+  await expect(approve).toBeEnabled();
+  if (
+    info.project.name === "operations" &&
+    process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE
+  ) {
+    const evidence = await page
+      .getByRole("region", { name: "Verification evidence" })
+      .boundingBox();
+    const decision = await page
+      .getByRole("region", { name: "Decision" })
+      .boundingBox();
+    expect(decision.y).toBeCloseTo(evidence.y, 0);
+    expect(decision.x).toBeGreaterThan(evidence.x);
+    await page.setViewportSize({ width: 1680, height: 1050 });
+    await page
+      .getByRole("region", { name: "Retailer review", exact: true })
+      .evaluate((review) => review.scrollIntoView({ block: "center" }));
+    await page.screenshot({
+      path: process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE,
+      animations: "disabled",
+    });
+  }
   await approve.click();
   await expect(
     page.getByText("No retailer applications to display"),

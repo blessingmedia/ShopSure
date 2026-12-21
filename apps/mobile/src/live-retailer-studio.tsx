@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, ScrollView, View, useWindowDimensions } from "react-native";
+import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -10,6 +10,7 @@ import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
+import { LiveStudioStoreSettings } from "./live-studio-store-settings";
 import { LiveStudioSales } from "./live-studio-sales";
 import { DetailGallery, ProductDescription } from "./product-presentation";
 import { StudioHeader, StudioNavigation, studioTabs } from "./studio-overview";
@@ -197,11 +198,17 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
         </>
       )}
-      {tab === "Store" && <StudioStoreIdentity />}
+      {tab === "Store" && <StudioShop onSelect={setTab} products={products} storeSettingsEnabled={shop.studioStoreSettings} />}
       {tab === "Insights" && <>
         <Heading>Catalogue insights</Heading>
         {products && <StudioCatalogueSnapshot products={products} />}
         <LiveStudioSales />
+        {products && (
+          <StudioStockAlerts products={products} onBrowse={() => setTab("Products")} onOpen={(id) => {
+            setSelected(id);
+            setTab("Products");
+          }} />
+        )}
       </>}
       {tab === "Orders" && <LiveStudioOrders mode="embedded" />}
       {productPage && !preview && !creating && !product && <>
@@ -409,6 +416,32 @@ function StudioProductGrid({ products, busy, onManage, onPreview }: {
   );
 }
 
+function StudioStockAlerts({ products, onBrowse, onOpen }: {
+  products: Product[];
+  onBrowse: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const alerts = products
+    .filter((item) => item.active && productStatus(item) === "Published")
+    .map((item) => ({ id: item.id, name: item.name, count: lowStockVariants(item).length }))
+    .filter(({ count }) => count > 0);
+
+  return (
+    <>
+      <Heading>Stock to check</Heading>
+      {alerts.length ? alerts.map(({ id, name, count }) => (
+        <Card key={id}>
+          <Label strong>{name}</Label>
+          <Label meta>{count} {count === 1 ? "variant" : "variants"} low on stock</Label>
+          <Button title="Review stock" accessibilityLabel={`Review stock for ${name}`} variant="outline" onPress={() => onOpen(id)} />
+        </Card>
+      )) : (
+        <Empty title="No published variants are low on stock" action="Open products" onPress={onBrowse} />
+      )}
+    </>
+  );
+}
+
 function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
   const published = products.filter((item) => item.active && productStatus(item) === "Published");
   const low = published.reduce((count, item) => count + lowStockVariants(item).length, 0);
@@ -420,10 +453,128 @@ function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
   ]} />;
 }
 
-function StudioStoreIdentity() {
+function StudioShop({ onSelect, products, storeSettingsEnabled }: { onSelect: (tab: StudioTab) => void; products?: Product[]; storeSettingsEnabled: boolean }) {
+  const t = useTokens();
+  const destinations = [
+    {
+      title: "Customer Area",
+      description: "Shop and manage your customer account.",
+      icon: "bag-handle-outline",
+      open: () => router.dismissTo("/(tabs)/profile"),
+    },
+    {
+      title: "Products",
+      description: "Edit listings and stock.",
+      icon: "cube-outline",
+      open: () => onSelect("Products"),
+    },
+    {
+      title: "Insights",
+      description: "See sales and catalogue performance.",
+      icon: "stats-chart-outline",
+      open: () => onSelect("Insights"),
+    },
+  ] as const;
+
+  return (
+    <>
+      <Heading>Store</Heading>
+      <StudioStoreIdentity allowClosure />
+      {storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
+      <Card>
+        <Label strong>Workspace shortcuts</Label>
+        {destinations.map(({ title, description, icon, open }) => (
+          <Pressable
+            key={title}
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            accessibilityHint={description}
+            onPress={open}
+            style={({ pressed }) => ({
+              minHeight: 56,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Ionicons name={icon} size={22} color={t.primary} aria-hidden />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Label strong>{title}</Label>
+              <Label meta>{description}</Label>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={t.muted} aria-hidden />
+          </Pressable>
+        ))}
+      </Card>
+      <Card>
+        <Row>
+          <Label strong>Display currency</Label>
+          <CurrencySwitch />
+        </Row>
+        <CurrencyNote />
+      </Card>
+    </>
+  );
+}
+
+type StudioStoreProfile = {
+  id: string;
+  revision: string;
+  shop_name: string;
+  status: string;
+  shop_closure_available?: boolean;
+};
+
+function StudioCloseShop({ profile }: { profile: StudioStoreProfile }) {
+  const shop = useLiveShop();
+  const lock = useRef(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function close() {
+    if (!shop || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await shop.requestWithSession(`/api/retailer/application/${profile.id}/close`, "POST", {
+        revision: profile.revision,
+      });
+      router.dismissTo("/(tabs)/profile");
+    } catch (failure) {
+      setError(
+        failure instanceof ApiFailure && failure.code === "shop_has_open_orders"
+          ? "Finish or hand off open orders before closing this shop."
+          : "ShopSure could not confirm closure. Try again to check the result.",
+      );
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+
+  return (
+    <Card>
+      <Label strong>Close shop</Label>
+      {confirm && (
+        <>
+          <Label>{`Close ${profile.shop_name}? Your listings will be unpublished and Studio access will end. You can apply again from Me.`}</Label>
+          {error && <Notice message={error} />}
+          <Button title={busy ? "Closing shop?" : "Confirm shop closure"} disabled={busy} onPress={() => void close()} />
+          <Button title="Keep shop open" variant="outline" disabled={busy} onPress={() => { setConfirm(false); setError(""); }} />
+        </>
+      )}
+      {!confirm && <Button title="Close this shop" variant="outline" onPress={() => setConfirm(true)} />}
+    </Card>
+  );
+}
+
+function StudioStoreIdentity({ allowClosure = false }: { allowClosure?: boolean } = {}) {
   const t = useTokens();
   const [attempt, setAttempt] = useState(0);
-  const [profile, setProfile] = useState<{ shop_name: string; status: string } | null>();
+  const [profile, setProfile] = useState<StudioStoreProfile | null>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
@@ -443,7 +594,8 @@ function StudioStoreIdentity() {
   if (failed) return <Notice message="Could not load the retailer profile." retry={() => setAttempt(attempt + 1)} />;
   if (profile === undefined) return <Skeleton />;
   if (profile === null) return <Empty title="No retailer application profile" action="Open Me" onPress={() => router.dismissTo("/(tabs)/profile")} />;
-  return <Card>
+  return <>
+    <Card>
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
       <View style={{ backgroundColor: t.accent, borderRadius: 8, padding: 10 }}>
         <Ionicons name="storefront-outline" color={t.primary} size={24} aria-hidden />
@@ -456,7 +608,9 @@ function StudioStoreIdentity() {
         />
       </View>
     </View>
-  </Card>;
+    </Card>
+    {allowClosure && profile.status === "approved" && profile.shop_closure_available && <StudioCloseShop profile={profile} />}
+  </>;
 }
 
 type ProductForm = { name: string; price: string; category: string; description: string };

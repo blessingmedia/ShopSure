@@ -87,9 +87,19 @@ jobs:
           VITE_STAFF_OPERATOR_ORIGIN: http://127.0.0.1:4174
           VITE_STAFF_CONTROL_ORIGIN: http://127.0.0.1:4175
       - name: Test workspace sign-in in Chromium
+        env:
+          SHOPSURE_RETAILER_REVIEW_CAPTURE: ${{ runner.temp }}/retailer-review-meeting.png
         run: |
           npx --no-install playwright install --with-deps chromium
           npx --no-install playwright test --config apps/web/playwright.workspace-login.config.js
+      - name: Save synthetic Operations retailer review preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: retailer-review-preview
+          path: ${{ runner.temp }}/retailer-review-meeting.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Export the API-connected Android bundle
         run: npm run export:android -w @shopsure/mobile
         env:

@@ -105,7 +105,10 @@ test(
       "onboarding-details",
       "retailer-mail-outbox",
       "pilot-retailer-queue",
+      "pilot-retailer-business-documents",
       "pilot-catalogue",
+      "pilot-store-settings",
+      "pilot-public-storefronts",
       "pilot-product-details",
       "pilot-product-review",
       "pilot-customer-state",
@@ -2855,6 +2858,7 @@ test(
         const { checkout_group } = groups.find(
           ({ items }) => items[0].variant_id === first,
         );
+        assert.equal(checkout_group, first);
         await owner.query("update shopsure.variants set stock=0 where id=$1", [
           second,
         ]);
@@ -2899,6 +2903,588 @@ test(
         assert.deepEqual(
           (await preview()).items.map(({ variant_id }) => variant_id),
           [second],
+        );
+      },
+    );
+
+    async function retailerFeatureReviewer(subject) {
+      fixturePeer += 1;
+      const credentials = {
+        email: `fresh-${subject}-staff@example.invalid`,
+        password: secureFixtureValue(),
+      };
+      const output = execFileSync(process.execPath, nodeArgs("provision"), {
+        encoding: "utf8",
+        timeout: 10_000,
+        env: {
+          ...env,
+          AUTH_ALLOW_SIGNUP: "false",
+          PROVISION_ROLE: "admin",
+          PROVISION_NAME: "Retailer feature staff fixture",
+          PROVISION_EMAIL: credentials.email,
+          PROVISION_PASSWORD: credentials.password,
+        },
+      });
+      assert.match(output, /account_provisioned/);
+      return signIn(credentials, true);
+    }
+
+    await t.test(
+      "the owner can close a shop and reapply while Operations retains its record",
+      async () => {
+        const session = await enroll("closure-seller");
+        const customer = await enroll("closure-customer");
+        const reviewer = await retailerFeatureReviewer("closure");
+        const targetApp = createApp({
+          ...appOptions,
+          config: {
+            ...config,
+            PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
+            PILOT_RETAILER_SELFIE_REQUIRED: "true",
+            PILOT_STORE_SETTINGS_ENABLED: "true",
+            PILOT_PUBLIC_STOREFRONTS_ENABLED: "true",
+          },
+        });
+        const fields = {
+          shop_name: "Closure fixture",
+          legal_name: "Synthetic retailer",
+          adult: true,
+          consent: true,
+        };
+        const requirements = await json(applicationPath + "/requirements", {
+          targetApp,
+          session,
+        });
+        assert.equal(requirements.business_documents_required, undefined);
+        const draft = await json(applicationPath, {
+          targetApp,
+          session,
+          method: "PUT",
+          body: fields,
+        });
+        await request(
+          `${applicationPath}/business-registration/${draft.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("purple"),
+            status: 404,
+          },
+        );
+        const identity = await json(
+          `${applicationPath}/document/${draft.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("gray"),
+          },
+        );
+        const record = await json(
+          `${applicationPath}/selfie/${identity.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("blue"),
+          },
+        );
+        const submitted = await json(`${applicationPath}/submit`, {
+          targetApp,
+          session,
+          method: "POST",
+          body: { revision: record.revision },
+        });
+        const staffPath = `/api/admin/retailer-applications/${record.id}`;
+        const approved = await json(staffPath + "/decision", {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: {
+            status: "approved",
+            revision: submitted.revision,
+            pickup_site_id: centre.id,
+            face_reviewed: true,
+          },
+        });
+        assert.equal(approved.shop_closure_available, true);
+        assert.equal(approved.has_selfie, true);
+        await request(staffPath + "/selfie", { targetApp, session: reviewer });
+        const storePath = "/api/retailer/studio/store";
+        const storeOptions = { targetApp, session };
+        const emptySettings = await json(storePath, storeOptions);
+        assert.equal(emptySettings.storefront, undefined);
+        const hours = [
+          { opens: "09:00", closes: "17:00" },
+          ...Array(6).fill(null),
+        ];
+        const collectionId = randomUUID();
+        const input = {
+          ...emptySettings,
+          description: "A synthetic shop description.",
+          pickup_notes: "Collect from the stock desk.",
+          hours,
+          collections: [
+            { id: collectionId, name: "Seasonal edit", product_ids: [shoe.id] },
+          ],
+        };
+        const writeStore = (body, status = 200) =>
+          json(storePath, { ...storeOptions, method: "PUT", body, status });
+        assert.equal(
+          (await writeStore(input, 409)).code,
+          "store_collection_product_unavailable",
+        );
+        const product = await json(studioPath, {
+          ...storeOptions,
+          method: "POST",
+          status: 201,
+          body: {
+            name: "Seasonal fixture",
+            category: "Women",
+            description: "An isolated collection product.",
+            base_minor: 500,
+            variants: [{ size: "M", stock: 1 }],
+          },
+        });
+        input.collections[0].product_ids = [product.id];
+        await writeStore(
+          {
+            ...input,
+            hours: [
+              { opens: "17:00", closes: "09:00" },
+              ...Array(6).fill(null),
+            ],
+          },
+          400,
+        );
+        const store = await writeStore(input);
+        assert.deepEqual(await json(storePath, storeOptions), store);
+        assert.deepEqual(store.collections, input.collections);
+        assert.equal(
+          (await writeStore(input, 409)).code,
+          "store_settings_changed",
+        );
+        await request(storePath, { targetApp, session: customer, status: 403 });
+        const handoffPath = `/api/admin/retailers/${approved.retailer_id}/store`;
+        await request(handoffPath, {
+          targetApp,
+          session: customer,
+          status: [401, 403],
+        });
+        assert.deepEqual(
+          (await json(handoffPath, { targetApp, session: reviewer })).store,
+          {
+            description: input.description,
+            pickup_notes: input.pickup_notes,
+            hours,
+          },
+        );
+        const publicPath = `/api/catalogue/stores/${approved.retailer_id}`;
+        await request(publicPath, { targetApp, status: 404 });
+        await request(storePath + "/publication", {
+          ...storeOptions,
+          method: "PUT",
+          body: { revision: store.revision, published: true },
+          status: 404,
+        });
+
+        for (const image of photos)
+          await request(`${studioPath}/${product.id}/photo`, {
+            ...storeOptions,
+            method: "PUT",
+            image,
+            status: 201,
+          });
+        const listing = await json(`${studioPath}/${product.id}/publication`, {
+          ...storeOptions,
+          method: "PUT",
+          body: { active: true },
+        });
+        if (!listing.active)
+          await decision(product.id, listing.review_revision, "approve", {
+            targetApp,
+            session: reviewer,
+          });
+        await request(publicPath, { targetApp, status: 404 });
+        const publicProduct = await json(`${cataloguePath}/${product.id}`, {
+          targetApp,
+        });
+        for (const key of ["store", "retailer_id", "pickup_notes", "hours"])
+          assert.equal(publicProduct[key], undefined);
+
+        const cartOptions = { targetApp, session: customer };
+        const closedVariant = product.variants[0].id;
+        const details = {
+          method: "pickup",
+          recipient: "Closure fixture customer",
+          phone: "+263 771 234 567",
+        };
+        await request("/api/cart", {
+          ...cartOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 1 },
+        });
+        const quote = await json("/api/checkout/pilot/quote", {
+          ...cartOptions,
+          method: "POST",
+          body: details,
+        });
+
+        const closePath = `${applicationPath}/${approved.id}/close`;
+        const close = (options = {}) =>
+          json(closePath, {
+            targetApp,
+            session,
+            method: "POST",
+            body: { revision: approved.revision },
+            ...options,
+          });
+        await close({ session: customer, status: 409 });
+        const pendingCustomer = await enroll("closure-pending-customer");
+        const pendingOptions = { targetApp, session: pendingCustomer };
+        await request("/api/cart", {
+          ...pendingOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 1 },
+        });
+        const pendingQuote = await json("/api/checkout/pilot/quote", {
+          ...pendingOptions,
+          method: "POST",
+          body: details,
+        });
+        const pendingOrder = await json("/api/checkout/pilot/confirm", {
+          ...pendingOptions,
+          method: "POST",
+          status: 201,
+          body: {
+            details,
+            idempotency_key: randomUUID(),
+            quote_id: pendingQuote.quote_id,
+            expires_at: pendingQuote.expires_at,
+            quote_signature: pendingQuote.quote_signature,
+          },
+        });
+        assert.equal(
+          (await close({ status: 409 })).code,
+          "shop_has_open_orders",
+        );
+        await request(`/api/orders/${pendingOrder.id}/pilot-cancel`, {
+          ...pendingOptions,
+          method: "POST",
+          body: {},
+        });
+
+        const openOrder = randomUUID();
+        await owner.query(
+          `insert into shopsure.orders(id, customer_id, retailer_id, checkout_key, status, total_minor, pickup_site_id)
+         values($1,$2,$3,$4,'awaiting_payment',100,$5)`,
+          [
+            openOrder,
+            customer.id,
+            approved.retailer_id,
+            randomUUID(),
+            centre.id,
+          ],
+        );
+        assert.equal(
+          (await close({ status: 409 })).code,
+          "shop_has_open_orders",
+        );
+        await owner.query(
+          "update shopsure.orders set status='payment_cancelled' where id=$1",
+          [openOrder],
+        );
+        assert.deepEqual(await close(), { closed: true });
+        assert.deepEqual(await close(), { closed: true });
+        await request(publicPath, { targetApp, status: 404 });
+        const staleOrder = await json("/api/checkout/pilot/confirm", {
+          ...cartOptions,
+          method: "POST",
+          status: 409,
+          body: {
+            details,
+            idempotency_key: randomUUID(),
+            quote_id: quote.quote_id,
+            expires_at: quote.expires_at,
+            quote_signature: quote.quote_signature,
+          },
+        });
+        assert.equal(staleOrder.code, "variant_unavailable");
+        const [withdrawn] = await json("/api/cart", cartOptions);
+        assert.equal(withdrawn.variant_id, closedVariant);
+        assert.equal(withdrawn.withdrawn, true);
+        await request("/api/cart", {
+          ...cartOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 0 },
+        });
+        assert.deepEqual(await json("/api/cart", cartOptions), []);
+        const {
+          rows: [afterClose],
+        } = await owner.query(
+          `select (select count(*)::int from shopsure.pilot_orders where customer_id=$1) as orders,
+                  (select stock from shopsure.variants where id=$2) as stock`,
+          [customer.id, closedVariant],
+        );
+        assert.deepEqual(afterClose, { orders: 0, stock: 1 });
+
+        assert.equal(await json(applicationPath, { targetApp, session }), null);
+        await request("/api/retailer/studio/access", {
+          targetApp,
+          session,
+          status: 403,
+        });
+        await request(staffPath + "/document", {
+          targetApp,
+          session: reviewer,
+        });
+        const fresh = await json(applicationPath, {
+          targetApp,
+          session,
+          method: "PUT",
+          body: fields,
+        });
+        assert.notEqual(fresh.id, approved.id);
+        const closed = await json(
+          "/api/admin/retailer-applications?status=closed",
+          { targetApp, session: reviewer },
+        );
+        assert.ok(
+          closed.some(
+            ({ id, evidence_available }) =>
+              id === approved.id && evidence_available,
+          ),
+        );
+        const {
+          rows: [retainedOrder],
+        } = await owner.query(
+          "select retailer_id from shopsure.orders where id=$1",
+          [openOrder],
+        );
+        assert.equal(retainedOrder.retailer_id, approved.retailer_id);
+        const purgeEvidence = fileURLToPath(
+          new URL(
+            "../tools/purge-expired-retailer-evidence.js",
+            import.meta.url,
+          ),
+        );
+        const purge = () => {
+          const result = spawnSync(process.execPath, [purgeEvidence], {
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              RETAILER_EVIDENCE_MAINTENANCE_DATABASE_URL: databaseUrl,
+            },
+            timeout: 15000,
+          });
+          assert.equal(result.status, 0, result.stderr);
+          const { cleared, batchLimitReached } = JSON.parse(result.stdout);
+          assert.equal(batchLimitReached, false);
+          return cleared;
+        };
+        assert.equal(purge(), 0);
+        await owner.query(
+          "update shopsure.retailer_applications set evidence_ended_at=now()-interval '91 days' where id=$1",
+          [approved.id],
+        );
+        await owner.query(
+          "update shopsure.retailer_evidence_policy set days=120 where id=1",
+        );
+        assert.equal(purge(), 0);
+        await request(staffPath + "/document", {
+          targetApp,
+          session: reviewer,
+        });
+        await owner.query(
+          "update shopsure.retailer_evidence_policy set days=90 where id=1",
+        );
+        await request(staffPath + "/document", {
+          targetApp,
+          session: reviewer,
+          status: 404,
+        });
+        assert.equal(purge(), 1);
+        assert.equal(purge(), 0);
+        const {
+          rows: [purged],
+        } = await owner.query(
+          `select status,retailer_id,verification_image,verification_selfie,business_registration,business_operating_document
+           from shopsure.retailer_applications where id=$1`,
+          [approved.id],
+        );
+        assert.deepEqual(purged, {
+          status: "closed",
+          retailer_id: approved.retailer_id,
+          verification_image: null,
+          verification_selfie: null,
+          business_registration: null,
+          business_operating_document: null,
+        });
+        assert.equal(
+          (await json(applicationPath, { targetApp, session })).id,
+          fresh.id,
+        );
+      },
+    );
+
+    await t.test(
+      "commission is snapshotted per order and recognized only after payment",
+      async () => {
+        await owner.query(
+          await readFile(
+            new URL("../tools/retailer-order-commission.sql", import.meta.url),
+            "utf8",
+          ),
+        );
+        const customer = await enroll("commission-customer");
+        const reviewer = await retailerFeatureReviewer("commission");
+        const targetApp = createApp({
+          ...appOptions,
+          config: { ...config, RETAILER_COMMISSION_ENABLED: "true" },
+        });
+        const retailerId = approved.retailer_id;
+        const settings = (
+          await json("/api/admin/retailers", { targetApp, session: reviewer })
+        ).find(({ id }) => id === retailerId);
+        assert.equal(settings.commission_override_bps, null);
+        async function createOrder() {
+          const id = randomUUID();
+          await owner.query(
+            `insert into shopsure.orders(id,customer_id,retailer_id,checkout_key,status,total_minor,pickup_site_id)
+           values($1,$2,$3,$4,'awaiting_payment',1111,$5)`,
+            [id, customer.id, retailerId, randomUUID(), centre.id],
+          );
+          await owner.query(
+            `insert into shopsure.order_items(order_id,variant_id,name,quantity,unit_minor)
+           values($1,$2,'Synthetic item',2,505)`,
+            [id, variantId],
+          );
+          return id;
+        }
+        const ledger = async (id) =>
+          (
+            await owner.query(
+              "select commission_bps, commission_minor from shopsure.orders where id=$1",
+              [id],
+            )
+          ).rows[0];
+        const initial = await createOrder();
+        assert.deepEqual(await ledger(initial), {
+          commission_bps: 1500,
+          commission_minor: null,
+        });
+        const update = {
+          commission_override_bps: 1000,
+          revision: settings.commission_revision,
+        };
+        const path = `/api/admin/retailers/${retailerId}/commission`;
+        await request(path, {
+          targetApp,
+          session: customer,
+          method: "POST",
+          body: update,
+          status: [401, 403],
+        });
+        await request(path, {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: update,
+        });
+        await request(path, {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: update,
+          status: 409,
+        });
+        const adjusted = await createOrder();
+        const canceled = await createOrder();
+        await owner.query(
+          "update shopsure.orders set status='paid' where id=any($1::uuid[])",
+          [[initial, adjusted]],
+        );
+        await owner.query(
+          "update shopsure.orders set status='payment_cancelled' where id=$1",
+          [canceled],
+        );
+        assert.deepEqual(await ledger(initial), {
+          commission_bps: 1500,
+          commission_minor: "152",
+        });
+        assert.deepEqual(await ledger(adjusted), {
+          commission_bps: 1000,
+          commission_minor: "101",
+        });
+        assert.deepEqual(await ledger(canceled), {
+          commission_bps: 1000,
+          commission_minor: null,
+        });
+        const sales = await json("/api/retailer/studio/sales?days=7", {
+          targetApp,
+          session: seller,
+        });
+        assert.deepEqual(sales.commission, { current_bps: 1000 });
+        assert.ok(
+          sales.days.some(({ commission_minor }) => commission_minor === "253"),
+        );
+        const ledgerPath = path + "/orders";
+        const operations = { targetApp, session: reviewer };
+        await request(ledgerPath, {
+          targetApp,
+          session: customer,
+          status: [401, 403],
+        });
+        await request(ledgerPath + "?before=2026-12-21T07:00:00Z", {
+          ...operations,
+          status: 400,
+        });
+
+        const { items: recorded } = await json(ledgerPath, operations);
+        assert.deepEqual(
+          recorded.map(
+            ({ id, commission_bps, commission_minor, merchandise_minor }) => ({
+              id,
+              commission_bps,
+              commission_minor,
+              merchandise_minor,
+            }),
+          ),
+          [
+            {
+              id: adjusted,
+              commission_bps: 1000,
+              commission_minor: "101",
+              merchandise_minor: "1010",
+            },
+            {
+              id: initial,
+              commission_bps: 1500,
+              commission_minor: "152",
+              merchandise_minor: "1010",
+            },
+          ],
+        );
+        assert.ok(recorded.every((row) => !Object.hasOwn(row, "customer_id")));
+        const more = [];
+        for (let index = 0; index < 19; index += 1)
+          more.push(await createOrder());
+        await owner.query(
+          "update shopsure.orders set status='paid', created_at=$2 where id=any($1::uuid[])",
+          [more, recorded[0].placed_at],
+        );
+        const firstPage = await json(ledgerPath, operations);
+        const lastPage = await json(
+          ledgerPath + "?" + new URLSearchParams(firstPage.next_cursor),
+          operations,
+        );
+        assert.equal(firstPage.items.length, 20);
+        assert.equal(lastPage.items.length, 1);
+        assert.equal(lastPage.next_cursor, null);
+        assert.deepEqual(
+          new Set([...firstPage.items, ...lastPage.items].map(({ id }) => id)),
+          new Set([initial, adjusted, ...more]),
         );
       },
     );

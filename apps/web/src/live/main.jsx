@@ -622,7 +622,13 @@ function Workspace() {
         if (section === "retailers")
           return (
             <div className="grid gap-6">
-              {account.pilot_retailer === true &&
+              {account.retailer_evidence === true ? (
+                <RetailerEvidenceWorkspace
+                  version={version}
+                  onReviewed={() => setVersion((value) => value + 1)}
+                />
+              ) : (
+                account.pilot_retailer === true &&
                 [
                   [undefined, "Retailer applications"],
                   ["approved", "Approved retailers"],
@@ -635,7 +641,8 @@ function Workspace() {
                     version={version}
                     onReviewed={() => setVersion((value) => value + 1)}
                   />
-                ))}
+                ))
+              )}
               <RetailerDirectory version={version} />
             </div>
           );
@@ -1658,6 +1665,140 @@ function PilotFulfilmentQueue({ role, version }) {
   );
 }
 
+const retailerEvidenceQueues = [
+  ["submitted", "Retailer applications"],
+  ["approved", "Approved retailers"],
+  ["changes_requested", "Changes requested"],
+  ["rejected", "Denied applications"],
+  ["suspended", "Suspended retailers"],
+  ["closed", "Closed shops"],
+];
+
+function RetailerEvidenceWorkspace({ version, onReviewed }) {
+  const [status, setStatus] = useState("submitted");
+  const heading = retailerEvidenceQueues.find(([value]) => value === status)[1];
+  return (
+    <div className="grid gap-6">
+      <div className="grid justify-items-start gap-2">
+        <LabelForQueue status={status} onChange={setStatus} />
+      </div>
+      <RetailerApplicationQueue
+        key={status}
+        heading={heading}
+        version={version}
+        accessState={status === "submitted" ? undefined : status}
+        onReviewed={onReviewed}
+      />
+      {!control && (
+        <Region
+          heading="Document retention"
+          path="/api/admin/retailer-applications/retention"
+          version={version}
+        >
+          {(policy, refresh) => (
+            <RetailerRetentionEditor
+              key={policy.revision}
+              policy={policy}
+              refresh={refresh}
+            />
+          )}
+        </Region>
+      )}
+    </div>
+  );
+}
+
+function LabelForQueue({ status, onChange }) {
+  const id = useId();
+  return (
+    <>
+      <span id={id} className="text-sm font-medium">
+        Application status
+      </span>
+      <Select value={status} onValueChange={onChange}>
+        <SelectTrigger size="sm" aria-labelledby={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {retailerEvidenceQueues.map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </>
+  );
+}
+
+function RetailerRetentionEditor({ policy, refresh }) {
+  const id = useId();
+  const inFlight = useRef(false);
+  const [days, setDays] = useState(String(policy.days));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const valid = /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 3650;
+  async function save(event) {
+    event.preventDefault();
+    if (inFlight.current || !valid || error) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await api("/api/admin/retailer-applications/retention", {
+        days: Number(days),
+        revision: policy.revision,
+      });
+      toast.success("Document retention saved.");
+      refresh();
+    } catch {
+      setError("Refresh the retention policy before retrying.");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="grid justify-items-start gap-3"
+      onSubmit={(event) => void save(event)}
+    >
+      <div className="grid gap-2">
+        <label htmlFor={id} className="text-sm font-medium">
+          Days after denial or shop closure
+        </label>
+        <Input
+          id={id}
+          type="number"
+          min={1}
+          max={3650}
+          step={1}
+          value={days}
+          disabled={busy || !!error}
+          onChange={(event) => setDays(event.target.value)}
+        />
+      </div>
+      {error && (
+        <p role="status" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {error ? (
+        <Button type="button" size="sm" variant="outline" onClick={refresh}>
+          Refresh retention policy
+        </Button>
+      ) : (
+        <Button
+          type="submit"
+          size="sm"
+          disabled={busy || !valid || Number(days) === policy.days}
+        >
+          Save retention policy
+        </Button>
+      )}
+    </form>
+  );
+}
+
 function RetailerApplicationQueue({
   heading,
   accessState,
@@ -1740,12 +1881,303 @@ function RetailerApplicationQueue({
   );
 }
 
+function RetailerCommissionEditor({ retailer, refresh }) {
+  const inputId = useId();
+  const inFlight = useRef(false);
+  const current = retailer.commission_override_bps;
+  const [rate, setRate] = useState(
+    current === null ? "" : String(current / 100),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const bps = rate === "" ? null : Math.round(Number(rate) * 100);
+  const valid =
+    bps === null || (/^\d{1,3}(\.\d{1,2})?$/.test(rate) && bps <= 10000);
+
+  async function save(event) {
+    event.preventDefault();
+    if (inFlight.current || !valid || error) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await api(
+        `/api/admin/retailers/${encodeURIComponent(retailer.id)}/commission`,
+        {
+          commission_override_bps: bps,
+          revision: retailer.commission_revision,
+        },
+      );
+      toast.success("Retailer commission saved.");
+      refresh();
+    } catch {
+      setError("Refresh the retailer record before retrying.");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Commission</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="grid justify-items-start gap-3"
+          onSubmit={(event) => void save(event)}
+        >
+          <p className="text-sm">
+            Current rate for {retailer.display_name} is{" "}
+            {(current ?? 1500) / 100}%.
+          </p>
+          <div className="grid gap-2">
+            <label htmlFor={inputId} className="text-sm font-medium">
+              Override percentage
+            </label>
+            <Input
+              id={inputId}
+              type="number"
+              min={0}
+              max={100}
+              step="0.01"
+              placeholder="15"
+              aria-describedby={inputId + "-help"}
+              value={rate}
+              disabled={busy || !!error}
+              onChange={(event) => setRate(event.target.value)}
+            />
+            <p id={inputId + "-help"} className="text-xs text-muted-foreground">
+              Leave blank to use the 15% default for new orders.
+            </p>
+          </div>
+          {error && (
+            <p role="status" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {error ? (
+            <Button type="button" size="sm" variant="outline" onClick={refresh}>
+              Refresh retailer
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="sm"
+              disabled={busy || !valid || bps === current}
+            >
+              Save commission
+            </Button>
+          )}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function RetailerStoreHandoff({ retailer, version }) {
+  const days = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+  ];
+  return (
+    <Region
+      heading="ShopSure collection"
+      path={`/api/admin/retailers/${encodeURIComponent(retailer.id)}/store`}
+      version={version}
+    >
+      {({ store }, refresh) =>
+        store ? (
+          <div className="grid gap-3">
+            <p className="text-sm">
+              {store.pickup_notes || "No pickup instructions yet."}
+            </p>
+            <dl className="grid gap-2">
+              {days.map((day, index) => (
+                <div key={day} className="flex justify-between gap-2 text-sm">
+                  <dt>{day}</dt>
+                  <dd className="tabular-nums">
+                    {store.hours[index]
+                      ? `${store.hours[index].opens} to ${store.hours[index].closes}`
+                      : "Closed"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-xs text-muted-foreground">Harare time</p>
+          </div>
+        ) : (
+          <Empty
+            title="No store hours set"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={refresh}
+              >
+                Refresh store hours
+              </Button>
+            }
+          />
+        )
+      }
+    </Region>
+  );
+}
+
+const commissionOrdersColumns = [
+  { key: "id", title: "Order" },
+  {
+    key: "placed_at",
+    title: "Placed",
+    render: ({ placed_at }) => auditDate.format(new Date(placed_at)),
+  },
+  {
+    key: "merchandise_minor",
+    title: "Merchandise",
+    render: ({ merchandise_minor }) =>
+      merchandise_minor === null
+        ? "Unavailable"
+        : money.format(Number(merchandise_minor) / 100),
+  },
+  {
+    key: "commission_bps",
+    title: "Rate",
+    render: ({ commission_bps }) => `${commission_bps / 100}%`,
+  },
+  {
+    key: "commission_minor",
+    title: "Commission",
+    render: ({ commission_minor }) =>
+      money.format(Number(commission_minor) / 100),
+  },
+];
+
+function RetailerCommissionOrders({ retailer, version }) {
+  const [pages, setPages] = useState([null]);
+  const cursor = pages.at(-1);
+  const query = cursor ? "?" + new URLSearchParams(cursor) : "";
+  const path = `/api/admin/retailers/${encodeURIComponent(retailer.id)}/commission/orders${query}`;
+  return (
+    <Region heading="Recorded commission" path={path} version={version}>
+      {({ items, next_cursor }, refresh) => (
+        <div className="grid gap-4">
+          {items.length ? (
+            <RecordList
+              rows={items}
+              columns={commissionOrdersColumns}
+              paginate={false}
+              label="Paid order commission"
+            />
+          ) : (
+            <Empty
+              title="No recorded commission"
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={refresh}
+                >
+                  Refresh commission
+                </Button>
+              }
+            >
+              Paid orders with a recorded commission appear here.
+            </Empty>
+          )}
+          {(cursor || next_cursor) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!cursor}
+                onClick={() => setPages((current) => current.slice(0, -1))}
+              >
+                Previous page
+              </Button>
+              <span role="status" className="text-sm">
+                Page {pages.length}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!next_cursor}
+                onClick={() => setPages((current) => [...current, next_cursor])}
+              >
+                Next page
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Region>
+  );
+}
+
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
+  const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const labelId = useId();
   const retailerPath = "/api/admin/retailers";
   return (
-    <Region heading="Retailers" path={retailerPath} version={version}>
-      {(rows, _refresh, updateRows) => {
+    <Region
+      heading="Retailers"
+      path={
+        submittedSearch
+          ? `${retailerPath}?q=${encodeURIComponent(submittedSearch)}`
+          : retailerPath
+      }
+      version={version}
+      toolbar={
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSelected(null);
+            setSubmittedSearch(search.trim());
+          }}
+        >
+          <label htmlFor={labelId} className="sr-only">
+            Search retailer names
+          </label>
+          <Input
+            id={labelId}
+            value={search}
+            maxLength={100}
+            placeholder="Retailer name"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <Button type="submit" size="sm" variant="outline">
+            Search
+          </Button>
+          {submittedSearch && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSearch("");
+                setSubmittedSearch("");
+                setSelected(null);
+              }}
+            >
+              Clear search
+            </Button>
+          )}
+        </form>
+      }
+    >
+      {(rows, refresh, updateRows) => {
         const retailer = rows.find((row) => row.id === selected);
         return (
           <div className="grid gap-4">
@@ -1755,7 +2187,38 @@ function RetailerDirectory({ version }) {
               label="Retailers"
               selected={selected}
               onSelect={setSelected}
+              emptyAction={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={refresh}
+                >
+                  Refresh retailers
+                </Button>
+              }
             />
+            {!control && retailer?.store_settings && (
+              <RetailerStoreHandoff
+                key={retailer.id}
+                retailer={retailer}
+                version={version}
+              />
+            )}
+            {!control && retailer?.commission_revision && (
+              <>
+                <RetailerCommissionEditor
+                  key={`${retailer.id}:${retailer.commission_revision}`}
+                  retailer={retailer}
+                  refresh={refresh}
+                />
+                <RetailerCommissionOrders
+                  key={retailer.id}
+                  retailer={retailer}
+                  version={version}
+                />
+              </>
+            )}
             {retailer?.name_editable && (
               <SampleNameForm
                 key={retailer.id}

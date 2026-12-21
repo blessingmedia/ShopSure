@@ -226,7 +226,7 @@ test("customer orders explain retailer pickup without implying customer collecti
   });
   await render(<Orders />);
   expect(screen.getByText("Order 12345678")).toBeTruthy();
-  expect(screen.getByText("Picked up from the retailer")).toBeTruthy();
+  expect(screen.getByText("Received by ShopSure")).toBeTruthy();
   expect(screen.getByText(/They have not been dispatched yet/)).toBeTruthy();
   expect(screen.queryByText("other-owner-order")).toBeNull();
   expect(screen.queryByText(order.id)).toBeNull();
@@ -358,7 +358,7 @@ test("retailer pickup is explained separately from collection by the customer", 
   customerOrderFixture("Collected by ShopSure");
   mockParams = {};
   await render(<Orders />);
-  expect(screen.getByText("Picked up from the retailer")).toBeTruthy();
+  expect(screen.getByText("Received by ShopSure")).toBeTruthy();
   expect(screen.getByText(/They have not been dispatched yet/)).toBeTruthy();
   expect(screen.queryByText("Collected")).toBeNull();
 });
@@ -883,17 +883,6 @@ test("product details omit retailer identity and show stock status", async () =>
   expect(screen.queryByText("Emerald Boutique")).toBeNull();
   expect(screen.queryByLabelText("Visit Emerald Boutique")).toBeNull();
   expect(screen.getByText("In Stock")).toBeTruthy();
-});
-test("a guest storefront shows configured retailer details and only its catalog", async () => {
-  mockParams = { sellerId: "boutique" };
-  await render(<Browse mode="store" />);
-  expect(screen.getByText(mockState.stores.boutique.description)).toBeTruthy();
-  expect(screen.getByText("Harare, Zimbabwe")).toBeTruthy();
-  expect(
-    screen.getByLabelText("Emerald Tailored Blazer, US$45.00"),
-  ).toBeTruthy();
-  expect(screen.queryByLabelText("Linen Shirt, US$32.50")).toBeNull();
-  expect(mockState.session).toBeNull();
 });
 test("appearance preference persists per owner and updates native theme tokens", async () => {
   const view = await render(<Preferences />);

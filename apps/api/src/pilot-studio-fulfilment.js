@@ -30,11 +30,12 @@ export function listPilotStudioOrders(pool, actor) {
   });
 }
 
-export function listStudioSales(pool, actor, days) {
+export function listStudioSales(pool, actor, days, includeCommission = false) {
   return withPilotRetailer(pool, actor, async (db, retailerId) => {
     const { rows } = await db.query(
       `select to_char(created_at at time zone 'Africa/Harare', 'YYYY-MM-DD') as day,
               count(*)::int as orders, sum(total_minor)::text as gross_minor
+              ${includeCommission ? ", sum(commission_minor)::text as commission_minor" : ""}
        from shopsure.orders
        where retailer_id=$1 and status in ('paid','packed','ready_for_pickup','released')
          and created_at >= (((now() at time zone 'Africa/Harare')::date - ($2::int - 1))::timestamp at time zone 'Africa/Harare')
@@ -42,7 +43,14 @@ export function listStudioSales(pool, actor, days) {
        group by day order by day desc`,
       [retailerId, days],
     );
-    return rows;
+    if (!includeCommission) return { days: rows };
+    const {
+      rows: [policy],
+    } = await db.query(
+      "select coalesce(commission_override_bps,1500) as current_bps from shopsure.retailers where id=$1",
+      [retailerId],
+    );
+    return { days: rows, commission: policy };
   });
 }
 
