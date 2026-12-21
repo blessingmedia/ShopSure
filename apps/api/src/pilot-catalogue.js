@@ -10,8 +10,29 @@ import { HttpError } from "./identity.js";
 import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
 import { processImage } from "./storage.js";
 
+const cataloguePageInput = z.object({
+  q: z.string().trim().max(120).default(""),
+  filter: z
+    .enum([
+      "all",
+      "published",
+      "draft",
+      "low_stock",
+      "pending_review",
+      "changes_requested",
+      "rejected",
+      "withdrawn",
+    ])
+    .default("all"),
+  sort: z.enum(["name", "price", "stock"]).default("name"),
+  direction: z.enum(["asc", "desc"]).default("asc"),
+  after: z.uuid().optional(),
+});
+const cataloguePageSize = 24;
+const catalogueSort = { name: "sort_name", price: "price", stock: "stock" };
+
 const stock = z.number().int().min(0).max(100000);
-const productLimit = 50;
+const legacyProductLimit = 50;
 const photoStorageLimit = 128 * 1024 * 1024;
 
 function lockStudioQuota(db, retailerId) {
@@ -213,6 +234,7 @@ export function registerPilotCatalogue(
     studioDetails = false,
     catalogueReview = false,
     manualReview = false,
+    productLimit = legacyProductLimit,
   },
 ) {
   const path = "/api/retailer/products";
@@ -241,30 +263,107 @@ export function registerPilotCatalogue(
     });
   }
 
+  const studioProjection = `p.id,p.name,p.active,p.base_minor,
+    ${catalogueReview ? `${reviewFields},` : ""}
+    ${
+      studioDetails
+        ? `p.pilot_category as category,p.pilot_description as description,
+      p.pilot_details_revision as details_revision,p.size_guide,${customerPriceMinorSql} as price_minor,`
+        : ""
+    }
+    array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
+    coalesce((select json_agg(json_build_object('id',id,'size',size,'colour',colour,'stock',stock)
+      order by size,colour,id) from shopsure.variants where product_id=p.id),'[]') as variants`;
+  const studioProducts = (rows) =>
+    catalogueReview
+      ? rows.map((row) => ({ ...row, review_required: manualReview }))
+      : rows;
+
   app.get(path, async (c) => {
     const actor = await identity(c, ["customer", "retailer"]);
     return withPilotRetailer(pool, actor, async (db, retailerId) => {
       const { rows } = await db.query(
-        `select p.id,p.name,p.active,p.base_minor,
-         ${catalogueReview ? `${reviewFields},` : ""}
-         ${
-           studioDetails
-             ? `p.pilot_category as category, p.pilot_description as description,
-         p.pilot_details_revision as details_revision, p.size_guide, ${customerPriceMinorSql} as price_minor,`
-             : ""
-         }
-         array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
-         (select json_agg(json_build_object('id',id,'size',size,'colour',colour,'stock',stock) order by size,colour,id)
-            from shopsure.variants where product_id=p.id) as variants
-       from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
-       order by p.id limit $2`,
-        [retailerId, productLimit],
+        `select ${studioProjection} from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
+         order by p.id limit $2`,
+        [retailerId, legacyProductLimit],
       );
-      return c.json(
-        catalogueReview
-          ? rows.map((row) => ({ ...row, review_required: manualReview }))
-          : rows,
+      return c.json(studioProducts(rows));
+    });
+  });
+
+  app.get(path + "/page", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const actor = await identity(c, ["customer", "retailer"]);
+    const { q, filter, sort, direction, after } = validated(
+      cataloguePageInput,
+      c.req.query(),
+    );
+    const sortColumn = catalogueSort[sort];
+    const operator = direction === "asc" ? ">" : "<";
+    return withPilotRetailer(pool, actor, async (db, retailerId) => {
+      const {
+        rows: [result],
+      } = await db.query(
+        `with inventory as materialized (
+          select p.id,p.active,lower(p.name) as sort_name,${customerPriceMinorSql} as price,
+            ${catalogueReview ? "p.pilot_review_state" : "case when p.active then 'published' else 'draft' end"} as state,
+            coalesce(v.stock,0) as stock,coalesce(v.low_variants,0) as low_variants
+          from shopsure.products p
+          left join lateral (
+            select sum(stock) as stock,count(*) filter (where stock <= 3)::int as low_variants
+            from shopsure.variants v where v.product_id=p.id
+          ) v on true
+          where p.retailer_id=$1 and p.pilot_catalogue
+        ), matching as materialized (
+          select * from inventory
+          where strpos(sort_name,lower($2))>0
+            and ($3='all' or ($3='low_stock' and active and state='published' and low_variants>0) or state=$3)
+        ), cursor_row as (
+          select ${sortColumn},id from matching where id=$4
+        ), page as (
+          select id,${sortColumn} from matching
+          where $4::uuid is null or (${sortColumn},id) ${operator} (select ${sortColumn},id from cursor_row)
+          order by ${sortColumn} ${direction},id ${direction} limit $5
+        )
+        select
+          ($4::uuid is null or exists(select 1 from cursor_row)) as valid_cursor,
+          (select count(*)::int from matching) as matches,
+          (select json_build_object(
+            'total', count(*)::int,
+            'active', count(*) filter (where active and state='published')::int,
+            'drafts', count(*) filter (where state='draft')::int,
+            'in_review', count(*) filter (where state='pending_review')::int,
+            'low_stock_variants', coalesce(sum(low_variants) filter (where active and state='published'),0)::int
+          ) from inventory) as counts,
+          (select coalesce(json_agg(listing order by page.${sortColumn} ${direction},page.id ${direction}), '[]')
+            from page join lateral (
+              select ${studioProjection} from shopsure.products p where p.id=page.id
+            ) listing on true) as items`,
+        [retailerId, q, filter, after ?? null, cataloguePageSize + 1],
       );
+      if (!result.valid_cursor)
+        throw new HttpError(409, "studio_catalogue_changed");
+      const items = studioProducts(result.items.slice(0, cataloguePageSize));
+      return c.json({
+        items,
+        counts: result.counts,
+        matches: result.matches,
+        next: result.items.length > cataloguePageSize ? items.at(-1).id : null,
+      });
+    });
+  });
+
+  app.get(path + "/:id", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const actor = await identity(c, ["customer", "retailer"]);
+    const id = validated(z.uuid(), c.req.param("id"));
+    return withPilotRetailer(pool, actor, async (db, retailerId) => {
+      const { rows } = await db.query(
+        `select ${studioProjection} from shopsure.products p where p.id=$1 and p.retailer_id=$2 and p.pilot_catalogue`,
+        [id, retailerId],
+      );
+      if (!rows.length) throw new HttpError(404, "product_not_found");
+      return c.json(studioProducts(rows)[0]);
     });
   });
 

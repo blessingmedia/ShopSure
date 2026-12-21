@@ -1144,6 +1144,7 @@ export function createApp({
     registerPilotCatalogue(app, {
       studioDetails,
       catalogueReview,
+      productLimit: config.PILOT_STUDIO_PRODUCT_LIMIT,
       manualReview: catalogueManualReviewRequired(config),
       pool,
       identity,

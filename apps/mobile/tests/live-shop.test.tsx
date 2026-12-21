@@ -2445,7 +2445,7 @@ it("uses the approved store, owned order and public listing in the connected Stu
   await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("6 Dec 2026")).toBeTruthy();
   expect(screen.getByText("2 paid orders")).toBeTruthy();
-  expect(screen.getByText("US$17.25")).toBeTruthy();
+  expect(screen.getAllByText("US$17.25")).toHaveLength(2);
   await fireEvent.press(screen.getByRole("tab", { name: "Store" }));
   expect(await screen.findByText("Approved retailer")).toBeTruthy();
   expect(screen.queryByText("Store settings")).toBeNull();

@@ -127,6 +127,12 @@ const schema = z.object({
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STORE_SETTINGS_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STUDIO_FULFILMENT_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_STUDIO_PRODUCT_LIMIT: z.coerce
+    .number()
+    .int()
+    .min(50)
+    .max(5000)
+    .default(50),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CATALOGUE_CATEGORIES_ENABLED: z.enum(["true", "false"]).default("false"),

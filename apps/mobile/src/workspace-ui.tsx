@@ -1,5 +1,5 @@
 import React from "react";
-import { Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { BrandLogo, Card, Label, useTokens } from "./ui";
 
@@ -67,7 +67,7 @@ export function WorkspaceStatus({ label, tone = "neutral" }: {
 }
 
 export function WorkspaceMetrics({ metrics }: {
-  metrics: readonly { label: string; value: number; icon: Icon }[];
+  metrics: readonly { label: string; value: number; icon: Icon; action?: () => void }[];
 }) {
   const t = useTokens();
   const { width, fontScale } = useWindowDimensions();
@@ -75,8 +75,9 @@ export function WorkspaceMetrics({ metrics }: {
   return (
     <Card>
       <View style={{ flexDirection: stacked ? "column" : "row", gap: 12 }}>
-        {metrics.map(({ label, value, icon }, index) => (
-          <View key={label} style={{
+        {metrics.map(({ label, value, icon, action }, index) => {
+          const Cell = action ? Pressable : View;
+          return <Cell key={label} {...(action ? { accessibilityRole: "button" as const, onPress: action } : {})} style={{
             flex: stacked ? undefined : 1,
             gap: 4,
             borderLeftWidth: !stacked && index > 0 ? 1 : 0,
@@ -96,8 +97,8 @@ export function WorkspaceMetrics({ metrics }: {
               {value}
             </Text>
             <Label meta>{label}</Label>
-          </View>
-        ))}
+          </Cell>;
+        })}
       </View>
     </Card>
   );

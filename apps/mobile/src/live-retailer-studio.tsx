@@ -55,6 +55,13 @@ type Product = {
   photo_keys: string[];
   size_guide?: LiveSizeMeasurement[] | null;
 };
+type StudioCounts = { total: number; active: number; drafts: number; in_review: number; low_stock_variants: number };
+type StudioCataloguePage = { items: Product[]; counts: StudioCounts; matches: number; next: string | null };
+
+function pageResponse(value: StudioCataloguePage | Product[]): value is StudioCataloguePage {
+  return !!value && !Array.isArray(value) && Array.isArray(value.items) && typeof value.counts?.total === "number";
+}
+
 const cataloguePath = "/api/retailer/products";
 const reviewLabels = {
   draft: "Draft",
@@ -96,7 +103,7 @@ const messages: Record<string, string> = {
   variant_options_locked: "Published variant options are retained for order history. Add a new option and update stock instead.",
   variant_options_invalid: "Use a unique size and colour combination for each of your 16 available options.",
   product_details_changed: "The product details changed. Refresh before editing.",
-  studio_product_limit: "This pilot Studio has reached its 50-product limit.",
+  studio_product_limit: "This Studio has reached its product limit.",
   studio_photo_storage_limit: "Studio photo storage is full. Remove unused draft photos and try again.",
   duplicate_photo: "That photo is already in this gallery.",
   gallery_changed: "The gallery changed. Refresh your products.",
@@ -114,6 +121,17 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [preview, setPreview] = useState("");
   const [products, setProducts] = useState<Product[]>();
   const [query, setQuery] = useState("");
+  const [inventory, setInventory] = useState<StudioCataloguePage | null>();
+  const [page, setPage] = useState<StudioCataloguePage>();
+  const [pageKey, setPageKey] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [paging, setPaging] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [selectedProduct, setSelectedProduct] = useState<Product>();
+  const pageGeneration = useRef(0);
+  const pageLock = useRef(false);
+  const request = useRef(shop?.requestWithSession);
+  request.current = shop?.requestWithSession;
   const [filter, setFilter] = useState<(typeof catalogueFilters)[number]>("All");
   const [selected, setSelected] = useState("");
   const [sort, setSort] = useState<{ by: "price" | "stock"; direction: 1 | -1 }>();
@@ -130,9 +148,11 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [error, setError] = useState("");
   const [galleryRequest, setGalleryRequest] = useState(false);
   const lock = useRef(false);
-  const product = products?.find(({ id }) => id === selected);
+  const product = selectedProduct?.id === selected
+    ? selectedProduct
+    : products?.find(({ id }) => id === selected);
   const productPage = tab === "Products";
-  const listingList = productPage && !!products?.length && !preview && !creating && !product;
+  const listingList = productPage && !!(inventory?.counts.total ?? products?.length) && !preview && !creating && !product;
   function toggleSort(by: "price" | "stock") {
     setSort((current) => ({ by, direction: current?.by === by && current.direction === 1 ? -1 : 1 }));
   }
@@ -153,9 +173,92 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     results?.sort((a, b) => sort.direction * (value(a) - value(b)) || a.name.localeCompare(b.name));
   }
 
-  async function read() {
+  const filterKey = filter === "Published" ? "published" : filter.toLowerCase().replaceAll(" ", "_");
+  const pageQuery = new URLSearchParams({
+    q: query.trim(),
+    filter: filterKey,
+    sort: sort?.by ?? "name",
+    direction: sort?.direction === -1 ? "desc" : "asc",
+  }).toString();
+
+  async function read(id = selected) {
+    if (inventory !== null) {
+      try {
+        const result = await shop!.requestWithSession<StudioCataloguePage | Product[]>(cataloguePath + "/page");
+        if (pageResponse(result)) {
+          setInventory(result);
+          setProducts(result.items);
+          if (id) {
+            const current = await shop!.requestWithSession<Product>(cataloguePath + "/" + encodeURIComponent(id));
+            setSelectedProduct(current);
+          }
+          setRefreshVersion((version) => version + 1);
+          return;
+        }
+      } catch (failure) {
+        if (!(failure instanceof ApiFailure) || failure.status !== 404) throw failure;
+      }
+    }
+    setInventory(null);
     setProducts(await shop!.requestWithSession<Product[]>(cataloguePath));
   }
+
+  function manage(item: Product) {
+    setSelectedProduct(item);
+    setSelected(item.id);
+  }
+
+  useEffect(() => {
+    if (!inventory || !listingList) return;
+    const generation = ++pageGeneration.current;
+    const controller = new AbortController();
+    pageLock.current = false;
+    setPaging(true);
+    setPageError("");
+    const delay = setTimeout(() => {
+      void request.current?.<StudioCataloguePage>(
+        `${cataloguePath}/page?${pageQuery}`, "GET", undefined, { signal: controller.signal },
+      ).then((result) => {
+        if (!controller.signal.aborted && generation === pageGeneration.current) {
+          setPage(result);
+          setPageKey(pageQuery);
+        }
+      }).catch(() => {
+        if (!controller.signal.aborted && generation === pageGeneration.current)
+          setPageError("Catalogue results could not be refreshed.");
+      }).finally(() => {
+        if (!controller.signal.aborted && generation === pageGeneration.current) setPaging(false);
+      });
+    }, 200);
+    return () => { clearTimeout(delay); controller.abort(); };
+  }, [Boolean(inventory), listingList, pageQuery, refreshVersion]);
+
+  async function moreProducts() {
+    if (!page?.next || pageKey !== pageQuery || pageLock.current || paging || pageError) return;
+    const generation = pageGeneration.current;
+    const next = page.next;
+    pageLock.current = true;
+    setPaging(true);
+    try {
+      const result = await request.current?.<StudioCataloguePage>(
+        `${cataloguePath}/page?${pageQuery}&after=${encodeURIComponent(next)}`,
+      );
+      if (result && generation === pageGeneration.current) {
+        setPage((current) => current && ({
+          ...result,
+          items: Array.from(new Map([...current.items, ...result.items].map((item) => [item.id, item])).values()),
+        }));
+      }
+    } catch {
+      if (generation === pageGeneration.current) setPageError("More products could not be loaded.");
+    } finally {
+      if (generation === pageGeneration.current) {
+        pageLock.current = false;
+        setPaging(false);
+      }
+    }
+  }
+
   async function run(action: () => Promise<void>, gallery = false) {
     if (lock.current) return;
     lock.current = true;
@@ -208,11 +311,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       density="compact"
       contentKey={tab}
       list={listingList ? {
-        data: results ?? [],
+        data: inventory ? (pageKey === pageQuery ? page?.items ?? [] : []) : (results ?? []),
         columns: 1,
         empty: null,
+        onEndReached: inventory ? () => { void moreProducts(); } : undefined,
+        footer: pageError ? <Notice message={pageError} retry={() => setRefreshVersion((version) => version + 1)} />
+          : paging ? <Skeleton /> : undefined,
         renderItem: ({ item }) => <StudioProductRow item={item} cookie={catalogueCookie}
-          busy={busy} onManage={setSelected} onPreview={setPreview} />,
+          busy={busy} onManage={() => manage(item)} onPreview={setPreview} />,
       } : undefined}
       footerVariant="navigation"
       footer={!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
@@ -231,14 +337,22 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           )}
           {!!products?.length && <StudioTodaySales />}
           <Heading>Catalogue</Heading>
-          {products && <StudioCatalogueSnapshot products={products} />}
+          {products && <StudioCatalogueSnapshot products={products} counts={inventory?.counts} onSelect={(next) => {
+            setFilter(next);
+            setQuery("");
+            setTab("Products");
+          }} />}
           {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
         </>
       )}
       {tab === "Store" && <StudioShop onSelect={setTab} products={products} storeSettingsEnabled={shop.studioStoreSettings} />}
       {tab === "Insights" && <>
         <Heading>Catalogue insights</Heading>
-        {products && <StudioCatalogueSnapshot products={products} />}
+        {products && <StudioCatalogueSnapshot products={products} counts={inventory?.counts} onSelect={(next) => {
+          setFilter(next);
+          setQuery("");
+          setTab("Products");
+        }} />}
         <LiveStudioSales />
         {products && (
           <StudioStockAlerts products={products} onBrowse={() => {
@@ -256,7 +370,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         <Row>
           <View style={{ flex: 1, gap: 4 }}>
             <Heading>Products</Heading>
-            {products && <Label meta>{results?.length ?? 0} of {products.length} listings</Label>}
+            {products && <Label meta>{inventory && pageKey !== pageQuery
+              ? `${inventory.counts.total.toLocaleString()} listings`
+              : `${(inventory ? page?.matches ?? 0 : results?.length ?? 0).toLocaleString()} of ${(inventory?.counts.total ?? products.length).toLocaleString()} listings`}</Label>}
           </View>
           <Button title="Add product" icon="add-outline" disabled={busy || !!error} onPress={addProduct} />
         </Row>
@@ -303,7 +419,11 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 {catalogueFilters.map((status) => (
                   <Button
                     key={status}
-                    title={status}
+                    title={inventory && status === "All" ? `All (${inventory.counts.total.toLocaleString()})`
+                      : inventory && status === "Published" ? `Active (${inventory.counts.active.toLocaleString()})`
+                      : inventory && status === "Draft" ? `Drafts (${inventory.counts.drafts.toLocaleString()})`
+                      : inventory && status === "Pending review" ? `In review (${inventory.counts.in_review.toLocaleString()})`
+                      : status}
                     accessibilityLabel={`Filter ${status}`}
                     selected={filter === status}
                     variant={filter === status ? "secondary" : "outline"}
@@ -321,7 +441,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 <Button title="Stock" accessibilityLabel={sort?.by === "stock" ? `Stock, ${sort.direction === 1 ? "lowest first" : "highest first"}` : "Sort by stock"}
                   selected={sort?.by === "stock"} variant="outline" onPress={() => toggleSort("stock")} />
               </View>
-              {!results?.length && (
+              {!(inventory ? (pageKey === pageQuery ? page?.items.length : 1) : results?.length) && !paging && !pageError && (
                 <Empty
                   title="No products match"
                   action="Clear filters"
@@ -348,7 +468,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
               );
               setSelected(created.id);
               setCreating(false);
-              await read();
+              await read(created.id);
             })
           }
           cancel={() => setCreating(false)}
@@ -468,14 +588,18 @@ function StudioStockAlerts({ products, onBrowse, onOpen }: {
   );
 }
 
-function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
+function StudioCatalogueSnapshot({ products, counts, onSelect }: {
+  products: Product[];
+  counts?: StudioCounts;
+  onSelect: (filter: (typeof catalogueFilters)[number]) => void;
+}) {
   const published = products.filter((item) => item.active && productStatus(item) === "Published");
   const low = published.reduce((count, item) => count + lowStockVariants(item).length, 0);
   const pending = products.filter((item) => item.review_state === "pending_review").length;
   return <WorkspaceMetrics metrics={[
-    { label: "Active products", value: published.length, icon: "cube-outline" },
-    { label: "Low-stock variants", value: low, icon: "alert-circle-outline" },
-    { label: "In review", value: pending, icon: "clipboard-outline" },
+    { label: "Active products", value: counts?.active ?? published.length, icon: "cube-outline", action: () => onSelect("Published") },
+    { label: "Low-stock variants", value: counts?.low_stock_variants ?? low, icon: "alert-circle-outline", action: () => onSelect("Low stock") },
+    { label: "In review", value: counts?.in_review ?? pending, icon: "clipboard-outline", action: () => onSelect("Pending review") },
   ]} />;
 }
 

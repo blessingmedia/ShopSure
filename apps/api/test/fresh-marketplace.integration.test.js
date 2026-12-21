@@ -3538,5 +3538,52 @@ test(
         });
       },
     );
+
+    await t.test(
+      "Studio catalogue pages keep full counts and isolate a high-volume catalogue",
+      async () => {
+        const { retailer_id } = await json("/api/retailer/studio/access", {
+          session: seller,
+        });
+        const shopper = await enroll("catalogue-page-shopper");
+        const read = (query, session = seller) =>
+          json(studioPath + "/page?" + query, { session });
+        const baseline = await read("");
+        const { rows: inserted } = await owner.query(
+          `insert into shopsure.products(id,retailer_id,name,requires_size,base_minor,markup_minor,pilot_catalogue)
+         select gen_random_uuid(),$1,'QA page probe ' || lpad(i::text,4,'0'),false,100,0,true
+         from generate_series(1,1248) i returning id`,
+          [retailer_id],
+        );
+        const ids = inserted.map(({ id }) => id);
+        try {
+          const query = "q=QA%20page%20probe&sort=price";
+          const first = await read(query);
+          assert.equal(first.items.length, 24);
+          assert.equal(first.matches, 1248);
+          assert.equal(first.counts.total, baseline.counts.total + 1248);
+          const second = await read(query + "&after=" + first.next);
+          assert.equal(second.matches, 1248);
+          assert.equal(
+            new Set([...first.items, ...second.items].map(({ id }) => id)).size,
+            48,
+          );
+          assert.equal((await read(query, otherSeller)).matches, 0);
+          await request(studioPath + "/page?" + query, {
+            session: shopper,
+            status: 403,
+          });
+          await request(studioPath + "/" + first.items[0].id, {
+            session: otherSeller,
+            status: 404,
+          });
+        } finally {
+          await owner.query(
+            "delete from shopsure.products where id=any($1::uuid[]) and retailer_id=$2",
+            [ids, retailer_id],
+          );
+        }
+      },
+    );
   },
 );
