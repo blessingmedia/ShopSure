@@ -67,6 +67,15 @@ from studio_fixture f join lateral (
   select id, row_number() over(order by name) from shopsure.products
   where retailer_id=f.id and not active and name like 'Studio QA draft %'
 ) p on true on conflict (id) do nothing;
+with sample(name,n) as (
+  select value,position from unnest(array['Black Crescent Shoulder Bag','Tan Leather Tote','Ivory Mini Bag','Burgundy Satchel','Blue Crossbody','Woven Shopper','Olive Carryall','Ivory Flap Handbag','Blue Round Handbag','Black Quilted Handbag','Cognac Tote','Brown Lock Handbag','Black Satchel','Cream Arched Handbag','Wine Flap Handbag','Navy Tote','Classic Leather Handbag','Quilted Chain Handbag','Everyday Tote Bag']) with ordinality sample(value,position)
+)
+update shopsure.products product
+set name='Studio QA draft ' || lpad(sample.n::text,4,'0') || ' - ' || sample.name
+from studio_fixture f,sample
+where product.retailer_id=f.id and not product.active
+  and product.id=overlay(overlay(md5(f.id::text || ':' || sample.n::text) placing '4' from 13) placing 'a' from 17)::uuid
+  and product.name='Studio QA draft ' || lpad(sample.n::text,4,'0');
 -- A historical visual fixture for the isolated no-money queue. Real checkout,
 -- payment confirmation, reservation and stock deduction are exercised separately.
 create temporary table studio_qa_queue on commit drop as
@@ -80,7 +89,7 @@ from generate_series(1,38) n
 cross join studio_fixture volume
 join shopsure.retailers store on store.id=volume.id
 join shopsure.products product on product.retailer_id=volume.id
-  and product.name='Studio QA draft ' || lpad((1+((n-1)%19))::text,4,'0')
+  and product.id=overlay(overlay(md5(volume.id::text || ':' || (1+((n-1)%19))::text) placing '4' from 13) placing 'a' from 17)::uuid
 join shopsure.variants variant on variant.product_id=product.id
 join studio_fixture empty on empty.volume=0
 join shopsure_auth."user" buyer on buyer.email=empty.email
