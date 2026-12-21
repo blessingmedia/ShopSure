@@ -351,13 +351,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       )}
       {tab === "Store" && <StudioShop onSelect={setTab} products={products} storeSettingsEnabled={shop.studioStoreSettings} />}
       {tab === "Insights" && <>
-        <Heading>Catalogue insights</Heading>
-        {products && <StudioCatalogueSnapshot products={products} counts={inventory?.counts} onSelect={(next) => {
-          setFilter(next);
-          setQuery("");
-          setTab("Products");
-        }} />}
-        <LiveStudioSales />
+        <LiveStudioSales afterChart={products && <>
+          <Heading>Catalogue</Heading>
+          <StudioCatalogueSnapshot products={products} counts={inventory?.counts} onSelect={(next) => {
+            setFilter(next);
+            setQuery("");
+            setTab("Products");
+          }} />
+        </>} />
         {products && (
           <StudioStockAlerts products={products} onBrowse={() => {
             setQuery("");
@@ -529,6 +530,7 @@ function StudioProductRow({ item, cookie, busy, onManage, onPreview }: {
     ? stock === 0 ? "danger" : low ? "attention" : "active"
     : status === "Rejected" || status === "Withdrawn" ? "danger"
       : status === "Pending review" || status === "Changes requested" ? "attention" : "neutral";
+  const badge = <WorkspaceStatus label={available && stock === 0 ? "Sold out" : low ? "Low stock" : status} tone={tone} />;
   return (
     <Card spacing="compact">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -547,6 +549,7 @@ function StudioProductRow({ item, cookie, busy, onManage, onPreview }: {
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Label strong>{item.name}</Label>
+            {stack && badge}
             {stack && <Label meta>{display.money(item.price_minor ?? item.base_minor)} · {stock} in stock</Label>}
           </View>
           {!stack && <View style={{ gap: 4, alignItems: "flex-end" }}>
@@ -554,10 +557,10 @@ function StudioProductRow({ item, cookie, busy, onManage, onPreview }: {
             <Label meta>{stock} in stock</Label>
           </View>}
         </Pressable>
+        {!stack && badge}
         {available && <IconAction name="eye-outline" label={`Preview ${item.name} as a customer`}
           disabled={busy} onPress={() => onPreview(item.id)} />}
       </View>
-      <WorkspaceStatus label={available && stock === 0 ? "Sold out" : low ? "Low stock" : status} tone={tone} />
     </Card>
   );
 }
@@ -607,74 +610,75 @@ function StudioCatalogueSnapshot({ products, counts, onSelect }: {
   ]} />;
 }
 
-function StudioShop({ onSelect, products, storeSettingsEnabled }: { onSelect: (tab: StudioTab) => void; products?: Product[]; storeSettingsEnabled: boolean }) {
+function StudioShop({ onSelect, products, storeSettingsEnabled }: {
+  onSelect: (tab: StudioTab) => void;
+  products?: Product[];
+  storeSettingsEnabled: boolean;
+}) {
   const t = useTokens();
   const identity = useStudioStoreProfile();
+  const [editing, setEditing] = useState(false);
   const destinations = [
-    {
-      title: "Customer Area",
-      description: "Shop and manage your customer account.",
-      icon: "bag-handle-outline",
-      open: () => router.dismissTo("/(tabs)/profile"),
-    },
-    {
-      title: "Products",
-      description: "Edit listings and stock.",
-      icon: "cube-outline",
-      open: () => onSelect("Products"),
-    },
-    {
-      title: "Insights",
-      description: "See sales and catalogue performance.",
-      icon: "stats-chart-outline",
-      open: () => onSelect("Insights"),
-    },
+    { title: "Products", description: "Add and manage products.", icon: "cube-outline", open: () => onSelect("Products") },
+    { title: "Order queue", description: "Review orders and handoffs.", icon: "clipboard-outline", open: () => onSelect("Orders") },
+    { title: "Insights", description: "See sales and catalogue performance.", icon: "stats-chart-outline", open: () => onSelect("Insights") },
+    { title: "Customer Area", description: "Shop and manage your customer account.", icon: "bag-handle-outline", open: () => router.dismissTo("/(tabs)/profile") },
   ] as const;
-
   return (
     <>
-      <Heading>Store</Heading>
+      <Row>
+        <View style={{ flex: 1 }}><Heading>Store</Heading></View>
+        {storeSettingsEnabled && <IconAction
+          name={editing ? "close-outline" : "pencil-outline"}
+          label={editing ? "Close store details" : "Edit store details"}
+          onPress={() => setEditing((value) => !value)}
+        />}
+      </Row>
       {storeSettingsEnabled && <LiveStudioCover />}
       <StudioStoreIdentity {...identity} />
-      {storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
-      <Card>
-        <Label strong>Workspace shortcuts</Label>
+      <Card spacing="compact">
+        {storeSettingsEnabled && <StudioShortcut title="Store details"
+          description="Edit your private business information."
+          icon="storefront-outline" onPress={() => setEditing((value) => !value)} />}
+        <View style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Ionicons name="cash-outline" size={20} color={t.primary} aria-hidden />
+          <View style={{ flex: 1 }}>
+            <Label strong>Display currency</Label>
+            <CurrencyNote />
+          </View>
+          <CurrencySwitch />
+        </View>
         {destinations.map(({ title, description, icon, open }) => (
-          <Pressable
-            key={title}
-            accessibilityRole="button"
-            accessibilityLabel={title}
-            accessibilityHint={description}
-            onPress={open}
-            style={({ pressed }) => ({
-              minHeight: 56,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <Ionicons name={icon} size={22} color={t.primary} aria-hidden />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Label strong>{title}</Label>
-              <Label meta>{description}</Label>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={t.muted} aria-hidden />
-          </Pressable>
+          <StudioShortcut key={title} title={title} description={description} icon={icon} onPress={open} />
         ))}
       </Card>
-      <Card>
-        <Row>
-          <Label strong>Display currency</Label>
-          <CurrencySwitch />
-        </Row>
-        <CurrencyNote />
-      </Card>
+      {editing && storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
       {identity.profile?.status === "approved" && identity.profile.shop_closure_available && (
         <StudioCloseShop profile={identity.profile} />
       )}
     </>
   );
+}
+
+function StudioShortcut({ title, description, icon, onPress }: {
+  title: string;
+  description: string;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  onPress: () => void;
+}) {
+  const t = useTokens();
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={description}
+    onPress={onPress} style={({ pressed }) => ({
+      minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8,
+      borderTopWidth: 1, borderColor: t.border, opacity: pressed ? 0.7 : 1,
+    })}>
+    <Ionicons name={icon} size={20} color={t.primary} aria-hidden />
+    <View style={{ flex: 1, gap: 2 }}>
+      <Label strong>{title}</Label>
+      <Label meta>{description}</Label>
+    </View>
+    <Ionicons name="chevron-forward" size={17} color={t.muted} aria-hidden />
+  </Pressable>;
 }
 
 type StudioStoreProfile = {

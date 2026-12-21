@@ -2438,7 +2438,7 @@ it("uses the approved store, owned order and public listing in the connected Stu
   expect(await screen.findByText("Fixture studio")).toBeTruthy();
   expect(await screen.findByText("1 awaiting readiness")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Insights" }));
-  expect(await screen.findByText("Catalogue insights")).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "Insights" })).toBeTruthy();
   expect(await screen.findByText("No paid orders in this period")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Last 30 days" }));
   expect(await screen.findByText("Sales activity could not be loaded.")).toBeTruthy();
@@ -2478,6 +2478,7 @@ it("edits Store settings when the signed-in API offers them", async () => {
     return [] as never;
   });
   await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Store" /></LiveCustomerGate>);
+  await fireEvent.press(screen.getByRole("button", { name: "Store details" }));
   const description = await screen.findByLabelText("Private business description");
   expect(screen.queryByRole("button", { name: /Publish storefront/i })).toBeNull();
   await fireEvent.changeText(description, "Verified studio description");

@@ -147,14 +147,14 @@ function StudioSalesChart({ days, period }: { days: SalesDay[]; period: Period }
   );
 }
 
-export function LiveStudioSales() {
+export function LiveStudioSales({ afterChart }: { afterChart?: React.ReactNode }) {
   const [period, setPeriod] = useState<Period>("7");
   const { report, refresh, enabled } = useStudioSales(period);
   if (!enabled) return null;
   const data = report && !("failed" in report) ? report : undefined;
   return (
     <>
-      <Row><Heading>Sales activity</Heading><Label meta>USD · Harare time</Label></Row>
+      <Row><Heading>Insights</Heading><Label meta>USD · Harare time</Label></Row>
       <Row>
         {periods.map((days) => (
           <Button
@@ -186,6 +186,7 @@ export function LiveStudioSales() {
             </Row>
             <StudioSalesChart days={data.days} period={period} />
           </Card>
+          {afterChart}
           {data.days.length === 0 ? (
             <StudioIllustratedEmpty artwork="search" title="No paid orders in this period"
               detail="Paid orders will appear here." action="Refresh sales" onPress={refresh} compact />
