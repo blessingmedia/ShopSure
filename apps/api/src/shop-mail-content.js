@@ -12,7 +12,7 @@ const codeMessages = {
   signup: [
     "accounts",
     "Confirm your ShopSure email",
-    "Use this code to create your ShopSure account.",
+    "Enter the code below in the signup form to verify this email address and create your ShopSure account. Once verified, sign in to finish setting up your account and manage your details in Me.",
   ],
   "customer-reset": [
     "accounts",
@@ -27,7 +27,7 @@ const codeMessages = {
   "retailer-application": [
     "retailer",
     "Confirm your retailer application",
-    "Enter this code in Retailer Studio to submit your application.",
+    "Return to the retailer application in ShopSure and enter this code to confirm your submission. You can check the application status in Me after submitting it.",
   ],
 };
 
@@ -40,7 +40,7 @@ const notices = {
   approved: [
     "retailer",
     "Your retailer application was approved",
-    "Open Retailer Studio to set up your workspace and list products.",
+    "You can now open Retailer Studio from Me in the ShopSure app. Review your store details, then add a product with accurate photos, price, variants and stock. Use Studio to track orders and prepare parcels for ShopSure handoff.",
   ],
   correction: [
     "retailer",
@@ -49,8 +49,8 @@ const notices = {
   ],
   declined: [
     "retailer",
-    "A decision on your retailer application",
-    "Open ShopSure to view your application decision.",
+    "Your retailer application was not approved",
+    "Open Me in ShopSure to see the decision and any details shared about your application. If your application screen offers a next step, follow it there. Your customer account is still available for shopping.",
   ],
   product: [
     "retailer",
@@ -71,6 +71,8 @@ const notices = {
 
 const codeHelp =
   "This code expires in 10 minutes. Never share it. If you did not request it, you can ignore this email.";
+const termsUrl = "https://shopsure.co.zw/terms/";
+const privacyUrl = "https://shopsure.co.zw/privacy/";
 
 export function shopMailContent(purpose, code, qa) {
   const invitation =
@@ -101,6 +103,7 @@ export function shopMailContent(purpose, code, qa) {
       title,
       description,
       ...(isCode ? [code, help] : []),
+      `Terms of Service: ${termsUrl}\nPrivacy Policy: ${privacyUrl}`,
     ].join("\n\n"),
     html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
     <body style="margin:0;background:#f3f6f4;color:#17231d;font-family:Arial,sans-serif;font-size:16px;line-height:1.55">
@@ -110,6 +113,7 @@ export function shopMailContent(purpose, code, qa) {
           <tr><td style="padding:0 28px 24px">
             <h1 style="margin:4px 0 12px;font-size:25px;line-height:1.2">${title}</h1>
             <p style="margin:0 0 16px">${description}</p>${codeBlock}
+            <p style="margin:20px 0 0;font-size:14px"><a href="${termsUrl}">Terms of Service</a> · <a href="${privacyUrl}">Privacy Policy</a></p>
           </td></tr>
         </table>
       </td></tr></table>
