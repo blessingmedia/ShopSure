@@ -65,15 +65,15 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await expect(visible("US$7.25")).toBeVisible();
   await expect(button("Change delivery location")).toHaveCount(0);
   await tab("Me").click();
-  await button("Delivery location").click();
+  await button("Preferences").click();
   const unselectedTownColour = await button("Norton").evaluate(
     (button) => getComputedStyle(button).backgroundColor,
   );
   await button("Norton").click();
   await button("Done").click();
-  await expect(button("Delivery location")).toBeVisible();
+  await expect(button("Preferences")).toBeVisible();
   await page.reload();
-  await button("Delivery location").click();
+  await button("Preferences").click();
   await expect(button("Norton")).not.toHaveCSS("background-color", unselectedTownColour);
   await page.goto("/");
   await expect(visible("US$7.25")).toBeVisible();
