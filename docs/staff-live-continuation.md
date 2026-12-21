@@ -1,5 +1,33 @@
 # ShopSure — current engineering continuation
 
+## 21 December - QA customer email and direct product publication
+
+- Shared QA API revision `5061d5fc` enables `QA_OPEN_CUSTOMER_OTP_ENABLED=true`
+  and `PILOT_CATALOGUE_MANUAL_REVIEW=false`. The scope is Guest email signup
+  and the authenticated retailer application code. Staff invitations,
+  recovery and decision emails retain their existing recipient policies.
+  Email ownership checks, resend cooldowns, attempt limits and a shared QA
+  sending limit are enforced. Keep `AUTH_EMAIL_OTP_PUBLIC=false` for this API.
+- The shared QA Operations deployment adds listing search and live edit of
+  product name, description, category and base price. Publication still
+  validates the approved shop, price, variants and three distinct photos.
+  Previously unpublished listings stay private until the retailer publishes
+  them. Operations can withdraw a live listing. Live edits use a transaction
+  and preserve completed order snapshots.
+- The [PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50866165458)
+  and [CI](https://github.com/blessingmedia/ShopSure/actions/runs/50866165321)
+  passed with test-only follow-up `df250f96`. The shared QA API delivered a
+  signup code to the provider's simulated recipient outside the allowlist.
+  A synthetic three-photo listing published immediately, appeared without a
+  retailer identity, and was withdrawn and removed afterward. The empty
+  Studio fixture returned to zero listings.
+- The hosted [QA Operations bundle](https://github.com/blessingmedia/ShopSure/actions/runs/50865652094)
+  returned the updated catalogue editor. Live staff editing and stale-write
+  rejection were exercised against PostgreSQL in the rehearsal. The
+  [signed QA Android build](https://github.com/blessingmedia/ShopSure/actions/runs/50865652185)
+  uses revision `5061d5fc`. Retain the QA flags when recreating the service
+  from EasyPanel. The current flags were applied to its running Swarm spec.
+
 ## 21 December - Blue Retailer Studio redesign
 
 - `12fd46e5` passed the [native and API CI](https://github.com/blessingmedia/ShopSure/actions/runs/50824847061)
