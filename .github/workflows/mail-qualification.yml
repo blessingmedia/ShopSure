@@ -29,6 +29,7 @@ jobs:
           git -C upstream apply --check "$PWD/infra/mail/openinbox-sprint02.patch"
           git -C upstream apply "$PWD/infra/mail/openinbox-sprint02.patch"
           git -C upstream apply "$PWD/infra/mail/large-message.patch"
+          git -C upstream apply "$PWD/infra/mail/request-type.patch"
           node infra/mail/qualification.mjs upstream
           (cd upstream && node ../infra/mail/brand.mjs)
       - run: npm ci --ignore-scripts
