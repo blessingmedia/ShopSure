@@ -1975,6 +1975,62 @@ function RetailerCommissionEditor({ retailer, refresh }) {
   );
 }
 
+function RetailerStoreHandoff({ retailer, version }) {
+  const days = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+  ];
+  return (
+    <Region
+      heading="ShopSure collection"
+      path={`/api/admin/retailers/${encodeURIComponent(retailer.id)}/store`}
+      version={version}
+    >
+      {({ store }, refresh) =>
+        store ? (
+          <div className="grid gap-3">
+            <p className="text-sm">
+              {store.pickup_notes || "No pickup instructions yet."}
+            </p>
+            <dl className="grid gap-2">
+              {days.map((day, index) => (
+                <div key={day} className="flex justify-between gap-2 text-sm">
+                  <dt>{day}</dt>
+                  <dd className="tabular-nums">
+                    {store.hours[index]
+                      ? `${store.hours[index].opens} to ${store.hours[index].closes}`
+                      : "Closed"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-xs text-muted-foreground">Harare time</p>
+          </div>
+        ) : (
+          <Empty
+            title="No store hours set"
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={refresh}
+              >
+                Refresh store hours
+              </Button>
+            }
+          />
+        )
+      }
+    </Region>
+  );
+}
+
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
@@ -2050,6 +2106,13 @@ function RetailerDirectory({ version }) {
                 </Button>
               }
             />
+            {!control && retailer?.store_settings && (
+              <RetailerStoreHandoff
+                key={retailer.id}
+                retailer={retailer}
+                version={version}
+              />
+            )}
             {!control && retailer?.commission_revision && (
               <RetailerCommissionEditor
                 key={`${retailer.id}:${retailer.commission_revision}`}

@@ -107,6 +107,7 @@ test(
       "pilot-retailer-queue",
       "pilot-retailer-business-documents",
       "pilot-catalogue",
+      "pilot-store-settings",
       "pilot-product-details",
       "pilot-product-review",
       "pilot-customer-state",
@@ -2934,7 +2935,11 @@ test(
         const reviewer = await retailerFeatureReviewer("closure");
         const targetApp = createApp({
           ...appOptions,
-          config: { ...config, PILOT_RETAILER_BUSINESS_DOCUMENTS: "true" },
+          config: {
+            ...config,
+            PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
+            PILOT_STORE_SETTINGS_ENABLED: "true",
+          },
         });
         const fields = {
           shop_name: "Closure fixture",
@@ -2981,6 +2986,74 @@ test(
           },
         });
         assert.equal(approved.shop_closure_available, true);
+        const storePath = "/api/retailer/studio/store";
+        const storeOptions = { targetApp, session };
+        const emptySettings = await json(storePath, storeOptions);
+        const hours = [
+          { opens: "09:00", closes: "17:00" },
+          ...Array(6).fill(null),
+        ];
+        const collectionId = randomUUID();
+        const input = {
+          ...emptySettings,
+          description: "A synthetic shop description.",
+          pickup_notes: "Collect from the stock desk.",
+          hours,
+          collections: [
+            { id: collectionId, name: "Seasonal edit", product_ids: [shoe.id] },
+          ],
+        };
+        const writeStore = (body, status = 200) =>
+          json(storePath, { ...storeOptions, method: "PUT", body, status });
+        assert.equal(
+          (await writeStore(input, 409)).code,
+          "store_collection_product_unavailable",
+        );
+        const product = await json(studioPath, {
+          ...storeOptions,
+          method: "POST",
+          status: 201,
+          body: {
+            name: "Seasonal fixture",
+            category: "Women",
+            description: "An isolated collection product.",
+            base_minor: 500,
+            variants: [{ size: "M", stock: 1 }],
+          },
+        });
+        input.collections[0].product_ids = [product.id];
+        await writeStore(
+          {
+            ...input,
+            hours: [
+              { opens: "17:00", closes: "09:00" },
+              ...Array(6).fill(null),
+            ],
+          },
+          400,
+        );
+        const store = await writeStore(input);
+        assert.deepEqual(await json(storePath, storeOptions), store);
+        assert.deepEqual(store.collections, input.collections);
+        assert.equal(
+          (await writeStore(input, 409)).code,
+          "store_settings_changed",
+        );
+        await request(storePath, { targetApp, session: customer, status: 403 });
+        const handoffPath = `/api/admin/retailers/${approved.retailer_id}/store`;
+        await request(handoffPath, {
+          targetApp,
+          session: customer,
+          status: [401, 403],
+        });
+        assert.deepEqual(
+          (await json(handoffPath, { targetApp, session: reviewer })).store,
+          {
+            description: input.description,
+            pickup_notes: input.pickup_notes,
+            hours,
+          },
+        );
         const closePath = `${applicationPath}/${approved.id}/close`;
         const close = (options = {}) =>
           json(closePath, {

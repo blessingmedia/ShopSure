@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { registerPilotStoreSettings } from "./pilot-store-settings.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createVisualSearch, maxQueryPhotoBytes } from "./visual-search.js";
@@ -267,6 +268,12 @@ export function createApp({
       throw new HttpError(413, "body_too_large");
     },
   });
+  const storeSettingsBody = bodyLimit({
+    maxSize: 64 * 1024,
+    onError: () => {
+      throw new HttpError(413, "body_too_large");
+    },
+  });
   const admins = ["admin", "superadmin"];
 
   function authHeaders(c) {
@@ -323,6 +330,8 @@ export function createApp({
   const pilotCatalogue =
     qaMarketplace ||
     (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
+  const studioStoreSettings =
+    pilotCatalogue && config.PILOT_STORE_SETTINGS_ENABLED === "true";
   const studioDetails =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -407,6 +416,12 @@ export function createApp({
   app.use("/api/*", (c, next) => {
     if (c.req.method === "POST" && c.req.path === "/api/catalogue/image-search")
       return next();
+    if (
+      studioStoreSettings &&
+      c.req.method === "PUT" &&
+      c.req.path === "/api/retailer/studio/store"
+    )
+      return storeSettingsBody(c, next);
     const upload =
       c.req.method === "PUT" &&
       (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
@@ -475,6 +490,10 @@ export function createApp({
           "select user_id from shopsure.retailer_applications limit 0",
         );
       }
+      if (studioStoreSettings)
+        await pool.query(
+          "select revision from shopsure.retailer_store_settings limit 0",
+        );
       if (studioDetails) {
         await pool.query(
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
@@ -1090,6 +1109,8 @@ export function createApp({
       return c.json({ days: await listStudioSales(pool, actor, Number(days)) });
     });
   }
+  if (studioStoreSettings)
+    registerPilotStoreSettings(app, { pool, identity, json, validated });
   if (studioFulfilment) {
     app.get("/api/retailer/studio/orders", async (c) => {
       c.header("Cache-Control", "private, no-store");
@@ -1466,6 +1487,7 @@ export function createApp({
       rows.map((retailer) => ({
         ...retailer,
         name_editable: canRenameSampleRetailer(retailer),
+        ...(studioStoreSettings && { store_settings: true }),
       })),
     );
   });

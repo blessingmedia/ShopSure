@@ -10,6 +10,7 @@ import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
+import { LiveStudioStoreSettings } from "./live-studio-store-settings";
 import { LiveStudioSales } from "./live-studio-sales";
 import { DetailGallery, ProductDescription } from "./product-presentation";
 import { StudioHeader, StudioNavigation, studioTabs } from "./studio-overview";
@@ -197,7 +198,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
         </>
       )}
-      {tab === "Store" && <StudioShop onSelect={setTab} />}
+      {tab === "Store" && <StudioShop onSelect={setTab} products={products} />}
       {tab === "Insights" && <>
         <Heading>Catalogue insights</Heading>
         {products && <StudioCatalogueSnapshot products={products} />}
@@ -452,7 +453,7 @@ function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
   ]} />;
 }
 
-function StudioShop({ onSelect }: { onSelect: (tab: StudioTab) => void }) {
+function StudioShop({ onSelect, products }: { onSelect: (tab: StudioTab) => void; products?: Product[] }) {
   const t = useTokens();
   const destinations = [
     {
@@ -479,6 +480,7 @@ function StudioShop({ onSelect }: { onSelect: (tab: StudioTab) => void }) {
     <>
       <Heading>Store</Heading>
       <StudioStoreIdentity allowClosure />
+      <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />
       <Card>
         <Label strong>Workspace shortcuts</Label>
         {destinations.map(({ title, description, icon, open }) => (
