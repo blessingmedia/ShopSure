@@ -118,6 +118,7 @@ test(
       "pilot-customer-notifications",
       "samsung-qa-views",
       "pilot-staff-invitations",
+      "pilot-staff-shifts",
       "internal-enrollment",
     ]) {
       await owner.query(
@@ -1658,6 +1659,114 @@ test(
           session: { ...courierSession, headers: {} },
           status: 403,
         });
+
+        const recipients = ["deliverer", "pickup_operator"].map(
+          (role) => role + "@example.invalid",
+        );
+        const messages = [];
+        const shiftsApp = createApp({
+          ...appOptions,
+          config: readConfig({
+            ...courierEnv,
+            STAFF_SHIFTS_ENABLED: "true",
+            PILOT_STAFF_INVITATIONS_ENABLED: "true",
+            AUTH_EMAIL_OTP_ENABLED: "true",
+            AUTH_EMAIL_OTP_SENDER: "sender@example.invalid",
+            AUTH_EMAIL_OTP_RECIPIENTS: recipients.join(","),
+            AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
+          }),
+          ownerMailTransport: async (_, options) => {
+            messages.push(JSON.parse(options.body));
+            return Response.json({ id: randomUUID() });
+          },
+        });
+        const rehearsal = { base, targetApp: shiftsApp };
+        const writes = { ...rehearsal, method: "POST" };
+        const queue = (session) =>
+          json("/api/pilot/fulfilment", { ...rehearsal, session });
+        await request("/api/pilot/shift", {
+          ...writes,
+          session: qaStaff,
+          body: { on_shift: true, revision: null },
+          status: 403,
+        });
+        for (const email of recipients) {
+          fixturePeer++;
+          const role = email.split("@")[0];
+          const issued = await json("/api/admin/staff-invitations", {
+            ...writes,
+            session: qaStaff,
+            status: 201,
+            body: {
+              email,
+              role,
+              ...(role === "pickup_operator" && { pickup_site_id: centre.id }),
+            },
+          });
+          assert.equal(issued.email_accepted, true);
+          assert.equal(Object.hasOwn(issued, "code"), false);
+          assert.deepEqual(messages.at(-1).to, [email]);
+          const code = messages
+            .at(-1)
+            .text.split("\n\n")
+            .find((value) => /^[A-Za-z0-9_-]{43}$/.test(value));
+          assert.ok(code);
+          const credentials = { email, password: secureFixtureValue() };
+          const accept = {
+            ...writes,
+            headers,
+            body: { ...credentials, code, name: "Invited " + role },
+          };
+          await request("/api/staff/invitations/redeem", accept);
+          await request("/api/staff/invitations/redeem", {
+            ...accept,
+            status: 409,
+          });
+          const login = await request("/api/auth/sign-in/email", {
+            ...writes,
+            headers,
+            body: credentials,
+          });
+          const session = {
+            headers,
+            cookie: login.headers
+              .getSetCookie()
+              .map((value) => value.split(";")[0])
+              .join("; "),
+          };
+          assert.equal(
+            (await json("/api/me", { ...rehearsal, session })).role,
+            role,
+          );
+          const initial = await queue(session);
+          assert.equal(initial.shift.on_shift, false);
+          assert.deepEqual(initial.orders, []);
+          const change = (on_shift, revision, status = 200) =>
+            json("/api/pilot/shift", {
+              ...writes,
+              session,
+              body: { on_shift, revision },
+              status,
+            });
+          const start = await change(true, null);
+          assert.equal((await change(true, null)).revision, start.revision);
+          assert.equal((await queue(session)).shift.revision, start.revision);
+          assert.equal(
+            (await queue(qaStaff)).team.find(
+              (member) => member.name === "Invited " + role,
+            ).on_shift,
+            true,
+          );
+          await change(false, start.revision);
+          await change(true, null, 409);
+          const denied = await json("/api/pilot/fulfilment/" + order.id, {
+            ...writes,
+            session,
+            body: { action: role === "deliverer" ? "dispatch" : "receive" },
+            status: 409,
+          });
+          assert.equal(denied.code, "off_shift");
+        }
 
         const fromPhone = { ...shared, session: customer };
         const application = await json(applicationPath, {

@@ -653,13 +653,18 @@ export function LiveCustomerGate({
     void restore();
   }, []);
 
+  const [staffAvailable, setStaffAvailable] = useState(false);
+  const [invited, setInvited] = useState(false);
+
   async function checkRegistration() {
+    setStaffAvailable(false);
     setRegistrationAvailable(false);
     setEmailCodeAvailable(false);
     setRegistrationCheckFailed(false);
     setCheckingRegistration(true);
     try {
-      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; contactDetails?: boolean }>("/api/auth/registration");
+      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; staffInvitations?: boolean; contactDetails?: boolean }>("/api/auth/registration");
+      setStaffAvailable(capability?.staffInvitations === true);
       setRegistrationAvailable(capability?.enabled === true);
       setEmailCodeAvailable(capability?.emailCode === true);
       setDetailedSignup(capability?.contactDetails === true);
@@ -670,7 +675,8 @@ export function LiveCustomerGate({
     }
   }
 
-  function setRegistrationMode(value: boolean) {
+  function setRegistrationMode(value: boolean, staff = false) {
+    setInvited(staff);
     setRegistering(value);
     setError("");
     setName("");
@@ -689,7 +695,7 @@ export function LiveCustomerGate({
       if (registering) {
         try {
           const result = await liveRequest<{ ok: boolean }>(
-            "/api/auth/sign-up/email",
+            invited ? "/api/staff/invitations/redeem" : "/api/auth/sign-up/email",
             "POST",
             { name: name.trim(), email: email.trim(), password, code: enrollmentCode.trim() },
           );
@@ -716,10 +722,14 @@ export function LiveCustomerGate({
       setRegistrationMode(false);
     } catch (failure) {
       const code = failure instanceof ApiFailure ? failure.code : undefined;
-      if (registering && code === "registration_denied")
+      if (invited && code === "invitation_unavailable")
+        setError("Use the latest invitation and the email it was sent to. Ask Operations for a new code if it expired.");
+      else if (invited && code === "invitation_limited")
+        setError("Too many attempts. Try again in a minute.");
+      else if (registering && code === "registration_denied")
         setError("Check the enrollment code issued for this email address.");
       else if (registering && code === "invalid_input")
-        setError("Check your name, email, enrollment code and password length.");
+        setError("Check your name, email, code and password length.");
       else if (registering && code === "registration_limited")
         setError("Too many registration attempts. Wait a minute before retrying.");
       else if (registering)
@@ -780,9 +790,9 @@ export function LiveCustomerGate({
       setEmailAccessMode(null);
       setRegistrationMode(false);
     };
-    const title = registering ? "Create account" : "Sign in";
+    const title = invited ? "Accept staff invitation" : registering ? "Create account" : "Sign in";
     const canSubmit = Boolean(email.trim() && password &&
-      (!registering || (name.trim() && enrollmentCode.trim() && password.length >= 12)));
+      (!registering || (name.trim() && enrollmentCode.trim() && (!invited || /^[A-Za-z0-9_-]{43}$/.test(enrollmentCode.trim())) && password.length >= 12 && password.length <= 128)));
     return (
       <>
         <CustomerStore
@@ -825,24 +835,26 @@ export function LiveCustomerGate({
                     setEmailAccessMode(null);
                   }} /> : <>
                 <View style={{ gap: 4 }}>
-                  <Heading>{registering ? "Create your ShopSure account" : "Welcome back."}</Heading>
-                  <Label>{registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
+                  <Heading>{invited ? "Join your ShopSure team" : registering ? "Create your ShopSure account" : "Welcome back."}</Heading>
+                  <Label>{invited ? "Use the email address and private code from your invitation." : registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
                 </View>
                 {registering ? <Field label="Name" value={name} onChangeText={setName}
                   autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions busy={busy} onGoogle={googleSignInEnabled ? () => void signInWithGoogle() : undefined} />}
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
-                {registering && <Field label="Enrollment code" value={enrollmentCode}
+                {registering && <Field label={invited ? "Invitation code" : "Enrollment code"} value={enrollmentCode}
                   onChangeText={setEnrollmentCode} autoCapitalize="none" autoCorrect={false}
                   secureTextEntry editable={!busy} />}
                 <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}
                   placeholder="Enter password" autoComplete={registering ? "new-password" : "current-password"} editable={!busy}
                   onSubmitEditing={() => { if (canSubmit) void signIn(); }} />
-                {registering && <Label meta>Use 12 to 128 characters. Email verification and automated password reset are unavailable in this pilot.</Label>}
+                {invited && <Label meta>Choose a password with 12 to 128 characters.</Label>}
+                {registering && !invited && <Label meta>Use 12 to 128 characters. Email verification and automated password reset are unavailable in this pilot.</Label>}
                 {!!error && <Notice message={error} />}
                 <Button title={busy ? (registering ? "Creating account..." : "Signing in...") : title}
                   disabled={busy || !canSubmit} onPress={() => void signIn()} />
                 {checkingRegistration && <Skeleton />}
+                {!registering && staffAvailable && <AuthLink title="Accept staff invitation" disabled={busy} onPress={() => setRegistrationMode(true, true)} />}
                 {!registering && registrationCheckFailed && <Notice message="Account enrollment status is unavailable." retry={() => void checkRegistration()} />}
                 {!registering && emailCodeAvailable && <>
                   <AuthLink title="Create an account" disabled={busy} onPress={() => setEmailAccessMode("signup")} />

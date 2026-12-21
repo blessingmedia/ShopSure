@@ -30,6 +30,8 @@ import {
   consumeRegistrationAttempt,
   registerCustomer,
 } from "./customer-registration.js";
+import { staffTransaction } from "./pilot-fulfilment.js";
+import { workers, setShift, readShift } from "./staff-shifts.js";
 import { registerEmailAccess } from "./email-access.js";
 import { configuredMailer } from "./owner-mail.js";
 import { queueRetailerNotice } from "./retailer-mail-outbox.js";
@@ -312,6 +314,7 @@ export function createApp({
   const internal = internalRelease(config);
   const qaHandoff = qaRetailerHandoffEnabled(config);
   const protectedStaff = internal || qaHandoff;
+  const shifts = config.STAFF_SHIFTS_ENABLED === "true";
   const staffFulfilment = pilotCheckout || qaHandoff;
   // A restored Google session must not regain customer access by default
   // after its explicit membership is removed.
@@ -454,6 +457,10 @@ export function createApp({
         await pool.query(
           "select pilot_review_state from shopsure.products limit 0",
         );
+      if (shifts)
+        await pool.query(
+          "select revision,on_shift,changed_at from shopsure.staff_shifts limit 0",
+        );
       if (staffInvitations)
         await pool.query("select id from shopsure.staff_invitations limit 0");
       if (studioFulfilment)
@@ -571,8 +578,12 @@ export function createApp({
   });
 
   function matchesQaStaffSurface(c, role) {
-    if (role === "deliverer")
-      return isQaNativeCourierRequest(config, role, c.req.raw.headers);
+    if (isQaNativeCourierRequest(config, role, c.req.raw.headers)) return true;
+    if (
+      role === "deliverer" ||
+      (role === "pickup_operator" && c.req.header("expo-origin"))
+    )
+      return false;
     return staffWorkspace[role] === staffOrigin(c);
   }
 
@@ -653,6 +664,7 @@ export function createApp({
 
   app.get("/api/auth/registration", (c) =>
     c.json({
+      ...(staffInvitations && { staffInvitations: true }),
       enabled: config.AUTH_ALLOW_SIGNUP === "true",
       ...(config.AUTH_EMAIL_OTP_ENABLED === "true" && { emailCode: true }),
       ...(config.ONBOARDING_DETAILS_ENABLED === "true" && {
@@ -739,7 +751,45 @@ export function createApp({
         workspace === "control" ? "superadmin" : "admin",
       ]);
       const input = await json(c, staffInvitationInput);
-      return c.json(await issueStaffInvitation(pool, actor.userId, input), 201);
+      if (
+        qaHandoff &&
+        (workspace !== "operator" || !workers.includes(input.role))
+      )
+        throw new HttpError(403, "access_denied");
+      const send =
+        workers.includes(input.role) &&
+        config.AUTH_EMAIL_OTP_ENABLED === "true";
+      if (
+        send &&
+        !(await consumeRegistrationAttempt(
+          pool,
+          actor.userId,
+          "staff-invitation",
+        ))
+      )
+        throw new HttpError(429, "invitation_limited");
+      const issued = await issueStaffInvitation(pool, actor.userId, input);
+      if (!send) return c.json(issued, 201);
+      try {
+        await configuredMailer(
+          config,
+          ownerMailTransport,
+        )({
+          id: issued.id,
+          email: input.email,
+          purpose: "invite-" + input.role,
+          code: issued.code,
+        });
+      } catch {
+        await pool.query("delete from shopsure.staff_invitations where id=$1", [
+          issued.id,
+        ]);
+        throw new HttpError(503, "invitation_email_unconfirmed");
+      }
+      return c.json(
+        { id: issued.id, expires_at: issued.expires_at, email_accepted: true },
+        201,
+      );
     });
   }
 
@@ -1280,6 +1330,22 @@ export function createApp({
       );
       return c.json(await savePilotCentre(pool, actor, input.name, id, input));
     });
+    if (shifts)
+      app.post("/api/pilot/shift", async (c) => {
+        const actor = await identity(c, workers);
+        const input = await json(
+          c,
+          z.strictObject({
+            on_shift: z.boolean(),
+            revision: z.uuid().nullable(),
+          }),
+        );
+        return c.json(
+          await staffTransaction(pool, actor, (db) =>
+            setShift(db, actor, input),
+          ),
+        );
+      });
     app.get("/api/pilot/fulfilment", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);
       const query = c.req.query();
@@ -1295,6 +1361,7 @@ export function createApp({
           filters,
           studioFulfilment,
           premiumEnabled,
+          shifts,
         ),
       );
     });
@@ -1310,6 +1377,7 @@ export function createApp({
           id,
           input,
           studioFulfilment,
+          shifts,
         ),
       );
     });
@@ -1411,6 +1479,13 @@ export function createApp({
           .slice(0, 100),
       );
     }
+    if (shifts && actor.role === "pickup_operator")
+      return c.json(
+        await staffTransaction(pool, actor, async (db) => {
+          if (!(await readShift(db, actor.userId)).on_shift) return [];
+          return listOrders(db, actor, paymentSandbox);
+        }),
+      );
     return c.json(await listOrders(pool, actor, paymentSandbox));
   });
   app.get("/api/orders/:id", async (c) => {
@@ -1446,7 +1521,15 @@ export function createApp({
     const id = validated(z.uuid(), c.req.param("id"));
     const { action, code } = await json(c, fulfillment);
     return c.json(
-      await fulfill(pool, actor, id, action, code, config.BETTER_AUTH_SECRET),
+      await fulfill(
+        pool,
+        actor,
+        id,
+        action,
+        code,
+        config.BETTER_AUTH_SECRET,
+        shifts ? readShift : null,
+      ),
     );
   });
   app.get("/api/admin/audit", async (c) => {

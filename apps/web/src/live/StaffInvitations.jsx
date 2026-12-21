@@ -45,7 +45,8 @@ export function StaffInvitationIssue({
         ...(role === "pickup_operator" && { pickup_site_id: site }),
       });
       if (
-        !/^[A-Za-z0-9_-]{43}$/.test(issued?.code) ||
+        (issued?.email_accepted !== true &&
+          !/^[A-Za-z0-9_-]{43}$/.test(issued?.code)) ||
         !Number.isFinite(Date.parse(issued.expires_at))
       )
         throw new Error();
@@ -53,6 +54,10 @@ export function StaffInvitationIssue({
     } catch (error) {
       setProblem(
         {
+          invitation_email_unconfirmed:
+            "Email could not be confirmed. Check the approved recipient list and create a new invitation.",
+          invitation_limited:
+            "Wait a minute before sending another invitation.",
           invitation_account_exists:
             "An account already uses that email address.",
           invitation_control_reserved:
@@ -154,7 +159,14 @@ export function StaffInvitationIssue({
           </Button>
         </div>
       </form>
-      {result && (
+      {result?.email_accepted && (
+        <p role="status" className="text-sm">
+          Email accepted for delivery. Ask the recipient to open ShopSure and
+          select Accept staff invitation at sign-in. The code expires in 24
+          hours.
+        </p>
+      )}
+      {result && !result.email_accepted && (
         <div className="grid gap-2">
           <p role="status" className="text-sm">
             Invitation created. Share the code privately with the intended staff
@@ -282,8 +294,9 @@ export function StaffInvitationRedeem({ request }) {
           )}
           {accepted && (
             <p role="status" className="text-sm">
-              Invitation accepted. Couriers sign in through the ShopSure Courier
-              app. Other staff can sign in to Operations.
+              Invitation accepted. Deliverers and Collection Centre staff can
+              sign in to the ShopSure app. Collection Centre staff can also use
+              Operations.
             </p>
           )}
           {capability === "enabled" && !accepted && (

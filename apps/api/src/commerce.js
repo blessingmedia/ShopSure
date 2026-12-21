@@ -367,7 +367,15 @@ const actions = {
   },
 };
 
-export async function fulfill(pool, identity, orderId, action, code, secret) {
+export async function fulfill(
+  pool,
+  identity,
+  orderId,
+  action,
+  code,
+  secret,
+  readShift = null,
+) {
   const { role, from, to } = actions[action];
   if (identity.role !== role) throw new HttpError(403, "access_denied");
   return transaction(pool, async (db) => {
@@ -380,6 +388,12 @@ export async function fulfill(pool, identity, orderId, action, code, secret) {
       [identity.userId, role, identity.retailerId, identity.pickupSiteId],
     );
     if (!authorized) throw new HttpError(403, "access_denied");
+    if (
+      readShift &&
+      role === "pickup_operator" &&
+      !(await readShift(db, identity.userId)).on_shift
+    )
+      throw new HttpError(409, "off_shift");
     const {
       rows: [order],
     } = await db.query(

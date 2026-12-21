@@ -121,6 +121,7 @@ const schema = z.object({
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_RETAILER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
+  STAFF_SHIFTS_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_COURIER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -242,6 +243,16 @@ export function catalogueManualReviewRequired(config) {
 }
 
 export function pilotStaffInvitationsEnabled(config) {
+  if (
+    config.QA_COURIER_HANDOFF_ENABLED === "true" &&
+    qaCourierHandoffEnabled(config)
+  )
+    return (
+      config.STAFF_SHIFTS_ENABLED === "true" &&
+      config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
+      config.PAYNOW_MODE === "disabled" &&
+      config.AUTH_EMAIL_OTP_ENABLED === "true"
+    );
   return (
     (config.NODE_ENV === "test" || internalRelease(config)) &&
     pilotCheckoutEnabled(config) &&
@@ -325,13 +336,6 @@ export function readConfig(env = process.env) {
   };
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
-  if (
-    config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
-    !pilotStaffInvitationsEnabled(config)
-  )
-    throw new Error(
-      "Staff invitations require the isolated no-money checkout pilot",
-    );
   if (
     config.PILOT_STUDIO_FULFILMENT_ENABLED === "true" &&
     ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
@@ -475,6 +479,19 @@ export function readConfig(env = process.env) {
   )
     throw new Error(
       "QA catalogue categories require the isolated HTTPS QA service",
+    );
+  if (
+    config.STAFF_SHIFTS_ENABLED === "true" &&
+    (config.INVESTOR_DEMO_ENABLED === "true" ||
+      (!pilotCheckoutEnabled(config) && !qaCourierHandoffEnabled(config)))
+  )
+    throw new Error("Staff shifts require isolated fulfilment");
+  if (
+    config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
+    !pilotStaffInvitationsEnabled(config)
+  )
+    throw new Error(
+      "Staff invitations require the isolated no-money checkout pilot",
     );
   if (
     config.QA_RETAILER_HANDOFF_ENABLED === "true" &&

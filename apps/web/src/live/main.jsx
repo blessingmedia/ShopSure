@@ -533,13 +533,22 @@ function Workspace() {
       path="/api/pilot/fulfilment"
       version={version}
     >
-      {({ orders, couriers }, refreshOrders) => (
+      {({ orders, couriers, shift, team }, refreshOrders) => (
         <PilotFulfilment
           orders={orders}
           couriers={couriers}
           role={account.role}
           save={api}
-          refresh={refreshOrders}
+          shift={shift}
+          team={team}
+          refresh={
+            shift
+              ? () => {
+                  refreshOrders();
+                  setVersion((value) => value + 1);
+                }
+              : refreshOrders
+          }
         />
       )}
     </Region>
@@ -1622,7 +1631,7 @@ function PilotFulfilmentQueue({ role, version }) {
         />
       }
     >
-      {({ orders, couriers, next_cursor }, refresh) => (
+      {({ orders, couriers, next_cursor, team }, refresh) => (
         <div className="grid gap-3">
           <PilotFulfilment
             orders={orders}
@@ -1630,6 +1639,7 @@ function PilotFulfilmentQueue({ role, version }) {
             role={role}
             save={api}
             refresh={refresh}
+            team={team}
             clearFilters={
               filters && Object.keys(filters).length ? clearFilters : undefined
             }
