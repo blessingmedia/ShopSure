@@ -14,6 +14,7 @@ Work in an isolated checkout of the pinned upstream commit. Set SHOPSURE to the 
 git apply --check "$SHOPSURE/infra/mail/openinbox-sprint02.patch"
 git apply "$SHOPSURE/infra/mail/openinbox-sprint02.patch"
 git apply "$SHOPSURE/infra/mail/large-message.patch"
+git apply "$SHOPSURE/infra/mail/request-type.patch"
 node "$SHOPSURE/infra/mail/brand.mjs"
 node "$SHOPSURE/infra/mail/qualification.mjs" .
 npm ci --ignore-scripts
