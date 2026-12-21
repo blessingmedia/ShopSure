@@ -26,6 +26,22 @@ do $$ begin
   ) then raise exception 'Synthetic fixture account or ownership check failed'; end if;
 end $$;
 \if :cleanup
+-- Remove untouched no-money queue fixtures only. Refuse cleanup if Operations advanced one.
+do $$ begin
+  if exists (
+    select 1 from shopsure.pilot_studio_orders s join shopsure.pilot_pickups p on p.id=s.id
+    where s.retailer_id='f136180a-fdc0-4414-9db1-42a892da1902'
+      and s.id in (select ('8100' || lpad(n::text,4,'0') || '-fdc0-4414-9db1-42a892da3199')::uuid from generate_series(1,38) n)
+      and p.status<>'pilot_confirmed'
+  ) then raise exception 'Some QA queue fixtures advanced. Review them before cleanup'; end if;
+end $$;
+create temporary table studio_fixture_cleanup_ids on commit drop as
+select s.id from shopsure.pilot_studio_orders s
+where s.retailer_id='f136180a-fdc0-4414-9db1-42a892da1902'
+  and s.id in (select ('8100' || lpad(n::text,4,'0') || '-fdc0-4414-9db1-42a892da3199')::uuid from generate_series(1,38) n);
+delete from shopsure.pilot_studio_orders where id in (select id from studio_fixture_cleanup_ids);
+delete from shopsure.pilot_pickups where id in (select id from studio_fixture_cleanup_ids);
+delete from shopsure.pilot_orders where id in (select id from studio_fixture_cleanup_ids);
 delete from shopsure.retailer_store_covers where retailer_id in (select id from studio_fixture);
 delete from shopsure.pilot_product_photos photo using shopsure.products p, studio_fixture f
  where photo.product_id=p.id and p.retailer_id=f.id and not p.active and p.name like 'Studio QA draft %';
@@ -51,6 +67,35 @@ from studio_fixture f join lateral (
   select id, row_number() over(order by name) from shopsure.products
   where retailer_id=f.id and not active and name like 'Studio QA draft %'
 ) p on true on conflict (id) do nothing;
+-- A historical visual fixture for the isolated no-money queue. Real checkout,
+-- payment confirmation, reservation and stock deduction are exercised separately.
+create temporary table studio_qa_queue on commit drop as
+select ('8100' || lpad(n::text,4,'0') || '-fdc0-4414-9db1-42a892da3199')::uuid as id,
+       n,volume.id as retailer_id, buyer.id as customer_id, store.pickup_site_id,
+       now()-make_interval(days => (n-1)/8, mins => 11*n) as placed,
+       product.base_minor,
+       jsonb_build_array(jsonb_build_object('variant_id',variant.id,'name',product.name,
+        'colour',variant.colour,'size',variant.size,'quantity',1,'unit_minor',product.base_minor)) as items
+from generate_series(1,38) n
+cross join studio_fixture volume
+join shopsure.retailers store on store.id=volume.id
+join shopsure.products product on product.retailer_id=volume.id
+  and product.name='Studio QA draft ' || lpad((1+((n-1)%19))::text,4,'0')
+join shopsure.variants variant on variant.product_id=product.id
+join studio_fixture empty on empty.volume=0
+join shopsure_auth."user" buyer on buyer.email=empty.email
+where volume.volume=1248 and store.pickup_site_id is not null;
+insert into shopsure.pilot_orders(id,customer_id,checkout_key,quote_id,quote_expires_at,quote_signature,snapshot,created_at)
+select id,customer_id,id,id,0,'synthetic-studio-queue-fixture',
+  jsonb_build_object('items',items,'currency','USD','subtotal_minor',base_minor,'shipping_minor',0,'total_minor',base_minor,
+    'recipient',jsonb_build_object('method','pickup','recipient','Studio QA fixture','phone','+263 770 000 000'),
+    'pickup_site',jsonb_build_object('id',pickup_site_id)),placed
+from studio_qa_queue on conflict (id) do nothing;
+insert into shopsure.pilot_pickups(id,customer_id,centre_id,method,items)
+select id,customer_id,pickup_site_id,'pickup',items from studio_qa_queue on conflict (id) do nothing;
+insert into shopsure.pilot_studio_orders(id,retailer_id,items,ready)
+select id,retailer_id,items,n%3=0 from studio_qa_queue on conflict (id) do nothing;
+select count(*) as synthetic_open_orders from studio_qa_queue;
 select f.shop,count(p.id) as private_drafts from studio_fixture f
 left join shopsure.products p on p.retailer_id=f.id and not p.active
 group by f.shop order by f.shop;
