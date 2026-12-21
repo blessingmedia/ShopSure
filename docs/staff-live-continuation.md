@@ -1,5 +1,30 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Blue Retailer Studio redesign
+
+- `12fd46e5` passed the [native and API CI](https://github.com/blessingmedia/ShopSure/actions/runs/50824847061)
+  and [PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50824846812).
+  The QA API deploy uses this source, with the private cover and order-history
+  flags enabled and a 1,500-product quota. The two additive SQL files were
+  applied together after a private QA backup and archive inventory verification.
+- The catalogue pagination regression creates 1,248 unique fixture rows in a
+  disposable database, verifies full counts, stable continuation and cross-shop
+  access, then removes those rows. The connected shared-QA fixture script
+  requires two provisioned synthetic customer accounts, the `shopsure_qa`
+  database, and the matching account and retailer IDs. Run
+  `apps/api/tools/qa-retailer-studio-fixtures.sql` with psql variables
+  `empty_email` and `volume_email`. A deliberate `cleanup=true` removes the
+  scoped drafts and cover. Keep the fixture accounts and application audit.
+- The volume fixture intentionally uses private drafts. Each supplied product
+  photo is a single view. Approval, publication and business handoff coverage
+  require separate qualified QA galleries and scoped orders.
+- The Samsung baseline was version 74 at 1080 x 2340, 450 dpi, font scale 1.0.
+  Five private baseline screenshots were captured. Its observed Studio memory
+  sample was 229,385 KiB total PSS. These are spot measurements.
+- The only customer-facing Store action is the switch to Customer Area.
+  The mockup's public retailer storefront is superseded by the owner's privacy
+  decision. Close shop follows all Store settings and shortcuts.
+
 ## 21 December - Retailer privacy
 
 Customers shop from the ShopSure catalogue and receive parcels through
