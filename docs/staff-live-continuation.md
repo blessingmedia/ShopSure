@@ -19,6 +19,10 @@
   the agreed 15% default or Operations override on new paid-path orders and
   recognizes merchandise commission when payment succeeds. No-money QA orders
   never use that ledger. Finance activation and device walkthrough remain open.
+- [Restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50783574507)
+  passed at `da631fc6`. It exercised evidence and expiry, a configured
+  distance quote and requote, close and reapply with retained order history,
+  and default/override commission recognition on paid orders.
 - Before a coordinated rollout, establish a rollback API with the compatible
   draft upsert. The partial current-application index permits closed history
   and fresh applications. An API that still targets the old unconditional
