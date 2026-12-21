@@ -70,6 +70,7 @@ const schema = z.object({
   PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("true"),
   ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_PUBLIC: z.enum(["true", "false"]).default("false"),
+  QA_OPEN_CUSTOMER_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
   RETAILER_EMAIL_UPDATES_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_SENDER: z.email().optional(),
   AUTH_EMAIL_SECURITY_SENDER: z.email().optional(),
@@ -225,6 +226,15 @@ export function qaCheckoutEnabled(config) {
 
 export function qaMarketplaceEnabled(config) {
   return config.QA_MARKETPLACE_ENABLED === "true" && qaCheckoutEnabled(config);
+}
+
+export function qaOpenCustomerOtpEnabled(config) {
+  return (
+    config.QA_OPEN_CUSTOMER_OTP_ENABLED === "true" &&
+    config.AUTH_EMAIL_OTP_ENABLED === "true" &&
+    config.ONBOARDING_DETAILS_ENABLED === "true" &&
+    qaRetailerHandoffEnabled(config)
+  );
 }
 
 export function catalogueReviewEnabled(config) {
@@ -509,6 +519,11 @@ export function readConfig(env = process.env) {
     );
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");
+  if (
+    config.QA_OPEN_CUSTOMER_OTP_ENABLED === "true" &&
+    !qaOpenCustomerOtpEnabled(config)
+  )
+    throw new Error("Open customer OTPs require the shared no-money QA API");
   if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))
     throw new Error(
       "QA checkout requires the isolated no-money HTTPS QA service",

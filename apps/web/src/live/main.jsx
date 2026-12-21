@@ -658,17 +658,7 @@ function Workspace() {
         if (section === "catalogue")
           return (
             <div className="grid gap-6">
-              {account.pilot_catalogue && (
-                <Region
-                  heading="Product listings"
-                  path="/api/admin/pilot-products"
-                  version={version}
-                >
-                  {(rows, refresh) => (
-                    <PilotListingControls rows={rows} refresh={refresh} />
-                  )}
-                </Region>
-              )}
+              {account.pilot_catalogue && <PilotListings version={version} />}
               {account.isolated_staff_fixtures === true && (
                 <SampleCatalogue version={version} />
               )}
@@ -855,6 +845,57 @@ const pilotListingColumns = [
   },
 ];
 
+function PilotListings({ version }) {
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  return (
+    <div className="grid gap-3">
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setQuery(input.trim());
+        }}
+      >
+        <label className="grid gap-1 text-sm">
+          Search by product or retailer
+          <Input
+            type="search"
+            maxLength={120}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+          />
+        </label>
+        <Button type="submit" size="sm" variant="outline">
+          Search
+        </Button>
+        {query && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setInput("");
+              setQuery("");
+            }}
+          >
+            Clear search
+          </Button>
+        )}
+      </form>
+      <Region
+        heading="Product listings"
+        path={`/api/admin/pilot-products?q=${encodeURIComponent(query)}`}
+        version={version}
+      >
+        {(rows, refresh) => (
+          <PilotListingControls rows={rows} refresh={refresh} />
+        )}
+      </Region>
+    </div>
+  );
+}
+
 function PilotListingControls({ rows, refresh }) {
   const [selected, select] = useState("");
   const [reviewing, setReviewing] = useState(null);
@@ -900,7 +941,7 @@ function PilotListingControls({ rows, refresh }) {
           {listing.blocked && (
             <p className="text-sm">
               Restoration returns the listing to draft for the retailer to
-              submit again.
+              publish again.
             </p>
           )}
           {error ? (
@@ -922,13 +963,19 @@ function PilotListingControls({ rows, refresh }) {
           ) : (
             <div className="flex flex-wrap gap-2">
               {(listing.review_state === "pending_review" ||
-                (listing.active && listing.review_revision)) && (
+                (listing.active &&
+                  (listing.review_revision ||
+                    listing.review_required === false))) && (
                 <Button
                   type="button"
                   size="sm"
                   onClick={() => setReviewing(listing)}
                 >
-                  {listing.active ? "View approved listing" : "Review listing"}
+                  {listing.review_required === false
+                    ? "Edit published listing"
+                    : listing.active
+                      ? "View approved listing"
+                      : "Review listing"}
                 </Button>
               )}
               <Button

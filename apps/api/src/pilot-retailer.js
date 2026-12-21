@@ -5,6 +5,7 @@ import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
 import { consumeRegistrationAttempt } from "./customer-registration.js";
 import { finishEmailAccess, requestEmailCode } from "./email-access.js";
+import { canSendShopCode } from "./owner-mail.js";
 import { HttpError } from "./identity.js";
 import { maxUploadBytes, processImage } from "./storage.js";
 import {
@@ -226,23 +227,23 @@ export function registerPilotRetailer(
       [actor.userId, current],
     );
     if (!account) throw new HttpError(409, "application_not_ready");
-    const cfg = retailerEmailAccess.config;
     if (
-      cfg.AUTH_EMAIL_OTP_PUBLIC !== "true" &&
-      !cfg.AUTH_EMAIL_OTP_RECIPIENTS.split(",").some(
-        (email) => email.trim().toLowerCase() === account.email.toLowerCase(),
+      !canSendShopCode(
+        retailerEmailAccess.config,
+        account.email,
+        "retailer-application",
       )
     )
       throw new HttpError(403, "email_not_available");
     return account.email;
   }
 
-  async function limitApplicationCode(c) {
+  async function limitApplicationCode(c, actor) {
     if (
       !(await consumeRegistrationAttempt(
         pool,
-        retailerEmailAccess.peerIp(c) || "unknown",
-        "email-access",
+        actor.userId,
+        "retailer-application-email",
       ))
     ) {
       c.header("Retry-After", "60");
@@ -255,7 +256,7 @@ export function registerPilotRetailer(
       const actor = await applicant(c);
       c.header("Cache-Control", "no-store");
       const { revision: current } = await json(c, revision);
-      await limitApplicationCode(c);
+      await limitApplicationCode(c, actor);
       const email = await onboarding(pool, actor, (db) =>
         emailForSubmission(db, actor, current),
       );
@@ -533,7 +534,7 @@ export function registerPilotRetailer(
         ? revision.extend({ code: z.string().regex(/^\d{6}$/) })
         : revision,
     );
-    if (retailerEmailAccess) await limitApplicationCode(c);
+    if (retailerEmailAccess) await limitApplicationCode(c, actor);
     const result = await onboarding(pool, actor, async (db) => {
       if (retailerEmailAccess) {
         const email = await emailForSubmission(db, actor, current);

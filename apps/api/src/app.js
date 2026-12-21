@@ -1161,7 +1161,6 @@ export function createApp({
           ? {
               config,
               mail: configuredMailer(config, ownerMailTransport),
-              peerIp,
               log,
             }
           : undefined,

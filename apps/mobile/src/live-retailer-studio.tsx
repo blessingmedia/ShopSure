@@ -57,7 +57,7 @@ type Product = {
   size_guide?: LiveSizeMeasurement[] | null;
 };
 type StudioCounts = { total: number; active: number; drafts: number; in_review: number; low_stock_variants: number };
-type StudioCataloguePage = { items: Product[]; counts: StudioCounts; matches: number; next: string | null };
+type StudioCataloguePage = { items: Product[]; counts: StudioCounts; matches: number; next: string | null; review_required?: boolean };
 
 function pageResponse(value: StudioCataloguePage | Product[]): value is StudioCataloguePage {
   return !!value && !Array.isArray(value) && Array.isArray(value.items) && typeof value.counts?.total === "number";
@@ -154,6 +154,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     ? selectedProduct
     : products?.find(({ id }) => id === selected);
   const productPage = tab === "Products";
+  const manualReview = inventory?.review_required ?? products?.some((item) => item.review_required) ?? false;
   const listingList = productPage && !!(inventory?.counts.total ?? products?.length) && !preview && !creating && !product;
   function toggleSort(by: "price" | "stock") {
     setSort((current) => ({ by, direction: current?.by === by && current.direction === 1 ? -1 : 1 }));
@@ -341,7 +342,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           )}
           {!!products?.length && <StudioTodaySales onOpen={() => setTab("Insights")} />}
           <Heading>Catalogue</Heading>
-          {products && <StudioCatalogueSnapshot products={products} counts={inventory?.counts} onSelect={(next) => {
+          {products && <StudioCatalogueSnapshot products={products} counts={inventory?.counts} manualReview={manualReview} onSelect={(next) => {
             setFilter(next);
             setQuery("");
             setTab("Products");
@@ -353,7 +354,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {tab === "Insights" && <>
         <LiveStudioSales afterChart={products && <>
           <Heading>Catalogue</Heading>
-          <StudioCatalogueSnapshot products={products} counts={inventory?.counts} onSelect={(next) => {
+          <StudioCatalogueSnapshot products={products} counts={inventory?.counts} manualReview={manualReview} onSelect={(next) => {
             setFilter(next);
             setQuery("");
             setTab("Products");
@@ -421,7 +422,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ gap: 8 }}
               >
-                {catalogueFilters.map((status) => (
+                {(manualReview ? catalogueFilters : catalogueFilters.filter((status) =>
+                  status !== "Pending review" && status !== "Changes requested" && status !== "Rejected"
+                )).map((status) => (
                   <Button
                     key={status}
                     title={inventory && status === "All" ? `All (${inventory.counts.total.toLocaleString()})`
@@ -595,10 +598,11 @@ function StudioStockAlerts({ products, onBrowse, onOpen }: {
   );
 }
 
-function StudioCatalogueSnapshot({ products, counts, onSelect }: {
+function StudioCatalogueSnapshot({ products, counts, onSelect, manualReview }: {
   products: Product[];
   counts?: StudioCounts;
   onSelect: (filter: (typeof catalogueFilters)[number]) => void;
+  manualReview: boolean;
 }) {
   const published = products.filter((item) => item.active && productStatus(item) === "Published");
   const low = published.reduce((count, item) => count + lowStockVariants(item).length, 0);
@@ -606,7 +610,9 @@ function StudioCatalogueSnapshot({ products, counts, onSelect }: {
   return <WorkspaceMetrics metrics={[
     { label: "Active products", value: counts?.active ?? published.length, icon: "cube-outline", action: () => onSelect("Published") },
     { label: "Low-stock variants", value: counts?.low_stock_variants ?? low, icon: "alert-circle-outline", action: () => onSelect("Low stock") },
-    { label: "In review", value: counts?.in_review ?? pending, icon: "clipboard-outline", action: () => onSelect("Pending review") },
+    manualReview
+      ? { label: "In review", value: counts?.in_review ?? pending, icon: "clipboard-outline", action: () => onSelect("Pending review") }
+      : { label: "Drafts", value: counts?.drafts ?? products.filter((item) => productStatus(item) === "Draft").length, icon: "document-outline", action: () => onSelect("Draft") },
   ]} />;
 }
 
@@ -1133,7 +1139,7 @@ function ManageProduct({
         )}
         <Button
           title={pendingReview ? "Withdraw submission" : product.active
-            ? reviewWorkflow ? "Withdraw listing" : "Unpublish"
+            ? product.review_required ? "Withdraw listing" : "Unpublish"
             : product.review_required ? "Submit for review" : "Publish product"}
           disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || editing))}
           onPress={() => write("publication", { active: editable })}

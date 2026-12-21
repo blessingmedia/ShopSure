@@ -549,7 +549,7 @@ test(
     const bag = await createProduct("Market tote", "Bags");
 
     await t.test(
-      "encrypted onboarding details prefill the same customer",
+      "QA customer OTPs reach unlisted email addresses and onboarding details prefill the same customer",
       async () => {
         const email = "fresh-detailed-enrollment@example.invalid";
         const password = secureFixtureValue();
@@ -561,7 +561,8 @@ test(
             ONBOARDING_DETAILS_ENABLED: "true",
             PILOT_RETAILER_SELFIE_REQUIRED: "true",
             AUTH_EMAIL_OTP_ENABLED: "true",
-            AUTH_EMAIL_OTP_RECIPIENTS: email,
+            AUTH_EMAIL_OTP_RECIPIENTS: "restricted-fixture@example.invalid",
+            QA_OPEN_CUSTOMER_OTP_ENABLED: "true",
             AUTH_EMAIL_OTP_SENDER: "shop@example.invalid",
             AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
           },
@@ -587,6 +588,7 @@ test(
             status,
           });
         await post("/api/auth/email-signup/request", { email });
+        assert.deepEqual(messages.at(-1).to, [email]);
         await post("/api/auth/email-signup/confirm", {
           email,
           password,
@@ -597,6 +599,9 @@ test(
           email,
           password,
         });
+        const messageCount = messages.length;
+        await post("/api/auth/email-recovery/request", { email });
+        assert.equal(messages.length, messageCount);
         const applicant = {
           headers: nativeHeaders,
           cookie: signed.headers
@@ -678,6 +683,7 @@ test(
           { revision: draft.revision },
           applicant,
         );
+        assert.deepEqual(messages.at(-1).to, [email]);
         const code = messages.at(-1).text.match(/\b\d{6}\b/)[0];
         await post(
           applicationPath + "/submit",
@@ -732,7 +738,7 @@ test(
     );
 
     await t.test(
-      "eligible listings auto-publish and remain removable by staff",
+      "eligible listings auto-publish, support live staff edits and remain removable by staff",
       async () => {
         const listing = await createProduct("Automatic fixture tote", "Bags");
         const targetApp = createApp({
@@ -754,6 +760,53 @@ test(
         assert.equal(
           (await json(`${cataloguePath}/${listing.id}`, { targetApp })).id,
           listing.id,
+        );
+        const staffProduct = await json(
+          `${listingsPath}/${listing.id}/review`,
+          {
+            targetApp,
+            session: staff,
+          },
+        );
+        const edits = {
+          targetApp,
+          method: "POST",
+          body: {
+            name: "Updated automatic fixture tote",
+            category: "Bags",
+            description: "Edited by Operations while live.",
+            base_minor: staffProduct.base_minor + 100,
+            expected_revision: staffProduct.details_revision,
+          },
+        };
+        await request(`${listingsPath}/${listing.id}/details`, {
+          ...edits,
+          session: seller,
+          status: 403,
+        });
+        const edited = await json(`${listingsPath}/${listing.id}/details`, {
+          ...edits,
+          session: staff,
+        });
+        assert.equal(edited.active, true);
+        const publicListing = await json(`${cataloguePath}/${listing.id}`, {
+          targetApp,
+        });
+        assert.equal(publicListing.name, edits.body.name);
+        assert.equal(publicListing.description, edits.body.description);
+        assert.equal(publicListing.price_minor, staffProduct.price_minor + 100);
+        await request(`${listingsPath}/${listing.id}/details`, {
+          ...edits,
+          session: staff,
+          status: 409,
+        });
+        const orders = await json(`${listingsPath}?q=Updated+automatic`, {
+          targetApp,
+          session: staff,
+        });
+        assert.deepEqual(
+          orders.map(({ id, review_required }) => [id, review_required]),
+          [[listing.id, false]],
         );
         await request(`${listingsPath}/${listing.id}/moderation`, {
           targetApp,

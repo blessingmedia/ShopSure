@@ -161,12 +161,6 @@ function auditReview(db, actor, action, id, revision, reason = null) {
   );
 }
 
-function editable(record) {
-  if (record.active) throw new HttpError(409, "product_is_published");
-  if (record.review_state === "pending_review")
-    throw new HttpError(409, "product_is_pending_review");
-}
-
 async function listingEvidence(db, record) {
   const { rows: variants } = await db.query(
     "select id,size,colour,stock from shopsure.variants where product_id=$1 order by size,colour,id",
@@ -238,6 +232,17 @@ export function registerPilotCatalogue(
   },
 ) {
   const path = "/api/retailer/products";
+  async function ensureDraft(db, record) {
+    if (record.active) throw new HttpError(409, "product_is_published");
+    if (record.review_state !== "pending_review") return;
+    if (manualReview) throw new HttpError(409, "product_is_pending_review");
+    await db.query(
+      `update shopsure.products set pilot_review_state='draft',
+       pilot_review_revision=null,pilot_review_reason=null where id=$1`,
+      [record.id],
+    );
+  }
+
   async function seller(c) {
     const actor = await identity(c, ["customer", "retailer"]);
     return { ...actor, retailerId: await requirePilotRetailer(pool, actor) };
@@ -263,8 +268,10 @@ export function registerPilotCatalogue(
     });
   }
 
+  const publicationState = `case when p.active then 'published'
+    ${catalogueReview ? "when p.pilot_blocked then 'withdrawn'" : ""} else 'draft' end`;
   const studioProjection = `p.id,p.name,p.active,p.base_minor,
-    ${catalogueReview ? `${reviewFields},` : ""}
+    ${catalogueReview ? `${manualReview ? reviewFields : `${publicationState} as review_state`},` : ""}
     ${
       studioDetails
         ? `p.pilot_category as category,p.pilot_description as description,
@@ -306,7 +313,7 @@ export function registerPilotCatalogue(
       } = await db.query(
         `with inventory as materialized (
           select p.id,p.active,lower(p.name) as sort_name,${customerPriceMinorSql} as price,
-            ${catalogueReview ? "p.pilot_review_state" : "case when p.active then 'published' else 'draft' end"} as state,
+            ${catalogueReview && manualReview ? "p.pilot_review_state" : publicationState} as state,
             coalesce(v.stock,0) as stock,coalesce(v.low_variants,0) as low_variants
           from shopsure.products p
           left join lateral (
@@ -346,6 +353,7 @@ export function registerPilotCatalogue(
       const items = studioProducts(result.items.slice(0, cataloguePageSize));
       return c.json({
         items,
+        ...(catalogueReview && { review_required: manualReview }),
         counts: result.counts,
         matches: result.matches,
         next: result.items.length > cataloguePageSize ? items.at(-1).id : null,
@@ -467,7 +475,7 @@ export function registerPilotCatalogue(
       const input = await json(c, detailsUpdate);
       return c.json(
         await scoped(c, async (db, id, actor, record) => {
-          editable(record);
+          await ensureDraft(db, record);
           if (
             (input.expected_revision?.toLowerCase() ?? null) !==
             record.pilot_details_revision
@@ -526,7 +534,7 @@ export function registerPilotCatalogue(
     );
     return c.json(
       await withProduct(actor, id, async (db, productId, owner, record) => {
-        editable(record);
+        await ensureDraft(db, record);
         const { rows } = await pilotPhotoKeys(db, productId);
         const keys = rows.map(({ key }) => key);
         const index = replacing ? keys.indexOf(replacing) : keys.length;
@@ -582,7 +590,7 @@ export function registerPilotCatalogue(
     const { keys, expected_keys } = await json(c, gallery);
     return c.json(
       await scoped(c, async (db, id, actor, record) => {
-        editable(record);
+        await ensureDraft(db, record);
         const { rows } = await pilotPhotoKeys(db, id);
         const known = new Set(rows.map(({ key }) => key));
         if (
@@ -706,12 +714,14 @@ export function registerPilotCatalogue(
   const staffPath = "/api/admin/pilot-products";
   app.get(staffPath, async (c) => {
     await identity(c, ["admin", "superadmin"]);
+    const q = validated(cataloguePageInput.shape.q, c.req.query("q"));
     const { rows } = await pool.query(
       `select p.id,p.name,r.display_name as retailer,p.active,p.pilot_blocked as blocked
-       ${catalogueReview ? `,${reviewFields}` : ""}
+       ${catalogueReview ? `,${manualReview ? reviewFields : `${publicationState} as review_state,false as review_required`}` : ""}
        from shopsure.products p join shopsure.retailers r on r.id=p.retailer_id
-       where p.pilot_catalogue order by
-       ${catalogueReview ? "(p.pilot_review_state='pending_review') desc," : ""} p.name,p.id limit 100`,
+       where p.pilot_catalogue and (strpos(lower(p.name),lower($1))>0 or strpos(lower(r.display_name),lower($1))>0)
+       order by ${catalogueReview && manualReview ? "(p.pilot_review_state='pending_review') desc," : ""} p.name,p.id limit 100`,
+      [q],
     );
     return c.json(rows);
   });
@@ -738,7 +748,7 @@ export function registerPilotCatalogue(
         const {
           rows: [record],
         } = await db.query(
-          `select p.id,p.name,p.active,p.base_minor,p.pilot_blocked,p.pilot_category,p.pilot_description,
+          `select p.id,p.name,p.active,p.base_minor,p.pilot_blocked,p.pilot_category,p.pilot_description,p.pilot_details_revision,
            ${customerPriceMinorSql} as price_minor, ${reviewFields}
            from shopsure.products p where p.id=$1 for ${mutate ? "update" : "share"}`,
           [id],
@@ -770,6 +780,7 @@ export function registerPilotCatalogue(
           description: record.pilot_description,
           base_minor: record.base_minor,
           price_minor: record.price_minor,
+          details_revision: record.pilot_details_revision,
           review_state: record.review_state,
           review_revision: record.review_revision,
           ...(await listingEvidence(db, record)),
@@ -796,55 +807,128 @@ export function registerPilotCatalogue(
       });
     });
 
-    app.post(staffPath + "/:id/review", async (c) => {
-      const input = await json(c, reviewDecision);
-      const listing = await reviewScope(c, true, async (db, record, actor) => {
-        if (
-          record.review_state !== "pending_review" ||
-          record.pilot_blocked ||
-          record.review_revision !== input.expected_revision.toLowerCase()
-        )
-          throw new HttpError(409, "pilot_product_changed");
-        const active = input.action === "approve";
-        const review_state = active
-          ? "published"
-          : input.action === "reject"
-            ? "rejected"
-            : "changes_requested";
-        const evidence = await listingEvidence(db, record);
-        if (active) validateSubmission(record, evidence);
-        const review_reason = input.reason ?? null;
-        await db.query(
-          `update shopsure.products set active=$2, image_key=$3, pilot_review_state=$4,
+    if (manualReview)
+      app.post(staffPath + "/:id/review", async (c) => {
+        const input = await json(c, reviewDecision);
+        const listing = await reviewScope(
+          c,
+          true,
+          async (db, record, actor) => {
+            if (
+              record.review_state !== "pending_review" ||
+              record.pilot_blocked ||
+              record.review_revision !== input.expected_revision.toLowerCase()
+            )
+              throw new HttpError(409, "pilot_product_changed");
+            const active = input.action === "approve";
+            const review_state = active
+              ? "published"
+              : input.action === "reject"
+                ? "rejected"
+                : "changes_requested";
+            const evidence = await listingEvidence(db, record);
+            if (active) validateSubmission(record, evidence);
+            const review_reason = input.reason ?? null;
+            await db.query(
+              `update shopsure.products set active=$2, image_key=$3, pilot_review_state=$4,
            pilot_review_reason=$5 where id=$1`,
-          [
-            record.id,
-            active,
-            evidence.photo_keys[0] ?? null,
-            review_state,
-            review_reason,
-          ],
+              [
+                record.id,
+                active,
+                evidence.photo_keys[0] ?? null,
+                review_state,
+                review_reason,
+              ],
+            );
+            await auditReview(
+              db,
+              actor.userId,
+              `pilot_product_${active ? "approved" : review_state}`,
+              record.id,
+              record.review_revision,
+              review_reason,
+            );
+            return {
+              id: record.id,
+              active,
+              review_state,
+              review_reason,
+              review_revision: record.review_revision,
+              photo_keys: evidence.photo_keys,
+            };
+          },
         );
-        await auditReview(
-          db,
-          actor.userId,
-          `pilot_product_${active ? "approved" : review_state}`,
-          record.id,
-          record.review_revision,
-          review_reason,
-        );
-        return {
-          id: record.id,
-          active,
-          review_state,
-          review_reason,
-          review_revision: record.review_revision,
-          photo_keys: evidence.photo_keys,
-        };
+        invalidate();
+        return c.json(listing);
       });
-      invalidate();
-      return c.json(listing);
-    });
+
+    if (!manualReview && studioDetails) {
+      app.post(staffPath + "/:id/details", async (c) => {
+        const input = await json(c, detailsUpdate.omit({ size_guide: true }));
+        const updated = await reviewScope(
+          c,
+          true,
+          async (db, record, actor) => {
+            if (
+              !record.active ||
+              record.pilot_blocked ||
+              (input.expected_revision?.toLowerCase() ?? null) !==
+                record.pilot_details_revision
+            )
+              throw new HttpError(409, "product_details_changed");
+            const evidence = await listingEvidence(db, record);
+            validateSubmission(
+              {
+                name: input.name,
+                base_minor: input.base_minor,
+                pilot_category: input.category,
+                pilot_description: input.description,
+              },
+              evidence,
+            );
+            const revision = randomUUID();
+            // Preserve the database publication checks. All three writes commit
+            // together under the product lock, so readers see a published listing.
+            await db.query(
+              `update shopsure.products set active=false,pilot_review_state='draft' where id=$1`,
+              [record.id],
+            );
+            await db.query(
+              `update shopsure.products set name=$2,base_minor=$3,pilot_category=$4,pilot_description=$5,
+             pilot_details_revision=$6,pilot_review_state='pending_review',pilot_review_revision=$6,
+             pilot_review_reason=null where id=$1`,
+              [
+                record.id,
+                input.name,
+                input.base_minor,
+                input.category,
+                input.description,
+                revision,
+              ],
+            );
+            await db.query(
+              `update shopsure.products set active=true,pilot_review_state='published',image_key=$2 where id=$1`,
+              [record.id, evidence.photo_keys[0]],
+            );
+            await auditReview(
+              db,
+              actor.userId,
+              "pilot_product_staff_details_updated",
+              record.id,
+              revision,
+            );
+            return {
+              id: record.id,
+              name: input.name,
+              active: true,
+              details_revision: revision,
+            };
+          },
+        );
+        invalidate();
+        return c.json(updated);
+      });
+    }
   }
 
   app.post(staffPath + "/:id/moderation", async (c) => {
@@ -889,7 +973,7 @@ export function registerPilotCatalogue(
     app.put(path + "/:id/variants/options", async (c) => {
       const input = await json(c, variantOptions);
       const result = await scoped(c, async (db, id, actor, record) => {
-        editable(record);
+        await ensureDraft(db, record);
         if (
           (input.expected_revision?.toLowerCase() ?? null) !==
           record.pilot_details_revision

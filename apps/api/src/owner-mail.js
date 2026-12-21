@@ -1,5 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { shopMailContent } from "./shop-mail-content.js";
+import { qaOpenCustomerOtpEnabled } from "./config.js";
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const address = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -62,6 +63,24 @@ export function qaMailer(options, transport = fetch) {
   return createMailer(options, transport);
 }
 
+const openCustomerPurposes = ["signup", "retailer-application"];
+
+export function admitsQaCustomerOtp(config, purpose) {
+  return (
+    openCustomerPurposes.includes(purpose) && qaOpenCustomerOtpEnabled(config)
+  );
+}
+
+export function canSendShopCode(config, email, purpose) {
+  return (
+    config.AUTH_EMAIL_OTP_PUBLIC === "true" ||
+    admitsQaCustomerOtp(config, purpose) ||
+    config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").some(
+      (recipient) => recipient.trim().toLowerCase() === email.toLowerCase(),
+    )
+  );
+}
+
 export function configuredMailer(config, transport = fetch) {
   return createMailer(
     {
@@ -74,6 +93,7 @@ export function configuredMailer(config, transport = fetch) {
         value.trim().toLowerCase(),
       ),
       publicMail: config.AUTH_EMAIL_OTP_PUBLIC === "true",
+      openQaCustomerOtp: qaOpenCustomerOtpEnabled(config),
     },
     transport,
   );
@@ -88,6 +108,7 @@ function createMailer(
     replyTo,
     recipients,
     publicMail = false,
+    openQaCustomerOtp = false,
   },
   transport,
 ) {
@@ -113,7 +134,9 @@ function createMailer(
     if (
       !uuid.test(id) ||
       !address.test(email) ||
-      (!publicMail && !allowed.has(email))
+      (!publicMail &&
+        !allowed.has(email) &&
+        !(openQaCustomerOtp && openCustomerPurposes.includes(purpose)))
     )
       throw new Error("mail_denied");
     const { sender, subject, text, html } = shopMailContent(

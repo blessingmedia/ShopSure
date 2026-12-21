@@ -5,7 +5,12 @@ import { audit } from "./commerce.js";
 import { consumeRegistrationAttempt } from "./customer-registration.js";
 import { transaction } from "./db.js";
 import { HttpError, staffWorkspace } from "./identity.js";
-import { issueChallenge, matchesChallenge } from "./owner-mail.js";
+import {
+  admitsQaCustomerOtp,
+  canSendShopCode,
+  issueChallenge,
+  matchesChallenge,
+} from "./owner-mail.js";
 import { contactDetails, sealOnboardingDetails } from "./onboarding-details.js";
 import {
   insertProvisionedAccount,
@@ -74,7 +79,13 @@ export function requestEmailCode(pool, config, { email, purpose, workspace }) {
         new Date(record.expires),
       ],
     );
-    return rowCount === 1 ? { id, purpose, email, code } : null;
+    if (rowCount !== 1) return null;
+    if (
+      admitsQaCustomerOtp(config, purpose) &&
+      !(await consumeRegistrationAttempt(db, "shared", "qa-customer-mail"))
+    )
+      throw new HttpError(429, "email_access_limited");
+    return { id, purpose, email, code };
   });
 }
 
@@ -188,13 +199,6 @@ export function registerEmailAccess(
   app,
   { pool, config, mail, peerIp, json, staffOrigin, log },
 ) {
-  const allowed = new Set(
-    config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").map((x) =>
-      x.trim().toLowerCase(),
-    ),
-  );
-  const canSend = (address) =>
-    config.AUTH_EMAIL_OTP_PUBLIC === "true" || allowed.has(address);
   for (const [path, purpose] of [
     ["/api/auth/email-signup", "signup"],
     ["/api/auth/email-recovery", "customer-reset"],
@@ -224,7 +228,7 @@ export function registerEmailAccess(
         c.header("Retry-After", "60");
         throw new HttpError(429, "email_access_limited");
       }
-      if (canSend(input.email)) {
+      if (canSendShopCode(config, input.email, purpose)) {
         const notice = await requestEmailCode(pool, config, {
           ...input,
           purpose,
@@ -258,7 +262,7 @@ export function registerEmailAccess(
         throw new HttpError(429, "email_access_limited");
       }
       if (
-        !canSend(input.email) ||
+        !canSendShopCode(config, input.email, purpose) ||
         !(await finishEmailAccess(pool, config, {
           ...input,
           purpose,
