@@ -25,6 +25,23 @@
   The mockup's public retailer storefront is superseded by the owner's privacy
   decision. Close shop follows all Store settings and shortcuts.
 
+- [Samsung build 75](https://github.com/blessingmedia/ShopSure/actions/runs/50843865761)
+  was installed in place, retaining the prior first-install time and app-data
+  directory. The pulled APK matched SHA-256
+  `a995b050b0ac2971189c797cd543eeddde19e078d8eee8447c2f42d727a64d8e`.
+  The prior account reopened Studio. The phone switched to another app during
+  the first new-build capture pass. Fixture screenshots and connected
+  fulfilment acceptance remain open.
+- Hosted QA authenticated both synthetic fixture accounts. The empty account
+  returned zero listings and orders. The volume account returned 1,248 private
+  drafts and consecutive 24-item pages without overlapping IDs. All 19
+  supplied photos were uploaded as private draft thumbnails, and the cover was
+  saved to the synthetic volume account. No external payment was requested.
+- The first device comparison prompted follow-up `cb3d40f8` for label encoding
+  and small-screen identity layout. [Follow-up Samsung build](https://github.com/blessingmedia/ShopSure/actions/runs/50846958450)
+  is tracked separately. At this checkpoint the Linear connector returned
+  `Unknown tool` for issue reads and comment writes.
+
 ## 21 December - Retailer privacy
 
 Customers shop from the ShopSure catalogue and receive parcels through
