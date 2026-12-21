@@ -108,7 +108,7 @@ export function LiveStudioCover() {
         )} />
       </Row>}
       {busy && <>
-        <Label meta>Updating store cover?</Label>
+        <Label meta>Updating store cover...</Label>
         <Button title="Cancel cover update" variant="outline" onPress={() => operation.current?.abort()} />
       </>}
       {error && <Notice message={error} retry={() => setRetry((current) => current + 1)} />}

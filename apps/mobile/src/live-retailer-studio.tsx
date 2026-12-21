@@ -547,7 +547,7 @@ function StudioProductRow({ item, cookie, busy, onManage, onPreview }: {
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Label strong>{item.name}</Label>
-            {stack && <Label meta>{display.money(item.price_minor ?? item.base_minor)} ? {stock} in stock</Label>}
+            {stack && <Label meta>{display.money(item.price_minor ?? item.base_minor)} · {stock} in stock</Label>}
           </View>
           {!stack && <View style={{ gap: 4, alignItems: "flex-end" }}>
             <Label strong>{display.money(item.price_minor ?? item.base_minor)}</Label>
@@ -721,7 +721,7 @@ function StudioCloseShop({ profile }: { profile: StudioStoreProfile }) {
         <>
           <Label>{`Close ${profile.shop_name}? Your listings will be unpublished and Studio access will end. You can apply again from Me.`}</Label>
           {error && <Notice message={error} />}
-          <Button title={busy ? "Closing shop?" : "Confirm shop closure"} disabled={busy} onPress={() => void close()} />
+          <Button title={busy ? "Closing shop..." : "Confirm shop closure"} disabled={busy} onPress={() => void close()} />
           <Button title="Keep shop open" variant="outline" disabled={busy} onPress={() => { setConfirm(false); setError(""); }} />
         </>
       )}
@@ -763,6 +763,8 @@ function StudioStoreIdentity({ profile, failed, retry, action }: ReturnType<type
   action?: React.ReactNode;
 }) {
   const t = useTokens();
+  const { width, fontScale } = useWindowDimensions();
+  const stackAction = !!action && (width < 420 || fontScale > 1.15);
   if (failed) return <Notice message="Could not load the retailer profile." retry={retry} />;
   if (profile === undefined) return <Skeleton />;
   if (profile === null) return <Empty title="No retailer application profile" action="Open Me" onPress={() => router.dismissTo("/(tabs)/profile")} />;
@@ -773,14 +775,15 @@ function StudioStoreIdentity({ profile, failed, retry, action }: ReturnType<type
         <Ionicons name="storefront-outline" color={t.primary} size={24} aria-hidden />
       </View>
       <View style={{ flex: 1, gap: 6 }}>
-        <Heading>{profile.shop_name}</Heading>
+        <Label strong>{profile.shop_name}</Label>
         <WorkspaceStatus
           label={profile.status === "approved" ? "Approved retailer" : profile.status.replace(/_/g, " ")}
           tone={profile.status === "approved" ? "active" : "neutral"}
         />
       </View>
-      {action}
+      {!stackAction && action}
     </View>
+    {stackAction && action}
     </Card>
   );
 }

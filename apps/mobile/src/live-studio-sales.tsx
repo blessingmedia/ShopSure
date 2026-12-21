@@ -95,7 +95,7 @@ export function StudioTodaySales({ onOpen }: { onOpen: () => void }) {
     <Pressable accessibilityRole="button" accessibilityLabel="View sales insights"
       onPress={onOpen} style={{ overflow: "hidden", borderRadius: 12, padding: 16, gap: 5, backgroundColor: "#0a2865" }}>
       <StudioArtwork name="sales" fit="cover" style={StyleSheet.absoluteFill} />
-      <Text style={{ color: "white", fontFamily: "Inter-SemiBold", fontSize: 14 }}>Gross sales ? Today</Text>
+      <Text style={{ color: "white", fontFamily: "Inter-SemiBold", fontSize: 14 }}>Gross sales · Today</Text>
       <Text style={{ color: "white", fontFamily: "Inter-Bold", fontSize: 28 }}>{money(Number(today?.gross_minor ?? 0))}</Text>
       <Text style={{ color: "white", fontFamily: "Inter-Regular", fontSize: 14 }}>{today?.orders ?? 0} paid orders</Text>
     </Pressable>
@@ -141,7 +141,7 @@ function StudioSalesChart({ days, period }: { days: SalesDay[]; period: Period }
         ))}
       </View>
       {chosen && <View accessibilityLiveRegion="polite">
-        <Label strong>{formatDate.format(new Date(chosen.day))} ? {money(chosen.value)}</Label>
+        <Label strong>{formatDate.format(new Date(chosen.day))} · {money(chosen.value)}</Label>
       </View>}
     </View>
   );
@@ -154,7 +154,7 @@ export function LiveStudioSales() {
   const data = report && !("failed" in report) ? report : undefined;
   return (
     <>
-      <Row><Heading>Sales activity</Heading><Label meta>USD ? Harare time</Label></Row>
+      <Row><Heading>Sales activity</Heading><Label meta>USD · Harare time</Label></Row>
       <Row>
         {periods.map((days) => (
           <Button

@@ -153,12 +153,12 @@ export function StudioOrderHistory({ mode = "embedded", selectedOrder, onViewOrd
         <Button title="Back to orders" variant="outline" onPress={() => setReview("")} />
       </Row>
       <Label strong>{orderStatus(order)}</Label>
-      <Label>{order.method === "pickup" ? "ShopSure collection" : "ShopSure delivery"} ? {money(order.subtotal_minor)}</Label>
+      <Label>{order.method === "pickup" ? "ShopSure collection" : "ShopSure delivery"} · {money(order.subtotal_minor)}</Label>
       {order.items.map((line, index) => <Row key={index}>
         <Thumbnail line={line} cookie={cookie} />
         <View style={{ flex: 1, gap: 4 }}>
           <Label strong>{line.name}</Label>
-          <Label meta>{[line.quantity + " units", line.size, line.colour].filter(Boolean).join(" ? ")}</Label>
+          <Label meta>{[line.quantity + " units", line.size, line.colour].filter(Boolean).join(" · ")}</Label>
         </View>
       </Row>)}
       {!!error && <Notice message={error} retry={() => void load()} />}
