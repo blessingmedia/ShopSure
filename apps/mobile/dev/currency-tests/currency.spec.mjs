@@ -62,12 +62,17 @@ async function intercept(page, guest) {
       if (zig && rate.availability !== "available") return json(409, { code: "pilot_zwg_unavailable" });
       quotes++;
       const unit = zig ? convertMinor(line.unit_minor, rate.effectiveRate) : line.unit_minor;
-      const shipping = zig ? convertMinor(quotes === 1 ? 0 : 100, rate.effectiveRate) : (quotes === 1 ? 0 : 100);
-      const amount = { ...preview, currency: zig ? "ZWG" : "USD", recipient: zig ? body.details : body,
+      const recipient = zig ? body.details : body;
+      const delivery = recipient.method === "delivery";
+      const longerRoute = delivery && recipient.address.area === "Outer Fixture Area";
+      const usdShipping = delivery ? (longerRoute ? 460 : 240) : (quotes === 1 ? 0 : 100);
+      const shipping = zig ? convertMinor(usdShipping, rate.effectiveRate) : usdShipping;
+      const amount = { ...preview, currency: zig ? "ZWG" : "USD", recipient,
+        ...(delivery && { pickup_site: null, delivery_distance_m: longerRoute ? 25800 : 12500 }),
         items: [{ ...line, unit_minor: unit, line_minor: unit * line.quantity }],
         subtotal_minor: unit * line.quantity, shipping_minor: shipping, total_minor: unit * line.quantity + shipping,
         ...(zig && { rate_version: rate.rateVersion, effective_rate: rate.effectiveRate,
-          canonical_usd: {currency:"USD", items:[{variant_id:variant,unit_minor:725,quantity:2,line_minor:1450}], subtotal_minor:1450, shipping_minor:quotes === 1 ? 0 : 100, total_minor:quotes === 1 ? 1450 : 1550} }),
+          canonical_usd: {currency:"USD", items:[{variant_id:variant,unit_minor:725,quantity:2,line_minor:1450}], subtotal_minor:1450, shipping_minor:usdShipping, total_minor:1450 + usdShipping} }),
         quote_id: version(100 + quotes), expires_at: Date.now() + 300000, quote_signature: String(quotes).padStart(64, "0") };
       saved.set(amount.quote_id, amount);
       return json(200, amount);
@@ -183,4 +188,35 @@ test("authenticated bag, immutable ZiG history, signed expiry, uncertain retry a
   expect(requests[0].body).toMatchObject({currency:"ZWG", details:{method:"pickup"}});
   expect(requests.at(-1).body).not.toHaveProperty("currency");
   expect(api.calls.some(call => call.path === "/api/cart" && call.method !== "GET")).toBe(false);
+});
+
+test("delivery review uses the server distance and shipping for the current address", async ({ page }, info) => {
+  const { calls } = await intercept(page, false);
+  const { button, snap } = controls(page, info);
+  const field = (name) => page.getByLabel(name, { exact: true });
+  const routeDistance = page.getByTestId("price-quoted-route-distance");
+  await page.goto("/checkout");
+  await button("Delivery").click();
+  await field("Recipient name").fill("Fixture customer");
+  await field("Contact phone").fill("0000000000");
+  await field("Town").fill("Gweru");
+  await field("Area or suburb").fill("Fixture Area");
+  await field("Street address").fill("12 Fixture Street");
+  await button("Review quote").click();
+  await expect(routeDistance).toContainText("12.5 km");
+  await expect(page.getByTestId("price-shipping")).toContainText("US$2.40");
+  await expect(page.getByTestId("price-total")).toContainText("US$16.90");
+
+  await button("Edit details").click();
+  await expect(routeDistance).toHaveCount(0);
+  await field("Area or suburb").fill("Outer Fixture Area");
+  await button("Review quote").click();
+  await expect(routeDistance).toContainText("25.8 km");
+  await expect(page.getByTestId("price-shipping")).toContainText("US$4.60");
+  await expect(page.getByTestId("price-total")).toContainText("US$19.10");
+  await snap("delivery-distance-review");
+  const quoteRequests = calls.filter(({ path }) => path === "/api/checkout/pilot/quote");
+  expect(quoteRequests.map(({ body }) => body.address.area)).toEqual(["Fixture Area", "Outer Fixture Area"]);
+  expect(quoteRequests.every(({ body }) => !("delivery_distance_m" in body) && !("shipping_minor" in body))).toBe(true);
+  expect(calls.some(({ path }) => path === "/api/checkout/pilot/confirm")).toBe(false);
 });
