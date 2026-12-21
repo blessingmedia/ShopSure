@@ -1607,7 +1607,19 @@ test("staff privately opens a verification image and records a revision-checked 
   };
   await mockApi(page, state);
   await page.goto("/retailers");
+  await expect(
+    page.getByText("Select a shop from the queue to open its application."),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Fixture shop", exact: true }).click();
+  const review = page.getByRole("region", {
+    name: "Retailer review",
+    exact: true,
+  });
+  await expect(review).toBeFocused();
+  await expect(review.getByText("Fixture applicant")).toBeVisible();
+  await expect(
+    review.getByRole("region", { name: "Decision", exact: true }),
+  ).toBeVisible();
   expect(state.documentReads).toBeUndefined();
   await expect(
     page.getByRole("button", { name: "Approve", exact: true }),

@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RecordList } from "../control/ControlUI";
 
@@ -40,19 +41,40 @@ export function RetailerApplicationReview({
   label = "Retailer applications",
 }) {
   const [selected, setSelected] = useState(null);
+  const review = useRef(null);
   const application = rows.find(({ id }) => id === selected);
+  useEffect(() => {
+    if (selected) review.current?.focus();
+  }, [selected]);
+
   return (
-    <div className="grid gap-4">
-      <RecordList
-        rows={rows}
-        columns={columns}
-        selected={selected}
-        onSelect={setSelected}
-        label={label}
-        paginate={false}
-      />
-      {application &&
-        (accessState ? (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2fr)]">
+      <div className="min-w-0">
+        <RecordList
+          rows={rows}
+          columns={columns}
+          selected={selected}
+          onSelect={setSelected}
+          label={label}
+          paginate={false}
+        />
+      </div>
+      <section
+        ref={review}
+        tabIndex={-1}
+        aria-label="Retailer review"
+        className="min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {!application ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Review a retailer</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              Select a shop from the queue to open its application.
+            </CardContent>
+          </Card>
+        ) : accessState ? (
           <RetailerAccessDecision
             key={`${application.id}:${application.revision}`}
             application={application}
@@ -70,7 +92,8 @@ export function RetailerApplicationReview({
             onReviewed={onReviewed}
             refresh={refresh}
           />
-        ))}
+        )}
+      </section>
     </div>
   );
 }
@@ -316,7 +339,7 @@ function PrivateIdentityDetails({ path, read }) {
     ],
   ];
   return (
-    <section className="grid justify-items-start gap-3 rounded-lg border p-3">
+    <section className="grid justify-items-start gap-3">
       <h3 className="font-medium">Private identity details</h3>
       <dl className="grid w-full gap-2 sm:grid-cols-2">
         {entries.map(([label, value]) => (
@@ -448,168 +471,197 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{application.shop_name}</CardTitle>
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="break-words">{application.shop_name}</CardTitle>
           <Badge variant="secondary">Awaiting review</Badge>
         </div>
+        <dl className="grid gap-0.5">
+          <dt className="text-xs text-muted-foreground">Applicant</dt>
+          <dd className="break-words text-sm">{application.legal_name}</dd>
+        </dl>
       </CardHeader>
-      <CardContent className="grid gap-4">
-        {application.has_identity_details && (
-          <PrivateIdentityDetails path={path} read={decide} />
-        )}
-        {document ? (
-          <img
-            src={document}
-            alt={"Verification image for " + application.shop_name}
-            className="max-h-96 max-w-full object-contain"
-          />
-        ) : (
-          <div className="grid gap-2">
-            {viewing && (
-              <div role="status">
-                <span className="sr-only">Loading verification image</span>
-                <Skeleton className="h-24 w-full" />
-              </div>
+      <CardContent className="grid gap-6">
+        <Separator />
+        <div className="grid items-start gap-6 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
+          <section
+            className="grid min-w-0 gap-3"
+            aria-label="Verification evidence"
+          >
+            <h3 className="text-sm font-semibold tracking-tight">
+              Verification evidence
+            </h3>
+            {application.has_identity_details && (
+              <PrivateIdentityDetails path={path} read={decide} />
             )}
-            {readError && (
-              <p role="alert" className="text-sm text-destructive">
-                {readError}
-              </p>
-            )}
-            <div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!!viewing}
-                onClick={() => void view("document")}
-              >
-                {readError ? "Retry image" : "View verification image"}
-              </Button>
-            </div>
-          </div>
-        )}
-        {document && application.selfie_required && (
-          <div className="grid gap-3">
-            {selfie ? (
-              <>
-                <img
-                  src={selfie}
-                  alt={`Verification selfie for ${application.shop_name}`}
-                  className="max-h-96 max-w-full object-contain"
-                />
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id={faceReviewId}
-                    checked={faceReviewed}
-                    disabled={saving}
-                    onCheckedChange={(value) => setFaceReviewed(value === true)}
-                  />
-                  <label className="text-sm" htmlFor={faceReviewId}>
-                    I compared the selfie with the verification document
-                  </label>
-                </div>
-              </>
-            ) : application.has_selfie ? (
-              <div>
-                {viewing === "selfie" && <Skeleton className="h-24 w-full" />}
+            {document ? (
+              <img
+                src={document}
+                alt={"Verification image for " + application.shop_name}
+                className="aspect-[4/3] w-full object-contain"
+              />
+            ) : (
+              <div className="grid gap-2">
+                {viewing && (
+                  <div role="status">
+                    <span className="sr-only">Loading verification image</span>
+                    <Skeleton className="h-24 w-full" />
+                  </div>
+                )}
                 {readError && (
                   <p role="alert" className="text-sm text-destructive">
                     {readError}
                   </p>
                 )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!!viewing}
-                  onClick={() => void view("selfie")}
-                >
-                  {readError ? "Retry selfie" : "View verification selfie"}
-                </Button>
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!!viewing}
+                    onClick={() => void view("document")}
+                  >
+                    {readError ? "Retry image" : "View verification image"}
+                  </Button>
+                </div>
               </div>
-            ) : (
+            )}
+            {document && application.selfie_required && (
+              <div className="grid gap-3">
+                {selfie ? (
+                  <>
+                    <img
+                      src={selfie}
+                      alt={`Verification selfie for ${application.shop_name}`}
+                      className="aspect-[4/3] w-full object-contain"
+                    />
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id={faceReviewId}
+                        checked={faceReviewed}
+                        disabled={saving}
+                        onCheckedChange={(value) =>
+                          setFaceReviewed(value === true)
+                        }
+                      />
+                      <label className="text-sm" htmlFor={faceReviewId}>
+                        I compared the selfie with the verification document
+                      </label>
+                    </div>
+                  </>
+                ) : application.has_selfie ? (
+                  <div>
+                    {viewing === "selfie" && (
+                      <Skeleton className="h-24 w-full" />
+                    )}
+                    {readError && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {readError}
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!!viewing}
+                      onClick={() => void view("selfie")}
+                    >
+                      {readError ? "Retry selfie" : "View verification selfie"}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Request a selfie before approving this application.
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+          <section className="grid min-w-0 gap-3" aria-label="Decision">
+            <h3 className="text-sm font-semibold tracking-tight">Decision</h3>
+            {!document && (
               <p className="text-sm text-muted-foreground">
-                Request a selfie before approving this application.
+                Open the verification image to review this application.
               </p>
             )}
-          </div>
-        )}
-        {document && (
-          <div className="grid gap-3">
-            <PickupCentreChoice
-              read={decide}
-              value={pickupSiteId}
-              onChange={setPickupSiteId}
-              disabled={saving || !!saveError}
-            />
-            <div className="grid gap-2">
-              <label className="text-sm font-medium" htmlFor={reasonId}>
-                Reason shown to the applicant
-              </label>
-              <p
-                id={reasonId + "-help"}
-                className="text-sm text-muted-foreground"
-              >
-                Explain the decision in plain language. Keep internal notes and
-                identity numbers out of this message.
-              </p>
-              <Input
-                id={reasonId}
-                aria-describedby={reasonId + "-help"}
-                maxLength={400}
-                value={reason}
-                disabled={saving}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={saving || !!saveError || !pickupSiteId || !canApprove}
-                onClick={() => void submit("approved")}
-              >
-                Approve
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={saving || !!saveError || !reason.trim()}
-                onClick={() => void submit("changes_requested")}
-              >
-                Request changes
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={saving || !!saveError || !reason.trim()}
-                onClick={() => void submit("rejected")}
-              >
-                Reject
-              </Button>
-            </div>
-          </div>
-        )}
-        {saveError && (
-          <div className="grid gap-2">
-            <p role="alert" className="text-sm text-destructive">
-              {saveError}
-            </p>
-            <div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={refresh}
-              >
-                Refresh queue
-              </Button>
-            </div>
-          </div>
-        )}
+            {document && (
+              <div className="grid gap-3">
+                <PickupCentreChoice
+                  read={decide}
+                  value={pickupSiteId}
+                  onChange={setPickupSiteId}
+                  disabled={saving || !!saveError}
+                />
+                <div className="grid gap-2">
+                  <label className="text-sm font-medium" htmlFor={reasonId}>
+                    Reason shown to the applicant
+                  </label>
+                  <p
+                    id={reasonId + "-help"}
+                    className="text-sm text-muted-foreground"
+                  >
+                    Explain the decision in plain language. Keep internal notes
+                    and identity numbers out of this message.
+                  </p>
+                  <Input
+                    id={reasonId}
+                    aria-describedby={reasonId + "-help"}
+                    maxLength={400}
+                    value={reason}
+                    disabled={saving}
+                    onChange={(event) => setReason(event.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      saving || !!saveError || !pickupSiteId || !canApprove
+                    }
+                    onClick={() => void submit("approved")}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={saving || !!saveError || !reason.trim()}
+                    onClick={() => void submit("changes_requested")}
+                  >
+                    Request changes
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={saving || !!saveError || !reason.trim()}
+                    onClick={() => void submit("rejected")}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            )}
+            {saveError && (
+              <div className="grid gap-2">
+                <p role="alert" className="text-sm text-destructive">
+                  {saveError}
+                </p>
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={refresh}
+                  >
+                    Refresh queue
+                  </Button>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
       </CardContent>
     </Card>
   );
