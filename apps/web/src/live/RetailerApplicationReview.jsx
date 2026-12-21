@@ -10,7 +10,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -451,10 +451,11 @@ function BusinessEvidenceImage({ label, path, apiOrigin, onRead }) {
         }}
       />
       <Dialog>
-        <DialogTrigger asChild>
-          <Button type="button" size="sm" variant="outline">
-            {`Enlarge ${label}`}
-          </Button>
+        <DialogTrigger
+          type="button"
+          className={buttonVariants({ size: "sm", variant: "outline" })}
+        >
+          {`Enlarge ${label}`}
         </DialogTrigger>
         <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
