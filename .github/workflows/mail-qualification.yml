@@ -1,0 +1,43 @@
+name: Isolated ShopSure mail checks
+on:
+  push:
+    branches: ['feat/mail-demo-qualification-20261221']
+    paths: ['infra/mail/**', '.github/workflows/mail-qualification.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: infra/mail
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare pinned source with no deployment credentials
+        run: |
+          git init upstream
+          git -C upstream fetch --depth=1 https://github.com/sums001/OpenInbox.git 380a9f8b6656379a07b35f416625ba726b96b597
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = 380a9f8b6656379a07b35f416625ba726b96b597
+          git -C upstream apply --check "$PWD/infra/mail/openinbox-sprint02.patch"
+          git -C upstream apply "$PWD/infra/mail/openinbox-sprint02.patch"
+          node infra/mail/qualification.mjs upstream
+      - run: npm ci --ignore-scripts
+        working-directory: upstream
+      - run: npm run typecheck
+        working-directory: upstream
+      - run: npm test
+        working-directory: upstream
+      - run: npm run build
+        working-directory: upstream
+        env:
+          CLOUDFLARE_VITE_WRANGLER_CONFIG_PATH: wrangler.shopsure-qa.json
+      - run: npm run test:e2e
+        working-directory: upstream
+        env:
+          SHOPSURE_CHROME: '1'
