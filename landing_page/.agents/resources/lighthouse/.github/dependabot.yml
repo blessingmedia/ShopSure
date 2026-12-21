@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directories:
+      - "/"
+      - "/core/scripts/legacy-javascript"
+    schedule:
+      interval: "weekly"
+    # Disable version updates; allow Dependabot security updates only.
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: "misc(ci)"

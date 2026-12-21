@@ -1,0 +1,17 @@
+{
+  "$schema": "../icon.schema.json",
+  "contributors": [
+    "ScarletBytesDev"
+  ],
+  "use-cases": [],
+  "tags": [
+    "electricity",
+    "energy",
+    "water"
+  ],
+  "categories": [
+    "buildings",
+    "sustainability",
+    "navigation"
+  ]
+}

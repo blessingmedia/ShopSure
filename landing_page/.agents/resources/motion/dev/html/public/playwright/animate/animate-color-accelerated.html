@@ -1,0 +1,33 @@
+<html>
+    <head>
+        <style>
+            body {
+                margin: 0;
+                font-family: sans-serif;
+            }
+
+            .box {
+                width: 100px;
+                height: 100px;
+                background-color: rgb(255, 0, 0);
+            }
+        </style>
+    </head>
+    <body>
+        <div class="box" id="color"></div>
+        <script type="module" src="/src/inc.js"></script>
+        <script type="module">
+            const { animate } = window.Motion
+
+            // Long duration + linear ease so a mid-animation measurement lands
+            // strictly between the endpoints. backgroundColor isn't in the
+            // accelerated set (WAAPI mixes colors in sRGB, JS in linear space,
+            // so interrupts jumped), so this should run on the JS path.
+            animate(
+                "#color",
+                { backgroundColor: "rgb(0, 0, 255)" },
+                { duration: 10, ease: "linear" }
+            )
+        </script>
+    </body>
+</html>

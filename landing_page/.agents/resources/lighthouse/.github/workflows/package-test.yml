@@ -1,0 +1,44 @@
+name: package-test
+
+on:
+  push:
+    branches: [main]
+  pull_request: # run on all PRs, not just PRs to a particular branch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  PUPPETEER_SKIP_DOWNLOAD: 1
+
+jobs:
+  package-test:
+    runs-on: ubuntu-latest
+    name: Package Test
+    env:
+      FORCE_COLOR: true
+
+    steps:
+    - name: git clone
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Use Node.js 22.19
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: '22.19'
+        cache: 'yarn'
+      env:
+        FORCE_COLOR: 0
+
+    - run: yarn install --frozen-lockfile --network-timeout 1000000
+
+    - run: bash $GITHUB_WORKSPACE/core/scripts/release/package-test.sh
+
+    # Fail if any changes were written to source files.
+    - run: git diff --exit-code

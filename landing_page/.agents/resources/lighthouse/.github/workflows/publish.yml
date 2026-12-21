@@ -1,0 +1,124 @@
+name: Publish
+run-name: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'Publish (Nightly)' || format('Publish {0}', github.ref_name) }}
+on:
+  # For the real release.
+  push:
+    tags:
+      - 'v*' # Runs on pushing version tags
+  # For the nightly release.
+  schedule:
+    - cron: '0 5 * * *'
+  # For the nightly release.
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  check_date:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    if: github.event_name == 'schedule'
+    outputs:
+      should_run: ${{ steps.should_run.outputs.should_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: print latest_commit
+        run: echo ${{ github.sha }}
+
+      - id: should_run
+        continue-on-error: true
+        run: |
+          commit_count=$(git rev-list --count --after="1 day" ${{ github.sha }})
+
+          if [[ "$commit_count" -gt 0 ]]; then
+            echo "should_run=true" >> $GITHUB_OUTPUT
+          else
+            echo "should_run=false" >> $GITHUB_OUTPUT
+          fi
+
+  publish_nightly:
+    name: Publish nightly
+    needs: check_date
+    if: |
+      always() &&
+      (needs.check_date.result == 'success' || needs.check_date.result == 'skipped') &&
+      (
+        (github.event_name == 'schedule' && needs.check_date.outputs.should_run != 'false' && github.repository == 'GoogleChrome/lighthouse') ||
+        github.event_name == 'workflow_dispatch'
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: # zizmor: ignore[cache-poisoning] setup-node does not configure a cache; builds from clean node_modules
+          node-version: '26'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Update npm for Trusted Publishing
+        run: npm install -g npm@latest
+      - run: yarn --frozen-lockfile
+      - run: yarn build-all
+      - name: Publish to npm
+        run: |
+          bash $GITHUB_WORKSPACE/.github/scripts/bump-nightly-version.sh
+          npm publish --provenance --access public --registry https://registry.npmjs.org/ --tag next
+
+  publish_release:
+    name: Publish release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: # zizmor: ignore[cache-poisoning] setup-node does not configure a cache; builds from clean node_modules
+          node-version: '26'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Update npm for Trusted Publishing
+        run: npm install -g npm@latest
+      - run: yarn --frozen-lockfile
+      - run: yarn build-all
+      - name: Publish to npm
+        run: |
+          npm publish --provenance --access public --registry https://registry.npmjs.org/
+      - name: Deploy viewer and treemap
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          yarn deploy-viewer
+          yarn deploy-treemap
+      - name: Create GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const changelog = fs.readFileSync('changelog.md', 'utf8');
+            const version = require('./package.json').version;
+            const startStr = '<a name=\"' + version + '\"></a>';
+            const startIdx = changelog.indexOf(startStr);
+            if (startIdx === -1) {
+              console.error('Could not find version ' + version + ' in changelog.md');
+              process.exit(1);
+            }
+            // Skip the <a name=...> part to start the release notes cleanly from the # version (date) header
+            const headerStartIdx = changelog.indexOf('# ' + version, startIdx);
+            const contentStartIdx = headerStartIdx !== -1 ? headerStartIdx : startIdx;
+
+            const nextIdx = changelog.indexOf('<a name=\"', startIdx + 1);
+            const releaseNotes = nextIdx === -1 ? changelog.substring(contentStartIdx) : changelog.substring(contentStartIdx, nextIdx);
+            fs.writeFileSync('latest-release-notes.md', releaseNotes.trim());
+          "
+          gh release create "$REF_NAME" --title "$REF_NAME" --notes-file latest-release-notes.md

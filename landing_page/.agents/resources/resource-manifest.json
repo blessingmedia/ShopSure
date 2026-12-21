@@ -1,0 +1,70 @@
+{
+  "resources": [
+    {
+      "name": "Impeccable",
+      "upstream": "https://github.com/pbakaus/impeccable",
+      "localPath": "impeccable",
+      "use": "Creative direction, design criticism, responsive refinement and removing generic AI design"
+    },
+    {
+      "name": "UI UX Pro Max",
+      "upstream": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "localPath": "ui-ux-pro-max",
+      "use": "Typography, colour systems and UX guidance"
+    },
+    {
+      "name": "Anthropic Frontend Design",
+      "upstream": "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
+      "localPath": "anthropics/skills/frontend-design",
+      "use": "Distinctive, intentional frontend compositions"
+    },
+    {
+      "name": "Vercel Agent Skills",
+      "upstream": "https://github.com/vercel-labs/agent-skills",
+      "localPath": "vercel-agent-skills",
+      "use": "React performance and web interface reviews"
+    },
+    {
+      "name": "Marketing Skills",
+      "upstream": "https://github.com/coreyhaines31/marketingskills",
+      "localPath": "marketing-skills",
+      "use": "Conversion optimisation, positioning, copywriting and SEO"
+    },
+    {
+      "name": "Motion",
+      "upstream": "https://github.com/motiondivision/motion",
+      "localPath": "motion",
+      "use": "Lightweight interactive animations"
+    },
+    {
+      "name": "Anime.js",
+      "upstream": "https://github.com/juliangarnier/anime",
+      "localPath": "anime",
+      "use": "Creative SVG and timeline animation references"
+    },
+    {
+      "name": "Lucide",
+      "upstream": "https://github.com/lucide-icons/lucide",
+      "localPath": "lucide",
+      "use": "Consistent professional iconography"
+    },
+    {
+      "name": "Playwright",
+      "upstream": "https://github.com/microsoft/playwright",
+      "localPath": "playwright",
+      "use": "Automated responsive and functional testing"
+    },
+    {
+      "name": "Lighthouse",
+      "upstream": "https://github.com/GoogleChrome/lighthouse",
+      "localPath": "lighthouse",
+      "use": "Performance, accessibility and SEO testing"
+    },
+    {
+      "name": "axe-core",
+      "upstream": "https://github.com/dequelabs/axe-core",
+      "localPath": "axe-core",
+      "use": "Accessibility auditing"
+    }
+  ]
+}

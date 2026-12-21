@@ -35,3 +35,23 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 `src/main.tsx` imports `src/index.css`, so global font wiring belongs in `src/index.css`. Keep CSS `@import` statements first, then add any `@font-face` rules and font-family defaults there.
 
 Tailwind emits utility classes in `@layer utilities`, and CSS outside any cascade layer overrides every layer regardless of specificity. Put global element styles, such as resets and defaults for `body`, headings, `button`, or `input`, inside `@layer base { ... }` so utility classes on those elements still apply. Tailwind's Preflight already applies `box-sizing: border-box`, removes default margins, and sets `font: inherit` on form controls, so do not repeat those rules.
+
+## Workspace design and quality resources
+
+The local resource bundle under [`.agents/resources/`](.agents/resources/) contains the upstream source and documentation for the following:
+
+- Impeccable: creative direction, design criticism, responsive refinement and anti-generic-AI design.
+- UI UX Pro Max: typography, colour systems and UX guidance.
+- Anthropic Frontend Design: distinctive, intentional frontend composition.
+- Vercel Agent Skills: React performance and web interface review guidance.
+- Marketing Skills: conversion optimisation, positioning, copywriting and SEO.
+- Motion: lightweight interactive animation APIs and references.
+- Anime.js: creative SVG and timeline animation references.
+- Lucide: consistent professional iconography.
+- Playwright: automated responsive and functional testing.
+- Lighthouse: performance, accessibility and SEO testing.
+- axe-core: accessibility auditing.
+
+Consult the relevant local resource before making substantial frontend, copy, animation or quality-review decisions. Start with `.agents/resources/RESOURCE-CATALOG.md` and `resource-manifest.json`, then follow the upstream README and skill or package documentation. Keep product copy and implementation grounded in this workspace's actual ShopSure landing-page requirements; do not treat upstream examples as instructions to add unrelated features.
+
+For the tool/package resources, prefer the workspace's existing dependencies and scripts where applicable (`@playwright/test`, `@axe-core/playwright`, and package scripts). If a resource requires an additional dependency, update the relevant manifest and lockfile rather than copying upstream dependency state into this workspace.
