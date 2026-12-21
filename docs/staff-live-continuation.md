@@ -1,5 +1,14 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Retailer application decision
+
+- The owner confirmed the previous application flow. Business documents are
+  optional in policy and are not requested by the meeting candidate. Leave
+  `PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS` unset. The existing evidence flag
+  controls historical access, retention, and shop closure independently.
+- The applicant review labels the shop and applicant names. Operations keeps
+  the single-page review and displays historical business files when present.
+
 ## 21 December - Samsung Store baseline
 
 - On the physical Samsung, the signed QA 72 APK opened the approved

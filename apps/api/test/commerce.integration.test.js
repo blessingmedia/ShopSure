@@ -3214,6 +3214,7 @@ test(
                   ...config,
                   PILOT_RETAILER_ENABLED: "true",
                   PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
+                  PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS: "true",
                   UPLOAD_ROOT: uploadRoot,
                 },
                 pool: runtimePool,

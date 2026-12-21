@@ -114,6 +114,7 @@ export function registerPilotRetailer(
     catalogueReview = false,
     selfieRequired = false,
     businessDocuments = false,
+    businessDocumentsRequired = false,
     studioFulfilment = false,
     syntheticOnly = false,
     queueNotice,
@@ -127,14 +128,15 @@ export function registerPilotRetailer(
   const applicantPath = "/api/retailer/application";
   const staffPath = "/api/admin/retailer-applications";
   const businessEvidence = businessDocuments
-    ? ", business_name, true as business_documents_required, business_registration is not null as has_business_registration, business_operating_document is not null as has_business_operating_document"
+    ? ", business_name, business_registration is not null as has_business_registration, business_operating_document is not null as has_business_operating_document"
     : "";
-  const businessReadiness = businessDocuments
+  const businessReadiness = businessDocumentsRequired
     ? "and business_name is not null and business_registration is not null and business_operating_document is not null"
     : "";
   const detail =
     applicationColumns +
     businessEvidence +
+    (businessDocumentsRequired ? ", true as business_documents_required" : "") +
     (shopClosure ? ", true as shop_closure_available" : "") +
     (selfieRequired
       ? ", true as selfie_required, verification_selfie is not null as has_selfie"
@@ -160,7 +162,7 @@ export function registerPilotRetailer(
     c.header("Cache-Control", "private, no-store");
     const requirements = {
       selfie_required: selfieRequired,
-      ...(businessDocuments && { business_documents_required: true }),
+      ...(businessDocumentsRequired && { business_documents_required: true }),
       synthetic_only: syntheticOnly,
       email_code_required: Boolean(retailerEmailAccess),
       email_updates: Boolean(queueNotice),
@@ -292,7 +294,7 @@ export function registerPilotRetailer(
       c,
       application.extend({
         ...(onboardingSecret && { details: retailerDetails }),
-        ...(businessDocuments && { business_name: text(160) }),
+        ...(businessDocumentsRequired && { business_name: text(160) }),
       }),
     );
     return c.json(
@@ -320,7 +322,7 @@ export function registerPilotRetailer(
         const matches = (draft) =>
           draft?.record.shop_name === shop_name &&
           draft.record.legal_name === legal_name &&
-          (!businessDocuments ||
+          (!businessDocumentsRequired ||
             draft.record.business_name === business_name) &&
           draft.sameDetails;
         const draft = await readDraft();
@@ -335,7 +337,7 @@ export function registerPilotRetailer(
                 `update shopsure.retailer_applications
                set shop_name=$2, legal_name=$3, revision=$4, consent_at=now(), updated_at=now()
                  ${
-                   businessDocuments
+                   businessDocumentsRequired
                      ? `, business_name=$6,
                    business_registration=case when business_name=$6 then business_registration end,
                    business_operating_document=case when business_name=$6 then business_operating_document end`
@@ -345,17 +347,17 @@ export function registerPilotRetailer(
                 [
                   ...values,
                   current,
-                  ...(businessDocuments ? [business_name] : []),
+                  ...(businessDocumentsRequired ? [business_name] : []),
                 ],
               )
             : !draft && !current
               ? await db.query(
-                  `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id${businessDocuments ? ",business_name" : ""})
-                 values($1,$2,$3,$4,$5${businessDocuments ? ",$6" : ""}) on conflict do nothing returning ${detail}`,
+                  `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id${businessDocumentsRequired ? ",business_name" : ""})
+                 values($1,$2,$3,$4,$5${businessDocumentsRequired ? ",$6" : ""}) on conflict do nothing returning ${detail}`,
                   [
                     ...values,
                     randomUUID(),
-                    ...(businessDocuments ? [business_name] : []),
+                    ...(businessDocumentsRequired ? [business_name] : []),
                   ],
                 )
               : { rows: [] };
@@ -461,6 +463,8 @@ export function registerPilotRetailer(
 
   app.put(applicantPath + "/:kind/:revision", async (c) => {
     const kind = c.req.param("kind");
+    if (!businessDocumentsRequired && isBusinessEvidence(kind))
+      throw new HttpError(404, "not_found");
     const column = mediaColumn(kind);
     const actor = await applicant(c);
     const current = validated(z.uuid(), c.req.param("revision"));
@@ -733,7 +737,7 @@ export function registerPilotRetailer(
           rows: [record],
         } = await db.query(
           `select shop_name, user_id ${selfieRequired ? ", verification_selfie is not null as has_selfie" : ""}
-           ${businessDocuments ? ", (business_name is not null and business_registration is not null and business_operating_document is not null) as has_business_evidence" : ""}
+           ${businessDocumentsRequired ? ", (business_name is not null and business_registration is not null and business_operating_document is not null) as has_business_evidence" : ""}
          from shopsure.retailer_applications where id=$1 and revision=$2 and status='submitted' and user_id<>$3 for update`,
           [id, input.revision, actor.userId],
         );
@@ -741,11 +745,11 @@ export function registerPilotRetailer(
         const retailerId = input.status === "approved" ? randomUUID() : null;
         if (input.status === "approved") {
           if (
-            businessDocuments &&
+            businessDocumentsRequired &&
             (!record.has_business_evidence || !input.business_name_reviewed)
           )
             throw new HttpError(409, "business_document_review_required");
-          if (businessDocuments)
+          if (businessDocumentsRequired)
             await audit(
               db,
               actor.userId,

@@ -2946,29 +2946,39 @@ test(
         const fields = {
           shop_name: "Closure fixture",
           legal_name: "Synthetic retailer",
-          business_name: "Closure Fixture Trading",
           adult: true,
           consent: true,
         };
+        const requirements = await json(applicationPath + "/requirements", {
+          targetApp,
+          session,
+        });
+        assert.equal(requirements.business_documents_required, undefined);
         const draft = await json(applicationPath, {
           targetApp,
           session,
           method: "PUT",
           body: fields,
         });
-        let record = draft;
-        for (const [kind, colour] of [
-          ["document", "gray"],
-          ["business-registration", "purple"],
-          ["business-operating", "blue"],
-        ]) {
-          record = await json(`${applicationPath}/${kind}/${record.revision}`, {
+        await request(
+          `${applicationPath}/business-registration/${draft.revision}`,
+          {
             targetApp,
             session,
             method: "PUT",
-            image: await png(colour),
-          });
-        }
+            image: await png("purple"),
+            status: 404,
+          },
+        );
+        const record = await json(
+          `${applicationPath}/document/${draft.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("gray"),
+          },
+        );
         const submitted = await json(`${applicationPath}/submit`, {
           targetApp,
           session,
@@ -2984,7 +2994,6 @@ test(
             status: "approved",
             revision: submitted.revision,
             pickup_site_id: centre.id,
-            business_name_reviewed: true,
           },
         });
         assert.equal(approved.shop_closure_available, true);
@@ -3229,7 +3238,7 @@ test(
           session,
           status: 403,
         });
-        await request(staffPath + "/business-registration", {
+        await request(staffPath + "/document", {
           targetApp,
           session: reviewer,
         });
@@ -3286,14 +3295,14 @@ test(
           "update shopsure.retailer_evidence_policy set days=120 where id=1",
         );
         assert.equal(purge(), 0);
-        await request(staffPath + "/business-registration", {
+        await request(staffPath + "/document", {
           targetApp,
           session: reviewer,
         });
         await owner.query(
           "update shopsure.retailer_evidence_policy set days=90 where id=1",
         );
-        await request(staffPath + "/business-registration", {
+        await request(staffPath + "/document", {
           targetApp,
           session: reviewer,
           status: 404,

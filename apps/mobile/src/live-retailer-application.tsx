@@ -858,8 +858,14 @@ export function LiveRetailerApplication() {
                     ? "Verify your email"
                     : "Review and submit"}
                 </Heading>
-                <Label strong>{record?.shop_name}</Label>
-                <Label>{record?.legal_name}</Label>
+                <View style={{ gap: 4 }}>
+                  <Label meta>Shop name</Label>
+                  <Label strong>{record?.shop_name}</Label>
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Label meta>Applicant name</Label>
+                  <Label>{record?.legal_name}</Label>
+                </View>
                 <Label meta>
                   {requirements.selfie_required
                     ? "ID photo and selfie attached"

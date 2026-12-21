@@ -689,7 +689,7 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
             aria-label="Verification evidence"
           >
             <h3 className="text-sm font-semibold tracking-tight">
-              Verification evidence
+              Identity and supporting files
             </h3>
             {application.has_identity_details && (
               <PrivateIdentityDetails path={path} read={decide} />
@@ -776,7 +776,10 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
                 )}
               </div>
             )}
-            {application.business_documents_required && (
+            {(application.business_documents_required ||
+              businessEvidence.some(
+                ({ available }) => application[available],
+              )) && (
               <div className="grid gap-3">
                 <Separator />
                 <div className="grid gap-0.5">
@@ -802,30 +805,31 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
                         }))
                       }
                     />
-                  ) : (
+                  ) : application.business_documents_required ? (
                     <p key={kind} className="text-sm text-muted-foreground">
                       {`Missing ${label}. Request this document from the applicant.`}
                     </p>
-                  ),
+                  ) : null,
                 )}
-                {businessEvidence.every(
-                  ({ kind }) => openedBusinessFiles[kind],
-                ) && (
-                  <div className="flex items-start gap-2">
-                    <Checkbox
-                      id={businessReviewId}
-                      checked={businessNameReviewed}
-                      disabled={saving}
-                      onCheckedChange={(value) =>
-                        setBusinessNameReviewed(value === true)
-                      }
-                    />
-                    <label htmlFor={businessReviewId} className="text-sm">
-                      I verified the business name on both documents and checked
-                      that the operating document is current.
-                    </label>
-                  </div>
-                )}
+                {application.business_documents_required &&
+                  businessEvidence.every(
+                    ({ kind }) => openedBusinessFiles[kind],
+                  ) && (
+                    <div className="flex items-start gap-2">
+                      <Checkbox
+                        id={businessReviewId}
+                        checked={businessNameReviewed}
+                        disabled={saving}
+                        onCheckedChange={(value) =>
+                          setBusinessNameReviewed(value === true)
+                        }
+                      />
+                      <label htmlFor={businessReviewId} className="text-sm">
+                        I verified the business name on both documents and
+                        checked that the operating document is current.
+                      </label>
+                    </div>
+                  )}
               </div>
             )}
           </section>

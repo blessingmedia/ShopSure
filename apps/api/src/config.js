@@ -63,6 +63,9 @@ const schema = z.object({
   PILOT_PREMIUM_ENABLED: z.enum(["true", "false"]).default("false"),
   RETAILER_COMMISSION_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_BUSINESS_DOCUMENTS: z.enum(["true", "false"]).default("false"),
+  PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS: z
+    .enum(["true", "false"])
+    .default("false"),
   PILOT_RETAILER_SELFIE_REQUIRED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("true"),
   ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),

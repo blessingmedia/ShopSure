@@ -1095,6 +1095,9 @@ export function createApp({
       catalogueReview,
       selfieRequired,
       businessDocuments,
+      businessDocumentsRequired:
+        businessDocuments &&
+        config.PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS === "true",
       studioFulfilment,
       syntheticOnly: qaMarketplace,
       onboardingSecret:
