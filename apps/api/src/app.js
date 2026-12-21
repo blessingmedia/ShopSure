@@ -318,6 +318,7 @@ export function createApp({
       config.PILOT_RETAILER_ENABLED === "true");
   const selfieRequired = config.PILOT_RETAILER_SELFIE_REQUIRED === "true";
   const businessDocuments = config.PILOT_RETAILER_BUSINESS_DOCUMENTS === "true";
+  const retailerCommission = config.RETAILER_COMMISSION_ENABLED === "true";
   const retailerEmail = config.RETAILER_EMAIL_UPDATES_ENABLED === "true";
   const pilotCatalogue =
     qaMarketplace ||
@@ -487,6 +488,14 @@ export function createApp({
         await pool.query(
           "select verification_selfie from shopsure.retailer_applications limit 0",
         );
+      if (retailerCommission) {
+        await pool.query(
+          "select commission_override_bps, commission_revision from shopsure.retailers limit 0",
+        );
+        await pool.query(
+          "select commission_bps, commission_minor from shopsure.orders limit 0",
+        );
+      }
       if (pilotRetailer && businessDocuments) {
         await pool.query(
           "select business_name, business_registration, business_operating_document, evidence_ended_at from shopsure.retailer_applications limit 0",
@@ -1442,6 +1451,7 @@ export function createApp({
     await identity(c, admins);
     const { rows } = await pool.query(
       `select retailer.id, retailer.display_name, site.name as pickup_site
+        ${retailerCommission ? ", retailer.commission_override_bps, retailer.commission_revision" : ""}
        from shopsure.retailers retailer
        left join shopsure.pickup_sites site on site.id=retailer.pickup_site_id
        order by retailer.display_name, retailer.id limit 100`,
@@ -1453,6 +1463,41 @@ export function createApp({
       })),
     );
   });
+  if (retailerCommission)
+    app.post("/api/admin/retailers/:id/commission", async (c) => {
+      const actor = await identity(c, admins);
+      const id = validated(z.uuid(), c.req.param("id"));
+      const input = await json(
+        c,
+        z.strictObject({
+          commission_override_bps: z
+            .number()
+            .int()
+            .min(0)
+            .max(10000)
+            .nullable(),
+          revision: z.uuid(),
+        }),
+      );
+      return transaction(pool, async (db) => {
+        const staff = await db.query(
+          "select 1 from shopsure.memberships where user_id=$1 and role=$2 for share",
+          [actor.userId, actor.role],
+        );
+        if (!staff.rowCount) throw new HttpError(403, "access_denied");
+        const {
+          rows: [policy],
+        } = await db.query(
+          `update shopsure.retailers set commission_override_bps=$2, commission_revision=$3
+           where id=$1 and commission_revision=$4
+           returning commission_override_bps, commission_revision`,
+          [id, input.commission_override_bps, randomUUID(), input.revision],
+        );
+        if (!policy) throw new HttpError(409, "retailer_commission_changed");
+        await audit(db, actor.userId, "retailer_commission_changed", id);
+        return c.json(policy);
+      });
+    });
   app.post("/api/admin/retailers/:id/name", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));

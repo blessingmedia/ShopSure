@@ -1881,12 +1881,106 @@ function RetailerApplicationQueue({
   );
 }
 
+function RetailerCommissionEditor({ retailer, refresh }) {
+  const inputId = useId();
+  const inFlight = useRef(false);
+  const current = retailer.commission_override_bps;
+  const [rate, setRate] = useState(
+    current === null ? "" : String(current / 100),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const bps = rate === "" ? null : Math.round(Number(rate) * 100);
+  const valid =
+    bps === null || (/^\d{1,3}(\.\d{1,2})?$/.test(rate) && bps <= 10000);
+
+  async function save(event) {
+    event.preventDefault();
+    if (inFlight.current || !valid || error) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await api(
+        `/api/admin/retailers/${encodeURIComponent(retailer.id)}/commission`,
+        {
+          commission_override_bps: bps,
+          revision: retailer.commission_revision,
+        },
+      );
+      toast.success("Retailer commission saved.");
+      refresh();
+    } catch {
+      setError("Refresh the retailer record before retrying.");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Commission</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="grid justify-items-start gap-3"
+          onSubmit={(event) => void save(event)}
+        >
+          <p className="text-sm">
+            Current rate for {retailer.display_name} is{" "}
+            {(current ?? 1500) / 100}%.
+          </p>
+          <div className="grid gap-2">
+            <label htmlFor={inputId} className="text-sm font-medium">
+              Override percentage
+            </label>
+            <Input
+              id={inputId}
+              type="number"
+              min={0}
+              max={100}
+              step="0.01"
+              placeholder="15"
+              aria-describedby={inputId + "-help"}
+              value={rate}
+              disabled={busy || !!error}
+              onChange={(event) => setRate(event.target.value)}
+            />
+            <p id={inputId + "-help"} className="text-xs text-muted-foreground">
+              Leave blank to use the 15% default for new orders.
+            </p>
+          </div>
+          {error && (
+            <p role="status" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {error ? (
+            <Button type="button" size="sm" variant="outline" onClick={refresh}>
+              Refresh retailer
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="sm"
+              disabled={busy || !valid || bps === current}
+            >
+              Save commission
+            </Button>
+          )}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
   const retailerPath = "/api/admin/retailers";
   return (
     <Region heading="Retailers" path={retailerPath} version={version}>
-      {(rows, _refresh, updateRows) => {
+      {(rows, refresh, updateRows) => {
         const retailer = rows.find((row) => row.id === selected);
         return (
           <div className="grid gap-4">
@@ -1897,6 +1991,13 @@ function RetailerDirectory({ version }) {
               selected={selected}
               onSelect={setSelected}
             />
+            {!control && retailer?.commission_revision && (
+              <RetailerCommissionEditor
+                key={`${retailer.id}:${retailer.commission_revision}`}
+                retailer={retailer}
+                refresh={refresh}
+              />
+            )}
             {retailer?.name_editable && (
               <SampleNameForm
                 key={retailer.id}

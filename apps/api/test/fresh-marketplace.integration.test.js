@@ -2908,6 +2908,7 @@ test(
       "the owner can close a shop and reapply while Operations retains its record",
       async () => {
         const session = await enroll("closure-seller");
+        const reviewer = await signIn(administrator, true);
         const targetApp = createApp({
           ...appOptions,
           config: { ...config, PILOT_RETAILER_BUSINESS_DOCUMENTS: "true" },
@@ -2947,7 +2948,7 @@ test(
         const staffPath = `/api/admin/retailer-applications/${record.id}`;
         const approved = await json(staffPath + "/decision", {
           targetApp,
-          session: staff,
+          session: reviewer,
           method: "POST",
           body: {
             status: "approved",
@@ -2991,7 +2992,7 @@ test(
         });
         await request(staffPath + "/business-registration", {
           targetApp,
-          session: staff,
+          session: reviewer,
         });
         const fresh = await json(applicationPath, {
           targetApp,
@@ -3002,7 +3003,7 @@ test(
         assert.notEqual(fresh.id, approved.id);
         const closed = await json(
           "/api/admin/retailer-applications?status=closed",
-          { targetApp, session: staff },
+          { targetApp, session: reviewer },
         );
         assert.ok(
           closed.some(
@@ -3017,6 +3018,101 @@ test(
           [openOrder],
         );
         assert.equal(retainedOrder.retailer_id, approved.retailer_id);
+      },
+    );
+
+    await t.test(
+      "commission is snapshotted per order and recognized only after payment",
+      async () => {
+        await owner.query(
+          await readFile(
+            new URL("../tools/retailer-order-commission.sql", import.meta.url),
+            "utf8",
+          ),
+        );
+        const reviewer = await signIn(administrator, true);
+        const targetApp = createApp({
+          ...appOptions,
+          config: { ...config, RETAILER_COMMISSION_ENABLED: "true" },
+        });
+        const retailerId = approved.retailer_id;
+        const settings = (
+          await json("/api/admin/retailers", { targetApp, session: reviewer })
+        ).find(({ id }) => id === retailerId);
+        assert.equal(settings.commission_override_bps, null);
+        async function createOrder() {
+          const id = randomUUID();
+          await owner.query(
+            `insert into shopsure.orders(id,customer_id,retailer_id,checkout_key,status,total_minor,pickup_site_id)
+           values($1,$2,$3,$4,'awaiting_payment',1111,$5)`,
+            [id, buyer.id, retailerId, randomUUID(), centre.id],
+          );
+          await owner.query(
+            `insert into shopsure.order_items(order_id,variant_id,name,quantity,unit_minor)
+           values($1,$2,'Synthetic item',2,505)`,
+            [id, variantId],
+          );
+          return id;
+        }
+        const ledger = async (id) =>
+          (
+            await owner.query(
+              "select commission_bps, commission_minor from shopsure.orders where id=$1",
+              [id],
+            )
+          ).rows[0];
+        const initial = await createOrder();
+        assert.deepEqual(await ledger(initial), {
+          commission_bps: 1500,
+          commission_minor: null,
+        });
+        const update = {
+          commission_override_bps: 1000,
+          revision: settings.commission_revision,
+        };
+        const path = `/api/admin/retailers/${retailerId}/commission`;
+        await request(path, {
+          targetApp,
+          session: buyer,
+          method: "POST",
+          body: update,
+          status: 403,
+        });
+        await request(path, {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: update,
+        });
+        await request(path, {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: update,
+          status: 409,
+        });
+        const adjusted = await createOrder();
+        const canceled = await createOrder();
+        await owner.query(
+          "update shopsure.orders set status='paid' where id=any($1::uuid[])",
+          [[initial, adjusted]],
+        );
+        await owner.query(
+          "update shopsure.orders set status='payment_cancelled' where id=$1",
+          [canceled],
+        );
+        assert.deepEqual(await ledger(initial), {
+          commission_bps: 1500,
+          commission_minor: "152",
+        });
+        assert.deepEqual(await ledger(adjusted), {
+          commission_bps: 1000,
+          commission_minor: "101",
+        });
+        assert.deepEqual(await ledger(canceled), {
+          commission_bps: 1000,
+          commission_minor: null,
+        });
       },
     );
 

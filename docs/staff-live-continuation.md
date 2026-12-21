@@ -13,10 +13,12 @@
   check. Legacy evidence cleared under the earlier policy is unavailable.
 - Data changes are staged as isolated SQL tools. Apply only under the exact
   release approval. The expiry purge tool still needs an authorized job
-  schedule, PostgreSQL and access review. Shop closure and fresh reapplication
-  need their own transaction and acceptance checks. Closure will start the
-  same retention window. Finance still needs the confirmed 15% default and
-  per-retailer override bound to a successful order.
+  schedule and access review. The source now includes retailer-owned closure,
+  a check for outstanding orders, and a fresh application after closure.
+  Closure starts the same retention window. The finance candidate snapshots
+  the agreed 15% default or Operations override on new paid-path orders and
+  recognizes merchandise commission when payment succeeds. No-money QA orders
+  never use that ledger. Finance activation and device walkthrough remain open.
 - Checkout can compute delivery from verified route metres and a configured
   USD tariff. Existing fixed routes stay supported. Real route measurements,
   tariff approval, matched QA quote and confirmation, and the device walkthrough
