@@ -1,5 +1,30 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Owner demo signup, catalogue policy and fulfilment
+
+- Shared QA API `536c23f5` and the
+  [QA Operations bundle](https://github.com/blessingmedia/ShopSure/actions/runs/50871561628)
+  expose Operations Settings for signup country, cities, publication review
+  and retailer fee amounts. QA defaults to Zimbabwe and Harare, Norton,
+  Chegutu, Kadoma, Kwekwe and Gweru. Direct publication remains the default.
+  The PostgreSQL 18.7 rehearsal verified a rejected city, valid signup,
+  authenticated settings updates, stale-revision rejection and billing defaults.
+- Existing Android clients can still sign up without the new location fields
+  during the upgrade. Activate `QA_REQUIRE_SIGNUP_LOCATION=true` after
+  verifying the signed app’s updated signup form. The QA migration runs after
+  `retailer-mail-outbox.sql` and was applied with a private backup.
+- Build 80 on Samsung reached both populated staff queues. Collection Centre
+  history and shifts were checked. Deliverer showed dispatch and its delivery
+  code field. Screenshots are under `Downloads/ShopSure Fulfilment QA Evidence`.
+  Build 81 was signed and verified. Its installation awaits a USB connection.
+  The [photo background follow-up](https://github.com/blessingmedia/ShopSure/actions/runs/50890236175)
+  adds previews and keeps the original upload option. Automatic replacement
+  supports transparent images and plain backdrops. Live invite and removal
+  mail receipt and new-screen device checks still require connected evidence.
+- The US$6 application fee and US$9 monthly fee are stored as adjustable
+  policy amounts. Fee collection, recurring charges and paid invoices remain
+  gated pending an approved payment test route.
+
 ## 21 December - QA customer email and direct product publication
 
 - Shared QA API revision `5061d5fc` enables `QA_OPEN_CUSTOMER_OTP_ENABLED=true`
