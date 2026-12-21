@@ -1,5 +1,18 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Checkout after retailer closure
+
+- [Restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50789106832)
+  passed at `781d3427`. A synthetic customer quoted a live listing before its
+  retailer closed the shop. Its old confirmation returned `variant_unavailable`
+  without creating an order or reserving stock. The customer could still
+  view and remove the withdrawn Bag item. Existing order history remained
+  linked to the closed retailer and the same account could apply again.
+- The follow-up rehearsal also checks the existing expiry cleanup SQL on
+  synthetic data: expired files are cleared once, with the closed decision,
+  order history and fresh application retained. Job scheduling on hosted QA
+  remains a release action.
+
 ## 21 December - Operations commission and EasyPanel QA baseline
 
 - [Draft PR 15](https://github.com/blessingmedia/ShopSure/pull/15) at

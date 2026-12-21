@@ -3223,6 +3223,46 @@ test(
           [openOrder],
         );
         assert.equal(retainedOrder.retailer_id, approved.retailer_id);
+        const purgeEvidence = await readFile(
+          new URL(
+            "../tools/purge-expired-retailer-evidence.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        );
+        const purge = async () =>
+          (await owner.query(purgeEvidence)).rows[0].cleared_applications;
+        assert.equal(await purge(), "0");
+        await owner.query(
+          "update shopsure.retailer_applications set evidence_ended_at=now()-interval '91 days' where id=$1",
+          [approved.id],
+        );
+        await request(staffPath + "/business-registration", {
+          targetApp,
+          session: reviewer,
+          status: 404,
+        });
+        assert.equal(await purge(), "1");
+        assert.equal(await purge(), "0");
+        const {
+          rows: [purged],
+        } = await owner.query(
+          `select status,retailer_id,verification_image,verification_selfie,business_registration,business_operating_document
+           from shopsure.retailer_applications where id=$1`,
+          [approved.id],
+        );
+        assert.deepEqual(purged, {
+          status: "closed",
+          retailer_id: approved.retailer_id,
+          verification_image: null,
+          verification_selfie: null,
+          business_registration: null,
+          business_operating_document: null,
+        });
+        assert.equal(
+          (await json(applicationPath, { targetApp, session })).id,
+          fresh.id,
+        );
       },
     );
 
