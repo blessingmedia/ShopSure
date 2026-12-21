@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { useLiveShop } from "./live-shop";
@@ -11,6 +12,8 @@ type StudioOrder = {
 };
 
 const ordersPath = "/api/retailer/studio/orders";
+const orderFilters = ["All", "Needs preparation", "Ready"] as const;
+type OrderFilter = (typeof orderFilters)[number];
 
 export function LiveStudioOrders({ mode = "screen", onViewOrders }: {
   mode?: "screen" | "embedded" | "summary";
@@ -19,6 +22,7 @@ export function LiveStudioOrders({ mode = "screen", onViewOrders }: {
   const shop = useLiveShop();
   const enabled = shop?.studioFulfilment && shop.pilotRetailer;
   const [orders, setOrders] = useState<StudioOrder[]>();
+  const [filter, setFilter] = useState<OrderFilter>("All");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
@@ -69,6 +73,9 @@ export function LiveStudioOrders({ mode = "screen", onViewOrders }: {
 
   const summary = mode === "summary";
   const awaiting = orders?.filter((order) => !order.ready);
+  const visibleOrders = filter === "All"
+    ? orders
+    : orders?.filter(({ ready }) => ready === (filter === "Ready"));
   const content = (
     <>
       {!enabled ? (
@@ -96,9 +103,21 @@ export function LiveStudioOrders({ mode = "screen", onViewOrders }: {
             </Card>
           )}
           {!!orders?.length && !error && !summary && (
-            <Button title="Refresh orders" variant="outline" disabled={busy} onPress={() => void refresh()} />
+            <View style={{ gap: 12 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {orderFilters.map((name) => (
+                  <Button key={name} title={name} shape="pill" selected={filter === name}
+                    variant={filter === name ? "secondary" : "outline"} onPress={() => setFilter(name)} />
+                ))}
+              </View>
+              <Button title="Refresh orders" variant="outline" disabled={busy} onPress={() => void refresh()} />
+            </View>
           )}
-          {!summary && orders?.map((order) => (
+          {!summary && !error && !!orders?.length && visibleOrders?.length === 0 && (
+            <Empty title={filter === "Ready" ? "No orders ready for handoff" : "No orders need preparation"}
+              action="Show all orders" onPress={() => setFilter("All")} />
+          )}
+          {!summary && visibleOrders?.map((order) => (
             <Card key={order.id}>
               <Heading>Order {order.id.slice(0, 8).toUpperCase()}</Heading>
               {order.items.map((item, index) => (

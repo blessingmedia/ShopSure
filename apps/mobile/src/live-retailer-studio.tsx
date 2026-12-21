@@ -202,6 +202,12 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         <Heading>Catalogue insights</Heading>
         {products && <StudioCatalogueSnapshot products={products} />}
         <LiveStudioSales />
+        {products && (
+          <StudioStockAlerts products={products} onBrowse={() => setTab("Products")} onOpen={(id) => {
+            setSelected(id);
+            setTab("Products");
+          }} />
+        )}
       </>}
       {tab === "Orders" && <LiveStudioOrders mode="embedded" />}
       {productPage && !preview && !creating && !product && <>
@@ -406,6 +412,32 @@ function StudioProductGrid({ products, busy, onManage, onPreview }: {
         );
       })}
     </View>
+  );
+}
+
+function StudioStockAlerts({ products, onBrowse, onOpen }: {
+  products: Product[];
+  onBrowse: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const alerts = products
+    .filter((item) => item.active && productStatus(item) === "Published")
+    .map((item) => ({ id: item.id, name: item.name, count: lowStockVariants(item).length }))
+    .filter(({ count }) => count > 0);
+
+  return (
+    <>
+      <Heading>Stock to check</Heading>
+      {alerts.length ? alerts.map(({ id, name, count }) => (
+        <Card key={id}>
+          <Label strong>{name}</Label>
+          <Label meta>{count} {count === 1 ? "variant" : "variants"} low on stock</Label>
+          <Button title="Review stock" accessibilityLabel={`Review stock for ${name}`} variant="outline" onPress={() => onOpen(id)} />
+        </Card>
+      )) : (
+        <Empty title="No published variants are low on stock" action="Open products" onPress={onBrowse} />
+      )}
+    </>
   );
 }
 

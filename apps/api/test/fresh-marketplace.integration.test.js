@@ -2904,11 +2904,33 @@ test(
       },
     );
 
+    async function retailerFeatureReviewer(subject) {
+      fixturePeer += 1;
+      const credentials = {
+        email: `fresh-${subject}-staff@example.invalid`,
+        password: secureFixtureValue(),
+      };
+      const output = execFileSync(process.execPath, nodeArgs("provision"), {
+        encoding: "utf8",
+        timeout: 10_000,
+        env: {
+          ...env,
+          AUTH_ALLOW_SIGNUP: "false",
+          PROVISION_ROLE: "admin",
+          PROVISION_NAME: "Retailer feature staff fixture",
+          PROVISION_EMAIL: credentials.email,
+          PROVISION_PASSWORD: credentials.password,
+        },
+      });
+      assert.match(output, /account_provisioned/);
+      return signIn(credentials, true);
+    }
+
     await t.test(
       "the owner can close a shop and reapply while Operations retains its record",
       async () => {
         const session = await enroll("closure-seller");
-        const reviewer = await signIn(administrator, true);
+        const reviewer = await retailerFeatureReviewer("closure");
         const targetApp = createApp({
           ...appOptions,
           config: { ...config, PILOT_RETAILER_BUSINESS_DOCUMENTS: "true" },
@@ -3030,7 +3052,7 @@ test(
             "utf8",
           ),
         );
-        const reviewer = await signIn(administrator, true);
+        const reviewer = await retailerFeatureReviewer("commission");
         const targetApp = createApp({
           ...appOptions,
           config: { ...config, RETAILER_COMMISSION_ENABLED: "true" },
