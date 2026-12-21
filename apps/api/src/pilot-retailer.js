@@ -237,7 +237,7 @@ export function registerPilotRetailer(
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const { rows } = await db.query(
-          `select ${detail} from shopsure.retailer_applications where user_id=$1`,
+          `select ${detail} from shopsure.retailer_applications where user_id=$1 and status<>'closed'`,
           [actor.userId],
         );
         return rows[0] ?? null;
@@ -301,7 +301,7 @@ export function registerPilotRetailer(
             : !draft && !current
               ? await db.query(
                   `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id)
-                 values($1,$2,$3,$4,$5) on conflict(user_id) do nothing returning ${detail}`,
+                 values($1,$2,$3,$4,$5) on conflict do nothing returning ${detail}`,
                   [...values, randomUUID()],
                 )
               : { rows: [] };
