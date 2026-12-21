@@ -19,7 +19,10 @@
   Build 81 was signed and verified. Its installation awaits a USB connection.
   The [photo background follow-up](https://github.com/blessingmedia/ShopSure/actions/runs/50890236175)
   adds previews and keeps the original upload option. Automatic replacement
-  supports transparent images and plain backdrops. Live invite and removal
+  supports transparent images and plain backdrops. API `700489b0` is live
+  on shared QA. A hosted preview changed a synthetic backdrop, preserved
+  the product colour and left the gallery and inventory counts unchanged.
+  Live invite and removal
   mail receipt and new-screen device checks still require connected evidence.
 - The US$6 application fee and US$9 monthly fee are stored as adjustable
   policy amounts. Fee collection, recurring charges and paid invoices remain
