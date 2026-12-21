@@ -37,7 +37,8 @@ create or replace function shopsure.clear_reviewed_retailer_selfie()
 returns trigger language plpgsql set search_path = pg_catalog as $$
 begin
   if new.status in ('approved','rejected','suspended')
-    and new.business_name is null then
+    and new.business_name is null
+    and current_setting('shopsure.retain_retailer_evidence', true) is distinct from 'on' then
     new.verification_selfie = null;
   end if;
   return new;

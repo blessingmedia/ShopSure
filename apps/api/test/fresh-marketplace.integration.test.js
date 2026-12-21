@@ -2939,6 +2939,7 @@ test(
           config: {
             ...config,
             PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
+            PILOT_RETAILER_SELFIE_REQUIRED: "true",
             PILOT_STORE_SETTINGS_ENABLED: "true",
             PILOT_PUBLIC_STOREFRONTS_ENABLED: "true",
           },
@@ -2970,13 +2971,22 @@ test(
             status: 404,
           },
         );
-        const record = await json(
+        const identity = await json(
           `${applicationPath}/document/${draft.revision}`,
           {
             targetApp,
             session,
             method: "PUT",
             image: await png("gray"),
+          },
+        );
+        const record = await json(
+          `${applicationPath}/selfie/${identity.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("blue"),
           },
         );
         const submitted = await json(`${applicationPath}/submit`, {
@@ -2994,9 +3004,12 @@ test(
             status: "approved",
             revision: submitted.revision,
             pickup_site_id: centre.id,
+            face_reviewed: true,
           },
         });
         assert.equal(approved.shop_closure_available, true);
+        assert.equal(approved.has_selfie, true);
+        await request(staffPath + "/selfie", { targetApp, session: reviewer });
         const storePath = "/api/retailer/studio/store";
         const storeOptions = { targetApp, session };
         const { storefront, ...emptySettings } = await json(

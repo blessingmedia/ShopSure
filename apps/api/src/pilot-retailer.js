@@ -125,6 +125,12 @@ export function registerPilotRetailer(
   const applicant = (c) => identity(c, ["customer"]);
   const reviewer = (c) => identity(c, ["admin", "superadmin"]);
   const shopClosure = businessDocuments && studioFulfilment;
+  const retainEvidence = async (db) => {
+    if (businessDocuments)
+      await db.query(
+        "select set_config('shopsure.retain_retailer_evidence','on',true)",
+      );
+  };
   const applicantPath = "/api/retailer/application";
   const staffPath = "/api/admin/retailer-applications";
   const businessEvidence = businessDocuments
@@ -776,6 +782,7 @@ export function registerPilotRetailer(
             [retailerId, record.shop_name, input.pickup_site_id],
           );
         }
+        await retainEvidence(db);
         const {
           rows: [updated],
         } = await db.query(
@@ -848,6 +855,7 @@ export function registerPilotRetailer(
           [record.retailer_id],
         );
       }
+      await retainEvidence(db);
       const {
         rows: [updated],
       } = await db.query(
