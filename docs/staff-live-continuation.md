@@ -1,5 +1,28 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Published storefront candidate
+
+- [Draft PR 15](https://github.com/blessingmedia/ShopSure/pull/15) adds
+  explicitly published storefronts and customer collection browsing. Studio
+  changes stay private until published. The public projection includes only the
+  description and eligible published listings. ShopSure pickup notes and hours
+  stay in the operational view.
+- [Restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50786562792)
+  passed at `ecb09fb9` with draft visibility, listing approval, publish and
+  unpublish, collection projection, product links, and storefront removal after
+  shop closure in the synthetic buyer and retailer flow.
+- The Samsung reports `com.shopsure.pilotci` versionCode 72. Its installed APK
+  SHA-256 `41d4f3272351315d5659767137b555ba69dcc95f5eec84a4c614aea170971152`
+  matches the [signed QA 72 artifact](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850/artifacts/17330434756)
+  from `e4afc52a72d82187703776e87eb0be411953be63`. The archived APK verified
+  with certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+  The isolated API answered liveness and readiness on the prior probe. Those
+  responses do not identify its deployed revision.
+- Enable `PILOT_PUBLIC_STOREFRONTS_ENABLED` only on the matched candidate after
+  `pilot-store-settings.sql` and `pilot-public-storefronts.sql` are applied
+  on the approved database. Signed device and API revision matching and
+  hosted checkout acceptance are still open.
+
 ## 21 December - Retailer review and business evidence candidate
 
 - The retailer feature worktree branches from QA staff PR 14 at `5e91572d`.
