@@ -72,7 +72,7 @@ export default function Store({
   const rows = [
     {
       id: "details",
-      label: "Storefront details",
+      label: "Business profile",
       description: "Edit your store name, description, logo and cover",
       Icon: StoreIcon,
     },
@@ -117,7 +117,7 @@ export default function Store({
     <div className="studio-page">
       <PageHeading
         title="Store"
-        description="Manage your public storefront and business settings."
+        description="Manage your private business profile and settings."
       />
       <StoreIdentity store={store} onEdit={() => onSettings("details")} />
       <Panel
@@ -214,7 +214,7 @@ export default function Store({
         onClick={() => onNavigate({ tab: "Store", view: "public" })}
       >
         <Eye size={16} className="inline mr-2" />
-        View public store
+        Preview listings
       </button>
       <p className="studio-demo-caption">
         Store settings and images are saved locally. Approval badges refer to

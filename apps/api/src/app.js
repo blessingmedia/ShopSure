@@ -1,8 +1,4 @@
 import { registerRetailerCommissionRead } from "./retailer-commission-read.js";
-import {
-  publicStoreForProduct,
-  registerPilotPublicStorefronts,
-} from "./pilot-public-storefronts.js";
 import { randomUUID } from "node:crypto";
 import { registerPilotStoreSettings } from "./pilot-store-settings.js";
 import { Hono } from "hono";
@@ -337,8 +333,6 @@ export function createApp({
     (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
   const studioStoreSettings =
     pilotCatalogue && config.PILOT_STORE_SETTINGS_ENABLED === "true";
-  const publicStorefronts =
-    studioStoreSettings && config.PILOT_PUBLIC_STOREFRONTS_ENABLED === "true";
   const studioDetails =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -497,10 +491,6 @@ export function createApp({
           "select user_id from shopsure.retailer_applications limit 0",
         );
       }
-      if (publicStorefronts)
-        await pool.query(
-          "select settings_revision from shopsure.retailer_storefronts limit 0",
-        );
       if (studioStoreSettings)
         await pool.query(
           "select revision from shopsure.retailer_store_settings limit 0",
@@ -972,8 +962,6 @@ export function createApp({
       );
     },
   );
-  if (publicStorefronts)
-    registerPilotPublicStorefronts(app, { pool, identity, json, validated });
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
     const [listing] = await search.readCatalogue({
@@ -982,30 +970,26 @@ export function createApp({
       includeDetails: studioDetails,
     });
     if (!listing) throw new HttpError(404, "product_not_found");
-    const store = publicStorefronts
-      ? await publicStoreForProduct(pool, id)
-      : undefined;
-    const product = store ? { ...listing, store } : listing;
     if (pilotCatalogue) {
       const { rows } = await pilotPhotoKeys(pool, id, true);
       if (rows.length)
-        return c.json({ ...product, photo_keys: rows.map(({ key }) => key) });
+        return c.json({ ...listing, photo_keys: rows.map(({ key }) => key) });
     }
-    if (qaMarketplace && product.image_key) {
+    if (qaMarketplace && listing.image_key) {
       const { rows } = await pool.query(
         `select v.key from shopsure.qa_catalogue_views v
          join shopsure.products p on p.id=v.product_id
          where p.id=$1 and p.active and not p.pilot_catalogue
            and v.cover=p.image_key and v.cover=$2 order by v.position`,
-        [id, product.image_key],
+        [id, listing.image_key],
       );
       if (rows.length === 2)
         return c.json({
-          ...product,
-          photo_keys: [product.image_key, ...rows.map(({ key }) => key)],
+          ...listing,
+          photo_keys: [listing.image_key, ...rows.map(({ key }) => key)],
         });
     }
-    return c.json(product);
+    return c.json(listing);
   });
   app.get("/api/me", async (c) => {
     const actor = await identity(
@@ -1141,7 +1125,6 @@ export function createApp({
       identity,
       json,
       validated,
-      publicStorefronts,
     });
   if (studioFulfilment) {
     app.get("/api/retailer/studio/orders", async (c) => {

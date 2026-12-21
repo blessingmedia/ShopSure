@@ -1,5 +1,16 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Retailer privacy
+
+ShopSure is the customer-facing seller and fulfilment contact. Retailer
+storefronts and publication are retired. Studio store settings remain private
+to the retailer and authorized Operations staff. The current customer app's
+old storefront links disappear when the QA API omits the store projection.
+QA was verified with storefronts disabled and the public route returning 404,
+while the public catalogue and readiness returned 200. The public checkout
+group uses a cart variant reference instead of a retailer identifier in the
+source candidate.
+
 ## 21 December - Kilometre quoting deployed to isolated QA
 
 - EasyPanel QA API uses `fix/qa-km-shipping-20261221` at `e4a8eadd`, a
@@ -108,7 +119,7 @@
   before enabling business documents, public stores or commission. The paid
   order ledger does not settle or transfer retailer funds.
 
-## 21 December - Published storefront candidate
+## 21 December - Superseded storefront experiment
 
 - [Draft PR 15](https://github.com/blessingmedia/ShopSure/pull/15) adds
   explicitly published storefronts and customer collection browsing. Studio
@@ -126,10 +137,7 @@
   with certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
   The isolated API answered liveness and readiness on the prior probe. Those
   responses do not identify its deployed revision.
-- Enable `PILOT_PUBLIC_STOREFRONTS_ENABLED` only on the matched candidate after
-  `pilot-store-settings.sql` and `pilot-public-storefronts.sql` are applied
-  on the approved database. Signed device and API revision matching and
-  hosted checkout acceptance are still open.
+- The retailer privacy decision above supersedes this experiment. Keep public storefronts disabled.
 
 ## 21 December - Retailer review and business evidence candidate
 

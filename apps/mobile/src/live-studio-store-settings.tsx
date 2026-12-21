@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -24,7 +23,6 @@ type Settings = {
   pickup_notes: string;
   hours: Hours[];
   collections: Collection[];
-  storefront?: { retailer_id: string; published_revision: string | null };
 };
 type Section = "Details" | "Collection hours" | "Collections";
 
@@ -141,7 +139,8 @@ export function LiveStudioStoreSettings({
     setBusy(true);
     setError("");
     try {
-      const { storefront: _storefront, ...input } = draft;
+      const { revision, description, pickup_notes, hours, collections } = draft;
+      const input = { revision, description, pickup_notes, hours, collections };
       const record = await request<Settings>(path, "PUT", input);
       if (!isStoreSettings(record))
         throw new Error("Store settings response is unavailable.");
@@ -154,32 +153,6 @@ export function LiveStudioStoreSettings({
           (failure.status === 409 || failure.outcomeUnknown)
           ? "Refresh settings to check whether your changes were saved."
           : "Store settings could not be saved. Try again.",
-      );
-    } finally {
-      setBusy(false);
-      lock.current = false;
-    }
-  }
-
-  async function publish(published: boolean) {
-    if (!request || !draft?.revision || changed || lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const storefront = await request<NonNullable<Settings["storefront"]>>(
-        path + "/publication",
-        "PUT",
-        { revision: draft.revision, published },
-      );
-      setSaved({ ...draft, storefront });
-      setDraft({ ...draft, storefront });
-    } catch (failure) {
-      setError(
-        failure instanceof ApiFailure &&
-          failure.code === "storefront_contact_details"
-          ? "Remove phone numbers, email addresses and links before publishing."
-          : "Refresh settings to confirm the public storefront status.",
       );
     } finally {
       setBusy(false);
@@ -220,7 +193,7 @@ export function LiveStudioStoreSettings({
       {section === "Details" && (
         <>
           <Field
-            label="Storefront description"
+            label="Private business description"
             multiline
             value={draft.description}
             maxLength={1000}
@@ -381,51 +354,6 @@ export function LiveStudioStoreSettings({
           retry={reload}
           retryLabel="Reload saved settings"
         />
-      )}
-      {draft.storefront && (
-        <View style={{ gap: 8 }}>
-          <Label strong>Public storefront</Label>
-          <Label meta>
-            {draft.storefront.published_revision
-              ? "Published"
-              : "Private draft"}
-          </Label>
-          <Button
-            title={
-              draft.storefront.published_revision
-                ? "Publish latest settings"
-                : "Publish storefront"
-            }
-            variant="outline"
-            disabled={
-              busy ||
-              changed ||
-              !draft.revision ||
-              draft.storefront.published_revision === draft.revision
-            }
-            onPress={() => void publish(true)}
-          />
-          {draft.storefront.published_revision && (
-            <>
-              <Button
-                title="View public storefront"
-                variant="outline"
-                onPress={() =>
-                  router.push({
-                    pathname: "/store",
-                    params: { sellerId: draft.storefront!.retailer_id },
-                  })
-                }
-              />
-              <Button
-                title="Unpublish storefront"
-                variant="outline"
-                disabled={busy || changed}
-                onPress={() => void publish(false)}
-              />
-            </>
-          )}
-        </View>
       )}
       {savedMessage && (
         <View accessibilityLiveRegion="polite">

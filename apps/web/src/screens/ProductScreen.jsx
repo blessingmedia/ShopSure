@@ -14,7 +14,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Star,
-  Store,
   Ruler,
   MapPin,
   Truck,
@@ -213,11 +212,6 @@ export default function ProductScreen({
             )}
           </div>
           <div className="flex items-center justify-between mt-1">
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold">
-              <Store size={16} />
-              {product.seller}
-              <ChevronRight size={14} />
-            </span>
             <span className="text-subtle text-[10px]">
               {`Style ${product.id}`}
             </span>

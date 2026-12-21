@@ -314,7 +314,7 @@ export default function CheckoutScreen({
           <h2>Distance quotation</h2>
           <p className="privacy-caption">
             Illustrative road-route matrix · USD 0.029/km per
-            retailer/dispatch-origin group. Home estimates end at the configured
+            shipment. Home estimates end at the configured
             town route point; street routing and operating coverage need
             verification.
           </p>
@@ -324,9 +324,9 @@ export default function CheckoutScreen({
             quote.groups.map((g) => (
               <div className="quote-row" key={g.key}>
                 <span>
-                  {g.origin} → {town}
+                  Delivery to {town}
                   <small>
-                    {g.sellerId} · {g.distanceKm} km
+                    {g.distanceKm} km
                   </small>
                 </span>
                 <strong>{cents(g.cents)}</strong>

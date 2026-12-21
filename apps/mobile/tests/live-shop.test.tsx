@@ -15,7 +15,6 @@ import { beginGoogleSignIn, liveAuth, liveRequest, signOutLiveSession, submitEma
 import { LiveRetailerApplication } from "../src/live-retailer-application";
 import { LiveDeliveryPreferences } from "../src/live-delivery";
 import { LiveNotifications } from "../src/live-notifications";
-import { LiveStorefront } from "../src/live-storefront";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
 import { LiveStudioOrders } from "../src/live-studio-orders";
 import { LivePilotStaffWorkspace } from "../src/live-pilot-fulfilment";
@@ -38,10 +37,9 @@ import { CurrencyProvider } from "../src/display-currency";
 let mockGoogleEnabled = false;
 let mockQuery: string[] | undefined;
 let mockCatalogueCategory: string | undefined;
-let mockStoreSellerId: string | undefined;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
-  useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory, query: mockQuery, sellerId: mockStoreSellerId }),
+  useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory, query: mockQuery }),
   useFocusEffect: (callback: () => void) =>
     require("react").useEffect(callback, [callback]),
 }));
@@ -82,7 +80,6 @@ jest.mock("../src/retailer-document-camera", () => ({
 }));
 
 beforeEach(() => {
-  mockStoreSellerId = undefined;
   mockGoogleEnabled = false;
   jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
 });
@@ -2463,30 +2460,6 @@ it("uses the approved store, owned order and public listing in the connected Stu
   expect(screen.getByRole("button", { name: "Manage Fixture blazer" })).toBeTruthy();
 });
 
-it("filters a live storefront to the retailer?s published collection", async () => {
-  mockStoreSellerId = "fixture-store";
-  jest.mocked(liveRequest).mockImplementation(async (path) => {
-    if (path === "/api/me") return { role: "customer" } as never;
-    if (path === "/api/catalogue/stores/fixture-store") return {
-      id: "fixture-store", name: "Studio shop", description: "Seasonal pieces",
-      collections: [{ id: "edit", name: "Winter edit", product_ids: ["coat"] }],
-      products: [
-        { id: "coat", name: "Wool coat", price_minor: 1250, image_key: null, variants: [{ id: "coat-m", inStock: true }] },
-        { id: "top", name: "Cotton top", price_minor: 750, image_key: null, variants: [{ id: "top-m", inStock: true }] },
-      ],
-    } as never;
-    return [] as never;
-  });
-  await render(<LiveCustomerGate><LiveStorefront /></LiveCustomerGate>);
-  expect(await screen.findByText("Seasonal pieces")).toBeTruthy();
-  expect(await screen.findByText("Cotton top")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Winter edit" }));
-  expect(screen.getByText("Wool coat")).toBeTruthy();
-  expect(screen.queryByText("Cotton top")).toBeNull();
-  await fireEvent.press(screen.getByRole("button", { name: /Wool coat,/ }));
-  expect(router.push).toHaveBeenCalledWith("/product/coat");
-});
-
 it("edits Store settings when the signed-in API offers them", async () => {
   const initial = { revision: null, description: "", pickup_notes: "", hours: Array(7).fill(null), collections: [] };
   const writes: unknown[] = [];
@@ -2505,7 +2478,8 @@ it("edits Store settings when the signed-in API offers them", async () => {
     return [] as never;
   });
   await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Store" /></LiveCustomerGate>);
-  const description = await screen.findByLabelText("Storefront description");
+  const description = await screen.findByLabelText("Private business description");
+  expect(screen.queryByRole("button", { name: /Publish storefront/i })).toBeNull();
   await fireEvent.changeText(description, "Verified studio description");
   await fireEvent.press(screen.getByRole("button", { name: "Save store settings" }));
   expect(await screen.findByText("Store settings saved.")).toBeTruthy();
