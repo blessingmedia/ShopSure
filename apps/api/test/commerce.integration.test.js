@@ -2482,8 +2482,41 @@ test(
           assert.equal(stale.status, 409);
           assert.equal((await stale.json()).code, "pilot_quote_changed");
 
+          await pool.query(
+            await readFile(
+              new URL(
+                "../tools/pilot-delivery-area-rates.sql",
+                import.meta.url,
+              ),
+              "utf8",
+            ),
+          );
+          const townTariff = await quote(pilotCustomer, delivery, 350);
+          await pool.query(
+            `insert into shopsure.pilot_delivery_area_rates
+               (pickup_site_id,town_key,area_key,shipping_minor,distance_m,per_km_milli_minor,base_minor,minimum_minor)
+             values ($1,'gweru','fixture area',325,10000,2900,60,100)`,
+            [pickup.id],
+          );
+          const areaOffer = await post("quote", pilotCustomer, delivery);
+          assert.equal(areaOffer.status, 200);
+          const areaResult = await areaOffer.json();
+          assert.equal(areaResult.delivery_distance_m, 10000);
+          assert.equal(areaResult.shipping_minor, 100);
+          await quote(
+            pilotCustomer,
+            {
+              ...delivery,
+              address: { ...delivery.address, area: "Another Area" },
+            },
+            350,
+          );
+          const staleTown = await post("confirm", pilotCustomer, townTariff);
+          assert.equal(staleTown.status, 409);
+          assert.equal((await staleTown.json()).code, "pilot_quote_changed");
+
           const attempts = [
-            [pilotCustomer, await quote(pilotCustomer, delivery, 350)],
+            [pilotCustomer, await quote(pilotCustomer, delivery, 100)],
             [
               otherCustomer.cookie,
               await quote(otherCustomer.cookie, pickupDetails, 0),
@@ -2893,7 +2926,7 @@ test(
               const confirm = await post(
                 "confirm",
                 pilotCustomer,
-                await quote(pilotCustomer, delivery, 350),
+                await quote(pilotCustomer, delivery, 100),
               );
               assert.equal(confirm.status, 201, await confirm.clone().text());
               const order = await confirm.json();

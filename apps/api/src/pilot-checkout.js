@@ -76,17 +76,34 @@ async function snapshot(db, recipient, { lines, pickup, subtotal }) {
   let distance;
   if (recipient.method === "delivery") {
     const {
+      rows: [{ area_rates }],
+    } = await db.query(
+      "select to_regclass('shopsure.pilot_delivery_area_rates') is not null as area_rates",
+    );
+    const route = area_rates
+      ? `select to_jsonb(area) as tariff, 0 as priority
+         from shopsure.pilot_delivery_area_rates area
+         where area.pickup_site_id=$1 and area.town_key=lower($2) and area.area_key=lower($3)
+         union all`
+      : "";
+    const {
       rows: [rate],
     } = await db.query(
-      `select rate.shipping_minor,
+      `select (tariff->>'shipping_minor')::integer as shipping_minor,
               (tariff->>'distance_m')::integer as distance_m,
               (tariff->>'per_km_milli_minor')::integer as per_km_milli_minor,
               (tariff->>'base_minor')::integer as base_minor,
               (tariff->>'minimum_minor')::integer as minimum_minor
-       from shopsure.pilot_delivery_rates rate
-       cross join lateral (select to_jsonb(rate) as tariff) data
-       where rate.pickup_site_id=$1 and rate.town_key=lower($2)`,
-      [pickup.id, recipient.address.town],
+       from (${route}
+         select to_jsonb(town) as tariff, 1 as priority
+         from shopsure.pilot_delivery_rates town
+         where town.pickup_site_id=$1 and town.town_key=lower($2)
+       ) rates order by priority limit 1`,
+      [
+        pickup.id,
+        recipient.address.town,
+        ...(area_rates ? [recipient.address.area] : []),
+      ],
     );
     if (!rate) throw new HttpError(409, "pilot_delivery_unavailable");
     distance = rate.distance_m ?? undefined;

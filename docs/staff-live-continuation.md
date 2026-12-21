@@ -107,7 +107,10 @@
   and fresh applications. An API that still targets the old unconditional
   unique constraint cannot create drafts against this schema.
 - Checkout can compute delivery from verified route metres and a configured
-  USD tariff. Existing fixed routes stay supported. Real route measurements,
+  USD tariff. `pilot-delivery-area-rates.sql` follows `pilot-distance-rates.sql`
+  and lets a collection centre and town have specific rates for named areas.
+  The existing town table remains the fallback and can retain a fixed price.
+  Distances are configured route measurements. Real route measurements,
   tariff approval, matched QA quote and confirmation, and the device walkthrough
   remain open. No QA or production rollout or records were modified.
 
