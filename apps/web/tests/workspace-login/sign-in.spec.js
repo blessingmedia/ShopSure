@@ -344,8 +344,19 @@ async function mockApi(page, state) {
             display_name: state.retailerName ?? "Sample | Fixture retailer",
             pickup_site: "Fixture centre",
             name_editable: true,
+            ...(state.commissionOrders && {
+              commission_revision: "fixture-policy",
+              commission_override_bps: null,
+            }),
           },
         ]);
+      if (path === "/api/admin/retailers/fixture-retailer/commission/orders") {
+        const next = url.searchParams.has("before");
+        return reply(
+          200,
+          next ? state.commissionOrders[1] : state.commissionOrders[0],
+        );
+      }
       if (path === "/api/admin/retailers/fixture-retailer/name") {
         state.rename = request.postDataJSON();
         state.retailerName = `Sample | ${state.rename.name}`;
@@ -1659,6 +1670,66 @@ test("staff privately opens a verification image and records a revision-checked 
     revision: "current",
     reason: "Correct the shop name",
   });
+});
+
+test("Operations can read commission and page through recorded paid orders", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Commission reconciliation is in Operations.",
+  );
+  const row = {
+    id: "order-first",
+    placed_at: "2026-12-21T07:00:00.123456Z",
+    commission_bps: 1500,
+    commission_minor: "152",
+    merchandise_minor: "1010",
+  };
+  await mockApi(page, {
+    account: "admin",
+    commissionOrders: [
+      { items: [row], next_cursor: { before: row.placed_at, order: row.id } },
+      {
+        items: [
+          {
+            ...row,
+            id: "order-second",
+            commission_bps: 1000,
+            commission_minor: "101",
+          },
+        ],
+        next_cursor: null,
+      },
+    ],
+  });
+  await page.goto("/retailers");
+  await page.getByRole("button", { name: /Sample.*retailer/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recorded commission" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.52", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.01", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Next page", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Previous page", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.52", { exact: true }),
+  ).toBeVisible();
 });
 
 test("retailer evidence follows the status selector and Operations can change retention", async ({

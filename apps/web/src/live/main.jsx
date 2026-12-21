@@ -2031,6 +2031,98 @@ function RetailerStoreHandoff({ retailer, version }) {
   );
 }
 
+const commissionOrdersColumns = [
+  { key: "id", title: "Order" },
+  {
+    key: "placed_at",
+    title: "Placed",
+    render: ({ placed_at }) => auditDate.format(new Date(placed_at)),
+  },
+  {
+    key: "merchandise_minor",
+    title: "Merchandise",
+    render: ({ merchandise_minor }) =>
+      merchandise_minor === null
+        ? "Unavailable"
+        : money.format(Number(merchandise_minor) / 100),
+  },
+  {
+    key: "commission_bps",
+    title: "Rate",
+    render: ({ commission_bps }) => `${commission_bps / 100}%`,
+  },
+  {
+    key: "commission_minor",
+    title: "Commission",
+    render: ({ commission_minor }) =>
+      money.format(Number(commission_minor) / 100),
+  },
+];
+
+function RetailerCommissionOrders({ retailer, version }) {
+  const [pages, setPages] = useState([null]);
+  const cursor = pages.at(-1);
+  const query = cursor ? "?" + new URLSearchParams(cursor) : "";
+  const path = `/api/admin/retailers/${encodeURIComponent(retailer.id)}/commission/orders${query}`;
+  return (
+    <Region heading="Recorded commission" path={path} version={version}>
+      {({ items, next_cursor }, refresh) => (
+        <div className="grid gap-4">
+          {items.length ? (
+            <RecordList
+              rows={items}
+              columns={commissionOrdersColumns}
+              paginate={false}
+              label="Paid order commission"
+            />
+          ) : (
+            <Empty
+              title="No recorded commission"
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={refresh}
+                >
+                  Refresh commission
+                </Button>
+              }
+            >
+              Paid orders with a recorded commission appear here.
+            </Empty>
+          )}
+          {(cursor || next_cursor) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!cursor}
+                onClick={() => setPages((current) => current.slice(0, -1))}
+              >
+                Previous page
+              </Button>
+              <span role="status" className="text-sm">
+                Page {pages.length}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!next_cursor}
+                onClick={() => setPages((current) => [...current, next_cursor])}
+              >
+                Next page
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Region>
+  );
+}
+
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
@@ -2114,11 +2206,18 @@ function RetailerDirectory({ version }) {
               />
             )}
             {!control && retailer?.commission_revision && (
-              <RetailerCommissionEditor
-                key={`${retailer.id}:${retailer.commission_revision}`}
-                retailer={retailer}
-                refresh={refresh}
-              />
+              <>
+                <RetailerCommissionEditor
+                  key={`${retailer.id}:${retailer.commission_revision}`}
+                  retailer={retailer}
+                  refresh={refresh}
+                />
+                <RetailerCommissionOrders
+                  key={retailer.id}
+                  retailer={retailer}
+                  version={version}
+                />
+              </>
             )}
             {retailer?.name_editable && (
               <SampleNameForm

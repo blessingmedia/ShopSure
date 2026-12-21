@@ -37,4 +37,6 @@ create trigger recognize_order_commission before update of status on shopsure.or
   for each row when (old.status='awaiting_payment' and new.status='paid'
     and old.commission_bps is not null and old.commission_minor is null)
   execute function shopsure.recognize_order_commission();
+create index orders_retailer_commission_page_idx on shopsure.orders(retailer_id,created_at desc,id desc)
+  where commission_minor is not null and status in ('paid','packed','ready_for_pickup','released');
 commit;

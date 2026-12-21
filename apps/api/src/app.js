@@ -1,3 +1,4 @@
+import { registerRetailerCommissionRead } from "./retailer-commission-read.js";
 import {
   publicStoreForProduct,
   registerPilotPublicStorefronts,
@@ -1496,6 +1497,8 @@ export function createApp({
     await identity(c, admins);
     return c.json(await overviewMetrics(pool));
   });
+  if (retailerCommission)
+    registerRetailerCommissionRead(app, { pool, identity, validated });
   app.get("/api/admin/retailers", async (c) => {
     await identity(c, admins);
     const search = validated(

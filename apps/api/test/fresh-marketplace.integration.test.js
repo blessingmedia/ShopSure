@@ -3278,6 +3278,63 @@ test(
         assert.ok(
           sales.days.some(({ commission_minor }) => commission_minor === "253"),
         );
+        const ledgerPath = path + "/orders";
+        const operations = { targetApp, session: reviewer };
+        await request(ledgerPath, {
+          targetApp,
+          session: customer,
+          status: [401, 403],
+        });
+        await request(ledgerPath + "?before=2026-12-21T07:00:00Z", {
+          ...operations,
+          status: 400,
+        });
+
+        const { items: recorded } = await json(ledgerPath, operations);
+        assert.deepEqual(
+          recorded.map(
+            ({ id, commission_bps, commission_minor, merchandise_minor }) => ({
+              id,
+              commission_bps,
+              commission_minor,
+              merchandise_minor,
+            }),
+          ),
+          [
+            {
+              id: adjusted,
+              commission_bps: 1000,
+              commission_minor: "101",
+              merchandise_minor: "1010",
+            },
+            {
+              id: initial,
+              commission_bps: 1500,
+              commission_minor: "152",
+              merchandise_minor: "1010",
+            },
+          ],
+        );
+        assert.ok(recorded.every((row) => !Object.hasOwn(row, "customer_id")));
+        const more = [];
+        for (let index = 0; index < 19; index += 1)
+          more.push(await createOrder());
+        await owner.query(
+          "update shopsure.orders set status='paid', created_at=$2 where id=any($1::uuid[])",
+          [more, recorded[0].placed_at],
+        );
+        const firstPage = await json(ledgerPath, operations);
+        const lastPage = await json(
+          ledgerPath + "?" + new URLSearchParams(firstPage.next_cursor),
+          operations,
+        );
+        assert.equal(firstPage.items.length, 20);
+        assert.equal(lastPage.items.length, 1);
+        assert.equal(lastPage.next_cursor, null);
+        assert.deepEqual(
+          new Set([...firstPage.items, ...lastPage.items].map(({ id }) => id)),
+          new Set([initial, adjusted, ...more]),
+        );
       },
     );
 
