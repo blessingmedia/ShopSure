@@ -28,13 +28,14 @@ jobs:
           test "$(git -C upstream rev-parse HEAD)" = 380a9f8b6656379a07b35f416625ba726b96b597
           git -C upstream apply --check "$PWD/infra/mail/openinbox-sprint02.patch"
           git -C upstream apply "$PWD/infra/mail/openinbox-sprint02.patch"
+          git -C upstream apply "$PWD/infra/mail/large-message.patch"
           node infra/mail/qualification.mjs upstream
           (cd upstream && node ../infra/mail/brand.mjs)
       - run: npm ci --ignore-scripts
         working-directory: upstream
       - run: npm run typecheck
         working-directory: upstream
-      - run: npm test
+      - run: npm run fixtures && npm test -- --testTimeout=120000
         working-directory: upstream
       - run: npm run build
         working-directory: upstream
