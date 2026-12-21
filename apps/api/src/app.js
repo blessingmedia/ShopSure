@@ -317,6 +317,7 @@ export function createApp({
     (pilotEnvironmentEnabled(config) &&
       config.PILOT_RETAILER_ENABLED === "true");
   const selfieRequired = config.PILOT_RETAILER_SELFIE_REQUIRED === "true";
+  const businessDocuments = config.PILOT_RETAILER_BUSINESS_DOCUMENTS === "true";
   const retailerEmail = config.RETAILER_EMAIL_UPDATES_ENABLED === "true";
   const pilotCatalogue =
     qaMarketplace ||
@@ -409,7 +410,7 @@ export function createApp({
       c.req.method === "PUT" &&
       (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
         (pilotRetailer &&
-          /^\/api\/retailer\/application\/(?:document|selfie)\/[^/]+$/.test(
+          /^\/api\/retailer\/application\/(?:document|selfie|business-registration|business-operating)\/[^/]+$/.test(
             c.req.path,
           )) ||
         (pilotCatalogue &&
@@ -486,6 +487,14 @@ export function createApp({
         await pool.query(
           "select verification_selfie from shopsure.retailer_applications limit 0",
         );
+      if (pilotRetailer && businessDocuments) {
+        await pool.query(
+          "select business_name, business_registration, business_operating_document, evidence_ended_at from shopsure.retailer_applications limit 0",
+        );
+        await pool.query(
+          "select days, revision from shopsure.retailer_evidence_policy limit 0",
+        );
+      }
       if (pilotRetailer && retailerEmail)
         await pool.query(
           "select id from shopsure.retailer_mail_outbox limit 0",
@@ -994,6 +1003,8 @@ export function createApp({
       ...(pilotRetailer &&
         (actor.role === "customer" || admins.includes(actor.role)) && {
           pilot_retailer: true,
+          ...(businessDocuments &&
+            admins.includes(actor.role) && { retailer_evidence: true }),
         }),
       ...(studioFulfilment &&
         (actor.role === "customer" || actor.role === "retailer") && {
@@ -1034,6 +1045,7 @@ export function createApp({
       invalidate: search.invalidate,
       catalogueReview,
       selfieRequired,
+      businessDocuments,
       syntheticOnly: qaMarketplace,
       onboardingSecret:
         config.ONBOARDING_DETAILS_ENABLED === "true"

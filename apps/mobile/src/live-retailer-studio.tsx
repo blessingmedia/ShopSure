@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, ScrollView, View, useWindowDimensions } from "react-native";
+import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -197,7 +197,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
         </>
       )}
-      {tab === "Store" && <StudioStoreIdentity />}
+      {tab === "Store" && <StudioShop onSelect={setTab} />}
       {tab === "Insights" && <>
         <Heading>Catalogue insights</Heading>
         {products && <StudioCatalogueSnapshot products={products} />}
@@ -418,6 +418,70 @@ function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
     { label: "Low-stock variants", value: low, icon: "alert-circle-outline" },
     { label: "In review", value: pending, icon: "clipboard-outline" },
   ]} />;
+}
+
+function StudioShop({ onSelect }: { onSelect: (tab: StudioTab) => void }) {
+  const t = useTokens();
+  const destinations = [
+    {
+      title: "Customer Area",
+      description: "Shop and manage your customer account.",
+      icon: "bag-handle-outline",
+      open: () => router.dismissTo("/(tabs)/profile"),
+    },
+    {
+      title: "Products",
+      description: "Edit listings and stock.",
+      icon: "cube-outline",
+      open: () => onSelect("Products"),
+    },
+    {
+      title: "Insights",
+      description: "See sales and catalogue performance.",
+      icon: "stats-chart-outline",
+      open: () => onSelect("Insights"),
+    },
+  ] as const;
+
+  return (
+    <>
+      <Heading>Store</Heading>
+      <StudioStoreIdentity />
+      <Card>
+        <Label strong>Workspace shortcuts</Label>
+        {destinations.map(({ title, description, icon, open }) => (
+          <Pressable
+            key={title}
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            accessibilityHint={description}
+            onPress={open}
+            style={({ pressed }) => ({
+              minHeight: 56,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Ionicons name={icon} size={22} color={t.primary} aria-hidden />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Label strong>{title}</Label>
+              <Label meta>{description}</Label>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={t.muted} aria-hidden />
+          </Pressable>
+        ))}
+      </Card>
+      <Card>
+        <Row>
+          <Label strong>Display currency</Label>
+          <CurrencySwitch />
+        </Row>
+        <CurrencyNote />
+      </Card>
+    </>
+  );
 }
 
 function StudioStoreIdentity() {

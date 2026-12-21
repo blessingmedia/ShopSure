@@ -75,14 +75,25 @@ export function RetailerApplicationReview({
             </CardContent>
           </Card>
         ) : accessState ? (
-          <RetailerAccessDecision
-            key={`${application.id}:${application.revision}`}
-            application={application}
-            suspended={accessState === "suspended"}
-            decide={decide}
-            onReviewed={onReviewed}
-            refresh={refresh}
-          />
+          <div className="grid gap-4">
+            {application.evidence_available !== undefined && (
+              <RetainedEvidence
+                key={`${application.id}:${application.revision}`}
+                application={application}
+                apiOrigin={apiOrigin}
+              />
+            )}
+            {["approved", "suspended"].includes(accessState) && (
+              <RetailerAccessDecision
+                key={`${application.id}:${application.revision}`}
+                application={application}
+                suspended={accessState === "suspended"}
+                decide={decide}
+                onReviewed={onReviewed}
+                refresh={refresh}
+              />
+            )}
+          </div>
         ) : (
           <Application
             key={`${application.id}:${application.revision}`}
@@ -361,6 +372,140 @@ function PrivateIdentityDetails({ path, read }) {
   );
 }
 
+async function fetchVerificationImage(apiOrigin, path, signal) {
+  const response = await fetch(new URL(path, apiOrigin), {
+    credentials: "include",
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok || response.headers.get("Content-Type") !== "image/webp")
+    throw new Error("Verification image is unavailable.");
+  return response.blob();
+}
+
+const businessEvidence = [
+  {
+    kind: "business-registration",
+    label: "registration certificate",
+    available: "has_business_registration",
+  },
+  {
+    kind: "business-operating",
+    label: "operating document",
+    available: "has_business_operating_document",
+  },
+];
+
+function BusinessEvidenceImage({ label, path, apiOrigin, onRead }) {
+  const [image, setImage] = useState("");
+  const [state, setState] = useState("ready");
+  const request = useRef(null);
+
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(
+    () => () => {
+      if (image) URL.revokeObjectURL(image);
+    },
+    [image],
+  );
+
+  async function open() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    setState("loading");
+    try {
+      const data = await fetchVerificationImage(
+        apiOrigin,
+        path,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setImage(URL.createObjectURL(data));
+    } catch {
+      setState("failed");
+    } finally {
+      clearTimeout(timeout);
+      request.current = null;
+    }
+  }
+
+  return image ? (
+    <img
+      src={image}
+      alt={label}
+      className="aspect-[4/3] w-full object-contain"
+      onLoad={onRead}
+      onError={() => {
+        setImage("");
+        setState("failed");
+      }}
+    />
+  ) : (
+    <div className="grid justify-items-start gap-2">
+      {state === "loading" && (
+        <div role="status" className="w-full">
+          <span className="sr-only">{`Loading ${label}`}</span>
+          <Skeleton className="aspect-[4/3] w-full" />
+        </div>
+      )}
+      {state === "failed" && (
+        <p
+          role="status"
+          className="text-sm text-destructive"
+        >{`Could not load the ${label}.`}</p>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={state === "loading"}
+        onClick={() => void open()}
+      >
+        {`${state === "failed" ? "Retry" : "View"} ${label}`}
+      </Button>
+    </div>
+  );
+}
+
+function RetainedEvidence({ application, apiOrigin }) {
+  const files = [
+    { kind: "document", label: "identity document", available: "has_document" },
+    { kind: "selfie", label: "verification selfie", available: "has_selfie" },
+    ...businessEvidence,
+  ].filter(
+    ({ available }) => application.evidence_available && application[available],
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{application.shop_name}</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          {application.business_name ?? application.legal_name}
+        </p>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {files.length ? (
+          files.map(({ kind, label }) => (
+            <BusinessEvidenceImage
+              key={kind}
+              label={label}
+              apiOrigin={apiOrigin}
+              path={`${reviewPath}/${encodeURIComponent(application.id)}/${kind}`}
+            />
+          ))
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {application.evidence_available
+              ? "This application has no retained documents."
+              : "The retention period for these documents has ended."}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
   const path = reviewPath + "/" + application.id;
   const reading = useRef(null);
@@ -370,7 +515,12 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
   const [document, setDocument] = useState("");
   const [selfie, setSelfie] = useState("");
   const [faceReviewed, setFaceReviewed] = useState(false);
-  const canApprove = !application.selfie_required || (selfie && faceReviewed);
+  const [openedBusinessFiles, setOpenedBusinessFiles] = useState({});
+  const [businessNameReviewed, setBusinessNameReviewed] = useState(false);
+  const businessReviewId = useId();
+  const canApprove =
+    (!application.selfie_required || (selfie && faceReviewed)) &&
+    (!application.business_documents_required || businessNameReviewed);
   const [reason, setReason] = useState("");
   const [pickupSiteId, setPickupSiteId] = useState("");
   const [readError, setReadError] = useState("");
@@ -402,18 +552,11 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
     reading.current = controller;
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(new URL(`${path}/${kind}`, apiOrigin), {
-        credentials: "include",
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      if (
-        !response.ok ||
-        response.headers.get("Content-Type") !== "image/webp"
-      ) {
-        throw new Error("Verification image is unavailable.");
-      }
-      const image = await response.blob();
+      const image = await fetchVerificationImage(
+        apiOrigin,
+        `${path}/${kind}`,
+        controller.signal,
+      );
       if (!controller.signal.aborted) {
         const url = URL.createObjectURL(image);
         if (isSelfie) setSelfie(url);
@@ -450,6 +593,9 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
           ? {
               pickup_site_id: pickupSiteId,
               ...(application.selfie_required && { face_reviewed: true }),
+              ...(application.business_documents_required && {
+                business_name_reviewed: true,
+              }),
             }
           : { reason: reason.trim() }),
       });
@@ -572,6 +718,57 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
                   <p className="text-sm text-muted-foreground">
                     Request a selfie before approving this application.
                   </p>
+                )}
+              </div>
+            )}
+            {application.business_documents_required && (
+              <div className="grid gap-3">
+                <Separator />
+                <div className="grid gap-0.5">
+                  <h4 className="text-sm font-semibold tracking-tight">
+                    Business documents
+                  </h4>
+                  <p className="text-sm text-muted-foreground">
+                    Registered business name{" "}
+                    {application.business_name ?? "missing"}
+                  </p>
+                </div>
+                {businessEvidence.map(({ kind, label, available }) =>
+                  application[available] ? (
+                    <BusinessEvidenceImage
+                      key={kind}
+                      label={label}
+                      path={`${path}/${kind}`}
+                      apiOrigin={apiOrigin}
+                      onRead={() =>
+                        setOpenedBusinessFiles((current) => ({
+                          ...current,
+                          [kind]: true,
+                        }))
+                      }
+                    />
+                  ) : (
+                    <p key={kind} className="text-sm text-muted-foreground">
+                      {`Missing ${label}. Request this document from the applicant.`}
+                    </p>
+                  ),
+                )}
+                {businessEvidence.every(
+                  ({ kind }) => openedBusinessFiles[kind],
+                ) && (
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id={businessReviewId}
+                      checked={businessNameReviewed}
+                      disabled={saving}
+                      onCheckedChange={(value) =>
+                        setBusinessNameReviewed(value === true)
+                      }
+                    />
+                    <label htmlFor={businessReviewId} className="text-sm">
+                      Both documents show the registered business name.
+                    </label>
+                  </div>
                 )}
               </div>
             )}

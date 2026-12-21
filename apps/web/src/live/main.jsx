@@ -622,7 +622,13 @@ function Workspace() {
         if (section === "retailers")
           return (
             <div className="grid gap-6">
-              {account.pilot_retailer === true &&
+              {account.retailer_evidence === true ? (
+                <RetailerEvidenceWorkspace
+                  version={version}
+                  onReviewed={() => setVersion((value) => value + 1)}
+                />
+              ) : (
+                account.pilot_retailer === true &&
                 [
                   [undefined, "Retailer applications"],
                   ["approved", "Approved retailers"],
@@ -635,7 +641,8 @@ function Workspace() {
                     version={version}
                     onReviewed={() => setVersion((value) => value + 1)}
                   />
-                ))}
+                ))
+              )}
               <RetailerDirectory version={version} />
             </div>
           );
@@ -1655,6 +1662,139 @@ function PilotFulfilmentQueue({ role, version }) {
         </div>
       )}
     </Region>
+  );
+}
+
+const retailerEvidenceQueues = [
+  ["submitted", "Retailer applications"],
+  ["approved", "Approved retailers"],
+  ["changes_requested", "Changes requested"],
+  ["rejected", "Denied applications"],
+  ["suspended", "Suspended retailers"],
+];
+
+function RetailerEvidenceWorkspace({ version, onReviewed }) {
+  const [status, setStatus] = useState("submitted");
+  const heading = retailerEvidenceQueues.find(([value]) => value === status)[1];
+  return (
+    <div className="grid gap-6">
+      <div className="grid justify-items-start gap-2">
+        <LabelForQueue status={status} onChange={setStatus} />
+      </div>
+      <RetailerApplicationQueue
+        key={status}
+        heading={heading}
+        version={version}
+        accessState={status === "submitted" ? undefined : status}
+        onReviewed={onReviewed}
+      />
+      {!control && (
+        <Region
+          heading="Document retention"
+          path="/api/admin/retailer-applications/retention"
+          version={version}
+        >
+          {(policy, refresh) => (
+            <RetailerRetentionEditor
+              key={policy.revision}
+              policy={policy}
+              refresh={refresh}
+            />
+          )}
+        </Region>
+      )}
+    </div>
+  );
+}
+
+function LabelForQueue({ status, onChange }) {
+  const id = useId();
+  return (
+    <>
+      <span id={id} className="text-sm font-medium">
+        Application status
+      </span>
+      <Select value={status} onValueChange={onChange}>
+        <SelectTrigger size="sm" aria-labelledby={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {retailerEvidenceQueues.map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </>
+  );
+}
+
+function RetailerRetentionEditor({ policy, refresh }) {
+  const id = useId();
+  const inFlight = useRef(false);
+  const [days, setDays] = useState(String(policy.days));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const valid = /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 3650;
+  async function save(event) {
+    event.preventDefault();
+    if (inFlight.current || !valid || error) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await api("/api/admin/retailer-applications/retention", {
+        days: Number(days),
+        revision: policy.revision,
+      });
+      toast.success("Document retention saved.");
+      refresh();
+    } catch {
+      setError("Refresh the retention policy before retrying.");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="grid justify-items-start gap-3"
+      onSubmit={(event) => void save(event)}
+    >
+      <div className="grid gap-2">
+        <label htmlFor={id} className="text-sm font-medium">
+          Days after denial or shop closure
+        </label>
+        <Input
+          id={id}
+          type="number"
+          min={1}
+          max={3650}
+          step={1}
+          value={days}
+          disabled={busy || !!error}
+          onChange={(event) => setDays(event.target.value)}
+        />
+      </div>
+      {error && (
+        <p role="status" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {error ? (
+        <Button type="button" size="sm" variant="outline" onClick={refresh}>
+          Refresh retention policy
+        </Button>
+      ) : (
+        <Button
+          type="submit"
+          size="sm"
+          disabled={busy || !valid || Number(days) === policy.days}
+        >
+          Save retention policy
+        </Button>
+      )}
+    </form>
   );
 }
 

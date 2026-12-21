@@ -1,5 +1,28 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Retailer review and business evidence candidate
+
+- The retailer feature worktree branches from QA staff PR 14 at `5e91572d`.
+  The Operations review layout checkpoint `38f0c305` passed GitHub CI.
+  ADB on this host read package `com.shopsure.pilotci`, versionCode 72, from
+  the connected Samsung. This did not install an APK or record a new pass.
+- The candidate adds registered business name, two document image slots and
+  an explicit staff name-match check before approval. Reviewers can select
+  application status and view retained evidence through audited, private reads.
+  Operations can revise the default 90-day denial retention with a revision
+  check. Legacy evidence cleared under the earlier policy is unavailable.
+- Data changes are staged as isolated SQL tools. Apply only under the exact
+  release approval. The expiry purge tool still needs an authorized job
+  schedule, PostgreSQL and access review. Shop closure and fresh reapplication
+  need their own transaction and acceptance checks. Closure will start the
+  same retention window. Finance still needs the confirmed 15% default and
+  per-retailer override bound to a successful order.
+- Checkout can compute delivery from verified route metres and a configured
+  USD tariff. Existing fixed routes stay supported. Real route measurements,
+  tariff approval, matched QA quote and confirmation, and the device walkthrough
+  remain open. No QA or production rollout or records were modified.
+
+
 ## 20 December — owner demo qualification checkpoint
 
 Operations sign-in succeeded in the Dr BenIT Chrome profile. The live

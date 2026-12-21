@@ -33,6 +33,7 @@ const decision = z.discriminatedUnion("status", [
     status: z.literal("approved"),
     pickup_site_id: z.uuid(),
     face_reviewed: z.literal(true).optional(),
+    business_name_reviewed: z.literal(true).optional(),
   }),
   revision.extend({
     status: z.enum(["changes_requested", "rejected"]),
@@ -45,7 +46,15 @@ const accessChange = z.discriminatedUnion("action", [
 ]);
 const reviewQueue = z
   .strictObject({
-    status: z.enum(["submitted", "approved", "suspended"]).default("submitted"),
+    status: z
+      .enum([
+        "submitted",
+        "approved",
+        "suspended",
+        "changes_requested",
+        "rejected",
+      ])
+      .default("submitted"),
     paged: z.literal("1").optional(),
     after: z
       .string()
@@ -95,6 +104,7 @@ export function registerPilotRetailer(
     invalidate,
     catalogueReview = false,
     selfieRequired = false,
+    businessDocuments = false,
     syntheticOnly = false,
     queueNotice,
     onboardingSecret,
@@ -105,8 +115,15 @@ export function registerPilotRetailer(
   const reviewer = (c) => identity(c, ["admin", "superadmin"]);
   const applicantPath = "/api/retailer/application";
   const staffPath = "/api/admin/retailer-applications";
+  const businessEvidence = businessDocuments
+    ? ", business_name, true as business_documents_required, business_registration is not null as has_business_registration, business_operating_document is not null as has_business_operating_document"
+    : "";
+  const businessReadiness = businessDocuments
+    ? "and business_name is not null and business_registration is not null and business_operating_document is not null"
+    : "";
   const detail =
     applicationColumns +
+    businessEvidence +
     (selfieRequired
       ? ", true as selfie_required, verification_selfie is not null as has_selfie"
       : "") +
@@ -119,6 +136,10 @@ export function registerPilotRetailer(
   const mediaColumn = (kind) => {
     if (kind === "document") return "verification_image";
     if (selfieRequired && kind === "selfie") return "verification_selfie";
+    if (businessDocuments && kind === "business-registration")
+      return "business_registration";
+    if (businessDocuments && kind === "business-operating")
+      return "business_operating_document";
     throw new HttpError(404, "not_found");
   };
 
@@ -127,6 +148,7 @@ export function registerPilotRetailer(
     c.header("Cache-Control", "private, no-store");
     const requirements = {
       selfie_required: selfieRequired,
+      ...(businessDocuments && { business_documents_required: true }),
       synthetic_only: syntheticOnly,
       email_code_required: Boolean(retailerEmailAccess),
       email_updates: Boolean(queueNotice),
@@ -179,7 +201,8 @@ export function registerPilotRetailer(
       `select u.email from shopsure_auth."user" u join shopsure.retailer_applications a on a.user_id=u.id
          where a.user_id=$1 and a.revision=$2 and a.${editable} and u."emailVerified"
            and a.identity_details is not null and a.verification_image is not null
-           ${selfieRequired ? "and a.verification_selfie is not null" : ""}`,
+           ${selfieRequired ? "and a.verification_selfie is not null" : ""}
+           ${businessReadiness}`,
       [actor.userId, current],
     );
     if (!account) throw new HttpError(409, "application_not_ready");
@@ -250,13 +273,15 @@ export function registerPilotRetailer(
     const {
       shop_name,
       legal_name,
+      business_name,
       revision: current,
       details,
     } = await json(
       c,
-      onboardingSecret
-        ? application.extend({ details: retailerDetails })
-        : application,
+      application.extend({
+        ...(onboardingSecret && { details: retailerDetails }),
+        ...(businessDocuments && { business_name: text(160) }),
+      }),
     );
     return c.json(
       await onboarding(pool, actor, async (db) => {
@@ -283,6 +308,8 @@ export function registerPilotRetailer(
         const matches = (draft) =>
           draft?.record.shop_name === shop_name &&
           draft.record.legal_name === legal_name &&
+          (!businessDocuments ||
+            draft.record.business_name === business_name) &&
           draft.sameDetails;
         const draft = await readDraft();
         if (matches(draft)) return draft.record;
@@ -295,14 +322,29 @@ export function registerPilotRetailer(
             ? await db.query(
                 `update shopsure.retailer_applications
                set shop_name=$2, legal_name=$3, revision=$4, consent_at=now(), updated_at=now()
+                 ${
+                   businessDocuments
+                     ? `, business_name=$6,
+                   business_registration=case when business_name=$6 then business_registration end,
+                   business_operating_document=case when business_name=$6 then business_operating_document end`
+                     : ""
+                 }
                where user_id=$1 and revision=$5 and ${editable} returning ${detail}`,
-                [...values, current],
+                [
+                  ...values,
+                  current,
+                  ...(businessDocuments ? [business_name] : []),
+                ],
               )
             : !draft && !current
               ? await db.query(
-                  `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id)
-                 values($1,$2,$3,$4,$5) on conflict(user_id) do nothing returning ${detail}`,
-                  [...values, randomUUID()],
+                  `insert into shopsure.retailer_applications(user_id,shop_name,legal_name,revision,id${businessDocuments ? ",business_name" : ""})
+                 values($1,$2,$3,$4,$5${businessDocuments ? ",$6" : ""}) on conflict(user_id) do nothing returning ${detail}`,
+                  [
+                    ...values,
+                    randomUUID(),
+                    ...(businessDocuments ? [business_name] : []),
+                  ],
                 )
               : { rows: [] };
         if (!record) {
@@ -415,6 +457,7 @@ export function registerPilotRetailer(
          where user_id=$2 and revision=$3 and ${editable} and verification_image is not null
            ${selfieRequired ? "and verification_selfie is not null" : ""}
            ${onboardingSecret ? "and identity_details is not null" : ""}
+           ${businessReadiness}
          returning ${detail}`,
         [randomUUID(), actor.userId, current],
       );
@@ -436,14 +479,72 @@ export function registerPilotRetailer(
     return c.json(result);
   });
 
+  const evidenceAvailable = `(status='submitted' or (
+    status in ('changes_requested','approved','suspended','rejected')
+    and (evidence_ended_at is null or evidence_ended_at +
+      make_interval(days => (select days from shopsure.retailer_evidence_policy where id=1)) > now())
+  ))`;
+
+  if (businessDocuments) {
+    app.get(staffPath + "/retention", async (c) => {
+      const actor = await reviewer(c);
+      c.header("Cache-Control", "private, no-store");
+      return c.json(
+        await onboarding(pool, actor, async (db) => {
+          const {
+            rows: [policy],
+          } = await db.query(
+            "select days, revision from shopsure.retailer_evidence_policy where id=1",
+          );
+          return policy;
+        }),
+      );
+    });
+
+    app.post(staffPath + "/retention", async (c) => {
+      const actor = await reviewer(c);
+      const input = await json(
+        c,
+        revision.extend({ days: z.number().int().min(1).max(3650) }),
+      );
+      return c.json(
+        await onboarding(pool, actor, async (db) => {
+          const {
+            rows: [policy],
+          } = await db.query(
+            `update shopsure.retailer_evidence_policy
+           set days=$1, revision=$2 where id=1 and revision=$3 returning days, revision`,
+            [input.days, randomUUID(), input.revision],
+          );
+          if (!policy)
+            throw new HttpError(409, "retailer_evidence_policy_changed");
+          await audit(
+            db,
+            actor.userId,
+            "retailer_evidence_retention_changed",
+            policy.revision,
+          );
+          return policy;
+        }),
+      );
+    });
+  }
+
   app.get(staffPath, async (c) => {
     const actor = await reviewer(c);
     const { status, paged, after } = validated(reviewQueue, c.req.query());
+    if (
+      !businessDocuments &&
+      ["changes_requested", "rejected"].includes(status)
+    )
+      throw new HttpError(404, "not_found");
+    c.header("Cache-Control", "private, no-store");
     const pageSize = 10;
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const { rows } = await db.query(
           `select ${reviewDetail},
+            ${businessDocuments ? `${evidenceAvailable} as evidence_available,` : ""}
             to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_time
            from shopsure.retailer_applications
            where status=$2 and user_id<>$1
@@ -509,7 +610,7 @@ export function registerPilotRetailer(
         rows: [record],
       } = await db.query(
         `select ${column} as image from shopsure.retailer_applications
-         where id=$1 and status='submitted' and user_id<>$2 and ${column} is not null for share`,
+         where id=$1 and ${businessDocuments ? evidenceAvailable : "status='submitted'"} and user_id<>$2 and ${column} is not null for share`,
         [id, actor.userId],
       );
       if (!record) throw new HttpError(404, "application_not_found");
@@ -535,12 +636,25 @@ export function registerPilotRetailer(
           rows: [record],
         } = await db.query(
           `select shop_name, user_id ${selfieRequired ? ", verification_selfie is not null as has_selfie" : ""}
+           ${businessDocuments ? ", (business_name is not null and business_registration is not null and business_operating_document is not null) as has_business_evidence" : ""}
          from shopsure.retailer_applications where id=$1 and revision=$2 and status='submitted' and user_id<>$3 for update`,
           [id, input.revision, actor.userId],
         );
         if (!record) throw new HttpError(409, "application_changed");
         const retailerId = input.status === "approved" ? randomUUID() : null;
         if (input.status === "approved") {
+          if (
+            businessDocuments &&
+            (!record.has_business_evidence || !input.business_name_reviewed)
+          )
+            throw new HttpError(409, "business_document_review_required");
+          if (businessDocuments)
+            await audit(
+              db,
+              actor.userId,
+              "retailer_business_name_match_confirmed",
+              id,
+            );
           if (selfieRequired && (!record.has_selfie || !input.face_reviewed))
             throw new HttpError(409, "face_review_required");
           if (selfieRequired)
@@ -566,7 +680,8 @@ export function registerPilotRetailer(
         } = await db.query(
           `update shopsure.retailer_applications
          set status=$1,reason=$2,retailer_id=$3,revision=$4,updated_at=now(),
-             verification_image=case when $1='changes_requested' then verification_image end
+             verification_image=case when $1='changes_requested' ${businessDocuments ? "or $1 in ('approved','rejected')" : ""} then verification_image end
+             ${businessDocuments ? ", evidence_ended_at=case when $1='rejected' then now() end" : ""}
              ${onboardingSecret ? ", identity_details=case when $1='changes_requested' then identity_details end" : ""}
          where id=$5 returning ${detail}`,
           [input.status, input.reason ?? null, retailerId, randomUUID(), id],

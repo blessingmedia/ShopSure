@@ -31,6 +31,9 @@ type Application = {
   id: string;
   shop_name: string;
   legal_name: string;
+  business_name?: string;
+  has_business_registration?: boolean;
+  has_business_operating_document?: boolean;
   status:
     | "draft"
     | "submitted"
@@ -212,6 +215,7 @@ type IdentityDetails = {
 type Requirements = {
   selfie_required: boolean;
   synthetic_only: boolean;
+  business_documents_required?: boolean;
   identity_details?: boolean;
   email_code_required?: boolean;
   email_updates?: boolean;
@@ -228,13 +232,18 @@ const blankDetails: IdentityDetails = {
   document_type: "national_id",
   document_number: "",
 };
-const steps = ["Your details", "Identity document", "Selfie", "Confirm"];
+const stepLabels = ["Your details", "Identity document", "Selfie", "Business documents", "Confirm"] as const;
+const businessSlots = [
+  { kind: "business-registration", label: "Business registration", saved: "has_business_registration" },
+  { kind: "business-operating", label: "Operating document", saved: "has_business_operating_document" },
+] as const;
+type EvidenceKind = "document" | "selfie" | (typeof businessSlots)[number]["kind"];
 const defaultRequirements: Requirements = {
   selfie_required: false,
   synthetic_only: false,
 };
 
-function ApplicationProgress({ step }: { step: number }) {
+function ApplicationProgress({ step, steps }: { step: number; steps: readonly string[] }) {
   const t = useTokens();
   return (
     <View
@@ -269,9 +278,12 @@ export function LiveRetailerApplication() {
   const [details, setDetails] = useState<IdentityDetails>(blankDetails);
   const [shopName, setShopName] = useState("");
   const [legalName, setLegalName] = useState("");
+  const [businessName, setBusinessName] = useState("");
   const [adult, setAdult] = useState(false);
   const [consent, setConsent] = useState(false);
   const [step, setStep] = useState(0);
+  const steps = [0, 1, ...(requirements.selfie_required ? [2] : []), ...(requirements.business_documents_required ? [3] : []), 4];
+  const stepIndex = steps.indexOf(step);
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -355,6 +367,7 @@ export function LiveRetailerApplication() {
       )
         return;
       setShopName(latest?.shop_name ?? "");
+      setBusinessName(latest?.business_name ?? "");
       setLegalName(latest?.legal_name ?? policy.name ?? "");
       setDetails({
         ...blankDetails,
@@ -368,13 +381,17 @@ export function LiveRetailerApplication() {
       setSent(false);
       setCode("");
       setStep(
-        !latest || (policy.identity_details && !policy.draft)
+        !latest || (policy.identity_details && !policy.draft) ||
+        (policy.business_documents_required && !latest.business_name)
           ? 0
           : !latest.has_document
             ? 1
             : effective.selfie_required && !latest.has_selfie
               ? 2
-              : 3,
+              : policy.business_documents_required &&
+                (!latest.has_business_registration || !latest.has_business_operating_document)
+                ? 3
+                : 4,
       );
     });
 
@@ -389,9 +406,9 @@ export function LiveRetailerApplication() {
     setDetails((current) => ({ ...current, [field]: value }));
   }
 
-  async function attach(kind: "document" | "selfie", photo?: IdentityPhoto) {
+  async function attach(kind: EvidenceKind, photo?: IdentityPhoto) {
     if (!record) return;
-    const upload = photo ?? (await chooseImageUpload("camera"));
+    const upload = photo ?? (await chooseImageUpload(kind === "selfie" ? "camera" : "gallery"));
     if (!upload) return;
     setRecord(
       await shop!.requestWithSession<Application>(
@@ -440,6 +457,7 @@ export function LiveRetailerApplication() {
   const changed =
     shopName.trim() !== record?.shop_name ||
     preferredName !== record?.legal_name ||
+    (requirements.business_documents_required && businessName.trim() !== record?.business_name) ||
     (requirements.identity_details &&
       JSON.stringify(details) !== JSON.stringify(requirements.draft));
 
@@ -459,6 +477,7 @@ export function LiveRetailerApplication() {
           saved = await shop!.requestWithSession<Application>(path, "PUT", {
             shop_name: shopName.trim(),
             legal_name: preferredName,
+            ...(requirements.business_documents_required && { business_name: businessName.trim() }),
             adult,
             consent,
             ...(requirements.identity_details && { details: savedDetails }),
@@ -475,6 +494,7 @@ export function LiveRetailerApplication() {
             ["draft", "changes_requested"].includes(latest.status) &&
             latest.shop_name === shopName.trim() &&
             latest.legal_name === preferredName &&
+            (!requirements.business_documents_required || latest.business_name === businessName.trim()) &&
             (!requirements.identity_details ||
               (policy.draft &&
                 Object.keys(savedDetails).every(
@@ -495,7 +515,7 @@ export function LiveRetailerApplication() {
       }
       setStep(1);
     } else {
-      setStep(step === 1 && !requirements.selfie_required ? 3 : step + 1);
+      setStep(steps[stepIndex + 1]);
     }
   }
 
@@ -585,7 +605,7 @@ export function LiveRetailerApplication() {
         )}
         {editable && (
           <>
-            <ApplicationProgress step={step} />
+            <ApplicationProgress step={stepIndex} steps={steps.map((value) => stepLabels[value])} />
             {step === 0 && (
               <Card>
                 <Heading>Tell us about yourself</Heading>
@@ -593,6 +613,15 @@ export function LiveRetailerApplication() {
                   ShopSure handles customer communication and fulfilment. Your
                   personal details are used for verification.
                 </Label>
+                {requirements.business_documents_required && (
+                  <Field
+                    label="Registered business name"
+                    value={businessName}
+                    maxLength={160}
+                    onChangeText={setBusinessName}
+                    editable={!busy}
+                  />
+                )}
                 <Field
                   label="Shop name"
                   value={shopName}
@@ -795,6 +824,27 @@ export function LiveRetailerApplication() {
             )}
             {step === 3 && (
               <Card>
+                <Heading>Business documents</Heading>
+                <Label strong>{record?.business_name}</Label>
+                <Label>
+                  Upload your registration certificate and a current business licence or tax clearance. Both documents must show the registered business name above.
+                </Label>
+                {businessSlots.map(({ kind, label, saved }) => (
+                  <View key={kind} style={{ gap: 8 }}>
+                    <Label strong>{label}</Label>
+                    <Label meta>{record?.[saved] ? "Uploaded" : "JPEG, PNG or WebP, up to 5 MB"}</Label>
+                    <Button
+                      title={record?.[saved] ? `Replace ${label.toLowerCase()}` : `Upload ${label.toLowerCase()}`}
+                      variant="outline"
+                      disabled={busy || needsRefresh}
+                      onPress={() => void run(() => attach(kind))}
+                    />
+                  </View>
+                ))}
+              </Card>
+            )}
+            {step === 4 && (
+              <Card>
                 <Heading>
                   {requirements.email_code_required
                     ? "Verify your email"
@@ -835,19 +885,21 @@ export function LiveRetailerApplication() {
                 )}
               </Card>
             )}
-            {step < 3 ? (
+            {step < 4 ? (
               <Button
                 title={busy ? "Please wait" : "Continue"}
                 disabled={Boolean(
                   busy ||
                   (step === 0 &&
-                    (!shopName.trim() ||
+                    ((requirements.business_documents_required && !businessName.trim()) ||
+                    !shopName.trim() ||
                       !preferredName ||
                       !adult ||
                       !consent ||
                       !validDetails)) ||
                   (step === 1 && !record?.has_document) ||
-                  (step === 2 && !record?.has_selfie),
+                  (step === 2 && !record?.has_selfie) ||
+                  (step === 3 && (!record?.has_business_registration || !record?.has_business_operating_document)),
                 )}
                 onPress={() => void run(advance)}
               />
@@ -857,6 +909,8 @@ export function LiveRetailerApplication() {
                 disabled={
                   busy ||
                   !record?.has_document ||
+                  (requirements.business_documents_required &&
+                    (!record.has_business_registration || !record.has_business_operating_document)) ||
                   (requirements.selfie_required && !record?.has_selfie) ||
                   Boolean(
                     requirements.email_code_required &&
@@ -874,7 +928,7 @@ export function LiveRetailerApplication() {
                 onPress={() => {
                   setError("");
                   setStep(
-                    step === 3 && !requirements.selfie_required ? 1 : step - 1,
+                    steps[stepIndex - 1],
                   );
                 }}
               />
