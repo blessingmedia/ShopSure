@@ -1,0 +1,11 @@
+--- a/test/helpers/client.ts
++++ b/test/helpers/client.ts
+@@ -18,7 +18,7 @@
+     if (this.cookies.size) headers.set('Cookie', [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '));
+     const csrf = this.cookies.get('oi_csrf');
+     if (csrf && method !== 'GET' && !headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
+-    const req = new Request(ORIGIN + path, {
++    const req = new Request<unknown, IncomingRequestCfProperties>(ORIGIN + path, {
+       method,
+       headers,
+       body: body === undefined ? undefined : body instanceof Uint8Array ? body : JSON.stringify(body),
