@@ -278,7 +278,7 @@ export function LivePilotStaffWorkspace({
       )}
       {!loading && !changing && !error && (
         <>
-          {shift && (
+          {shift && (off || tab === "Profile") && (
             <Card spacing="compact">
               <WorkspaceStatus
                 label={off ? "Off shift" : "On shift"}
@@ -302,6 +302,12 @@ export function LivePilotStaffWorkspace({
                 onPress={() => void changeShift()}
               />
             </Card>
+          )}
+          {shift && !off && tab === home && (
+            <Row>
+              <WorkspaceStatus label="On shift" tone="active" />
+              {!courier && shift.centre && <Label meta>{shift.centre}</Label>}
+            </Row>
           )}
           {tab === "Profile" && (
             <Card>

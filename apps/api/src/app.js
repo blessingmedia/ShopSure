@@ -1,6 +1,10 @@
 import { registerRetailerCommissionRead } from "./retailer-commission-read.js";
 import { randomUUID } from "node:crypto";
 import { registerPilotStoreSettings } from "./pilot-store-settings.js";
+import {
+  readPilotOperatingPolicy,
+  registerPilotOperatingPolicy,
+} from "./pilot-operating-policy.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createVisualSearch, maxQueryPhotoBytes } from "./visual-search.js";
@@ -34,7 +38,10 @@ import { staffTransaction } from "./pilot-fulfilment.js";
 import { workers, setShift, readShift } from "./staff-shifts.js";
 import { registerEmailAccess } from "./email-access.js";
 import { configuredMailer } from "./owner-mail.js";
-import { queueRetailerNotice } from "./retailer-mail-outbox.js";
+import {
+  queueRemovedProductNotice,
+  queueRetailerNotice,
+} from "./retailer-mail-outbox.js";
 import {
   advanceDemoOrder,
   collectDemoOrder,
@@ -313,6 +320,8 @@ export function createApp({
   const staffInvitations = pilotStaffInvitationsEnabled(config);
   const internal = internalRelease(config);
   const qaHandoff = qaRetailerHandoffEnabled(config);
+  const pilotOperatingPolicy =
+    qaHandoff && config.QA_OPERATING_POLICY_ENABLED === "true";
   const protectedStaff = internal || qaHandoff;
   const shifts = config.STAFF_SHIFTS_ENABLED === "true";
   const staffFulfilment = pilotCheckout || qaHandoff;
@@ -662,16 +671,27 @@ export function createApp({
     return c.json({ ok: true });
   });
 
-  app.get("/api/auth/registration", (c) =>
-    c.json({
+  app.get("/api/auth/registration", async (c) => {
+    const operatingPolicy = pilotOperatingPolicy
+      ? await readPilotOperatingPolicy(pool)
+      : null;
+    return c.json({
       ...(shifts && staffInvitations && { staffInvitations: true }),
       enabled: config.AUTH_ALLOW_SIGNUP === "true",
       ...(config.AUTH_EMAIL_OTP_ENABLED === "true" && { emailCode: true }),
       ...(config.ONBOARDING_DETAILS_ENABLED === "true" && {
         contactDetails: true,
       }),
-    }),
-  );
+      ...(operatingPolicy && {
+        signupLocation: {
+          country: operatingPolicy.signup_country,
+          cities: operatingPolicy.signup_cities,
+        },
+      }),
+    });
+  });
+  if (pilotOperatingPolicy)
+    registerPilotOperatingPolicy(app, { pool, identity, json, staffOrigin });
 
   if (config.AUTH_EMAIL_OTP_ENABLED === "true") {
     const mail = configuredMailer(config, ownerMailTransport);
@@ -1112,6 +1132,8 @@ export function createApp({
         }),
       ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
+      ...(pilotOperatingPolicy &&
+        actor.role === "admin" && { pilot_operating_policy: true }),
       ...(studioDetails &&
         actor.role === "customer" && { pilot_catalogue_details: true }),
     });
@@ -1226,6 +1248,15 @@ export function createApp({
       catalogueReview,
       productLimit: config.PILOT_STUDIO_PRODUCT_LIMIT,
       manualReview: catalogueManualReviewRequired(config),
+      readManualReview: pilotOperatingPolicy
+        ? async (db, lock) =>
+            (await readPilotOperatingPolicy(db, lock)).manual_product_review
+        : undefined,
+      notifyProductRemoval:
+        pilotOperatingPolicy && retailerEmail
+          ? (db, retailerId, reviewerId) =>
+              queueRemovedProductNotice(db, config, retailerId, reviewerId)
+          : undefined,
       pool,
       identity,
       json,

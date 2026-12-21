@@ -9,7 +9,7 @@ import React, {
 import { AccountHero } from "./profile-ui";
 import { CatalogueGridSkeleton, ShoppingEmpty } from "./discovery-ui";
 import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
-import { LiveEmailAccess } from "./live-email-access";
+import { LiveEmailAccess, type SignupLocation } from "./live-email-access";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -565,6 +565,7 @@ export function LiveCustomerGate({
   const [registrationAvailable, setRegistrationAvailable] = useState(false);
   const [emailCodeAvailable, setEmailCodeAvailable] = useState(false);
   const [detailedSignup, setDetailedSignup] = useState(false);
+  const [signupLocation, setSignupLocation] = useState<SignupLocation>();
   const [emailAccessMode, setEmailAccessMode] = useState<"signup" | "recovery" | null>(null);
   const [checkingRegistration, setCheckingRegistration] = useState(false);
   const [registrationCheckFailed, setRegistrationCheckFailed] = useState(false);
@@ -663,11 +664,12 @@ export function LiveCustomerGate({
     setRegistrationCheckFailed(false);
     setCheckingRegistration(true);
     try {
-      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; staffInvitations?: boolean; contactDetails?: boolean }>("/api/auth/registration");
+      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; staffInvitations?: boolean; contactDetails?: boolean; signupLocation?: SignupLocation }>("/api/auth/registration");
       setStaffAvailable(capability?.staffInvitations === true);
       setRegistrationAvailable(capability?.enabled === true);
       setEmailCodeAvailable(capability?.emailCode === true);
       setDetailedSignup(capability?.contactDetails === true);
+      setSignupLocation(capability?.signupLocation);
     } catch (failure) {
       setRegistrationCheckFailed(!(failure instanceof ApiFailure && failure.status === 404));
     } finally {
@@ -827,7 +829,7 @@ export function LiveCustomerGate({
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
             <Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
               <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
-                {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email} detailedSignup={detailedSignup}
+                {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email} detailedSignup={detailedSignup} location={emailAccessMode === "signup" ? signupLocation : undefined}
                   onBack={() => setEmailAccessMode(null)} onDone={(address) => {
                     setEmail(address);
                     setPassword("");

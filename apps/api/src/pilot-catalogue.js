@@ -228,6 +228,8 @@ export function registerPilotCatalogue(
     studioDetails = false,
     catalogueReview = false,
     manualReview = false,
+    readManualReview = async () => manualReview,
+    notifyProductRemoval,
     productLimit = legacyProductLimit,
   },
 ) {
@@ -235,7 +237,8 @@ export function registerPilotCatalogue(
   async function ensureDraft(db, record) {
     if (record.active) throw new HttpError(409, "product_is_published");
     if (record.review_state !== "pending_review") return;
-    if (manualReview) throw new HttpError(409, "product_is_pending_review");
+    if (await readManualReview(db, true))
+      throw new HttpError(409, "product_is_pending_review");
     await db.query(
       `update shopsure.products set pilot_review_state='draft',
        pilot_review_revision=null,pilot_review_reason=null where id=$1`,
@@ -270,7 +273,7 @@ export function registerPilotCatalogue(
 
   const publicationState = `case when p.active then 'published'
     ${catalogueReview ? "when p.pilot_blocked then 'withdrawn'" : ""} else 'draft' end`;
-  const studioProjection = `p.id,p.name,p.active,p.base_minor,
+  const studioProjection = (manualReview) => `p.id,p.name,p.active,p.base_minor,
     ${catalogueReview ? `${manualReview ? reviewFields : `${publicationState} as review_state`},` : ""}
     ${
       studioDetails
@@ -281,7 +284,7 @@ export function registerPilotCatalogue(
     array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,
     coalesce((select json_agg(json_build_object('id',id,'size',size,'colour',colour,'stock',stock)
       order by size,colour,id) from shopsure.variants where product_id=p.id),'[]') as variants`;
-  const studioProducts = (rows) =>
+  const studioProducts = (rows, manualReview) =>
     catalogueReview
       ? rows.map((row) => ({ ...row, review_required: manualReview }))
       : rows;
@@ -289,12 +292,13 @@ export function registerPilotCatalogue(
   app.get(path, async (c) => {
     const actor = await identity(c, ["customer", "retailer"]);
     return withPilotRetailer(pool, actor, async (db, retailerId) => {
+      const manualReview = await readManualReview(db);
       const { rows } = await db.query(
-        `select ${studioProjection} from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
+        `select ${studioProjection(manualReview)} from shopsure.products p where p.retailer_id=$1 and p.pilot_catalogue
          order by p.id limit $2`,
         [retailerId, legacyProductLimit],
       );
-      return c.json(studioProducts(rows));
+      return c.json(studioProducts(rows, manualReview));
     });
   });
 
@@ -308,6 +312,7 @@ export function registerPilotCatalogue(
     const sortColumn = catalogueSort[sort];
     const operator = direction === "asc" ? ">" : "<";
     return withPilotRetailer(pool, actor, async (db, retailerId) => {
+      const manualReview = await readManualReview(db);
       const {
         rows: [result],
       } = await db.query(
@@ -344,13 +349,16 @@ export function registerPilotCatalogue(
           ) from inventory) as counts,
           (select coalesce(json_agg(listing order by page.${sortColumn} ${direction},page.id ${direction}), '[]')
             from page join lateral (
-              select ${studioProjection} from shopsure.products p where p.id=page.id
+              select ${studioProjection(manualReview)} from shopsure.products p where p.id=page.id
             ) listing on true) as items`,
         [retailerId, q, filter, after ?? null, cataloguePageSize + 1],
       );
       if (!result.valid_cursor)
         throw new HttpError(409, "studio_catalogue_changed");
-      const items = studioProducts(result.items.slice(0, cataloguePageSize));
+      const items = studioProducts(
+        result.items.slice(0, cataloguePageSize),
+        manualReview,
+      );
       return c.json({
         items,
         ...(catalogueReview && { review_required: manualReview }),
@@ -366,12 +374,13 @@ export function registerPilotCatalogue(
     const actor = await identity(c, ["customer", "retailer"]);
     const id = validated(z.uuid(), c.req.param("id"));
     return withPilotRetailer(pool, actor, async (db, retailerId) => {
+      const manualReview = await readManualReview(db);
       const { rows } = await db.query(
-        `select ${studioProjection} from shopsure.products p where p.id=$1 and p.retailer_id=$2 and p.pilot_catalogue`,
+        `select ${studioProjection(manualReview)} from shopsure.products p where p.id=$1 and p.retailer_id=$2 and p.pilot_catalogue`,
         [id, retailerId],
       );
       if (!rows.length) throw new HttpError(404, "product_not_found");
-      return c.json(studioProducts(rows)[0]);
+      return c.json(studioProducts(rows, manualReview)[0]);
     });
   });
 
@@ -621,6 +630,7 @@ export function registerPilotCatalogue(
       if (active && record.pilot_blocked)
         throw new HttpError(409, "pilot_product_blocked");
       if (catalogueReview) {
+        const manualReview = await readManualReview(db, true);
         const evidence = await listingEvidence(db, record);
         const { photo_keys } = evidence;
         const current = {
@@ -714,6 +724,7 @@ export function registerPilotCatalogue(
   const staffPath = "/api/admin/pilot-products";
   app.get(staffPath, async (c) => {
     await identity(c, ["admin", "superadmin"]);
+    const manualReview = await readManualReview(pool);
     const q = validated(cataloguePageInput.shape.q, c.req.query("q"));
     const { rows } = await pool.query(
       `select p.id,p.name,r.display_name as retailer,p.active,p.pilot_blocked as blocked
@@ -807,68 +818,67 @@ export function registerPilotCatalogue(
       });
     });
 
-    if (manualReview)
-      app.post(staffPath + "/:id/review", async (c) => {
-        const input = await json(c, reviewDecision);
-        const listing = await reviewScope(
-          c,
-          true,
-          async (db, record, actor) => {
-            if (
-              record.review_state !== "pending_review" ||
-              record.pilot_blocked ||
-              record.review_revision !== input.expected_revision.toLowerCase()
-            )
-              throw new HttpError(409, "pilot_product_changed");
-            const active = input.action === "approve";
-            const review_state = active
-              ? "published"
-              : input.action === "reject"
-                ? "rejected"
-                : "changes_requested";
-            const evidence = await listingEvidence(db, record);
-            if (active) validateSubmission(record, evidence);
-            const review_reason = input.reason ?? null;
-            await db.query(
-              `update shopsure.products set active=$2, image_key=$3, pilot_review_state=$4,
+    app.post(staffPath + "/:id/review", async (c) => {
+      const input = await json(c, reviewDecision);
+      const listing = await reviewScope(c, true, async (db, record, actor) => {
+        if (!(await readManualReview(db, true)))
+          throw new HttpError(404, "not_found");
+        if (
+          record.review_state !== "pending_review" ||
+          record.pilot_blocked ||
+          record.review_revision !== input.expected_revision.toLowerCase()
+        )
+          throw new HttpError(409, "pilot_product_changed");
+        const active = input.action === "approve";
+        const review_state = active
+          ? "published"
+          : input.action === "reject"
+            ? "rejected"
+            : "changes_requested";
+        const evidence = await listingEvidence(db, record);
+        if (active) validateSubmission(record, evidence);
+        const review_reason = input.reason ?? null;
+        await db.query(
+          `update shopsure.products set active=$2, image_key=$3, pilot_review_state=$4,
            pilot_review_reason=$5 where id=$1`,
-              [
-                record.id,
-                active,
-                evidence.photo_keys[0] ?? null,
-                review_state,
-                review_reason,
-              ],
-            );
-            await auditReview(
-              db,
-              actor.userId,
-              `pilot_product_${active ? "approved" : review_state}`,
-              record.id,
-              record.review_revision,
-              review_reason,
-            );
-            return {
-              id: record.id,
-              active,
-              review_state,
-              review_reason,
-              review_revision: record.review_revision,
-              photo_keys: evidence.photo_keys,
-            };
-          },
+          [
+            record.id,
+            active,
+            evidence.photo_keys[0] ?? null,
+            review_state,
+            review_reason,
+          ],
         );
-        invalidate();
-        return c.json(listing);
+        await auditReview(
+          db,
+          actor.userId,
+          `pilot_product_${active ? "approved" : review_state}`,
+          record.id,
+          record.review_revision,
+          review_reason,
+        );
+        return {
+          id: record.id,
+          active,
+          review_state,
+          review_reason,
+          review_revision: record.review_revision,
+          photo_keys: evidence.photo_keys,
+        };
       });
+      invalidate();
+      return c.json(listing);
+    });
 
-    if (!manualReview && studioDetails) {
+    if (studioDetails) {
       app.post(staffPath + "/:id/details", async (c) => {
         const input = await json(c, detailsUpdate.omit({ size_guide: true }));
         const updated = await reviewScope(
           c,
           true,
           async (db, record, actor) => {
+            if (await readManualReview(db, true))
+              throw new HttpError(404, "not_found");
             if (
               !record.active ||
               record.pilot_blocked ||
@@ -944,7 +954,7 @@ export function registerPilotCatalogue(
       const {
         rows: [product],
       } = await db.query(
-        "select id,active,pilot_blocked as blocked from shopsure.products where id=$1 and pilot_catalogue for update",
+        "select id,retailer_id,active,pilot_blocked as blocked from shopsure.products where id=$1 and pilot_catalogue for update",
         [id],
       );
       if (!product) throw new HttpError(404, "product_not_found");
@@ -963,6 +973,8 @@ export function registerPilotCatalogue(
         blocked ? "pilot_product_blocked" : "pilot_product_unblocked",
         product.id,
       );
+      if (blocked && product.active)
+        await notifyProductRemoval?.(db, product.retailer_id, actor.userId);
       return { id: product.id, active: false, blocked };
     });
     invalidate();

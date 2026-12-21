@@ -12,6 +12,7 @@ import {
   matchesChallenge,
 } from "./owner-mail.js";
 import { contactDetails, sealOnboardingDetails } from "./onboarding-details.js";
+import { readPilotOperatingPolicy } from "./pilot-operating-policy.js";
 import {
   insertProvisionedAccount,
   lockProvisioningEmail,
@@ -127,6 +128,15 @@ export function finishEmailAccess(
       return false;
     }
     const account = await targetAccount(db, email, purpose, workspace);
+    if (purpose === "signup" && config.QA_OPERATING_POLICY_ENABLED === "true") {
+      const policy = await readPilotOperatingPolicy(db, true);
+      if (
+        details?.country !== policy.signup_country ||
+        !policy.signup_cities.includes(details?.city) ||
+        !/^\+[1-9]\d{6,14}$/.test(details?.phone ?? "")
+      )
+        throw new HttpError(409, "signup_location_changed");
+    }
     await db.query("delete from shopsure_auth.verification where id=$1", [key]);
     if (!account) return false;
     if (purpose === "retailer-application") return true;

@@ -13,6 +13,7 @@ import { RetailerApplicationReview } from "./RetailerApplicationReview";
 import { PilotListingStatus, PilotProductReview } from "./PilotProductReview";
 import { PilotFulfilment, PilotFulfilmentFilters } from "./PilotFulfilment";
 import { PilotPickupCentres } from "./PilotPickupCentres";
+import { PilotOperatingPolicy } from "./PilotOperatingPolicy";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
@@ -795,14 +796,34 @@ function Workspace() {
           return orderRegion(section, navigate);
         if (section === "settings")
           return (
-            <WorkspaceSettings
-              api={api}
-              exchangeRates={control && account.exchange_rates === true}
-              version={version}
-              roleLabel={staffRoleLabels[account.role]}
-              onSignOut={signOut}
-              signingOut={busy}
-            />
+            <div className="grid gap-6">
+              {!control && account.pilot_operating_policy && (
+                <Region
+                  heading="Pilot policy"
+                  path="/api/admin/pilot-operating-policy"
+                  version={version}
+                >
+                  {(policy, refresh) => (
+                    <PilotOperatingPolicy
+                      key={policy.revision}
+                      policy={policy}
+                      refresh={refresh}
+                      save={(body) =>
+                        api("/api/admin/pilot-operating-policy", body)
+                      }
+                    />
+                  )}
+                </Region>
+              )}
+              <WorkspaceSettings
+                api={api}
+                exchangeRates={control && account.exchange_rates === true}
+                version={version}
+                roleLabel={staffRoleLabels[account.role]}
+                onSignOut={signOut}
+                signingOut={busy}
+              />
+            </div>
           );
         return null;
       }}

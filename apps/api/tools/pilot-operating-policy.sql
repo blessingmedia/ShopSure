@@ -1,0 +1,18 @@
+begin;
+create table if not exists shopsure.pilot_operating_policy (
+  singleton boolean primary key default true check (singleton),
+  revision uuid not null default gen_random_uuid(),
+  signup_country char(2) not null check (signup_country ~ '^[A-Z]{2}$'),
+  signup_cities text[] not null check (cardinality(signup_cities) between 1 and 40),
+  manual_product_review boolean not null
+);
+insert into shopsure.pilot_operating_policy (signup_country, signup_cities, manual_product_review)
+values ('ZW', array['Harare','Norton','Chegutu','Kadoma','Kwekwe','Gweru'], false)
+on conflict do nothing;
+grant select on shopsure.pilot_operating_policy to shopsure_runtime;
+grant update (revision,signup_country,signup_cities,manual_product_review)
+  on shopsure.pilot_operating_policy to shopsure_runtime;
+alter table shopsure.retailer_mail_outbox drop constraint if exists retailer_mail_outbox_purpose_check;
+alter table shopsure.retailer_mail_outbox add constraint retailer_mail_outbox_purpose_check
+  check (purpose in ('application','approved','correction','declined','product'));
+commit;

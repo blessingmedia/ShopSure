@@ -54,8 +54,8 @@ const notices = {
   ],
   product: [
     "retailer",
-    "Your product status changed",
-    "Open Retailer Studio to review the product and any requested changes.",
+    "ShopSure removed a listing",
+    "Operations withdrew one of your listings under ShopSure’s listing policy. Customers can no longer purchase it. Open Products in Retailer Studio to find the withdrawn listing. Contact ShopSure Operations if you need details or believe the listing should be restored.",
   ],
   deliverer: [
     "security",

@@ -71,6 +71,7 @@ const schema = z.object({
   ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_PUBLIC: z.enum(["true", "false"]).default("false"),
   QA_OPEN_CUSTOMER_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_OPERATING_POLICY_ENABLED: z.enum(["true", "false"]).default("false"),
   RETAILER_EMAIL_UPDATES_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_SENDER: z.email().optional(),
   AUTH_EMAIL_SECURITY_SENDER: z.email().optional(),
@@ -519,6 +520,12 @@ export function readConfig(env = process.env) {
     );
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");
+  if (
+    config.QA_OPERATING_POLICY_ENABLED === "true" &&
+    (!qaRetailerHandoffEnabled(config) ||
+      config.ONBOARDING_DETAILS_ENABLED !== "true")
+  )
+    throw new Error("Operating policy requires the shared no-money QA API");
   if (
     config.QA_OPEN_CUSTOMER_OTP_ENABLED === "true" &&
     !qaOpenCustomerOtpEnabled(config)

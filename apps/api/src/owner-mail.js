@@ -94,6 +94,7 @@ export function configuredMailer(config, transport = fetch) {
       ),
       publicMail: config.AUTH_EMAIL_OTP_PUBLIC === "true",
       openQaCustomerOtp: qaOpenCustomerOtpEnabled(config),
+      qaRetailerNotices: config.QA_OPERATING_POLICY_ENABLED === "true",
     },
     transport,
   );
@@ -109,6 +110,7 @@ function createMailer(
     recipients,
     publicMail = false,
     openQaCustomerOtp = false,
+    qaRetailerNotices = false,
   },
   transport,
 ) {
@@ -136,7 +138,17 @@ function createMailer(
       !address.test(email) ||
       (!publicMail &&
         !allowed.has(email) &&
-        !(openQaCustomerOtp && openCustomerPurposes.includes(purpose)))
+        !(openQaCustomerOtp && openCustomerPurposes.includes(purpose)) &&
+        !(
+          qaRetailerNotices &&
+          [
+            "application",
+            "approved",
+            "correction",
+            "declined",
+            "product",
+          ].includes(purpose)
+        ))
     )
       throw new Error("mail_denied");
     const { sender, subject, text, html } = shopMailContent(

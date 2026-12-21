@@ -19,6 +19,11 @@ export const contactDetails = z.strictObject({
   first_name: text(48),
   surname: text(48),
   residential_address: text(240),
+  city: text(60).optional(),
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
   phone: z
     .string()
     .trim()

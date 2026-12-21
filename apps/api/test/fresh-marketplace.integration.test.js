@@ -104,6 +104,7 @@ test(
       "pilot-retailer-face-screening",
       "onboarding-details",
       "retailer-mail-outbox",
+      "pilot-operating-policy",
       "pilot-retailer-queue",
       "pilot-retailer-business-documents",
       "pilot-catalogue",
@@ -1642,6 +1643,7 @@ test(
               AUTH_EMAIL_OTP_SENDER: "shop@example.invalid",
               AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
               QA_OPEN_CUSTOMER_OTP_ENABLED: "true",
+              QA_OPERATING_POLICY_ENABLED: "true",
             };
             assert.throws(
               () => readConfig({ ...otpEnv, AUTH_EMAIL_OTP_ENABLED: "false" }),
@@ -1667,17 +1669,31 @@ test(
               first_name: "Synthetic",
               surname: "Applicant",
               residential_address: "Fictional address",
-              phone: "+263 771 234 567",
+              phone: "+263771234567",
+              city: "Harare",
+              country: "ZW",
             };
             const post = (path, body, session) =>
               request(path, { ...otp, method: "POST", body, session });
             await post("/api/auth/email-signup/request", { email });
             assert.deepEqual(messages.at(-1).to, [email]);
+            const code = messages.at(-1).text.match(/\b\d{6}\b/)[0];
+            await request("/api/auth/email-signup/confirm", {
+              ...otp,
+              method: "POST",
+              status: 409,
+              body: {
+                email,
+                password,
+                code,
+                details: { ...contact, city: "Out of pilot" },
+              },
+            });
             await post("/api/auth/email-signup/confirm", {
               email,
               password,
               details: contact,
-              code: messages.at(-1).text.match(/\b\d{6}\b/)[0],
+              code,
             });
             const signed = await post("/api/auth/sign-in/email", {
               email,

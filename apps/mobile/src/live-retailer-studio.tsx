@@ -912,27 +912,27 @@ function NewProduct({
       <Label meta>Step 2 of 3 · Variants and measurements</Label>
       {variants.map((variant, index) => (
         <View key={index} style={{ gap: 8 }}>
-          <Field
+          <VariantChoice
             label={
               variants.length === 1
                 ? "Size (optional for one size)"
                 : `Size for option ${index + 1} (optional)`
             }
             value={variant.size}
-            onChangeText={(value) => edit(index, "size", value)}
-            editable={!busy}
-            maxLength={40}
+            change={(value) => edit(index, "size", value)}
+            options={form.category === "Shoes" ? shoeSizes : clothingSizes}
+            busy={busy}
           />
-          <Field
+          <VariantChoice
             label={
               variants.length === 1
                 ? "Colour (optional)"
                 : `Colour for option ${index + 1} (optional)`
             }
             value={variant.colour}
-            onChangeText={(value) => edit(index, "colour", value)}
-            editable={!busy}
-            maxLength={40}
+            change={(value) => edit(index, "colour", value)}
+            options={listingColours}
+            busy={busy}
           />
           <Field
             label={"Stock for option " + (index + 1)}
@@ -1151,6 +1151,7 @@ function ManageProduct({
           <VariantOptionsEditor
             key={optionEditor === "new" ? "new" : optionEditor.id}
             variant={optionEditor === "new" ? undefined : optionEditor}
+            shoe={product.category === "Shoes"}
             busy={busy}
             cancel={() => setOptionEditor(null)}
             save={(options) => write("variants/options", {
@@ -1201,8 +1202,44 @@ function ManageProduct({
   );
 }
 
-function VariantOptionsEditor({ variant, busy, cancel, save }: {
+const clothingSizes = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+const shoeSizes = ["EU 35", "EU 36", "EU 37", "EU 38", "EU 39", "EU 40", "EU 41", "EU 42", "EU 43", "EU 44", "EU 45", "EU 46", "EU 47"];
+const listingColours = ["Black", "White", "Grey", "Beige", "Brown", "Red", "Pink", "Orange", "Yellow", "Green", "Blue", "Navy", "Purple"];
+
+function VariantChoice({ label, value, change, options, busy }: {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+  options: readonly string[];
+  busy: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [custom, setCustom] = useState(false);
+  return (
+    <View style={{ gap: 8 }}>
+      <Label strong>{label}</Label>
+      <Button title={value.trim() || "Choose an option"} variant="outline" disabled={busy}
+        accessibilityLabel={`${label}: ${value.trim() || "Choose an option"}`}
+        onPress={() => setExpanded((previous) => !previous)} />
+      {expanded && <>
+        <Row>
+          {options.map((option) => <Button key={option} title={option}
+            variant={value === option ? "studio" : "secondary"} disabled={busy}
+            onPress={() => { change(option); setExpanded(false); setCustom(false); }} />)}
+          <Button title="None" variant="secondary" disabled={busy}
+            onPress={() => { change(""); setExpanded(false); setCustom(false); }} />
+          <Button title="Enter manually" variant="outline" disabled={busy} onPress={() => setCustom(true)} />
+        </Row>
+        {custom && <Field label={`Custom ${label.split(" ")[0].toLowerCase()}`} value={value}
+          onChangeText={change} maxLength={40} editable={!busy} />}
+      </>}
+    </View>
+  );
+}
+
+function VariantOptionsEditor({ variant, shoe, busy, cancel, save }: {
   variant?: Variant;
+  shoe: boolean;
   busy: boolean;
   cancel: () => void;
   save: (options: object) => void;
@@ -1212,8 +1249,8 @@ function VariantOptionsEditor({ variant, busy, cancel, save }: {
   const [stock, setStock] = useState("0");
   return (
     <View style={{ gap: 8 }}>
-      <Field label="Size (optional)" value={size} onChangeText={setSize} maxLength={40} editable={!busy} />
-      <Field label="Colour (optional)" value={colour} onChangeText={setColour} maxLength={40} editable={!busy} />
+      <VariantChoice label="Size (optional)" value={size} change={setSize} options={shoe ? shoeSizes : clothingSizes} busy={busy} />
+      <VariantChoice label="Colour (optional)" value={colour} change={setColour} options={listingColours} busy={busy} />
       {!variant && <Field label="Initial stock" value={stock} onChangeText={setStock} keyboardType="number-pad" maxLength={6} editable={!busy} />}
       <Button title="Save options" disabled={busy || (!variant && !stockCount(stock))} onPress={() => save({
         size: size.trim() || null,
