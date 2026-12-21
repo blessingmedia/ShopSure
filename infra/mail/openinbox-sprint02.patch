@@ -1,0 +1,921 @@
+diff --git a/index.html b/index.html
+index c64cd87..c5f28c8 100644
+--- a/index.html
++++ b/index.html
+@@ -9,7 +9,9 @@
+     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+     <link rel="manifest" href="/manifest.webmanifest" />
+     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+-    <title>OpenInbox</title>
++    <title>ShopSure Mail</title>
++    <meta name="author" content="Dr BennyT">
++    <meta name="robots" content="noindex, nofollow">
+   </head>
+   <body>
+     <div id="root"></div>
+diff --git a/playwright.config.ts b/playwright.config.ts
+index bbbd8af..ea794b5 100644
+--- a/playwright.config.ts
++++ b/playwright.config.ts
+@@ -14,7 +14,7 @@ export default defineConfig({
+     viewport: { width: 1400, height: 900 },
+     trace: 'retain-on-failure',
+   },
+-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } }],
++  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.SHOPSURE_CHROME === '1' ? 'chrome' : undefined, viewport: { width: 1400, height: 900 } } }],
+   webServer: [
+     {
+       command: 'node test/mock/server.ts',
+diff --git a/src/worker/db/migrations/0006_shopsure_durability.sql b/src/worker/db/migrations/0006_shopsure_durability.sql
+new file mode 100644
+index 0000000..72a34e0
+--- /dev/null
++++ b/src/worker/db/migrations/0006_shopsure_durability.sql
+@@ -0,0 +1,32 @@
++ALTER TABLE messages ADD COLUMN raw_sha256 TEXT;
++ALTER TABLE messages ADD COLUMN inbound_fingerprint TEXT;
++DROP INDEX messages_dedupe;
++CREATE UNIQUE INDEX messages_inbound_fingerprint ON messages (mailbox_id, inbound_fingerprint)
++  WHERE inbound_fingerprint IS NOT NULL;
++ALTER TABLE messages ADD COLUMN send_claimed_at INTEGER;
++CREATE TABLE shopsure_send_operations (
++  message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
++  provider_id INTEGER NOT NULL,
++  provider_config_hash TEXT NOT NULL,
++  operation_key TEXT NOT NULL UNIQUE,
++  payload_key TEXT,
++  payload_store TEXT,
++  payload_sha256 TEXT,
++  started_at INTEGER NOT NULL,
++  state TEXT NOT NULL CHECK (state IN ('sending', 'uncertain', 'accepted', 'failed')),
++  provider_message_id TEXT
++);
++CREATE TABLE shopsure_resend_outcomes (
++  provider_id INTEGER NOT NULL,
++  provider_message_id TEXT NOT NULL,
++  outcome TEXT NOT NULL CHECK (outcome IN ('delivered', 'bounced', 'complained')),
++  rank INTEGER NOT NULL,
++  PRIMARY KEY (provider_id, provider_message_id)
++);
++
++CREATE TRIGGER shopsure_freeze_queued_draft
++BEFORE UPDATE OF subject, from_addr, from_name, to_addrs, cc_addrs, bcc_addrs ON messages
++WHEN OLD.direction = 'out' AND OLD.status <> 'draft'
++BEGIN
++  SELECT RAISE(ABORT, 'Queued message content cannot be edited');
++END;
+diff --git a/src/worker/env.ts b/src/worker/env.ts
+index a49a088..1e71a66 100644
+--- a/src/worker/env.ts
++++ b/src/worker/env.ts
+@@ -3,6 +3,9 @@
+ // for local development and tests, which point every external API at a mock server.
+ export interface Env {
+   DB: D1Database;
++  ASSETS?: Fetcher;
++  SHOPSURE_MAIL_QA?: string;
++  QA_GATE_TOKEN?: string;
+   ENCRYPTION_KEY?: string;
+   // Set only while rotating the key: old credentials still decrypt until re-encrypted.
+   ENCRYPTION_KEY_PREVIOUS?: string;
+diff --git a/src/worker/index.ts b/src/worker/index.ts
+index 9242a32..96f805e 100644
+--- a/src/worker/index.ts
++++ b/src/worker/index.ts
+@@ -1,6 +1,7 @@
+ // OpenInbox Worker entry points: the API (fetch), inbound mail from Email Routing (email), and
+ // background jobs (scheduled).
+ import type { Env } from './env';
++import { safeEqual } from './lib/crypto';
+ import { app } from './app';
+ import { handleEmail } from './services/inbound';
+ import { handleScheduled } from './cron';
+@@ -8,9 +9,32 @@ import { logError } from './lib/log';
+ import { ensureMigrated } from './db/migrate';
+ 
+ export default {
+-  fetch: app.fetch,
++  async fetch(request, env, ctx) {
++    if (env.SHOPSURE_MAIL_QA !== '1') return app.fetch(request, env, ctx);
++    const headers = new Headers({ 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' });
++    if (!env.QA_GATE_TOKEN) return new Response('ShopSure Mail QA is locked.', { status: 503, headers });
++    const supplied = request.headers.get('Authorization') ?? '';
++    if (!(await safeEqual(supplied, 'Basic ' + btoa('shopsure-qa:' + env.QA_GATE_TOKEN)))) {
++      headers.set('WWW-Authenticate', 'Basic realm="ShopSure Mail QA", charset="UTF-8"');
++      return new Response('ShopSure Mail QA requires access.', { status: 401, headers });
++    }
++    const pathname = new URL(request.url).pathname;
++    if (pathname.startsWith('/api/setup/') || pathname.startsWith('/api/webhooks/')) {
++      return new Response('Not available in hosted QA.', { status: 404, headers });
++    }
++    const response = pathname.startsWith('/api/')
++      ? await app.fetch(request, env, ctx)
++      : await env.ASSETS?.fetch(request) ?? new Response('Unavailable', { status: 503 });
++    const output = new Response(response.body, response);
++    for (const [name, value] of headers) output.headers.set(name, value);
++    return output;
++  },
+ 
+   async email(message, env, ctx) {
++    if (env.SHOPSURE_MAIL_QA === '1') {
++      message.setReject('External inbound is disabled for hosted QA.');
++      return;
++    }
+     try {
+       await ensureMigrated(env.DB);
+       await handleEmail(message, env, ctx);
+@@ -23,6 +47,7 @@ export default {
+   },
+ 
+   async scheduled(controller, env, ctx) {
++    if (env.SHOPSURE_MAIL_QA === '1') return;
+     ctx.waitUntil(ensureMigrated(env.DB).then(() => handleScheduled(controller, env)));
+   },
+ } satisfies ExportedHandler<Env>;
+diff --git a/src/worker/providers/resend.ts b/src/worker/providers/resend.ts
+index b462f96..339542c 100644
+--- a/src/worker/providers/resend.ts
++++ b/src/worker/providers/resend.ts
+@@ -115,8 +115,8 @@ export class ResendAdapter implements ProviderAdapter {
+     return { externalId: id, status: domainStatus(d.status), records: toSpecs(d.records) };
+   }
+ 
+-  async send(m: OutgoingMessage): Promise<SendResult> {
+-    const r = await this.call<{ id: string }>('POST', '/emails', {
++  serialize(m: OutgoingMessage): string {
++    return JSON.stringify({
+       from: formatFrom(m.from),
+       to: m.to.map(formatFrom),
+       cc: m.cc.length ? m.cc.map(formatFrom) : undefined,
+@@ -135,7 +135,26 @@ export class ResendAdapter implements ProviderAdapter {
+           }))
+         : undefined,
+     });
+-    return { providerMessageId: r.id ?? null };
++  }
++  async send(m: OutgoingMessage): Promise<SendResult> {
++    return this.sendFrozen(this.serialize(m), crypto.randomUUID());
++  }
++
++  async sendFrozen(payload: string, key: string): Promise<SendResult> {
++    const response = await fetch(this.base + '/emails', {
++      method: 'POST',
++      headers: {
++        Authorization: 'Bearer ' + this.config.apiKey,
++        'Content-Type': 'application/json',
++        'Idempotency-Key': key,
++      },
++      body: payload,
++      signal: AbortSignal.timeout(30_000),
++    });
++    if (!response.ok) throw await httpError('Resend', response);
++    const result = await response.json() as { id?: string };
++    if (!result.id) throw new Error('Resend response did not include a message ID.');
++    return { providerMessageId: result.id };
+   }
+ 
+   async setupWebhook(url: string): Promise<WebhookSetup | null> {
+diff --git a/src/worker/services/inbound.ts b/src/worker/services/inbound.ts
+index b923d28..c1d007b 100644
+--- a/src/worker/services/inbound.ts
++++ b/src/worker/services/inbound.ts
+@@ -4,6 +4,8 @@
+ //   3. scan with the light MIME scanner (attachments are only located, not decoded)
+ //   4. dedupe, thread, spam and filters, then one D1 batch writes everything (FTS via triggers)
+ //   5. side effects: forwarding copies, auto-reply
++import { Buffer } from 'node:buffer';
++import { sha256Hex } from '../lib/crypto';
+ import type { Env } from '../env';
+ import { loadSettings, type AppSettings } from '../db/settings';
+ import { all, first, isUniqueViolation, placeholders, run } from '../db/db';
+@@ -151,14 +153,27 @@ interface Context {
+   settings: AppSettings;
+ }
+ 
+-async function storeRaw(store: BlobStore, key: string, bytes: Uint8Array): Promise<'d1' | 'r2' | null> {
+-  if (bytes.byteLength > store.maxBytes) return null;
+-  await store.put(key, bytes, 'message/rfc822');
+-  return store.kind;
+-}
++class InboundSizeError extends Error {}
++const stableHeaders = new Set([
++  'message-id', 'from', 'sender', 'to', 'cc', 'reply-to', 'date', 'subject', 'in-reply-to',
++  'references', 'content-type', 'content-transfer-encoding', 'content-disposition', 'mime-version',
++]);
+ 
+-function rawKeyFor(now = new Date()): string {
+-  return `raw/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.eml`;
++export async function inboundIdentity(bytes: Uint8Array, sender: string): Promise<string> {
++  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
++  const windowsSeparator = raw.indexOf('\r\n\r\n');
++  const unixSeparator = raw.indexOf('\n\n');
++  const separator = windowsSeparator >= 0 && (unixSeparator < 0 || windowsSeparator < unixSeparator) ? windowsSeparator : unixSeparator;
++  if (separator < 0) return sha256Hex(JSON.stringify([sender, await sha256Hex(bytes)]));
++  const headers: string[] = raw.subarray(0, separator).toString('latin1').replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/);
++  const stable = headers.flatMap((header) => {
++    const colon = header.indexOf(':');
++    const name = header.slice(0, colon).toLowerCase();
++    return colon > 0 && stableHeaders.has(name) ? [[name, header.slice(colon + 1).trim()]] : [];
++  });
++  stable.sort((left, right) => left[0].localeCompare(right[0]));
++  const body = raw.subarray(separator + (separator === windowsSeparator ? 4 : 2));
++  return sha256Hex(JSON.stringify([sender, stable, await sha256Hex(body)]));
+ }
+ 
+ export async function handleEmail(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext): Promise<void> {
+@@ -180,7 +195,12 @@ export async function handleEmail(message: ForwardableEmailMessage, env: Env, ct
+   if (envelopeFrom && (await isBlocked(env.DB, recipient.mailboxId, envelopeFrom))) return reject('Message rejected by the recipient.');
+ 
+   const bytes = new Uint8Array(await new Response(message.raw).arrayBuffer());
+-  await ingest({ env, settings }, bytes, { rcpt, envelopeFrom, recipient, message, ctx });
++  try {
++    await ingest({ env, settings }, bytes, { rcpt, envelopeFrom, recipient, message, ctx });
++  } catch (error) {
++    if (error instanceof InboundSizeError) return reject(error.message);
++    throw error;
++  }
+ }
+ 
+ export interface IngestOptions {
+@@ -191,7 +211,7 @@ export interface IngestOptions {
+   ctx?: ExecutionContext;
+   folderOverride?: 'inbox' | 'archive';
+   markRead?: boolean;
+-  existingRaw?: { key: string; store: 'd1' | 'r2' }; // retry of a message whose raw is already kept
++  existingRaw?: { key: string; store: 'd1' | 'r2'; threadId: number }; // retry of a message whose raw is already kept
+ }
+ 
+ export type IngestResult = { status: 'delivered' | 'spam' | 'duplicate' | 'unparsed' | 'rejected'; messageId?: number; threadId?: number };
+@@ -200,33 +220,36 @@ export type IngestResult = { status: 'delivered' | 'spam' | 'duplicate' | 'unpar
+ export async function ingest(c: Context, bytes: Uint8Array, o: IngestOptions): Promise<IngestResult> {
+   const { env, settings } = c;
+   const now = Date.now();
+-  let rawKey = rawKeyFor(new Date(now));
+-  let rawStore: 'd1' | 'r2' | null = null;
+-  if (o.existingRaw) {
+-    rawKey = o.existingRaw.key;
+-    rawStore = o.existingRaw.store;
+-  } else {
+-    try {
+-      rawStore = await storeRaw(await activeStore(env, settings), rawKey, bytes);
+-    } catch (e) {
+-      logError('inbound.raw_store_failed', e, { to: o.rcpt });
+-    }
++  const mailboxId = o.recipient.mailboxId;
++  const checksum = await sha256Hex(bytes);
++  const fingerprint = await inboundIdentity(bytes, o.envelopeFrom);
++  const alreadyStored = () => first<{ raw_key: string }>(
++    env.DB, "SELECT raw_key FROM messages WHERE mailbox_id = ? AND inbound_fingerprint = ?", mailboxId, fingerprint,
++  );
++  if (!o.existingRaw && await alreadyStored()) return duplicate(c, o, bytes.byteLength, '');
++  const store = o.existingRaw ? null : await activeStore(env, settings);
++  if (store && bytes.byteLength > store.maxBytes) {
++    throw new InboundSizeError(`Message exceeds the current storage limit (${store.maxBytes} bytes).`);
+   }
+-
++  const rawKey = o.existingRaw?.key ?? `raw/${mailboxId}/${checksum}.eml`;
++  const rawStore = o.existingRaw?.store ?? store!.kind;
++  // D1 stores the MIME and mailbox row in the same transaction. R2 object PUT is atomic,
++  // and the checksum key allows a retry after an interrupted D1 commit to reuse the object.
++  const rawStatements = store instanceof D1BlobStore ? [store.putStatement(rawKey, bytes)] : [];
++  if (store && store.kind === 'r2') await store.put(rawKey, bytes, 'message/rfc822');
+   let s: ScanResult;
+   try {
+     s = scan(bytes);
+   } catch (e) {
+-    logError('inbound.scan_failed', e, { to: o.rcpt, size: bytes.byteLength });
+-    return storeUnparsed(c, o, bytes.byteLength, rawKey, rawStore, e instanceof Error ? e.message : String(e));
++    if (o.existingRaw) throw e;
++    try {
++      return await storeUnparsed(c, o, bytes.byteLength, rawKey, rawStore, checksum, fingerprint, rawStatements, e instanceof Error ? e.message : String(e));
++    } catch (error) {
++      if (isUniqueViolation(error) && await alreadyStored()) return duplicate(c, o, bytes.byteLength, '');
++      throw error;
++    }
+   }
+   const p = readParsed(s, o.envelopeFrom);
+-  const mailboxId = o.recipient.mailboxId;
+-
+-  if (p.messageId) {
+-    const dup = await first(env.DB, "SELECT id FROM messages WHERE mailbox_id = ? AND message_id = ? AND direction = 'in'", mailboxId, p.messageId);
+-    if (dup) return duplicate(c, o, bytes.byteLength, p.subject, rawKey, rawStore);
+-  }
+ 
+   const auth = parseAuthResults(s.headerList);
+   let spamReason = settings.spamPolicy === 'off' || o.folderOverride ? null : authSpamReason(auth);
+@@ -255,7 +278,6 @@ export async function ingest(c: Context, bytes: Uint8Array, o: IngestOptions): P
+   if (actions.neverSpam) spamReason = null;
+   if (spamReason && settings.spamPolicy === 'reject' && o.message) {
+     o.message.setReject(`Message rejected: ${spamReason}.`);
+-    await deleteRaw(c, rawKey, rawStore);
+     await logInbound(env.DB, { from: o.envelopeFrom, to: o.rcpt, subject: p.subject, size: bytes.byteLength, status: 'rejected', reason: spamReason }, true);
+     return { status: 'rejected' };
+   }
+@@ -279,7 +301,8 @@ export async function ingest(c: Context, bytes: Uint8Array, o: IngestOptions): P
+   const sortTime = o.message ? now : p.date;
+   const db = env.DB;
+ 
+-  const stmts: D1PreparedStatement[] = [];
++  const stmts: D1PreparedStatement[] = [...rawStatements];
++  if (o.existingRaw) stmts.push(db.prepare('DELETE FROM threads WHERE id = ?').bind(o.existingRaw.threadId));
+   if (thread) {
+     stmts.push(
+       db
+@@ -319,8 +342,8 @@ export async function ingest(c: Context, bytes: Uint8Array, o: IngestOptions): P
+       .prepare(
+         `INSERT INTO messages (id, thread_id, mailbox_id, direction, status, message_id, in_reply_to, refs, from_addr, from_name,
+            to_addrs, cc_addrs, reply_to, delivered_to, subject, snippet, sent_at, is_read, has_attachments, size, raw_key, raw_store,
+-           truncated, spf, dkim, dmarc, spam_reason, list_unsubscribe, created_at)
+-         VALUES (?, ?, ?, 'in', 'received', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
++           truncated, spf, dkim, dmarc, spam_reason, list_unsubscribe, created_at, raw_sha256, inbound_fingerprint)
++         VALUES (?, ?, ?, 'in', 'received', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       )
+       .bind(
+         messageId,
+@@ -350,6 +373,8 @@ export async function ingest(c: Context, bytes: Uint8Array, o: IngestOptions): P
+         spamReason,
+         p.listUnsubscribe ? JSON.stringify(p.listUnsubscribe) : null,
+         now,
++        checksum,
++        fingerprint,
+       ),
+     db
+       .prepare('INSERT INTO message_bodies (message_id, subject, from_text, to_text, text, html, headers) VALUES (?, ?, ?, ?, ?, ?, ?)')
+@@ -385,7 +410,7 @@ export async function ingest(c: Context, bytes: Uint8Array, o: IngestOptions): P
+   stmts.push(
+     dailyStatStmt(db, mailboxId, spamReason ? 'spam' : 'received'),
+     counterStmt(db, 'messages', 1),
+-    ...(rawStore === 'd1' ? [counterStmt(db, 'raw_d1_bytes', bytes.byteLength)] : []),
++    ...(rawStore === 'd1' && !o.existingRaw ? [counterStmt(db, 'raw_d1_bytes', bytes.byteLength)] : []),
+     inboundLogStmt(db, {
+       from: o.envelopeFrom || p.from.address,
+       to: o.rcpt,
+@@ -401,7 +426,7 @@ export async function ingest(c: Context, bytes: Uint8Array, o: IngestOptions): P
+   try {
+     await db.batch(stmts);
+   } catch (e) {
+-    if (isUniqueViolation(e)) return duplicate(c, o, bytes.byteLength, p.subject, rawKey, rawStore);
++    if (!o.existingRaw && isUniqueViolation(e) && await alreadyStored()) return duplicate(c, o, bytes.byteLength, p.subject);
+     throw e;
+   }
+   log('inbound.delivered', {
+@@ -452,26 +477,20 @@ async function sideEffects(c: Context, o: IngestOptions, mailboxId: number, thre
+   }
+ }
+ 
+-async function deleteRaw(c: Context, key: string, kind: 'd1' | 'r2' | null): Promise<void> {
+-  if (!kind) return;
+-  const store = await storeFor(c.env, c.settings, kind);
+-  await store?.delete([key]).catch(() => undefined);
+-}
+-
+-async function duplicate(c: Context, o: IngestOptions, size: number, subject: string, rawKey: string, rawStore: 'd1' | 'r2' | null): Promise<IngestResult> {
+-  await deleteRaw(c, rawKey, rawStore);
++async function duplicate(c: Context, o: IngestOptions, size: number, subject: string): Promise<IngestResult> {
+   await logInbound(c.env.DB, { from: o.envelopeFrom, to: o.rcpt, subject, size, status: 'duplicate' });
+   return { status: 'duplicate' };
+ }
+ 
+-async function storeUnparsed(c: Context, o: IngestOptions, size: number, rawKey: string, rawStore: 'd1' | 'r2' | null, error: string): Promise<IngestResult> {
++async function storeUnparsed(c: Context, o: IngestOptions, size: number, rawKey: string, rawStore: 'd1' | 'r2', checksum: string, fingerprint: string, rawStatements: D1PreparedStatement[], error: string): Promise<IngestResult> {
+   const db = c.env.DB;
+   const now = Date.now();
+   const threadId = newId();
+   const messageId = newId();
+   const subject = '(Message could not be read yet)';
+-  const snippet = rawStore ? 'OpenInbox will retry reading this message automatically.' : 'This message could not be read and was too large to keep.';
++  const snippet = 'OpenInbox will retry reading this message automatically.';
+   await db.batch([
++    ...rawStatements,
+     db
+       .prepare(
+         `INSERT INTO threads (id, mailbox_id, folder, subject, subject_norm, snippet, participants, message_count, unread_count, last_message_at, last_inbound_at, updated_at)
+@@ -480,12 +499,13 @@ async function storeUnparsed(c: Context, o: IngestOptions, size: number, rawKey:
+       .bind(threadId, o.recipient.mailboxId, subject, snippet, JSON.stringify([{ name: '', address: o.envelopeFrom }]), now, now, now),
+     db
+       .prepare(
+-        `INSERT INTO messages (id, thread_id, mailbox_id, direction, status, from_addr, delivered_to, subject, snippet, sent_at, size, raw_key, raw_store, error, created_at)
+-         VALUES (?, ?, ?, 'in', 'unparsed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
++        `INSERT INTO messages (id, thread_id, mailbox_id, direction, status, from_addr, delivered_to, subject, snippet, sent_at, size, raw_key, raw_store, error, created_at, raw_sha256, inbound_fingerprint)
++         VALUES (?, ?, ?, 'in', 'unparsed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       )
+-      .bind(messageId, threadId, o.recipient.mailboxId, o.envelopeFrom, o.rcpt, subject, snippet, now, size, rawStore ? rawKey : null, rawStore, error.slice(0, 500), now),
++      .bind(messageId, threadId, o.recipient.mailboxId, o.envelopeFrom, o.rcpt, subject, snippet, now, size, rawStore ? rawKey : null, rawStore, error.slice(0, 500), now, checksum, fingerprint),
+     db.prepare('INSERT INTO message_bodies (message_id, subject, text) VALUES (?, ?, ?)').bind(messageId, subject, snippet),
+     inboundLogStmt(db, { from: o.envelopeFrom, to: o.rcpt, size, status: 'unparsed', reason: error.slice(0, 300), messageId }),
++    ...(rawStore === 'd1' ? [counterStmt(db, 'raw_d1_bytes', size)] : []),
+     bumpState(db, o.recipient.mailboxId),
+   ]);
+   return { status: 'unparsed', messageId, threadId };
+@@ -513,13 +533,12 @@ export async function retryUnparsed(env: Env, limit = 3): Promise<number> {
+       await run(env.DB, 'UPDATE messages SET attempts = attempts + 1, error = ? WHERE id = ?', e instanceof Error ? e.message : String(e), r.id);
+       continue;
+     }
+-    // Readable now: remove the placeholder and ingest again from the kept raw.
+-    await run(env.DB, 'DELETE FROM threads WHERE id = ?', r.thread_id);
++    // Replace the placeholder and its thread in the same batch as the parsed message.
+     await ingest({ env, settings }, bytes, {
+       rcpt: r.delivered_to,
+       envelopeFrom: r.from_addr,
+       recipient: { mailboxId: r.mailbox_id, address: r.delivered_to, via: 'exact' },
+-      existingRaw: { key: r.raw_key, store: r.raw_store },
++      existingRaw: { key: r.raw_key, store: r.raw_store, threadId: r.thread_id },
+     });
+     fixed++;
+   }
+diff --git a/src/worker/services/send.ts b/src/worker/services/send.ts
+index 6cd943d..3694c14 100644
+--- a/src/worker/services/send.ts
++++ b/src/worker/services/send.ts
+@@ -17,7 +17,9 @@ import { scan } from '../mail/scan';
+ import { htmlToText, makeSnippet } from '../mail/html';
+ import { buildReferences, newMessageId, normalizeSubject } from '../mail/threading';
+ import { decodeAttachment } from '../mail/decode';
+-import { activeStore, storeFor } from '../storage';
++import { activeStore, D1BlobStore, storeFor } from '../storage';
++import { ResendAdapter } from '../providers/resend';
++import { sha256Hex } from '../lib/crypto';
+ import { adapterFor, type ProviderRow } from '../providers';
+ import { ProviderError, type OutgoingAttachment, type OutgoingMessage } from '../providers/types';
+ import { fitBody } from './bodies';
+@@ -42,6 +44,7 @@ export interface ComposeInput {
+ }
+ 
+ interface MessageRow {
++  direction: 'in' | 'out';
+   id: number;
+   thread_id: number;
+   mailbox_id: number;
+@@ -245,23 +248,25 @@ export async function deleteDraft(env: Env, user: SessionUser, id: number): Prom
+ 
+ // Queues a draft: sends now, or schedules it.
+ export async function sendDraft(env: Env, user: SessionUser, id: number, sendAt?: number | null): Promise<{ status: string; error?: string }> {
++  if (env.SHOPSURE_MAIL_QA === '1') throw new HttpError(403, 'qa_send_disabled', 'External sending is disabled for hosted QA.');
+   const db = env.DB;
+   const m = await first<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', id);
+-  if (!m || m.status !== 'draft') throw notFound('Draft not found.');
++  if (!m || m.direction !== 'out') throw notFound('Draft not found.');
+   const access = await first<{ can_send: number }>(db, 'SELECT can_send FROM mailbox_members WHERE mailbox_id = ? AND user_id = ?', m.mailbox_id, user.id);
+   if (!access) throw notFound('Draft not found.');
+   if (!access.can_send) throw new HttpError(403, 'forbidden', 'You can read this mailbox but not send from it.');
++  if (m.status !== 'draft') return { status: m.status };
+   const recipients = [...parseJson<Address[]>(m.to_addrs, []), ...parseJson<Address[]>(m.cc_addrs, []), ...parseJson<Address[]>(m.bcc_addrs, [])];
+   if (!recipients.length) throw badRequest('Add at least one recipient.');
+-  if (sendAt && sendAt > Date.now() + MINUTE) {
+-    await db.batch([
+-      db.prepare("UPDATE messages SET status = 'scheduled', send_at = ?, sent_by = ? WHERE id = ?").bind(sendAt, user.id, id),
+-      db.prepare('UPDATE threads SET draft_count = MAX(draft_count - 1, 0), message_count = message_count + 1, updated_at = ? WHERE id = ?').bind(Date.now(), m.thread_id),
+-      bumpState(db, m.mailbox_id),
+-    ]);
+-    return { status: 'scheduled' };
+-  }
+-  await run(db, 'UPDATE messages SET sent_by = ? WHERE id = ?', user.id, id);
++  const now = Date.now();
++  const due = sendAt && sendAt > now + MINUTE ? sendAt : now;
++  const [, claim] = await db.batch([
++    db.prepare("UPDATE threads SET draft_count = MAX(draft_count - 1, 0), message_count = message_count + 1, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM messages WHERE id = ? AND status = 'draft')").bind(now, m.thread_id, id),
++    db.prepare("UPDATE messages SET status = 'scheduled', send_at = ?, sent_by = ? WHERE id = ? AND status = 'draft'").bind(due, user.id, id),
++    bumpState(db, m.mailbox_id),
++  ]);
++  if (!claim.meta.changes) return { status: (await first<MessageRow>(db, 'SELECT status FROM messages WHERE id = ?', id))?.status ?? 'scheduled' };
++  if (due > now) return { status: 'scheduled' };
+   return deliver(env, await loadSettings(db), id);
+ }
+ 
+@@ -285,7 +290,7 @@ export async function retryMessage(env: Env, user: SessionUser | null, id: numbe
+   if (!m || m.status !== 'failed') throw notFound('Failed message not found.');
+   if (user) {
+     const access = await first<{ can_send: number }>(db, 'SELECT can_send FROM mailbox_members WHERE mailbox_id = ? AND user_id = ?', m.mailbox_id, user.id);
+-    if (!access?.can_send && user.role === 'member') throw notFound('Failed message not found.');
++    if (!access?.can_send) throw notFound('Failed message not found.');
+   }
+   return deliver(env, await loadSettings(db), id);
+ }
+@@ -345,15 +350,63 @@ export async function attachmentBytes(env: Env, settings: AppSettings, attachmen
+   return range ? decodeAttachment(range, a.encoding) : null;
+ }
+ 
++const RETRY_WINDOW_MS = 23 * 60 * MINUTE; // Leave margin inside Resend's 24-hour guarantee.
++
++interface SendOperation {
++  message_id: number;
++  provider_id: number;
++  provider_config_hash: string;
++  operation_key: string;
++  payload_key: string | null;
++  payload_store: 'd1' | 'r2' | null;
++  payload_sha256: string | null;
++  state: 'sending' | 'uncertain' | 'accepted' | 'failed';
++  started_at: number;
++  provider_message_id: string | null;
++}
++
++async function readOperation(db: D1Database, id: number) {
++  return first<SendOperation>(db, 'SELECT * FROM shopsure_send_operations WHERE message_id = ?', id);
++}
++
++async function saveOperation(env: Env, settings: AppSettings, provider: ProviderRow, id: number, payload: string | null, startedAt: number) {
++  const operationKey = crypto.randomUUID();
++  const key = payload === null ? null : 'outbox/' + operationKey + '.json';
++  const bytes = payload === null ? null : new TextEncoder().encode(payload);
++  const store = bytes ? await activeStore(env, settings) : null;
++  if (store && bytes && bytes.byteLength > store.maxBytes) throw new Error('Outbound payload is larger than the active mail storage allows.');
++  const payloadHash = bytes ? await sha256Hex(bytes) : null;
++  const configHash = await sha256Hex(provider.config);
++  const statements: D1PreparedStatement[] = [];
++  if (store && key && bytes) {
++    if (store instanceof D1BlobStore) statements.push(store.putStatement(key, bytes));
++    else await store.put(key, bytes, 'application/json');
++  }
++  const operation = env.DB.prepare(
++    "INSERT INTO shopsure_send_operations (message_id, provider_id, provider_config_hash, operation_key, payload_key, payload_store, payload_sha256, state, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'sending', ?)",
++  ).bind(id, provider.id, configHash, operationKey, key, store?.kind ?? null, payloadHash, startedAt);
++  await env.DB.batch([...statements, operation]);
++  return { operationKey, providerId: provider.id };
++}
++
++async function readFrozenPayload(env: Env, settings: AppSettings, operation: SendOperation): Promise<string> {
++  if (!operation.payload_store || !operation.payload_key) throw new Error('No retry-safe payload exists for this send.');
++  const store = await storeFor(env, settings, operation.payload_store);
++  const bytes = await store?.get(operation.payload_key);
++  if (!bytes || await sha256Hex(bytes) !== operation.payload_sha256) throw new Error('The saved payload is unavailable or failed verification.');
++  return new TextDecoder().decode(bytes);
++}
++
+ export async function deliver(env: Env, settings: AppSettings, id: number): Promise<{ status: string; error?: string }> {
++  if (env.SHOPSURE_MAIL_QA === '1') throw new HttpError(403, 'qa_send_disabled', 'External sending is disabled for hosted QA.');
+   const db = env.DB;
+   const before = await first<MessageRow>(db, 'SELECT * FROM messages WHERE id = ?', id);
+   if (!before) throw notFound('Message not found.');
+   // Claim the message so a user click and the cron can't both send it.
+-  const claim = await run(db, "UPDATE messages SET status = 'sending' WHERE id = ? AND status IN ('draft', 'scheduled', 'failed')", id);
+-  if (!claim.meta.changes) return { status: before.status };
+-  const wasDraft = before.status === 'draft';
+   const now = Date.now();
++  const claim = await run(db, "UPDATE messages SET status = 'sending', send_claimed_at = ? WHERE id = ? AND status IN ('draft', 'scheduled', 'failed')", now, id);
++  if (!claim.meta.changes) return { status: (await first<MessageRow>(db, 'SELECT status FROM messages WHERE id = ?', id))?.status ?? before.status };
++  const wasDraft = before.status === 'draft';
+   const to = parseJson<Address[]>(before.to_addrs, []);
+   const cc = parseJson<Address[]>(before.cc_addrs, []);
+   const bcc = parseJson<Address[]>(before.bcc_addrs, []);
+@@ -431,35 +484,58 @@ export async function deliver(env: Env, settings: AppSettings, id: number): Prom
+       raw,
+     };
+ 
+-    let candidates: ProviderRow[];
+-    try {
+-      candidates = await providerCandidates(db, domainOf(from.address));
+-    } catch (e) {
+-      return await fail(errorMessage(e), false);
+-    }
+-    let lastError = '';
+-    let lastRetryable = false;
+-    for (const p of candidates) {
+-      const room = remaining(await quotaUse(db, p));
+-      if (room !== null && room < recipients.length) {
+-        lastError = `${p.name} has reached its sending limit for today or this month.`;
+-        lastRetryable = true;
+-        continue;
++    const operation = await readOperation(db, id);
++    if (operation?.state === 'failed') return await fail('This send failed permanently. Create a new draft after resolving the problem.', false);
++    const candidates = operation
++      ? await all<ProviderRow>(db, 'SELECT * FROM providers WHERE id = ?', operation.provider_id)
++      : await providerCandidates(db, domainOf(from.address));
++    let lastError = 'No provider could send this message.';
++    for (const provider of candidates) {
++      if (operation?.state === 'accepted') {
++        await recordSent(env, settings, before, provider, operation.provider_message_id, raw, attachments, wasDraft, recipients, now);
++        return { status: 'sent' };
++      }
++      if (!operation) {
++        const room = remaining(await quotaUse(db, provider));
++        if (room !== null && room < recipients.length) {
++          lastError = provider.name + ' has reached its sending limit.';
++          continue;
++        }
++      }
++      const adapter = await adapterFor(env, provider);
++      let payload: string | null = null;
++      if (operation) {
++        if (!(adapter instanceof ResendAdapter) || now - operation.started_at >= RETRY_WINDOW_MS
++            || await sha256Hex(provider.config) !== operation.provider_config_hash) {
++          return await fail('Uncertain delivery. Reconcile with the provider before sending again.', false);
++        }
++        payload = await readFrozenPayload(env, settings, operation);
++      } else if (adapter instanceof ResendAdapter) {
++        payload = adapter.serialize(outgoing);
+       }
++      const key = operation?.operation_key ?? (await saveOperation(env, settings, provider, id, payload, now)).operationKey;
++      if (adapter instanceof ResendAdapter && operation && Date.now() - operation.started_at >= RETRY_WINDOW_MS) {
++        return await fail('Uncertain delivery. The idempotency window has expired.', false);
++      }
++      let providerMessageId: string | null;
+       try {
+-        const adapter = await adapterFor(env, p);
+-        const result = await adapter.send(outgoing);
+-        await recordSent(env, settings, before, p, result.providerMessageId, raw, attachments, wasDraft, recipients, now);
+-        log('send.sent', { id, provider: p.type, recipients: recipients.length });
+-        return { status: 'sent' };
+-      } catch (e) {
+-        lastError = errorMessage(e);
+-        lastRetryable = e instanceof ProviderError ? e.retryable : true;
+-        logError('send.provider_failed', e, { id, provider: p.type });
+-        if (!(e instanceof ProviderError) || !e.retryable) break; // a permanent error won't improve with another provider
++        const result = adapter instanceof ResendAdapter
++          ? await adapter.sendFrozen(payload!, key)
++          : await adapter.send(outgoing);
++        providerMessageId = result.providerMessageId;
++      } catch (error) {
++        const status = error instanceof ProviderError ? error.status : undefined;
++        const permanent = !operation && status !== undefined && status >= 400 && status < 500 && ![408, 409, 429].includes(status);
++        await run(db, 'UPDATE shopsure_send_operations SET state = ? WHERE message_id = ?', permanent ? 'failed' : 'uncertain', id);
++        const retry = !permanent && adapter instanceof ResendAdapter;
++        return await fail(permanent ? errorMessage(error) : 'Uncertain delivery. Check the provider before resending.', retry);
+       }
++      await run(db, "UPDATE shopsure_send_operations SET state = 'accepted', provider_message_id = ? WHERE message_id = ?", providerMessageId, id);
++      await recordSent(env, settings, before, provider, providerMessageId, raw, attachments, wasDraft, recipients, now);
++      return { status: 'sent' };
+     }
+-    return await fail(lastError || 'No provider could send this message.', lastRetryable);
++    return await fail(operation ? 'The original sending provider is unavailable. Reconcile before resending.' : lastError, !operation);
++
+   } catch (e) {
+     return await fail(errorMessage(e), !(e instanceof HttpError));
+   }
+@@ -494,9 +570,10 @@ async function recordSent(
+   const stmts: D1PreparedStatement[] = [
+     db
+       .prepare(
+-        "UPDATE messages SET status = 'sent', provider_id = ?, provider_message_id = ?, sent_at = ?, attempts = attempts + 1, error = NULL, send_at = NULL, raw_key = ?, raw_store = ?, size = ? WHERE id = ?",
++        `UPDATE messages SET status = COALESCE((SELECT outcome FROM shopsure_resend_outcomes WHERE provider_id = ? AND provider_message_id = ?), 'sent'),
++          provider_id = ?, provider_message_id = ?, sent_at = ?, attempts = attempts + 1, error = NULL, send_at = NULL, raw_key = ?, raw_store = ?, size = ? WHERE id = ?`,
+       )
+-      .bind(provider.id, providerMessageId, now, rawStore ? rawKey : null, rawStore, bytes.byteLength, m.id),
++      .bind(provider.id, providerMessageId, provider.id, providerMessageId, now, rawStore ? rawKey : null, rawStore, bytes.byteLength, m.id),
+   ];
+   const thread = await first<{ participants: string }>(db, 'SELECT participants FROM threads WHERE id = ?', m.thread_id);
+   const participants = mergeParticipants(parseJson<Address[]>(thread?.participants, []), { name: m.from_name, address: m.from_addr });
+@@ -557,7 +634,7 @@ async function recordSent(
+ export async function processQueue(env: Env, limit = 5): Promise<void> {
+   const db = env.DB;
+   const now = Date.now();
+-  await run(db, "UPDATE messages SET status = 'failed', error = 'Sending was interrupted.', send_at = ? WHERE status = 'sending' AND sent_at < ?", now, now - 15 * MINUTE);
++  await run(db, "UPDATE messages SET status = 'failed', error = 'Sending was interrupted.', send_at = ? WHERE status = 'sending' AND COALESCE(send_claimed_at, sent_at) < ?", now, now - 15 * MINUTE);
+   const due = await all<{ id: number }>(
+     db,
+     "SELECT id FROM messages WHERE status IN ('scheduled', 'failed') AND send_at IS NOT NULL AND send_at <= ? AND attempts < 4 ORDER BY send_at LIMIT ?",
+diff --git a/src/worker/services/webhooks.ts b/src/worker/services/webhooks.ts
+index de50a3a..5586081 100644
+--- a/src/worker/services/webhooks.ts
++++ b/src/worker/services/webhooks.ts
+@@ -53,7 +53,7 @@ export async function verifySvix(secret: string, headers: Headers, body: string,
+   const id = headers.get('svix-id');
+   const ts = headers.get('svix-timestamp');
+   const sigs = headers.get('svix-signature');
+-  if (!id || !ts || !sigs) return false;
++  if (!id || !ts || !sigs || !/^\d+$/.test(ts)) return false;
+   if (Math.abs(now / 1000 - Number(ts)) > 300) return false;
+   const key = fromBase64Url(secret.replace(/^whsec_/, '').replace(/\+/g, '-').replace(/\//g, '_'));
+   const expected = toBase64Url(await hmacSha256(key, `${id}.${ts}.${body}`));
+@@ -74,6 +74,11 @@ export async function handleResendWebhook(env: Env, providerId: number, req: Req
+   const outcome = map[event.type];
+   if (!outcome || !event.data?.email_id) return;
+   const hard = outcome === 'bounced' ? !/transient|temporary/i.test(event.data.bounce?.type ?? '') : false;
++  const rank = { delivered: 1, bounced: 2, complained: 3 }[outcome];
++  await run(env.DB, `INSERT INTO shopsure_resend_outcomes (provider_id, provider_message_id, outcome, rank)
++    VALUES (?, ?, ?, ?) ON CONFLICT (provider_id, provider_message_id)
++    DO UPDATE SET outcome = excluded.outcome, rank = excluded.rank
++    WHERE shopsure_resend_outcomes.rank <= excluded.rank`, p.id, event.data.email_id, outcome, rank);
+   await applyOutcome(env, p.id, event.data.email_id, outcome, event.data.to ?? [], hard, event.data.bounce?.message);
+ }
+ 
+diff --git a/src/worker/storage/index.ts b/src/worker/storage/index.ts
+index 41b9720..cdcfc4b 100644
+--- a/src/worker/storage/index.ts
++++ b/src/worker/storage/index.ts
+@@ -32,7 +32,8 @@ export async function r2Store(env: Env, settings: AppSettings): Promise<R2S3Stor
+ export async function activeStore(env: Env, settings: AppSettings): Promise<BlobStore> {
+   if (settings.storageMode === 'r2') {
+     const r2 = await r2Store(env, settings);
+-    if (r2) return r2;
++    if (!r2) throw new Error('R2 storage is configured but unavailable.');
++    return r2;
+   }
+   return new D1BlobStore(env.DB);
+ }
+diff --git a/test/integration/fixtures.test.ts b/test/integration/fixtures.test.ts
+index f7bc9cb..5a87afc 100644
+--- a/test/integration/fixtures.test.ts
++++ b/test/integration/fixtures.test.ts
+@@ -44,7 +44,7 @@ function toEml(s: Spec): string {
+     `From: ${s.from}`,
+     'To: admin@example.com',
+     `Subject: ${s.subject}`,
+-    `Date: ${new Date().toUTCString()}`,
++    `Date: ${new Date('2026-01-01T12:00:00Z').toUTCString()}`,
+     `Message-ID: <${s.id}>`,
+     ...(s.inReplyTo ? [`In-Reply-To: <${s.inReplyTo}>`] : []),
+     ...(s.references ? [`References: ${s.references.map((r) => `<${r}>`).join(' ')}`] : []),
+@@ -88,7 +88,7 @@ describe('fixture set', () => {
+     expect(hit.threads.map((t: { subject: string }) => t.subject)).toEqual(['Topic number 8']);
+   });
+ 
+-  it('records attachment metadata without storing large messages in text-only mode', async () => {
++  it('rejects oversized mail in text-only mode and retains attachments for accepted messages', async () => {
+     const big = 'A'.repeat(1_200_000).replace(/.{76}/g, '$&\r\n');
+     const raw = [
+       'From: Big <big@sender.test>',
+@@ -111,15 +111,9 @@ describe('fixture set', () => {
+       '--b--',
+       '',
+     ].join('\n');
+-    await deliver(raw, { from: 'big@sender.test', to: 'admin@example.com' });
+-    const t = (await admin.get('/api/threads?mailbox=all&view=inbox')).threads[0];
+-    const detail = await admin.get(`/api/threads/${t.id}`);
+-    const m = detail.messages[0];
+-    expect(m.text).toContain('See the attached file.');
+-    expect(m.rawAvailable).toBe(false);
+-    expect(m.attachments).toEqual([expect.objectContaining({ filename: 'archive.zip', contentType: 'application/zip', stored: false })]);
+-    expect(m.attachments[0].size).toBeGreaterThan(800_000);
+-    expect(await admin.status('GET', `/api/attachments/${m.attachments[0].id}`)).toBe(404);
++    const oversized = await deliver(raw, { from: 'big@sender.test', to: 'admin@example.com' });
++    expect(oversized.rejected).toMatch(/storage limit/);
++    expect((await admin.get('/api/threads?mailbox=all&view=inbox')).threads).toHaveLength(0);
+ 
+     // A small message keeps its raw .eml, so its attachment is downloadable even in text-only mode.
+     const small = raw.replace('big-1@', 'small-1@').replace('Large attachment', 'Small attachment').replace(big, 'UEsDBAoAAAAAAA==');
+diff --git a/test/integration/shopsure-durability.test.ts b/test/integration/shopsure-durability.test.ts
+new file mode 100644
+index 0000000..512c504
+--- /dev/null
++++ b/test/integration/shopsure-durability.test.ts
+@@ -0,0 +1,135 @@
++
++import { env } from 'cloudflare:test';
++import { beforeEach, expect, it, vi } from 'vitest';
++import { Client, deliver, email, setupInstance } from '../helpers/client';
++import { useFakeApis } from '../helpers/fake';
++import { ingest } from '../../src/worker/services/inbound';
++import { loadSettings } from '../../src/worker/db/settings';
++import { processQueue } from '../../src/worker/services/send';
++import * as storage from '../../src/worker/storage';
++
++const envelope = { from: 'ann@sender.test', to: 'admin@example.com' };
++let admin: Client;
++
++beforeEach(async () => {
++  useFakeApis();
++  admin = new Client();
++  await setupInstance(admin);
++});
++
++it('deduplicates transport changes and missing IDs, preserves distinct content using the same ID', async () => {
++  const original = email({ body: 'First copy', messageId: 'reused@sender.test' });
++  await Promise.all([
++    deliver(original, envelope),
++    deliver('Received: by relay.test\n' + original, envelope),
++  ]);
++  await deliver(original.replace('First copy', 'Different body'), envelope);
++  const withoutId = original.replace(/^Message-ID:.*\n/m, '');
++  await deliver(withoutId, envelope);
++  await deliver('Received: by relay.test\n' + withoutId, envelope);
++  const { results } = await env.DB.prepare('SELECT raw_key, raw_sha256 FROM messages').all<{raw_key: string; raw_sha256: string}>();
++  expect(results).toHaveLength(3);
++  expect(results.every((row) => row.raw_key && /^[a-f0-9]{64}$/.test(row.raw_sha256))).toBe(true);
++});
++
++it('rejects messages too large for D1 rather than dropping their MIME', async () => {
++  const result = await deliver(email({ body: 'x'.repeat(990_000) }), envelope);
++  expect(result.rejected).toMatch(/storage limit/);
++  expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM messages').first('count')).toBe(0);
++});
++
++it('keeps D1 MIME and attachment references atomic if the metadata transaction fails', async () => {
++  const row = await env.DB.prepare('SELECT id FROM mailboxes LIMIT 1').first<{id: number}>();
++  const bytes = new TextEncoder().encode([
++    'From: ann@sender.test', 'To: admin@example.com', 'Subject: QA file',
++    'Content-Type: multipart/mixed; boundary=fixture', '', '--fixture',
++    'Content-Type: text/plain', '', 'Synthetic fixture', '--fixture',
++    'Content-Type: application/octet-stream', 'Content-Disposition: attachment; filename=fixture.bin',
++    'Content-Transfer-Encoding: base64', '', 'AQID', '--fixture--', '',
++  ].join('\r\n'));
++  const settings = await loadSettings(env.DB);
++  const options = { rcpt: envelope.to, envelopeFrom: envelope.from, recipient: {mailboxId: row!.id, address: envelope.to, via: 'exact' as const} };
++  const broken = {
++    prepare: env.DB.prepare.bind(env.DB),
++    batch: (statements: D1PreparedStatement[]) => env.DB.batch([...statements, env.DB.prepare('INSERT INTO nonexistent_fixture_table VALUES (1)')]),
++  } as unknown as D1Database;
++  await expect(ingest({ env: {...env, DB: broken}, settings }, bytes, options)).rejects.toThrow();
++  expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM raw_messages').first('count')).toBe(0);
++  expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM attachments').first('count')).toBe(0);
++  expect((await ingest({ env, settings }, bytes, options)).status).toBe('delivered');
++  expect(await env.DB.prepare('SELECT stored FROM attachments').first('stored')).toBe(1);
++});
++
++it('propagates a temporary object-write failure and accepts only after raw bytes persist', async () => {
++  const put = vi.fn().mockRejectedValueOnce(new Error('synthetic R2 interruption')).mockResolvedValue(undefined);
++  const original = storage.activeStore;
++  const store = { kind: 'r2' as const, maxBytes: 25 * 1024 * 1024, put,
++    get: async () => null, getRange: async () => null, delete: async () => undefined };
++  const spy = vi.spyOn(storage, 'activeStore').mockImplementation((...args) => args[1].storageMode === 'r2' ? Promise.resolve(store) : original(...args));
++  try {
++    const row = await env.DB.prepare('SELECT id FROM mailboxes LIMIT 1').first<{id: number}>();
++    const options = { rcpt: envelope.to, envelopeFrom: envelope.from, recipient: {mailboxId: row!.id, address: envelope.to, via: 'exact' as const} };
++    const settings = { ...await loadSettings(env.DB), storageMode: 'r2' as const };
++    const bytes = new TextEncoder().encode(email({ body: 'fixture' }));
++    await expect(ingest({ env, settings }, bytes, options)).rejects.toThrow('synthetic R2 interruption');
++    expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM messages').first('count')).toBe(0);
++    expect((await ingest({ env, settings }, bytes, options)).status).toBe('delivered');
++    expect(put.mock.calls[0][0]).toBe(put.mock.calls[1][0]);
++  } finally { spy.mockRestore(); }
++});
++
++async function draft() {
++  await admin.post('/api/admin/providers', { type: 'resend', config: { apiKey: 're_test_key_123' } });
++  const [box] = await admin.get('/api/mailboxes');
++  return admin.post('/api/drafts', {
++    mailboxId: box.id, from: envelope.to, to: [{name: 'QA', address: 'qa@recipient.test'}],
++    subject: 'Synthetic send', html: '<p>Fixture</p>',
++  });
++}
++
++function fakeSend(onAttempt: (key: string, payload: string) => Promise<Response>) {
++  const prior = globalThis.fetch;
++  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
++    const request = input instanceof Request ? input : new Request(String(input), init);
++    if (request.method === 'POST' && new URL(request.url).pathname === '/emails') {
++      return onAttempt(request.headers.get('Idempotency-Key')!, await request.text());
++    }
++    return prior(input, init);
++  });
++}
++
++it('survives double submission and provider acceptance with a lost response using frozen bytes', async () => {
++  const message = await draft();
++  const attempts: Array<{key: string; payload: string}> = [];
++  const spy = fakeSend(async (key, payload) => {
++    attempts.push({key, payload});
++    if (attempts.length === 1) throw new Error('synthetic response loss after provider acceptance');
++    return Response.json({id: 'provider-fixture'});
++  });
++  try {
++    const path = '/api/drafts/' + message.id + '/send';
++    await Promise.all([admin.post(path, {}), admin.post(path, {})]);
++    expect(attempts).toHaveLength(1);
++    expect(await env.DB.prepare('SELECT state FROM shopsure_send_operations').first('state')).toBe('uncertain');
++    await env.DB.prepare("UPDATE messages SET status = 'sending', send_claimed_at = 1 WHERE id = ?").bind(message.id).run();
++    await processQueue(env);
++    expect(attempts).toHaveLength(2);
++    expect(attempts[1]).toEqual(attempts[0]);
++    expect(attempts[1].key).toBeTruthy();
++    expect(await env.DB.prepare('SELECT state FROM shopsure_send_operations').first('state')).toBe('accepted');
++    expect(await env.DB.prepare('SELECT status FROM messages WHERE id = ?').bind(message.id).first('status')).toBe('sent');
++  } finally { spy.mockRestore(); }
++});
++
++it('does not retry an uncertain send outside the provider protection window', async () => {
++  const message = await draft();
++  const spy = fakeSend(async () => { throw new Error('no response'); });
++  try {
++    await admin.post('/api/drafts/' + message.id + '/send', {});
++    await env.DB.prepare('UPDATE shopsure_send_operations SET started_at = 1').run();
++    const retry = await admin.post('/api/messages/' + message.id + '/retry', {});
++    expect(retry.error).toMatch(/reconcile/i);
++    const emailRequests = spy.mock.calls.filter(([input, init]) => String(input).endsWith('/emails') && init?.method === 'POST');
++    expect(emailRequests).toHaveLength(1);
++  } finally { spy.mockRestore(); }
++});
+diff --git a/wrangler.shopsure-qa.json b/wrangler.shopsure-qa.json
+new file mode 100644
+index 0000000..611e519
+--- /dev/null
++++ b/wrangler.shopsure-qa.json
+@@ -0,0 +1,28 @@
++{
++  "name": "shopsure-mail-qa",
++  "main": "src/worker/index.ts",
++  "compatibility_date": "2026-10-01",
++  "compatibility_flags": [
++    "nodejs_compat"
++  ],
++  "workers_dev": false,
++  "preview_urls": false,
++  "assets": {
++    "binding": "ASSETS",
++    "not_found_handling": "single-page-application",
++    "run_worker_first": true
++  },
++  "d1_databases": [
++    {
++      "binding": "DB",
++      "database_name": "shopsure-mail-qa-db",
++      "migrations_dir": "src/worker/db/migrations"
++    }
++  ],
++  "vars": {
++    "SHOPSURE_MAIL_QA": "1"
++  },
++  "observability": {
++    "enabled": false
++  }
++}
