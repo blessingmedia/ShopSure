@@ -1,6 +1,7 @@
 name: Samsung shared QA Operations bundle
 
 on:
+  workflow_dispatch:
   push:
     branches: [fix/samsung-shared-retailer-handoff]
     paths:
