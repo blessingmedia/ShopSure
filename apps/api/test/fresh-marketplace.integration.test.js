@@ -3135,6 +3135,40 @@ test(
             ...options,
           });
         await close({ session: customer, status: 409 });
+        const pendingCustomer = await enroll("closure-pending-customer");
+        const pendingOptions = { targetApp, session: pendingCustomer };
+        await request("/api/cart", {
+          ...pendingOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 1 },
+        });
+        const pendingQuote = await json("/api/checkout/pilot/quote", {
+          ...pendingOptions,
+          method: "POST",
+          body: details,
+        });
+        const pendingOrder = await json("/api/checkout/pilot/confirm", {
+          ...pendingOptions,
+          method: "POST",
+          status: 201,
+          body: {
+            details,
+            idempotency_key: randomUUID(),
+            quote_id: pendingQuote.quote_id,
+            expires_at: pendingQuote.expires_at,
+            quote_signature: pendingQuote.quote_signature,
+          },
+        });
+        assert.equal(
+          (await close({ status: 409 })).code,
+          "shop_has_open_orders",
+        );
+        await request(`/api/orders/${pendingOrder.id}/pilot-cancel`, {
+          ...pendingOptions,
+          method: "POST",
+          body: {},
+        });
+
         const openOrder = randomUUID();
         await owner.query(
           `insert into shopsure.orders(id, customer_id, retailer_id, checkout_key, status, total_minor, pickup_site_id)
