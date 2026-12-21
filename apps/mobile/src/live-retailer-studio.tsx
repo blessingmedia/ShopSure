@@ -198,7 +198,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
         </>
       )}
-      {tab === "Store" && <StudioShop onSelect={setTab} products={products} />}
+      {tab === "Store" && <StudioShop onSelect={setTab} products={products} storeSettingsEnabled={shop.studioStoreSettings} />}
       {tab === "Insights" && <>
         <Heading>Catalogue insights</Heading>
         {products && <StudioCatalogueSnapshot products={products} />}
@@ -453,7 +453,7 @@ function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
   ]} />;
 }
 
-function StudioShop({ onSelect, products }: { onSelect: (tab: StudioTab) => void; products?: Product[] }) {
+function StudioShop({ onSelect, products, storeSettingsEnabled }: { onSelect: (tab: StudioTab) => void; products?: Product[]; storeSettingsEnabled: boolean }) {
   const t = useTokens();
   const destinations = [
     {
@@ -480,7 +480,7 @@ function StudioShop({ onSelect, products }: { onSelect: (tab: StudioTab) => void
     <>
       <Heading>Store</Heading>
       <StudioStoreIdentity allowClosure />
-      <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />
+      {storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
       <Card>
         <Label strong>Workspace shortcuts</Label>
         {destinations.map(({ title, description, icon, open }) => (

@@ -39,6 +39,20 @@ const days = [
 ];
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
+function isStoreSettings(
+  record: Settings | null | undefined,
+): record is Settings {
+  return (
+    !!record &&
+    (record.revision === null || typeof record.revision === "string") &&
+    typeof record.description === "string" &&
+    typeof record.pickup_notes === "string" &&
+    Array.isArray(record.hours) &&
+    record.hours.length === 7 &&
+    Array.isArray(record.collections)
+  );
+}
+
 export function LiveStudioStoreSettings({
   products,
   openProducts,
@@ -64,6 +78,10 @@ export function LiveStudioStoreSettings({
     void request<Settings>(path).then(
       (record) => {
         if (!active) return;
+        if (!isStoreSettings(record)) {
+          setError("Store settings could not be loaded.");
+          return;
+        }
         setSaved(record);
         setDraft(record);
         setError("");
@@ -122,6 +140,8 @@ export function LiveStudioStoreSettings({
     setError("");
     try {
       const record = await request<Settings>(path, "PUT", draft);
+      if (!isStoreSettings(record))
+        throw new Error("Store settings response is unavailable.");
       setSaved(record);
       setDraft(record);
       setSavedMessage(true);

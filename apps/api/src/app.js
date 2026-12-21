@@ -1034,6 +1034,10 @@ export function createApp({
           ...(businessDocuments &&
             admins.includes(actor.role) && { retailer_evidence: true }),
         }),
+      ...(studioStoreSettings &&
+        (actor.role === "customer" || actor.role === "retailer") && {
+          studio_store_settings: true,
+        }),
       ...(studioFulfilment &&
         (actor.role === "customer" || actor.role === "retailer") && {
           pilot_studio_fulfilment: true,

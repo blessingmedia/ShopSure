@@ -2448,6 +2448,9 @@ it("uses the approved store, owned order and public listing in the connected Stu
   expect(screen.getByText("US$17.25")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Store" }));
   expect(await screen.findByText("Approved retailer")).toBeTruthy();
+  expect(screen.queryByText("Store settings")).toBeNull();
+  expect(jest.mocked(liveRequest).mock.calls.some(([path]) => path === "/api/retailer/studio/store")).toBe(false);
+
   await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
   await fireEvent.press(screen.getByRole("button", { name: "Preview Fixture blazer as a customer" }));
   expect(await screen.findByText("US$3.25")).toBeTruthy();
@@ -2455,6 +2458,31 @@ it("uses the approved store, owned order and public listing in the connected Stu
   expect(screen.queryByRole("button", { name: "Add to bag" })).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Back to products" }));
   expect(screen.getByRole("button", { name: "Manage Fixture blazer" })).toBeTruthy();
+});
+
+it("edits Store settings when the signed-in API offers them", async () => {
+  const initial = { revision: null, description: "", pickup_notes: "", hours: Array(7).fill(null), collections: [] };
+  const writes: unknown[] = [];
+  jest.mocked(liveRequest).mockImplementation(async (path, method, body) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true, studio_store_settings: true } as never;
+    if (path === "/api/retailer/application")
+      return { shop_name: "Fixture studio", status: "approved" } as never;
+    if (path === "/api/retailer/studio/store") {
+      if (method === "PUT") {
+        writes.push(body);
+        return { ...initial, description: "Verified studio description", revision: "test-revision" } as never;
+      }
+      return initial as never;
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Store" /></LiveCustomerGate>);
+  const description = await screen.findByLabelText("Storefront description");
+  await fireEvent.changeText(description, "Verified studio description");
+  await fireEvent.press(screen.getByRole("button", { name: "Save store settings" }));
+  expect(await screen.findByText("Store settings saved.")).toBeTruthy();
+  expect(writes).toEqual([{ ...initial, description: "Verified studio description" }]);
 });
 
 it("clears Studio order details when retailer approval is withdrawn", async () => {
