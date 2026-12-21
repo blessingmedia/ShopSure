@@ -1413,14 +1413,19 @@ it("creates separate Studio variants with the same size and different colours", 
   await fireEvent.press(screen.getByRole("button", { name: "Continue to variants" }));
   await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
   for (const option of [1, 2]) {
-    await fireEvent.changeText(
-      screen.getByLabelText(`Size for option ${option} (optional)`),
-      "M",
-    );
-    await fireEvent.changeText(
-      screen.getByLabelText(`Colour for option ${option} (optional)`),
-      option === 1 ? "Navy" : "Teal",
-    );
+    await fireEvent.press(screen.getByRole("button", {
+      name: `Size for option ${option} (optional): Choose an option`,
+    }));
+    await fireEvent.press(screen.getByRole("button", { name: "M" }));
+    await fireEvent.press(screen.getByRole("button", {
+      name: `Colour for option ${option} (optional): Choose an option`,
+    }));
+    if (option === 1) {
+      await fireEvent.press(screen.getByRole("button", { name: "Navy" }));
+    } else {
+      await fireEvent.press(screen.getByRole("button", { name: "Enter manually" }));
+      await fireEvent.changeText(screen.getByLabelText("Custom colour"), "Teal");
+    }
     await fireEvent.changeText(
       screen.getByLabelText(`Stock for option ${option}`),
       "2",
