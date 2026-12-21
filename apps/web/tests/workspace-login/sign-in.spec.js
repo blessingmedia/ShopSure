@@ -1856,6 +1856,7 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
   await mockApi(page, state);
   await page.goto("/retailers");
   await page.getByRole("button", { name: "Fixture shop", exact: true }).click();
+  await page.getByRole("button", { name: "View verification image" }).click();
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeDisabled();
   await page.getByRole("button", { name: "Retry pickup centres" }).click();
@@ -1874,7 +1875,6 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
       animations: "disabled",
     });
   }
-  await page.getByRole("button", { name: "View verification image" }).click();
   await approve.click();
   await expect(
     page.getByText("No retailer applications to display"),
