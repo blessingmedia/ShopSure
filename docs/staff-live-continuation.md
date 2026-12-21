@@ -27,6 +27,11 @@
   [signed QA Android build](https://github.com/blessingmedia/ShopSure/actions/runs/50865652185)
   uses revision `5061d5fc`. Retain the QA flags when recreating the service
   from EasyPanel. The current flags were applied to its running Swarm spec.
+- The Samsung accepted signed QA build 80 in place. The installed APK matched
+  the artifact hash and Android reported the same first-install time and data
+  directory. QA API `328c48bc` added verified Terms and Privacy links to the
+  shared automated templates and expanded account and application guidance.
+  Seven focused email and shift tests passed before that API update.
 
 ## 21 December - Blue Retailer Studio redesign
 
