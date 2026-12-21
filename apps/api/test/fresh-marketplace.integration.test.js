@@ -3107,6 +3107,24 @@ test(
         await request(publicPath, { targetApp, status: 404 });
         await publishStore(true);
 
+        const cartOptions = { targetApp, session: customer };
+        const closedVariant = product.variants[0].id;
+        const details = {
+          method: "pickup",
+          recipient: "Closure fixture customer",
+          phone: "+263 771 234 567",
+        };
+        await request("/api/cart", {
+          ...cartOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 1 },
+        });
+        const quote = await json("/api/checkout/pilot/quote", {
+          ...cartOptions,
+          method: "POST",
+          body: details,
+        });
+
         const closePath = `${applicationPath}/${approved.id}/close`;
         const close = (options = {}) =>
           json(closePath, {
@@ -3140,6 +3158,37 @@ test(
         assert.deepEqual(await close(), { closed: true });
         assert.deepEqual(await close(), { closed: true });
         await request(publicPath, { targetApp, status: 404 });
+        const staleOrder = await json("/api/checkout/pilot/confirm", {
+          ...cartOptions,
+          method: "POST",
+          status: 409,
+          body: {
+            details,
+            idempotency_key: randomUUID(),
+            quote_id: quote.quote_id,
+            expires_at: quote.expires_at,
+            quote_signature: quote.quote_signature,
+          },
+        });
+        assert.equal(staleOrder.code, "variant_unavailable");
+        const [withdrawn] = await json("/api/cart", cartOptions);
+        assert.equal(withdrawn.variant_id, closedVariant);
+        assert.equal(withdrawn.withdrawn, true);
+        await request("/api/cart", {
+          ...cartOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 0 },
+        });
+        assert.deepEqual(await json("/api/cart", cartOptions), []);
+        const {
+          rows: [afterClose],
+        } = await owner.query(
+          `select (select count(*)::int from shopsure.pilot_orders where customer_id=$1) as orders,
+                  (select stock from shopsure.variants where id=$2) as stock`,
+          [customer.id, closedVariant],
+        );
+        assert.deepEqual(afterClose, { orders: 0, stock: 1 });
+
         assert.equal(await json(applicationPath, { targetApp, session }), null);
         await request("/api/retailer/studio/access", {
           targetApp,
