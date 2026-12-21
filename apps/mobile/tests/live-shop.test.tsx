@@ -2506,7 +2506,12 @@ it("confirms shop closure, retains Studio on a conflict and returns to Me after 
   await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Store" /></LiveCustomerGate>);
   const closeShop = () => screen.findByRole("button", { name: "Close this shop" });
   const confirm = () => screen.getByRole("button", { name: "Confirm shop closure" });
-  await fireEvent.press(await closeShop());
+  const closeButton = await closeShop();
+  const buttons = screen.getAllByRole("button");
+  expect(buttons.indexOf(closeButton)).toBeGreaterThan(
+    buttons.indexOf(screen.getByRole("button", { name: "Customer Area" })),
+  );
+  await fireEvent.press(closeButton);
   await fireEvent.press(screen.getByRole("button", { name: "Keep shop open" }));
   expect(writes).toEqual([]);
   await fireEvent.press(await closeShop());

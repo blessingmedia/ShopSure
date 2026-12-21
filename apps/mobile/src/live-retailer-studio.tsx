@@ -188,7 +188,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     >
       {tab === "Overview" && (
         <>
-          <StudioStoreIdentity />
+          <StudioOverviewIdentity />
           <Button title="Add product" icon="add-outline" disabled={busy || !!error} onPress={() => {
             setTab("Products");
             setCreating(true);
@@ -455,6 +455,7 @@ function StudioCatalogueSnapshot({ products }: { products: Product[] }) {
 
 function StudioShop({ onSelect, products, storeSettingsEnabled }: { onSelect: (tab: StudioTab) => void; products?: Product[]; storeSettingsEnabled: boolean }) {
   const t = useTokens();
+  const identity = useStudioStoreProfile();
   const destinations = [
     {
       title: "Customer Area",
@@ -479,7 +480,7 @@ function StudioShop({ onSelect, products, storeSettingsEnabled }: { onSelect: (t
   return (
     <>
       <Heading>Store</Heading>
-      <StudioStoreIdentity allowClosure />
+      <StudioStoreIdentity {...identity} />
       {storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
       <Card>
         <Label strong>Workspace shortcuts</Label>
@@ -514,6 +515,9 @@ function StudioShop({ onSelect, products, storeSettingsEnabled }: { onSelect: (t
         </Row>
         <CurrencyNote />
       </Card>
+      {identity.profile?.status === "approved" && identity.profile.shop_closure_available && (
+        <StudioCloseShop profile={identity.profile} />
+      )}
     </>
   );
 }
@@ -571,8 +575,7 @@ function StudioCloseShop({ profile }: { profile: StudioStoreProfile }) {
   );
 }
 
-function StudioStoreIdentity({ allowClosure = false }: { allowClosure?: boolean } = {}) {
-  const t = useTokens();
+function useStudioStoreProfile() {
   const [attempt, setAttempt] = useState(0);
   const [profile, setProfile] = useState<StudioStoreProfile | null>();
   const [failed, setFailed] = useState(false);
@@ -591,10 +594,20 @@ function StudioStoreIdentity({ allowClosure = false }: { allowClosure?: boolean 
       });
     return () => { current = false; };
   }, [attempt]);
-  if (failed) return <Notice message="Could not load the retailer profile." retry={() => setAttempt(attempt + 1)} />;
+  return { profile, failed, retry: () => setAttempt((value) => value + 1) };
+}
+
+function StudioOverviewIdentity() {
+  const identity = useStudioStoreProfile();
+  return <StudioStoreIdentity {...identity} />;
+}
+
+function StudioStoreIdentity({ profile, failed, retry }: ReturnType<typeof useStudioStoreProfile>) {
+  const t = useTokens();
+  if (failed) return <Notice message="Could not load the retailer profile." retry={retry} />;
   if (profile === undefined) return <Skeleton />;
   if (profile === null) return <Empty title="No retailer application profile" action="Open Me" onPress={() => router.dismissTo("/(tabs)/profile")} />;
-  return <>
+  return (
     <Card>
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
       <View style={{ backgroundColor: t.accent, borderRadius: 8, padding: 10 }}>
@@ -609,8 +622,7 @@ function StudioStoreIdentity({ allowClosure = false }: { allowClosure?: boolean 
       </View>
     </View>
     </Card>
-    {allowClosure && profile.status === "approved" && profile.shop_closure_available && <StudioCloseShop profile={profile} />}
-  </>;
+  );
 }
 
 type ProductForm = { name: string; price: string; category: string; description: string };
