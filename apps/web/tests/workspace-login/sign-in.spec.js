@@ -1856,12 +1856,25 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
   await mockApi(page, state);
   await page.goto("/retailers");
   await page.getByRole("button", { name: "Fixture shop", exact: true }).click();
-  await page.getByRole("button", { name: "View verification image" }).click();
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeDisabled();
   await page.getByRole("button", { name: "Retry pickup centres" }).click();
   await page.getByRole("combobox", { name: "Pickup centre" }).click();
   await page.getByRole("option", { name: "Fixture centre" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Business documents" }),
+  ).toHaveCount(0);
+  await expect(approve).toBeEnabled();
+  if (
+    info.project.name === "operations" &&
+    process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE
+  ) {
+    await page.screenshot({
+      path: process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE,
+      animations: "disabled",
+    });
+  }
+  await page.getByRole("button", { name: "View verification image" }).click();
   await approve.click();
   await expect(
     page.getByText("No retailer applications to display"),
