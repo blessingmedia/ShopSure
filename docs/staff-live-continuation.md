@@ -1,5 +1,25 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Kilometre quoting deployed to isolated QA
+
+- EasyPanel QA API uses `fix/qa-km-shipping-20261221` at `e4a8eadd`, a
+  checkout-only backport onto the previous QA source `bc986e22`. The running
+  container is healthy, its checkout source matches Git, and the HTTPS readiness
+  endpoint returns ready. The prior QA API source remains available for rollback.
+- A private PostgreSQL 18.7 dump was created before the additive schema update
+  and its archive inventory verified. In the update transaction the runtime role
+  could read the new area rate and both original fixed town rates. Gweru and
+  Harare rates were preserved. The area name `QA Distance Fixture` in Gweru
+  is synthetic and reserved for QA, not a measured tariff for actual delivery.
+- On installed Samsung QA 73, that fixture returned 12.5 km and US$2.40 shipping.
+  The phone returned to the same two-item Bag without placing an order.
+  [Mobile Chromium](https://github.com/blessingmedia/ShopSure/actions/runs/50809544795)
+  passed 24 checks, including revised quotes after editing the delivery area.
+  [Backport CI](https://github.com/blessingmedia/ShopSure/actions/runs/50812049624)
+  passed. The separate restricted database run passed checkout and failed an
+  older staff invitation fixture whose expected capabilities omitted the
+  existing Operations invitation flag.
+
 ## 21 December - Samsung QA build 73 installed
 
 - The owner approved an in-place app update and asked to preserve existing data.
