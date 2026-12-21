@@ -14,7 +14,9 @@
   opened Orders and Products, switched from Store to Customer Area, and loaded
   the existing two-item Bag and the checkout form. A follow-up on the same
   installed build requested a USD collection quote using synthetic contact
-  details. The current QA API returned the order review, shipping and total.
+  details and a USD delivery quote using a synthetic Gweru address. The
+  current QA API returned the review, shipping and total for both. The
+  delivery response did not populate the quoted route distance in the app.
   No order was submitted. The handset was left on Store in Studio.
 - Hosted QA services were kept as deployed at the owner's direction. The Store
   tab did not expose Close shop or Store settings against the current QA API.
