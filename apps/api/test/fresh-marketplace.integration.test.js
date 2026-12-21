@@ -108,9 +108,11 @@ test(
       "pilot-retailer-business-documents",
       "pilot-catalogue",
       "pilot-store-settings",
+      "pilot-studio-store-cover",
       "pilot-public-storefronts",
       "pilot-product-details",
       "pilot-product-review",
+      "pilot-studio-order-history",
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
@@ -1847,6 +1849,41 @@ test(
 
         const before = await currentStock();
         const order = await issueOrder();
+        const historyApp = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_STUDIO_ORDER_HISTORY_ENABLED: "true" },
+        });
+        const historyPath =
+          readiness + "/page?reference=" + order.id.slice(0, 8);
+        const { orders: matchingOrders } = await json(historyPath, {
+          targetApp: historyApp,
+          session: seller,
+        });
+        assert.equal(matchingOrders.length, 1);
+        assert.equal(matchingOrders[0].id, order.id);
+        assert.equal(matchingOrders[0].subtotal_minor, order.subtotal_minor);
+        for (const key of [
+          "customer_id",
+          "delivery_address",
+          "recipient",
+          "payment_url",
+        ]) {
+          assert.equal(matchingOrders[0][key], undefined);
+        }
+        assert.deepEqual(
+          (
+            await json(historyPath, {
+              targetApp: historyApp,
+              session: otherSeller,
+            })
+          ).orders,
+          [],
+        );
+        await request(historyPath, {
+          targetApp: historyApp,
+          session: customer,
+          status: 403,
+        });
         const sales = "/api/retailer/studio/sales";
         const sellerStudio = await json("/api/retailer/studio/access", {
           session: seller,
@@ -2942,6 +2979,7 @@ test(
             PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
             PILOT_RETAILER_SELFIE_REQUIRED: "true",
             PILOT_STORE_SETTINGS_ENABLED: "true",
+            PILOT_STUDIO_COVER_ENABLED: "true",
             PILOT_PUBLIC_STOREFRONTS_ENABLED: "true",
           },
         });
@@ -3012,6 +3050,43 @@ test(
         assert.equal(approved.has_selfie, true);
         await request(staffPath + "/selfie", { targetApp, session: reviewer });
         const storePath = "/api/retailer/studio/store";
+        const coverPath = storePath + "/cover";
+        const coverOptions = { targetApp, session };
+        assert.deepEqual(await json(coverPath, coverOptions), {
+          revision: null,
+        });
+        const coverImage = await png("#125bea");
+        const cover = await json(coverPath + "/new", {
+          ...coverOptions,
+          method: "PUT",
+          image: coverImage,
+        });
+        const imagePath = coverPath + "/" + cover.revision;
+        assert.equal(
+          (await request(imagePath, coverOptions)).headers.get("content-type"),
+          "image/webp",
+        );
+        await request(imagePath, {
+          targetApp,
+          session: otherSeller,
+          status: 404,
+        });
+        await request(coverPath + "/new", {
+          ...coverOptions,
+          method: "PUT",
+          image: coverImage,
+          status: 409,
+        });
+        assert.deepEqual(await json(coverPath, coverOptions), cover);
+        assert.deepEqual(
+          await json(imagePath + "/remove", {
+            ...coverOptions,
+            method: "POST",
+            body: {},
+          }),
+          { revision: null },
+        );
+        await request(imagePath, { ...coverOptions, status: 404 });
         const storeOptions = { targetApp, session };
         const emptySettings = await json(storePath, storeOptions);
         assert.equal(emptySettings.storefront, undefined);

@@ -11,6 +11,7 @@ import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
 import { LiveStudioStoreSettings } from "./live-studio-store-settings";
+import { LiveStudioCover } from "./live-studio-cover";
 import { LiveStudioSales, StudioTodaySales } from "./live-studio-sales";
 import { StudioArtwork, StudioIllustratedEmpty } from "./studio-artwork";
 import { DetailGallery, ProductDescription } from "./product-presentation";
@@ -119,6 +120,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const t = useTokens();
   const [tab, setTab] = useState<string>(initialTab);
   const [preview, setPreview] = useState("");
+  const [selectedOrder, setSelectedOrder] = useState<string>();
   const [products, setProducts] = useState<Product[]>();
   const [query, setQuery] = useState("");
   const [inventory, setInventory] = useState<StudioCataloguePage | null>();
@@ -200,7 +202,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       }
     }
     setInventory(null);
-    setProducts(await shop!.requestWithSession<Product[]>(cataloguePath));
+    const current = await shop!.requestWithSession<Product[]>(cataloguePath);
+    setProducts(current);
+    if (id) setSelectedProduct(current.find((item) => item.id === id));
   }
 
   function manage(item: Product) {
@@ -335,14 +339,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
               <StudioArtwork name="boutique" style={{ width: "54%", height: 144 }} />
             </View>
           )}
-          {!!products?.length && <StudioTodaySales />}
+          {!!products?.length && <StudioTodaySales onOpen={() => setTab("Insights")} />}
           <Heading>Catalogue</Heading>
           {products && <StudioCatalogueSnapshot products={products} counts={inventory?.counts} onSelect={(next) => {
             setFilter(next);
             setQuery("");
             setTab("Products");
           }} />}
-          {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
+          {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={(id) => { setSelectedOrder(id); setTab("Orders"); }} />}
         </>
       )}
       {tab === "Store" && <StudioShop onSelect={setTab} products={products} storeSettingsEnabled={shop.studioStoreSettings} />}
@@ -365,7 +369,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           }} />
         )}
       </>}
-      {tab === "Orders" && <LiveStudioOrders mode="embedded" onViewProducts={() => setTab("Products")} />}
+      {tab === "Orders" && <LiveStudioOrders mode="embedded" selectedOrder={selectedOrder} onViewProducts={() => setTab("Products")} />}
       {productPage && !preview && !creating && !product && <>
         <Row>
           <View style={{ flex: 1, gap: 4 }}>
@@ -582,7 +586,7 @@ function StudioStockAlerts({ products, onBrowse, onOpen }: {
         </Card>
       )) : (
         <StudioIllustratedEmpty artwork="stock" title="No published variants are low on stock"
-          detail="All your published variants are in stock." compact />
+          detail={products.some((item) => item.active) ? "No stock alerts at the current thresholds." : "Stock alerts begin when you publish a product."} compact />
       )}
     </>
   );
@@ -630,6 +634,7 @@ function StudioShop({ onSelect, products, storeSettingsEnabled }: { onSelect: (t
   return (
     <>
       <Heading>Store</Heading>
+      {storeSettingsEnabled && <LiveStudioCover />}
       <StudioStoreIdentity {...identity} />
       {storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
       <Card>

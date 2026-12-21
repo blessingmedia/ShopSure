@@ -46,7 +46,7 @@ export function discardCustomerPhoto(uri: string | null) {
   }
 }
 
-export async function chooseImageUpload(source: PhotoSource = "gallery") {
+export async function chooseImageUpload(source: PhotoSource = "gallery", crop?: [number, number]) {
   if (source === "camera") {
     const permission = await Picker.requestCameraPermissionsAsync();
     if (!permission.granted) throw new Error("Allow camera access to take your verification selfie.");
@@ -61,6 +61,7 @@ export async function chooseImageUpload(source: PhotoSource = "gallery") {
     : await Picker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsMultipleSelection: false,
+        ...(crop && { allowsEditing: true, aspect: crop, exif: false }),
       });
   if (choice.canceled) return null;
   const asset = choice.assets[0];

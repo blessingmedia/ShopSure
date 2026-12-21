@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Line, Polygon, Polyline } from "react-native-svg";
 import { StudioArtwork, StudioIllustratedEmpty } from "./studio-artwork";
 import { useLiveShop } from "./live-shop";
@@ -85,50 +85,64 @@ function reportEndDay() {
   return parts.year + "-" + parts.month + "-" + parts.day;
 }
 
-export function StudioTodaySales() {
+export function StudioTodaySales({ onOpen }: { onOpen: () => void }) {
   const { report, refresh, enabled } = useStudioSales("7");
   if (!enabled) return null;
   if (!report) return <Skeleton />;
   if ("failed" in report) return <Notice message="Today's sales could not be loaded." retry={refresh} />;
   const today = report.days.find((day) => day.day === reportEndDay());
   return (
-    <View style={{ overflow: "hidden", borderRadius: 12, padding: 16, gap: 5, backgroundColor: "#0a2865" }}>
+    <Pressable accessibilityRole="button" accessibilityLabel="View sales insights"
+      onPress={onOpen} style={{ overflow: "hidden", borderRadius: 12, padding: 16, gap: 5, backgroundColor: "#0a2865" }}>
       <StudioArtwork name="sales" fit="cover" style={StyleSheet.absoluteFill} />
       <Text style={{ color: "white", fontFamily: "Inter-SemiBold", fontSize: 14 }}>Gross sales ? Today</Text>
       <Text style={{ color: "white", fontFamily: "Inter-Bold", fontSize: 28 }}>{money(Number(today?.gross_minor ?? 0))}</Text>
       <Text style={{ color: "white", fontFamily: "Inter-Regular", fontSize: 14 }}>{today?.orders ?? 0} paid orders</Text>
-    </View>
+    </Pressable>
   );
 }
 
 function StudioSalesChart({ days, period }: { days: SalesDay[]; period: Period }) {
   const t = useTokens();
+  const [selection, setSelection] = useState<string>();
   const end = Date.parse(reportEndDay());
   const byDay = new Map(days.map((day) => [day.day, Number(day.gross_minor)]));
   const length = Number(period);
   const values = Array.from({ length }, (_, index) => {
     const date = new Date(end - (length - 1 - index) * 86_400_000);
-    return { label: length === 7 ? weekDay.format(date) : String(date.getUTCDate()), value: byDay.get(date.toISOString().slice(0, 10)) ?? 0 };
+    const day = date.toISOString().slice(0, 10);
+    return { day, label: length === 7 ? weekDay.format(date) : String(date.getUTCDate()), value: byDay.get(day) ?? 0 };
   });
   const highest = Math.max(1, ...values.map(({ value }) => value));
-  const valuesForChart = values.map(({ label, value }, index) => ({
-    label, x: 10 + index / (length - 1) * 280, y: 76 - value / highest * 62,
+  const valuesForChart = values.map(({ day, label, value }, index) => ({
+    day, label, x: 10 + index / (length - 1) * 280, y: 76 - value / highest * 62,
   }));
   const points = valuesForChart.map(({ x, y }) => x + "," + y).join(" ");
   const ticks = length === 7 ? valuesForChart : valuesForChart.filter((_, index) => index === 0 || index === length - 1 || index % 7 === 0);
+  const chosen = values.find(({ day }) => day === selection);
   return (
-    <View accessible accessibilityLabel={`Daily gross sales over the last ${period} days. Daily values follow the chart.`}>
+    <View accessibilityLabel={`Daily gross sales over the last ${period} days`}>
       <Svg width="100%" height={92} viewBox="0 0 300 92">
         {[14, 35, 55, 76].map((y) => <Line key={y} x1={10} x2={290} y1={y} y2={y} stroke={t.border} strokeWidth={1} />)}
         <Polygon points={`10,76 ${points} 290,76`} fill={t.accent} />
         <Polyline points={points} fill="none" stroke={t.primary} strokeWidth={2} />
-        {length === 7 && valuesForChart.map(({ x, y }, index) => (
-          <Circle key={index} cx={x} cy={y} r={3} fill={t.card} stroke={t.primary} />
+        {valuesForChart.map(({ day, x, y }) => (
+          <Circle key={day} cx={x} cy={y} r={length === 7 || day === selection ? 4 : 2}
+            fill={day === selection ? t.primary : t.card} stroke={t.primary} onPress={() => setSelection(day)} />
         ))}
       </Svg>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 4 }}>
-        {ticks.map(({ label, x }) => <Label meta key={x}>{label}</Label>)}
+        {ticks.map(({ day, label }) => (
+          <Pressable key={day} accessibilityRole="button" accessibilityLabel={formatDate.format(new Date(day))}
+            accessibilityState={{ selected: selection === day }} onPress={() => setSelection(day)}
+            style={{ flex: 1, alignItems: "center", justifyContent: "center", minHeight: 48 }}>
+            <Label meta>{label}</Label>
+          </Pressable>
+        ))}
       </View>
+      {chosen && <View accessibilityLiveRegion="polite">
+        <Label strong>{formatDate.format(new Date(chosen.day))} ? {money(chosen.value)}</Label>
+      </View>}
     </View>
   );
 }

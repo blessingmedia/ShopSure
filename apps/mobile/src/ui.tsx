@@ -66,13 +66,13 @@ const dark = {
 // Retailer identity follows the approved Studio palette; Customer tokens stay unchanged.
 const studioLight = {
   ...light,
-  background: "#f8fafc",
+  background: "#f6f8fc",
   foreground: "#101623",
   muted: "#59677c",
-  primary: "#0869d8",
-  info: "#0869d8",
+  primary: "#125bea",
+  info: "#125bea",
   accent: "#eaf3ff",
-  border: "#e5eaf0",
+  border: "#dbe3ef",
 };
 const studioDark = {
   ...dark,

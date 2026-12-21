@@ -467,6 +467,7 @@ const LiveStore = createContext<
       pilotRetailer: boolean;
       studioDetails: boolean;
       studioFulfilment: boolean;
+      studioOrderHistory: boolean;
       studioStoreSettings: boolean;
       profileEdit: boolean;
       notificationsEnabled: boolean;
@@ -486,6 +487,7 @@ function CustomerStore({
   pilotRetailer,
   studioDetails,
   studioFulfilment,
+  studioOrderHistory,
   studioStoreSettings,
   wishlistEnabled,
   deliveryPreferencesEnabled,
@@ -502,6 +504,7 @@ function CustomerStore({
   pilotRetailer: boolean;
   studioDetails: boolean;
   studioFulfilment: boolean;
+  studioOrderHistory: boolean;
   studioStoreSettings: boolean;
   wishlistEnabled: boolean;
   deliveryPreferencesEnabled: boolean;
@@ -526,6 +529,7 @@ function CustomerStore({
         pilotRetailer,
         studioDetails,
         studioFulfilment,
+        studioOrderHistory,
         studioStoreSettings,
         profileEdit,
         notificationsEnabled,
@@ -573,6 +577,7 @@ export function LiveCustomerGate({
   const [pilotRetailer, setPilotRetailer] = useState(false);
   const [studioDetails, setStudioDetails] = useState(false);
   const [studioFulfilment, setStudioFulfilment] = useState(false);
+  const [studioOrderHistory, setStudioOrderHistory] = useState(false);
   const [studioStoreSettings, setStudioStoreSettings] = useState(false);
   const [wishlistEnabled, setWishlistEnabled] = useState(false);
   const [deliveryPreferencesEnabled, setDeliveryPreferencesEnabled] = useState(false);
@@ -593,6 +598,7 @@ export function LiveCustomerGate({
         pilot_retailer,
         pilot_catalogue_details,
         pilot_studio_fulfilment,
+        studio_order_history,
         studio_store_settings,
         wishlist,
         delivery_preferences,
@@ -605,6 +611,7 @@ export function LiveCustomerGate({
         pilot_retailer?: boolean;
         pilot_catalogue_details?: boolean;
         pilot_studio_fulfilment?: boolean;
+        studio_order_history?: boolean;
         studio_store_settings?: boolean;
         wishlist?: boolean;
         delivery_preferences?: boolean;
@@ -616,6 +623,7 @@ export function LiveCustomerGate({
       setPilotRetailer(pilot_retailer === true);
       setStudioDetails(pilot_catalogue_details === true);
       setStudioFulfilment(pilot_studio_fulfilment === true);
+      setStudioOrderHistory(studio_order_history === true);
       setStudioStoreSettings(studio_store_settings === true);
       setWishlistEnabled(wishlist === true);
       setDeliveryPreferencesEnabled(delivery_preferences === true);
@@ -796,6 +804,7 @@ export function LiveCustomerGate({
           pilotRetailer={!guest && pilotRetailer}
           studioDetails={!guest && studioDetails}
           studioFulfilment={!guest && studioFulfilment}
+          studioOrderHistory={!guest && studioOrderHistory}
           studioStoreSettings={!guest && studioStoreSettings}
           wishlistEnabled={!guest && wishlistEnabled}
           deliveryPreferencesEnabled={!guest && deliveryPreferencesEnabled}

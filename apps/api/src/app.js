@@ -96,6 +96,8 @@ import {
 } from "./pilot-retailer.js";
 import {
   listPilotStudioOrders,
+  listStudioOrderHistory,
+  studioOrderPage,
   listStudioSales,
   markPilotStudioOrderReady,
 } from "./pilot-studio-fulfilment.js";
@@ -333,6 +335,8 @@ export function createApp({
     (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
   const studioStoreSettings =
     pilotCatalogue && config.PILOT_STORE_SETTINGS_ENABLED === "true";
+  const studioCover =
+    studioStoreSettings && config.PILOT_STUDIO_COVER_ENABLED === "true";
   const studioDetails =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -353,6 +357,8 @@ export function createApp({
     (pilotCheckout &&
       pilotCatalogue &&
       config.PILOT_STUDIO_FULFILMENT_ENABLED === "true");
+  const studioOrderHistory =
+    studioFulfilment && config.PILOT_STUDIO_ORDER_HISTORY_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -430,6 +436,8 @@ export function createApp({
           /^\/api\/retailer\/application\/(?:document|selfie|business-registration|business-operating)\/[^/]+$/.test(
             c.req.path,
           )) ||
+        (studioCover &&
+          /^\/api\/retailer\/studio\/store\/cover\/[^/]+$/.test(c.req.path)) ||
         (pilotCatalogue &&
           /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)) ||
         (studioDetails &&
@@ -491,6 +499,14 @@ export function createApp({
           "select user_id from shopsure.retailer_applications limit 0",
         );
       }
+      if (studioOrderHistory)
+        await pool.query(
+          "select id from shopsure.retailer_studio_order_history limit 0",
+        );
+      if (studioCover)
+        await pool.query(
+          "select revision from shopsure.retailer_store_covers limit 0",
+        );
       if (studioStoreSettings)
         await pool.query(
           "select revision from shopsure.retailer_store_settings limit 0",
@@ -1042,6 +1058,7 @@ export function createApp({
       ...(studioFulfilment &&
         (actor.role === "customer" || actor.role === "retailer") && {
           pilot_studio_fulfilment: true,
+          ...(studioOrderHistory && { studio_order_history: true }),
         }),
       ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
@@ -1125,7 +1142,21 @@ export function createApp({
       identity,
       json,
       validated,
+      coverEnabled: studioCover,
     });
+  if (studioOrderHistory) {
+    app.get("/api/retailer/studio/orders/page", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      return c.json(
+        await listStudioOrderHistory(
+          pool,
+          actor,
+          validated(studioOrderPage, c.req.query()),
+        ),
+      );
+    });
+  }
   if (studioFulfilment) {
     app.get("/api/retailer/studio/orders", async (c) => {
       c.header("Cache-Control", "private, no-store");

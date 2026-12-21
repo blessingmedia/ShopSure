@@ -3,7 +3,8 @@ import { z } from "zod";
 import { transaction } from "./db.js";
 import { audit } from "./commerce.js";
 import { HttpError } from "./identity.js";
-import { withPilotRetailer } from "./pilot-retailer.js";
+import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
+import { processImage } from "./storage.js";
 
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const interval = z
@@ -43,12 +44,111 @@ const initial = {
   collections: [],
 };
 
+function registerStoreCover(app, { path, pool, actorFor, validated }) {
+  const cover = path + "/cover";
+  app.get(cover, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const actor = await actorFor(c);
+    return c.json(
+      await withPilotRetailer(pool, actor, async (db, retailerId) => {
+        const {
+          rows: [record],
+        } = await db.query(
+          "select revision from shopsure.retailer_store_covers where retailer_id=$1",
+          [retailerId],
+        );
+        return record ?? { revision: null };
+      }),
+    );
+  });
+  app.get(cover + "/:revision", async (c) => {
+    const actor = await actorFor(c);
+    const revision = validated(z.uuid(), c.req.param("revision"));
+    return withPilotRetailer(pool, actor, async (db, retailerId) => {
+      const {
+        rows: [record],
+      } = await db.query(
+        "select image from shopsure.retailer_store_covers where retailer_id=$1 and revision=$2",
+        [retailerId, revision],
+      );
+      if (!record) throw new HttpError(404, "store_cover_not_found");
+      return new Response(record.image, {
+        headers: {
+          "Content-Type": "image/webp",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    });
+  });
+  app.put(cover + "/:revision", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const actor = await actorFor(c);
+    await requirePilotRetailer(pool, actor);
+    const expected = validated(
+      z.union([z.literal("new"), z.uuid()]),
+      c.req.param("revision"),
+    );
+    if (c.req.header("x-shopsure-request") !== "1")
+      throw new HttpError(415, "image_required");
+    const { main } = await processImage(
+      Buffer.from(await c.req.arrayBuffer()),
+      c.req.header("content-type"),
+      { thumbnail: false },
+    );
+    if (main.length > 2 * 1024 * 1024)
+      throw new HttpError(413, "body_too_large");
+    return c.json(
+      await withPilotRetailer(pool, actor, async (db, retailerId) => {
+        const revision = randomUUID();
+        const values = [retailerId, revision, main];
+        const { rowCount } =
+          expected === "new"
+            ? await db.query(
+                "insert into shopsure.retailer_store_covers(retailer_id,revision,image) values($1,$2,$3) on conflict do nothing",
+                values,
+              )
+            : await db.query(
+                "update shopsure.retailer_store_covers set revision=$2,image=$3 where retailer_id=$1 and revision=$4",
+                [...values, expected],
+              );
+        if (!rowCount) throw new HttpError(409, "store_cover_changed");
+        await audit(db, actor.userId, "retailer_store_cover_saved", retailerId);
+        return { revision };
+      }),
+    );
+  });
+  app.post(cover + "/:revision/remove", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const actor = await actorFor(c);
+    const expected = validated(z.uuid(), c.req.param("revision"));
+    return c.json(
+      await withPilotRetailer(pool, actor, async (db, retailerId) => {
+        const { rowCount } = await db.query(
+          "delete from shopsure.retailer_store_covers where retailer_id=$1 and revision=$2",
+          [retailerId, expected],
+        );
+        if (!rowCount) throw new HttpError(409, "store_cover_changed");
+        await audit(
+          db,
+          actor.userId,
+          "retailer_store_cover_removed",
+          retailerId,
+        );
+        return { revision: null };
+      }),
+    );
+  });
+}
+
 export function registerPilotStoreSettings(
   app,
-  { pool, identity, json, validated },
+  { pool, identity, json, validated, coverEnabled = false },
 ) {
   const path = "/api/retailer/studio/store";
   const actorFor = (c) => identity(c, ["customer", "retailer"]);
+  if (coverEnabled)
+    registerStoreCover(app, { path, pool, actorFor, validated });
   app.get(path, async (c) => {
     c.header("Cache-Control", "private, no-store");
     const actor = await actorFor(c);

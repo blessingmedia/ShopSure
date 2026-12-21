@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { useLiveShop } from "./live-shop";
 import { StudioIllustratedEmpty } from "./studio-artwork";
+import { StudioOrderHistory } from "./live-studio-order-history";
 import { Button, Card, Empty, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
 type StudioOrder = {
@@ -16,11 +17,19 @@ const ordersPath = "/api/retailer/studio/orders";
 const orderFilters = ["All", "Needs preparation", "Ready"] as const;
 type OrderFilter = (typeof orderFilters)[number];
 
-export function LiveStudioOrders({ mode = "screen", onViewOrders, onViewProducts }: {
+type StudioOrdersProps = {
   mode?: "screen" | "embedded" | "summary";
-  onViewOrders?: () => void;
+  onViewOrders?: (id?: string) => void;
   onViewProducts?: () => void;
-} = {}) {
+  selectedOrder?: string;
+};
+
+export function LiveStudioOrders(props: StudioOrdersProps = {}) {
+  const shop = useLiveShop();
+  return shop?.studioOrderHistory ? <StudioOrderHistory {...props} /> : <LegacyStudioOrders {...props} />;
+}
+
+function LegacyStudioOrders({ mode = "screen", onViewOrders, onViewProducts }: StudioOrdersProps) {
   const shop = useLiveShop();
   const enabled = shop?.studioFulfilment && shop.pilotRetailer;
   const [orders, setOrders] = useState<StudioOrder[]>();
@@ -112,7 +121,7 @@ export function LiveStudioOrders({ mode = "screen", onViewOrders, onViewProducts
               {awaiting?.slice(0, 2).map((order) => (
                 <Label key={order.id}>{order.items[0]?.name ?? "Order " + order.id.slice(0, 8).toUpperCase()}</Label>
               ))}
-              {onViewOrders && <Button title="View orders" variant="secondary" onPress={onViewOrders} />}
+              {onViewOrders && <Button title="View orders" variant="secondary" onPress={() => onViewOrders()} />}
             </Card>
           )}
           {!!orders?.length && !error && !summary && (

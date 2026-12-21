@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { audit } from "./commerce.js";
 import { HttpError } from "./identity.js";
 import { lockPilotOrder } from "./pilot-fulfilment.js";
@@ -27,6 +28,63 @@ export function listPilotStudioOrders(pool, actor) {
       [retailerId],
     );
     return rows;
+  });
+}
+
+export const studioOrderPage = z.object({
+  stage: z.enum(["open", "ready", "completed", "canceled"]).default("open"),
+  reference: z
+    .string()
+    .trim()
+    .max(36)
+    .regex(/^[a-fA-F0-9-]*$/)
+    .default(""),
+  direction: z.enum(["asc", "desc"]).default("desc"),
+  after: z.uuid().optional(),
+});
+const orderPageSize = 16;
+
+export function listStudioOrderHistory(
+  pool,
+  actor,
+  { stage, reference, direction, after },
+) {
+  const operator = direction === "asc" ? ">" : "<";
+  return withPilotRetailer(pool, actor, async (db, retailerId) => {
+    const {
+      rows: [result],
+    } = await db.query(
+      `with scoped as materialized (
+        select id,ready,closed,created_at,status,method,subtotal_minor,items
+        from shopsure.retailer_studio_order_history where retailer_id=$1
+      ), matching as materialized (
+        select * from scoped where id::text like lower($3)||'%'
+        and case $2
+          when 'ready' then not closed and ready
+          when 'completed' then status in ('pilot_released','pilot_delivered')
+          when 'canceled' then status='pilot_canceled'
+          else status not in ('pilot_released','pilot_delivered','pilot_canceled')
+        end
+      ), cursor_row as (select created_at,id from matching where id=$4),
+      page as (
+        select * from matching
+        where $4::uuid is null or (created_at,id) ${operator} (select created_at,id from cursor_row)
+        order by created_at ${direction},id ${direction} limit $5
+      )
+      select ($4::uuid is null or exists(select 1 from cursor_row)) as valid_cursor,
+        (select count(*)::int from matching) as total,
+        (select count(*)::int from scoped where status not in ('pilot_released','pilot_delivered','pilot_canceled')) as open,
+        (select coalesce(json_agg(page order by created_at ${direction},id ${direction}),'[]') from page) as orders`,
+      [retailerId, stage, reference, after ?? null, orderPageSize + 1],
+    );
+    if (!result.valid_cursor) throw new HttpError(409, "studio_orders_changed");
+    const orders = result.orders.slice(0, orderPageSize);
+    return {
+      orders,
+      total: result.total,
+      open: result.open,
+      next: result.orders.length > orderPageSize ? orders.at(-1).id : null,
+    };
   });
 }
 
