@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { useLiveShop } from "./live-shop";
+import { StudioIllustratedEmpty } from "./studio-artwork";
 import { Button, Card, Empty, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
 type StudioOrder = {
@@ -15,9 +16,10 @@ const ordersPath = "/api/retailer/studio/orders";
 const orderFilters = ["All", "Needs preparation", "Ready"] as const;
 type OrderFilter = (typeof orderFilters)[number];
 
-export function LiveStudioOrders({ mode = "screen", onViewOrders }: {
+export function LiveStudioOrders({ mode = "screen", onViewOrders, onViewProducts }: {
   mode?: "screen" | "embedded" | "summary";
   onViewOrders?: () => void;
+  onViewProducts?: () => void;
 } = {}) {
   const shop = useLiveShop();
   const enabled = shop?.studioFulfilment && shop.pilotRetailer;
@@ -89,7 +91,18 @@ export function LiveStudioOrders({ mode = "screen", onViewOrders }: {
           {error && <Notice message={error} retry={() => void refresh()} retryLabel="Refresh orders" />}
           {!orders && !error && <Skeleton />}
           {orders?.length === 0 && !error && (
-            <Empty title="No open orders for this shop" action="Refresh orders" onPress={() => void refresh()} />
+            <>
+              <Heading>Open orders</Heading>
+              <StudioIllustratedEmpty
+                artwork={summary ? "parcel" : "orders"}
+                title="No open orders for this shop"
+                detail={summary ? undefined : "New orders will appear when customers check out."}
+                action={summary ? undefined : onViewProducts ? "View products" : undefined}
+                onPress={onViewProducts}
+                compact={summary}
+              />
+              {!summary && <Button title="Refresh orders" variant="outline" disabled={busy} onPress={() => void refresh()} />}
+            </>
           )}
           {!!orders?.length && !error && summary && (
             <Card>

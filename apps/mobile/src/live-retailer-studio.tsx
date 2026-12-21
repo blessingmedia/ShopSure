@@ -11,7 +11,8 @@ import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
 import { LiveStudioStoreSettings } from "./live-studio-store-settings";
-import { LiveStudioSales } from "./live-studio-sales";
+import { LiveStudioSales, StudioTodaySales } from "./live-studio-sales";
+import { StudioArtwork, StudioIllustratedEmpty } from "./studio-artwork";
 import { DetailGallery, ProductDescription } from "./product-presentation";
 import { StudioHeader, StudioNavigation, studioTabs } from "./studio-overview";
 import { WorkspaceMetrics, WorkspaceStatus } from "./workspace-ui";
@@ -76,6 +77,7 @@ const catalogueFilters = [
   "Rejected",
   "Withdrawn",
 ] as const;
+const productStock = ({ variants }: Product) => variants.reduce((total, variant) => total + variant.stock, 0);
 const stockCount = (value: string) =>
   /^\d{1,6}$/.test(value) && Number(value) <= 100000;
 const messages: Record<string, string> = {
@@ -107,12 +109,22 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   initialTab?: StudioTab;
 } = {}) {
   const shop = useLiveShop();
+  const t = useTokens();
   const [tab, setTab] = useState<string>(initialTab);
   const [preview, setPreview] = useState("");
   const [products, setProducts] = useState<Product[]>();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof catalogueFilters)[number]>("All");
   const [selected, setSelected] = useState("");
+  const [sort, setSort] = useState<{ by: "price" | "stock"; direction: 1 | -1 }>();
+  const [catalogueCookie, setCatalogueCookie] = useState("");
+  useEffect(() => {
+    let current = true;
+    void Promise.resolve(liveAuth?.getCookie()).then((cookie) => {
+      if (current && cookie) setCatalogueCookie(cookie);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [shop?.profile.value?.email]);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -120,6 +132,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const lock = useRef(false);
   const product = products?.find(({ id }) => id === selected);
   const productPage = tab === "Products";
+  const listingList = productPage && !!products?.length && !preview && !creating && !product;
+  function toggleSort(by: "price" | "stock") {
+    setSort((current) => ({ by, direction: current?.by === by && current.direction === 1 ? -1 : 1 }));
+  }
+  function addProduct() {
+    setTab("Products");
+    setCreating(true);
+  }
   const search = query.trim().toLowerCase();
   const results = products?.filter((item) => {
     if (!item.name.toLowerCase().includes(search)) return false;
@@ -128,6 +148,10 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       return status === "Published" && lowStockVariants(item).length > 0;
     return filter === "All" || status === filter;
   });
+  if (sort) {
+    const value = sort.by === "stock" ? productStock : (item: Product) => item.price_minor ?? item.base_minor;
+    results?.sort((a, b) => sort.direction * (value(a) - value(b)) || a.name.localeCompare(b.name));
+  }
 
   async function read() {
     setProducts(await shop!.requestWithSession<Product[]>(cataloguePath));
@@ -183,17 +207,30 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       header={<StudioHeader />}
       density="compact"
       contentKey={tab}
+      list={listingList ? {
+        data: results ?? [],
+        columns: 1,
+        empty: null,
+        renderItem: ({ item }) => <StudioProductRow item={item} cookie={catalogueCookie}
+          busy={busy} onManage={setSelected} onPreview={setPreview} />,
+      } : undefined}
       footerVariant="navigation"
       footer={!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
     >
       {tab === "Overview" && (
         <>
-          <StudioOverviewIdentity />
-          <Button title="Add product" icon="add-outline" disabled={busy || !!error} onPress={() => {
-            setTab("Products");
-            setCreating(true);
-          }} />
-          <Heading>Catalogue at a glance</Heading>
+          <StudioOverviewIdentity addProduct={addProduct} disabled={busy || !!error} />
+          {products?.length === 0 && (
+            <View style={{ backgroundColor: t.accent, borderRadius: 12, flexDirection: "row", alignItems: "center", padding: 12, gap: 8 }}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Heading>Your shop is ready</Heading>
+                <Label>Add your first product to start selling.</Label>
+              </View>
+              <StudioArtwork name="boutique" style={{ width: "54%", height: 144 }} />
+            </View>
+          )}
+          {!!products?.length && <StudioTodaySales />}
+          <Heading>Catalogue</Heading>
           {products && <StudioCatalogueSnapshot products={products} />}
           {shop.studioFulfilment && <LiveStudioOrders mode="summary" onViewOrders={() => setTab("Orders")} />}
         </>
@@ -204,18 +241,25 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         {products && <StudioCatalogueSnapshot products={products} />}
         <LiveStudioSales />
         {products && (
-          <StudioStockAlerts products={products} onBrowse={() => setTab("Products")} onOpen={(id) => {
+          <StudioStockAlerts products={products} onBrowse={() => {
+            setQuery("");
+            setFilter("Low stock");
+            setTab("Products");
+          }} onOpen={(id) => {
             setSelected(id);
             setTab("Products");
           }} />
         )}
       </>}
-      {tab === "Orders" && <LiveStudioOrders mode="embedded" />}
+      {tab === "Orders" && <LiveStudioOrders mode="embedded" onViewProducts={() => setTab("Products")} />}
       {productPage && !preview && !creating && !product && <>
-        <View style={{ gap: 4 }}>
-          <Heading>Products</Heading>
-          {products && <Label meta>{results?.length ?? 0} of {products.length} listings</Label>}
-        </View>
+        <Row>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Heading>Products</Heading>
+            {products && <Label meta>{results?.length ?? 0} of {products.length} listings</Label>}
+          </View>
+          <Button title="Add product" icon="add-outline" disabled={busy || !!error} onPress={addProduct} />
+        </Row>
         <Row><Label>Display currency</Label><CurrencySwitch /></Row>
         <CurrencyNote />
       </>}
@@ -233,10 +277,12 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {productPage && products && !creating && !product && !preview && (
         <>
           {!products.length ? (
-            <Empty
-              title="No products yet"
+            <StudioIllustratedEmpty
+              artwork="firstListing"
+              title="Your first listing starts here"
+              detail="Add photos, a price and stock to create a draft."
               action="Create product draft"
-              onPress={() => setCreating(true)}
+              onPress={addProduct}
             />
           ) : (
             <>
@@ -269,12 +315,12 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                   />
                 ))}
               </ScrollView>
-              <Button
-                title="Create product draft"
-                icon="add-outline"
-                disabled={busy}
-                onPress={() => setCreating(true)}
-              />
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                <Button title="Price" accessibilityLabel={sort?.by === "price" ? `Price, ${sort.direction === 1 ? "lowest first" : "highest first"}` : "Sort by price"}
+                  selected={sort?.by === "price"} variant="outline" onPress={() => toggleSort("price")} />
+                <Button title="Stock" accessibilityLabel={sort?.by === "stock" ? `Stock, ${sort.direction === 1 ? "lowest first" : "highest first"}` : "Sort by stock"}
+                  selected={sort?.by === "stock"} variant="outline" onPress={() => toggleSort("stock")} />
+              </View>
               {!results?.length && (
                 <Empty
                   title="No products match"
@@ -286,14 +332,6 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 />
               )}
             </>
-          )}
-          {!!results?.length && (
-            <StudioProductGrid
-              products={results}
-              busy={busy}
-              onManage={setSelected}
-              onPreview={setPreview}
-            />
           )}
         </>
       )}
@@ -347,72 +385,56 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   );
 }
 
-function StudioProductGrid({ products, busy, onManage, onPreview }: {
-  products: Product[];
+function StudioProductRow({ item, cookie, busy, onManage, onPreview }: {
+  item: Product;
+  cookie: string;
   busy: boolean;
   onManage: (id: string) => void;
   onPreview: (id: string) => void;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  const columns = width >= 340 && fontScale <= 1.3 ? 2 : 1;
   const t = useTokens();
-  const [cookie, setCookie] = useState("");
-
-  useEffect(() => {
-    let mounted = true;
-    void Promise.resolve(liveAuth?.getCookie()).then((value) => {
-      if (mounted && value) setCookie(value);
-    }).catch(() => {});
-    return () => { mounted = false; };
-  }, []);
-
+  const display = useMoney();
+  const { width, fontScale } = useWindowDimensions();
+  const stack = width < 365 || fontScale > 1.25;
+  const status = productStatus(item);
+  const cover = item.photo_keys[0];
+  const stock = productStock(item);
+  const available = status === "Published" && item.active;
+  const low = available && stock > 0 && lowStockVariants(item).length > 0;
+  const tone = available
+    ? stock === 0 ? "danger" : low ? "attention" : "active"
+    : status === "Rejected" || status === "Withdrawn" ? "danger"
+      : status === "Pending review" || status === "Changes requested" ? "attention" : "neutral";
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-      {products.map((item) => {
-        const status = productStatus(item);
-        const cover = item.photo_keys[0];
-        return (
-          <View key={item.id} style={{ width: columns === 2 ? "48%" : "100%" }}>
-            <Card spacing="compact" fill>
-              {apiOrigin && cookie && cover ? (
-                <Photo
-                  name={new URL(`${cataloguePath}/${item.id}/photo/${cover}`, apiOrigin).href}
-                  label={item.name}
-                  headers={{ Cookie: cookie }}
-                  aspectRatio={1}
-                />
-              ) : (
-                <View accessibilityLabel="No cover photo" style={{
-                  aspectRatio: 1, borderRadius: 8, alignItems: "center",
-                  justifyContent: "center", backgroundColor: t.accent,
-                }}>
-                  <Ionicons name="image-outline" size={24} color={t.muted} aria-hidden />
-                </View>
-              )}
-              <WorkspaceStatus label={status} tone={
-                status === "Published" ? "active" :
-                  status === "Pending review" || status === "Changes requested" ? "attention" :
-                    status === "Rejected" || status === "Withdrawn" ? "danger" : "neutral"
-              } />
-              <View style={{ flex: 1 }}><Label strong>{item.name}</Label></View>
-              <Label meta>Base {money(item.base_minor)}</Label>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <View style={{ flex: 1 }}>
-                  <Button title="Manage" accessibilityLabel={`Manage ${item.name}`}
-                    variant="secondary" disabled={busy} onPress={() => onManage(item.id)} />
-                </View>
-                {status === "Published" && item.active && <IconAction
-                  name="eye-outline"
-                  label={`Preview ${item.name} as a customer`}
-                  disabled={busy}
-                  onPress={() => onPreview(item.id)}
-                />}
+    <Card spacing="compact">
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Manage ${item.name}`}
+          disabled={busy} onPress={() => onManage(item.id)}
+          style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>
+          <View style={{ width: 46 }}>
+            {apiOrigin && cookie && cover ? (
+              <Photo name={new URL(`${cataloguePath}/${item.id}/photo/${cover}`, apiOrigin).href}
+                label={item.name} headers={{ Cookie: cookie }} aspectRatio={1} />
+            ) : (
+              <View style={{ height: 46, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: t.accent }}>
+                <Ionicons name="image-outline" size={20} color={t.muted} aria-hidden />
               </View>
-            </Card>
+            )}
           </View>
-        );
-      })}
-    </View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Label strong>{item.name}</Label>
+            {stack && <Label meta>{display.money(item.price_minor ?? item.base_minor)} ? {stock} in stock</Label>}
+          </View>
+          {!stack && <View style={{ gap: 4, alignItems: "flex-end" }}>
+            <Label strong>{display.money(item.price_minor ?? item.base_minor)}</Label>
+            <Label meta>{stock} in stock</Label>
+          </View>}
+        </Pressable>
+        {available && <IconAction name="eye-outline" label={`Preview ${item.name} as a customer`}
+          disabled={busy} onPress={() => onPreview(item.id)} />}
+      </View>
+      <WorkspaceStatus label={available && stock === 0 ? "Sold out" : low ? "Low stock" : status} tone={tone} />
+    </Card>
   );
 }
 
@@ -428,15 +450,19 @@ function StudioStockAlerts({ products, onBrowse, onOpen }: {
 
   return (
     <>
-      <Heading>Stock to check</Heading>
-      {alerts.length ? alerts.map(({ id, name, count }) => (
+      <Row>
+        <Heading>Stock to check</Heading>
+        {!!alerts.length && <Button title="View all" accessibilityLabel="View all low-stock products" variant="outline" onPress={onBrowse} />}
+      </Row>
+      {alerts.length ? alerts.slice(0, 3).map(({ id, name, count }) => (
         <Card key={id}>
           <Label strong>{name}</Label>
           <Label meta>{count} {count === 1 ? "variant" : "variants"} low on stock</Label>
           <Button title="Review stock" accessibilityLabel={`Review stock for ${name}`} variant="outline" onPress={() => onOpen(id)} />
         </Card>
       )) : (
-        <Empty title="No published variants are low on stock" action="Open products" onPress={onBrowse} />
+        <StudioIllustratedEmpty artwork="stock" title="No published variants are low on stock"
+          detail="All your published variants are in stock." compact />
       )}
     </>
   );
@@ -597,19 +623,23 @@ function useStudioStoreProfile() {
   return { profile, failed, retry: () => setAttempt((value) => value + 1) };
 }
 
-function StudioOverviewIdentity() {
+function StudioOverviewIdentity({ addProduct, disabled }: { addProduct: () => void; disabled: boolean }) {
   const identity = useStudioStoreProfile();
-  return <StudioStoreIdentity {...identity} />;
+  return <StudioStoreIdentity {...identity} action={
+    <Button title="Add product" icon="add-outline" onPress={addProduct} disabled={disabled} />
+  } />;
 }
 
-function StudioStoreIdentity({ profile, failed, retry }: ReturnType<typeof useStudioStoreProfile>) {
+function StudioStoreIdentity({ profile, failed, retry, action }: ReturnType<typeof useStudioStoreProfile> & {
+  action?: React.ReactNode;
+}) {
   const t = useTokens();
   if (failed) return <Notice message="Could not load the retailer profile." retry={retry} />;
   if (profile === undefined) return <Skeleton />;
   if (profile === null) return <Empty title="No retailer application profile" action="Open Me" onPress={() => router.dismissTo("/(tabs)/profile")} />;
   return (
     <Card>
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <View style={{ backgroundColor: t.accent, borderRadius: 8, padding: 10 }}>
         <Ionicons name="storefront-outline" color={t.primary} size={24} aria-hidden />
       </View>
@@ -620,6 +650,7 @@ function StudioStoreIdentity({ profile, failed, retry }: ReturnType<typeof useSt
           tone={profile.status === "approved" ? "active" : "neutral"}
         />
       </View>
+      {action}
     </View>
     </Card>
   );

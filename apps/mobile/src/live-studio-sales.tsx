@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import Svg, { Circle, Line, Polygon, Polyline } from "react-native-svg";
+import { StudioArtwork, StudioIllustratedEmpty } from "./studio-artwork";
 import { useLiveShop } from "./live-shop";
 import {
   Button,
   Card,
-  Empty,
   Heading,
   Label,
   Notice,
   Row,
   Skeleton,
   money,
+  useTokens,
 } from "./ui";
 
 const periods = ["7", "30"] as const;
@@ -34,9 +36,8 @@ const formatDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-export function LiveStudioSales() {
+function useStudioSales(period: Period) {
   const shop = useLiveShop();
-  const [period, setPeriod] = useState<Period>("7");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Report>();
   const report =
@@ -71,26 +72,75 @@ export function LiveStudioSales() {
     };
   }, [shop, period, attempt]);
 
-  if (!shop?.pilotRetailer) return null;
+  return { report, refresh, enabled: shop?.pilotRetailer };
+}
+
+const harareDay = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Africa/Harare",
+});
+const weekDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+
+function reportEndDay() {
+  const parts = Object.fromEntries(harareDay.formatToParts().map(({ type, value }) => [type, value]));
+  return parts.year + "-" + parts.month + "-" + parts.day;
+}
+
+export function StudioTodaySales() {
+  const { report, refresh, enabled } = useStudioSales("7");
+  if (!enabled) return null;
+  if (!report) return <Skeleton />;
+  if ("failed" in report) return <Notice message="Today's sales could not be loaded." retry={refresh} />;
+  const today = report.days.find((day) => day.day === reportEndDay());
+  return (
+    <View style={{ overflow: "hidden", borderRadius: 12, padding: 16, gap: 5, backgroundColor: "#0a2865" }}>
+      <StudioArtwork name="sales" fit="cover" style={StyleSheet.absoluteFill} />
+      <Text style={{ color: "white", fontFamily: "Inter-SemiBold", fontSize: 14 }}>Gross sales ? Today</Text>
+      <Text style={{ color: "white", fontFamily: "Inter-Bold", fontSize: 28 }}>{money(Number(today?.gross_minor ?? 0))}</Text>
+      <Text style={{ color: "white", fontFamily: "Inter-Regular", fontSize: 14 }}>{today?.orders ?? 0} paid orders</Text>
+    </View>
+  );
+}
+
+function StudioSalesChart({ days, period }: { days: SalesDay[]; period: Period }) {
+  const t = useTokens();
+  const end = Date.parse(reportEndDay());
+  const byDay = new Map(days.map((day) => [day.day, Number(day.gross_minor)]));
+  const length = Number(period);
+  const values = Array.from({ length }, (_, index) => {
+    const date = new Date(end - (length - 1 - index) * 86_400_000);
+    return { label: length === 7 ? weekDay.format(date) : String(date.getUTCDate()), value: byDay.get(date.toISOString().slice(0, 10)) ?? 0 };
+  });
+  const highest = Math.max(1, ...values.map(({ value }) => value));
+  const valuesForChart = values.map(({ label, value }, index) => ({
+    label, x: 10 + index / (length - 1) * 280, y: 76 - value / highest * 62,
+  }));
+  const points = valuesForChart.map(({ x, y }) => x + "," + y).join(" ");
+  const ticks = length === 7 ? valuesForChart : valuesForChart.filter((_, index) => index === 0 || index === length - 1 || index % 7 === 0);
+  return (
+    <View accessible accessibilityLabel={`Daily gross sales over the last ${period} days. Daily values follow the chart.`}>
+      <Svg width="100%" height={92} viewBox="0 0 300 92">
+        {[14, 35, 55, 76].map((y) => <Line key={y} x1={10} x2={290} y1={y} y2={y} stroke={t.border} strokeWidth={1} />)}
+        <Polygon points={`10,76 ${points} 290,76`} fill={t.accent} />
+        <Polyline points={points} fill="none" stroke={t.primary} strokeWidth={2} />
+        {length === 7 && valuesForChart.map(({ x, y }, index) => (
+          <Circle key={index} cx={x} cy={y} r={3} fill={t.card} stroke={t.primary} />
+        ))}
+      </Svg>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 4 }}>
+        {ticks.map(({ label, x }) => <Label meta key={x}>{label}</Label>)}
+      </View>
+    </View>
+  );
+}
+
+export function LiveStudioSales() {
+  const [period, setPeriod] = useState<Period>("7");
+  const { report, refresh, enabled } = useStudioSales(period);
+  if (!enabled) return null;
+  const data = report && !("failed" in report) ? report : undefined;
   return (
     <>
-      <Heading>Sales activity</Heading>
-      <Label meta>
-        Paid orders by order date in Harare. Amounts show gross order value in
-        USD.
-      </Label>
-      {report && !("failed" in report) && report.commission && (
-        <Card>
-          <Label strong>ShopSure commission</Label>
-          <Label>
-            Current rate for new paid orders is{" "}
-            {report.commission.current_bps / 100}%.
-          </Label>
-          <Label meta>
-            Existing orders keep the rate recorded when they were placed.
-          </Label>
-        </Card>
-      )}
+      <Row><Heading>Sales activity</Heading><Label meta>USD ? Harare time</Label></Row>
       <Row>
         {periods.map((days) => (
           <Button
@@ -107,34 +157,49 @@ export function LiveStudioSales() {
         <Skeleton />
       ) : "failed" in report ? (
         <Notice message="Sales activity could not be loaded." retry={refresh} />
-      ) : report.days.length === 0 ? (
-        <Empty
-          title="No paid orders in this period"
-          action="Refresh sales"
-          onPress={refresh}
-        />
-      ) : (
-        <Card>
-          {report.days.map((day) => (
-            <Row key={day.day}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Label strong>{formatDate.format(new Date(day.day))}</Label>
-                <Label meta>
-                  {day.orders} {day.orders === 1 ? "paid order" : "paid orders"}
-                </Label>
+      ) : data ? (
+        <>
+          <Card>
+            <Row>
+              <View style={{ gap: 4 }}>
+                <Label meta>Gross sales</Label>
+                <Heading>{money(data.days.reduce((total, day) => total + Number(day.gross_minor), 0))}</Heading>
               </View>
-              <View style={{ gap: 4, alignItems: "flex-end" }}>
-                <Label strong>{money(Number(day.gross_minor))}</Label>
-                {day.commission_minor != null && (
-                  <Label meta>
-                    Commission {money(Number(day.commission_minor))}
-                  </Label>
-                )}
+              <View style={{ gap: 4 }}>
+                <Label meta>Paid orders</Label>
+                <Heading>{data.days.reduce((total, day) => total + day.orders, 0)}</Heading>
               </View>
             </Row>
-          ))}
-        </Card>
-      )}
+            <StudioSalesChart days={data.days} period={period} />
+          </Card>
+          {data.days.length === 0 ? (
+            <StudioIllustratedEmpty artwork="search" title="No paid orders in this period"
+              detail="Paid orders will appear here." action="Refresh sales" onPress={refresh} compact />
+          ) : (
+            <Card>
+              {data.days.map((day) => (
+                <Row key={day.day}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Label strong>{formatDate.format(new Date(day.day))}</Label>
+                    <Label meta>{day.orders} {day.orders === 1 ? "paid order" : "paid orders"}</Label>
+                  </View>
+                  <View style={{ gap: 4, alignItems: "flex-end" }}>
+                    <Label strong>{money(Number(day.gross_minor))}</Label>
+                    {day.commission_minor != null && <Label meta>Commission {money(Number(day.commission_minor))}</Label>}
+                  </View>
+                </Row>
+              ))}
+            </Card>
+          )}
+          {data.commission && (
+            <Card>
+              <Label strong>ShopSure commission</Label>
+              <Label>Current rate for new paid orders is {data.commission.current_bps / 100}%.</Label>
+              <Label meta>Existing orders keep the rate recorded when they were placed.</Label>
+            </Card>
+          )}
+        </>
+      ) : null}
     </>
   );
 }
