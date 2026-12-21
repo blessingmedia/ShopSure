@@ -4,14 +4,15 @@ on:
     branches: [feat/mobile-ui-refinement]
   workflow_dispatch:
     inputs:
-      changed_screen_checks:
-        description: Run the Bag, product detail and Image Search browser checks only
-        type: boolean
-        default: false
+      browser_scope:
+        description: Choose the full run or a focused browser suite
+        type: choice
+        default: all
+        options: [all, shopping, currency]
 permissions:
   contents: read
 concurrency:
-  group: mobile-screen-lab-${{ github.ref }}${{ inputs.changed_screen_checks && '-screen-checks' || '' }}
+  group: mobile-screen-lab-${{ github.ref }}-${{ inputs.browser_scope || 'all' }}
   cancel-in-progress: false
 jobs:
   browser:
@@ -25,45 +26,45 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck:mobile
-        if: ${{ !inputs.changed_screen_checks }}
+        if: ${{ !inputs.browser_scope || inputs.browser_scope == 'all' }}
       - run: npm run lint -w @shopsure/mobile
-        if: ${{ !inputs.changed_screen_checks }}
+        if: ${{ !inputs.browser_scope || inputs.browser_scope == 'all' }}
       - run: npm test -w @shopsure/mobile
-        if: ${{ !inputs.changed_screen_checks }}
+        if: ${{ !inputs.browser_scope || inputs.browser_scope == 'all' }}
       - name: Confirm native bundle remains exportable
-        if: ${{ !inputs.changed_screen_checks }}
+        if: ${{ !inputs.browser_scope || inputs.browser_scope == 'all' }}
         run: npm run export:android -w @shopsure/mobile
       - name: Install Expo-compatible browser dependency
         run: npm run setup:screen-lab -w @shopsure/mobile
       - run: npx --no-install playwright install --with-deps chromium
       - name: Run unified currency checks (four widths, both themes)
-        if: ${{ !inputs.changed_screen_checks }}
+        if: ${{ inputs.browser_scope != 'shopping' }}
         run: npx --no-install playwright test --config apps/mobile/playwright.currency.config.mjs
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && !inputs.changed_screen_checks }}
+        if: ${{ always() && inputs.browser_scope != 'shopping' }}
         with:
           name: mobile-currency-evidence
           path: apps/mobile/test-results-currency/
           if-no-files-found: ignore
           retention-days: 7
       - name: Run API-connected guest checks (four widths, both themes)
-        if: ${{ !cancelled() && !inputs.changed_screen_checks }}
+        if: ${{ !cancelled() && (!inputs.browser_scope || inputs.browser_scope == 'all') }}
         run: npx --no-install playwright test --config apps/mobile/playwright.guest.config.mjs
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && !inputs.changed_screen_checks }}
+        if: ${{ always() && (!inputs.browser_scope || inputs.browser_scope == 'all') }}
         with:
           name: mobile-guest-evidence
           path: apps/mobile/test-results-guest/
           if-no-files-found: ignore
           retention-days: 7
       - name: Run four viewport checks
-        if: ${{ !cancelled() && !inputs.changed_screen_checks }}
+        if: ${{ !cancelled() && (!inputs.browser_scope || inputs.browser_scope == 'all') }}
         run: npm run test:screen-lab -w @shopsure/mobile
       - name: Run Bag, product detail and Image Search browser checks
-        if: ${{ inputs.changed_screen_checks }}
+        if: ${{ inputs.browser_scope == 'shopping' }}
         run: npm run test:screen-lab -w @shopsure/mobile -- --grep 'guest bag, quantity|bounded gallery|Visual search$'
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && inputs.browser_scope != 'currency' }}
         with:
           name: mobile-screen-lab-evidence
           path: apps/mobile/test-results-screen-lab/

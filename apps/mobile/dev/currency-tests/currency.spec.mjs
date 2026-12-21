@@ -25,10 +25,11 @@ function controls(page, info) {
     await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   };
-  async function refresh() {
+  async function refresh(checkDetails) {
     const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/exchange-rate");
     await open();
     await response;
+    if (checkDetails) await checkDetails();
     await button("Done").click();
   }
   return { visible, button, open, snap, refresh };
@@ -106,8 +107,8 @@ test("guest preference, real response contract, updates, stale/offline and recov
   await expect(visible("ZiG 362.50")).toBeVisible();
   await page.reload();
   await expect(visible("ZiG 362.50")).toBeVisible();
-  api.failRate(); await refresh();
-  await expect(visible("ZiG prices may be out of date.")).toBeVisible();
+  api.failRate();
+  await refresh(() => expect(visible("ZiG prices may be out of date.")).toBeVisible());
   await expect(visible("ZiG 362.50")).toBeVisible();
   await snap("04-source-failure");
   api.setRate(rateBody("40.00000000", 40, "stale")); await refresh();
