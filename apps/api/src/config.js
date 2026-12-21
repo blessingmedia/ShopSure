@@ -72,6 +72,7 @@ const schema = z.object({
   AUTH_EMAIL_OTP_PUBLIC: z.enum(["true", "false"]).default("false"),
   QA_OPEN_CUSTOMER_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_OPERATING_POLICY_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_REQUIRE_SIGNUP_LOCATION: z.enum(["true", "false"]).default("false"),
   RETAILER_EMAIL_UPDATES_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_SENDER: z.email().optional(),
   AUTH_EMAIL_SECURITY_SENDER: z.email().optional(),
@@ -526,6 +527,13 @@ export function readConfig(env = process.env) {
       config.ONBOARDING_DETAILS_ENABLED !== "true")
   )
     throw new Error("Operating policy requires the shared no-money QA API");
+  if (
+    config.QA_REQUIRE_SIGNUP_LOCATION === "true" &&
+    config.QA_OPERATING_POLICY_ENABLED !== "true"
+  )
+    throw new Error(
+      "Required signup locations need an active QA operating policy",
+    );
   if (
     config.QA_OPEN_CUSTOMER_OTP_ENABLED === "true" &&
     !qaOpenCustomerOtpEnabled(config)

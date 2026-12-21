@@ -1644,6 +1644,7 @@ test(
               AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
               QA_OPEN_CUSTOMER_OTP_ENABLED: "true",
               QA_OPERATING_POLICY_ENABLED: "true",
+              QA_REQUIRE_SIGNUP_LOCATION: "true",
             };
             assert.throws(
               () => readConfig({ ...otpEnv, AUTH_EMAIL_OTP_ENABLED: "false" }),
@@ -1740,6 +1741,36 @@ test(
             );
             assert.equal(messages.length, 2);
             assert.deepEqual(messages[1].to, [email]);
+            const policyPath = "/api/admin/pilot-operating-policy";
+            const staffOptions = {
+              base,
+              targetApp: otp.targetApp,
+              session: qaStaff,
+            };
+            await request(policyPath, {
+              ...otp,
+              session: applicant,
+              status: 403,
+            });
+            const policy = await json(policyPath, staffOptions);
+            assert.equal(policy.application_fee_minor, 600);
+            assert.equal(policy.monthly_fee_minor, 900);
+            const update = {
+              ...staffOptions,
+              method: "POST",
+              body: {
+                ...policy,
+                signup_cities: [...policy.signup_cities, "Bulawayo"],
+                manual_product_review: true,
+                application_fee_minor: 650,
+              },
+            };
+            const saved = await json(policyPath, update);
+            assert.equal(saved.manual_product_review, true);
+            assert.equal(saved.application_fee_minor, 650);
+            await request(policyPath, { ...update, status: 409 });
+            const registration = await json("/api/auth/registration", otp);
+            assert.ok(registration.signupLocation.cities.includes("Bulawayo"));
           },
         );
         const courierCredentials = {

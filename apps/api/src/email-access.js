@@ -128,7 +128,13 @@ export function finishEmailAccess(
       return false;
     }
     const account = await targetAccount(db, email, purpose, workspace);
-    if (purpose === "signup" && config.QA_OPERATING_POLICY_ENABLED === "true") {
+    if (
+      purpose === "signup" &&
+      config.QA_OPERATING_POLICY_ENABLED === "true" &&
+      (config.QA_REQUIRE_SIGNUP_LOCATION === "true" ||
+        details?.country ||
+        details?.city)
+    ) {
       const policy = await readPilotOperatingPolicy(db, true);
       if (
         details?.country !== policy.signup_country ||

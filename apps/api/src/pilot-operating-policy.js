@@ -4,7 +4,8 @@ import { audit } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 
-const fields = "revision, signup_country, signup_cities, manual_product_review";
+const fields =
+  "revision, signup_country, signup_cities, manual_product_review, application_fee_minor, monthly_fee_minor";
 const input = z.strictObject({
   revision: z.uuid(),
   signup_country: z
@@ -29,6 +30,8 @@ const input = z.strictObject({
         cities.length,
     ),
   manual_product_review: z.boolean(),
+  application_fee_minor: z.number().int().min(0).max(1000000),
+  monthly_fee_minor: z.number().int().min(0).max(1000000),
 });
 
 export async function readPilotOperatingPolicy(db, lock = false) {
@@ -69,13 +72,16 @@ export function registerPilotOperatingPolicy(
           rows: [saved],
         } = await db.query(
           `update shopsure.pilot_operating_policy set revision=$2,signup_country=$3,signup_cities=$4,
-         manual_product_review=$5 where singleton and revision=$1 returning ${fields}`,
+           manual_product_review=$5,application_fee_minor=$6, monthly_fee_minor=$7
+           where singleton and revision=$1 returning ${fields}`,
           [
             next.revision,
             randomUUID(),
             next.signup_country,
             next.signup_cities,
             next.manual_product_review,
+            next.application_fee_minor,
+            next.monthly_fee_minor,
           ],
         );
         if (!saved) throw new HttpError(409, "pilot_policy_changed");

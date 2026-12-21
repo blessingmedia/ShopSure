@@ -7,6 +7,12 @@ export function PilotOperatingPolicy({ policy, save, refresh }) {
   const [country, setCountry] = useState(policy.signup_country);
   const [cities, setCities] = useState(policy.signup_cities.join("\n"));
   const [review, setReview] = useState(policy.manual_product_review);
+  const [applicationFee, setApplicationFee] = useState(
+    (policy.application_fee_minor / 100).toFixed(2),
+  );
+  const [monthlyFee, setMonthlyFee] = useState(
+    (policy.monthly_fee_minor / 100).toFixed(2),
+  );
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState(null);
 
@@ -24,6 +30,8 @@ export function PilotOperatingPolicy({ policy, save, refresh }) {
           .map((city) => city.trim())
           .filter(Boolean),
         manual_product_review: review,
+        application_fee_minor: Math.round(Number(applicationFee) * 100),
+        monthly_fee_minor: Math.round(Number(monthlyFee) * 100),
       });
       toast.success("Pilot settings saved.");
       refresh();
@@ -71,6 +79,41 @@ export function PilotOperatingPolicy({ policy, save, refresh }) {
         />
         Review new listings before they go live
       </label>
+      <fieldset className="grid gap-2">
+        <legend className="font-medium">Retailer billing settings</legend>
+        <p className="text-xs text-muted-foreground">
+          QA saves these amounts for billing setup. Payment collection is
+          disabled.
+        </p>
+        <label className="grid gap-1">
+          Application fee in USD
+          <Input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max="10000"
+            step="0.01"
+            required
+            value={applicationFee}
+            onChange={(event) => setApplicationFee(event.target.value)}
+            disabled={pending}
+          />
+        </label>
+        <label className="grid gap-1">
+          Monthly fee in USD
+          <Input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max="10000"
+            step="0.01"
+            required
+            value={monthlyFee}
+            onChange={(event) => setMonthlyFee(event.target.value)}
+            disabled={pending}
+          />
+        </label>
+      </fieldset>
       {failure && (
         <div className="grid justify-items-start gap-2">
           <p role="alert" className="text-destructive">

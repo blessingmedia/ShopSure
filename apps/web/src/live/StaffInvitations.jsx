@@ -55,7 +55,7 @@ export function StaffInvitationIssue({
       setProblem(
         {
           invitation_email_unconfirmed:
-            "Email could not be confirmed. Check the approved recipient list and create a new invitation.",
+            "ShopSure could not confirm the invitation email. Check the address and try again.",
           invitation_limited:
             "Wait a minute before sending another invitation.",
           invitation_account_exists:
@@ -110,8 +110,10 @@ export function StaffInvitationIssue({
               {!fulfilmentOnly && (
                 <SelectItem value="admin">Administrator</SelectItem>
               )}
-              <SelectItem value="deliverer">Courier</SelectItem>
-              <SelectItem value="pickup_operator">Pickup operator</SelectItem>
+              <SelectItem value="deliverer">Deliverer</SelectItem>
+              <SelectItem value="pickup_operator">
+                Collection Centre operator
+              </SelectItem>
             </SelectContent>
           </Select>
           {role === "pickup_operator" && (

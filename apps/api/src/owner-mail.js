@@ -95,6 +95,9 @@ export function configuredMailer(config, transport = fetch) {
       publicMail: config.AUTH_EMAIL_OTP_PUBLIC === "true",
       openQaCustomerOtp: qaOpenCustomerOtpEnabled(config),
       qaRetailerNotices: config.QA_OPERATING_POLICY_ENABLED === "true",
+      qaFulfilmentInvites:
+        config.QA_OPERATING_POLICY_ENABLED === "true" &&
+        config.STAFF_SHIFTS_ENABLED === "true",
     },
     transport,
   );
@@ -111,6 +114,7 @@ function createMailer(
     publicMail = false,
     openQaCustomerOtp = false,
     qaRetailerNotices = false,
+    qaFulfilmentInvites = false,
   },
   transport,
 ) {
@@ -138,6 +142,10 @@ function createMailer(
       !address.test(email) ||
       (!publicMail &&
         !allowed.has(email) &&
+        !(
+          qaFulfilmentInvites &&
+          ["invite-deliverer", "invite-pickup_operator"].includes(purpose)
+        ) &&
         !(openQaCustomerOtp && openCustomerPurposes.includes(purpose)) &&
         !(
           qaRetailerNotices &&
