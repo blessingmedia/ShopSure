@@ -48,6 +48,9 @@ async function intercept(page, guest) {
     if (path === "/api/me") return guest ? json(401, { code: "unauthorized" }) : json(200, { role: "customer", pilot_checkout: true, pilot_retailer: true });
     if (path === "/api/catalogue") return json(200, [product]);
     if (path === "/api/catalogue/" + id) return json(200, product);
+    if (!guest && path === "/api/retailer/application") return json(200, {
+      id: version(4), revision: version(5), shop_name: "Fixture shop", status: "approved",
+    });
     if (!guest && path === "/api/retailer/products") return json(200, [{id, name: product.name, base_minor: 500, active: true, variants: [], photo_keys: []}]);
     if (!guest && path === "/api/cart" && method === "GET") return json(200, [line]);
     if (!guest && path === "/api/checkout/preview") return json(200, preview);
@@ -111,7 +114,10 @@ test("guest preference, real response contract, updates, stale/offline and recov
   await expect(visible("ZiG 290.00")).toBeVisible();
   api.setRate(rateBody(null, 0, "unavailable")); await refresh();
   await expect(visible("US$7.25")).toBeVisible();
-  await expect(visible("ZiG unavailable. Showing USD.")).toBeVisible();
+  await open();
+  await expect(button("ZiG")).toBeDisabled();
+  await expect(visible("ZiG pricing is not available yet.")).toBeVisible();
+  await button("Done").click();
   api.setRate(rateBody("40.00000000", 40)); await refresh();
   await expect(visible("ZiG 290.00")).toBeVisible();
   await page.getByRole("button", { name: /Cotton tee, ZiG 290\.00/ }).filter({ visible: true }).first().click();
@@ -131,6 +137,8 @@ test("authenticated bag, immutable ZiG history, signed expiry, uncertain retry a
   await expect(visible("ZiG 580.00")).toBeVisible();
   await snap("01-bag");
   await page.goto("/pilot-studio");
+  await expect(visible("Approved retailer")).toBeVisible();
+  await page.getByRole("tab", { name: "Products", exact: true }).click();
   await button("Manage Cotton tee").click();
   await expect(visible("Retailer base price: US$5.00")).toBeVisible();
   await expect(visible("US$7.25")).toBeVisible();
