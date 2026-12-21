@@ -298,7 +298,10 @@ async function mockApi(page, state) {
         return reply(200, row);
       }
       if (
-        path === "/api/admin/retailer-applications/fixture-application/document"
+        path ===
+          "/api/admin/retailer-applications/fixture-application/document" ||
+        path ===
+          "/api/admin/retailer-applications/fixture-application/business-registration"
       ) {
         state.documentReads = (state.documentReads ?? 0) + 1;
         if (state.documentReads === 1) return reply(503, {});
@@ -1750,6 +1753,7 @@ test("retailer evidence follows the status selector and Operations can change re
         revision: "reviewed",
         evidence_available: true,
         has_document: true,
+        has_business_registration: true,
       },
       {
         id: "fixture-expired",
@@ -1774,6 +1778,20 @@ test("retailer evidence follows the status selector and Operations can change re
   await expect(
     page.getByRole("img", { name: "identity document" }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "View registration certificate" })
+    .click();
+  const enlarge = page.getByRole("button", {
+    name: "Enlarge registration certificate",
+  });
+  await enlarge.click();
+  const document = page.getByRole("dialog", { name: "Verification document" });
+  await expect(
+    document.getByRole("img", { name: "registration certificate" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(document).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
   await page.getByRole("button", { name: "Expired shop", exact: true }).click();
   await expect(
     page.getByText("The retention period for these documents has ended."),

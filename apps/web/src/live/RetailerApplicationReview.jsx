@@ -13,6 +13,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -431,16 +439,36 @@ function BusinessEvidenceImage({ label, path, apiOrigin, onRead }) {
   }
 
   return image ? (
-    <img
-      src={image}
-      alt={label}
-      className="aspect-[4/3] w-full object-contain"
-      onLoad={onRead}
-      onError={() => {
-        setImage("");
-        setState("failed");
-      }}
-    />
+    <div className="grid justify-items-start gap-2">
+      <img
+        src={image}
+        alt={label}
+        className="aspect-[4/3] w-full object-contain"
+        onLoad={onRead}
+        onError={() => {
+          setImage("");
+          setState("failed");
+        }}
+      />
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button type="button" size="sm" variant="outline">
+            {`Enlarge ${label}`}
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Verification document</DialogTitle>
+            <DialogDescription>{label}</DialogDescription>
+          </DialogHeader>
+          <img
+            src={image}
+            alt={label}
+            className="max-h-[72dvh] w-full object-contain"
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
   ) : (
     <div className="grid justify-items-start gap-2">
       {state === "loading" && (
