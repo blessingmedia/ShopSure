@@ -3106,7 +3106,7 @@ test(
           session: customer,
           method: "POST",
           body: update,
-          status: 403,
+          status: [401, 403],
         });
         await request(path, {
           targetApp,

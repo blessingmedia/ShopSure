@@ -1977,9 +1977,58 @@ function RetailerCommissionEditor({ retailer, refresh }) {
 
 function RetailerDirectory({ version }) {
   const [selected, setSelected] = useState(null);
+  const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const labelId = useId();
   const retailerPath = "/api/admin/retailers";
   return (
-    <Region heading="Retailers" path={retailerPath} version={version}>
+    <Region
+      heading="Retailers"
+      path={
+        submittedSearch
+          ? `${retailerPath}?q=${encodeURIComponent(submittedSearch)}`
+          : retailerPath
+      }
+      version={version}
+      toolbar={
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSelected(null);
+            setSubmittedSearch(search.trim());
+          }}
+        >
+          <label htmlFor={labelId} className="sr-only">
+            Search retailer names
+          </label>
+          <Input
+            id={labelId}
+            value={search}
+            maxLength={100}
+            placeholder="Retailer name"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <Button type="submit" size="sm" variant="outline">
+            Search
+          </Button>
+          {submittedSearch && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSearch("");
+                setSubmittedSearch("");
+                setSelected(null);
+              }}
+            >
+              Clear search
+            </Button>
+          )}
+        </form>
+      }
+    >
       {(rows, refresh, updateRows) => {
         const retailer = rows.find((row) => row.id === selected);
         return (
@@ -1990,6 +2039,16 @@ function RetailerDirectory({ version }) {
               label="Retailers"
               selected={selected}
               onSelect={setSelected}
+              emptyAction={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={refresh}
+                >
+                  Refresh retailers
+                </Button>
+              }
             />
             {!control && retailer?.commission_revision && (
               <RetailerCommissionEditor

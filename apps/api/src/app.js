@@ -1449,12 +1449,18 @@ export function createApp({
   });
   app.get("/api/admin/retailers", async (c) => {
     await identity(c, admins);
+    const search = validated(
+      z.string().trim().max(100),
+      c.req.query("q") ?? "",
+    );
     const { rows } = await pool.query(
       `select retailer.id, retailer.display_name, site.name as pickup_site
         ${retailerCommission ? ", retailer.commission_override_bps, retailer.commission_revision" : ""}
        from shopsure.retailers retailer
        left join shopsure.pickup_sites site on site.id=retailer.pickup_site_id
+       where $1='' or strpos(lower(retailer.display_name),lower($1))>0
        order by retailer.display_name, retailer.id limit 100`,
+      [search],
     );
     return c.json(
       rows.map((retailer) => ({
