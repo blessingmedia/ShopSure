@@ -857,6 +857,15 @@ export function LiveRetailerApplication() {
                     ? "ID photo and selfie attached"
                     : "ID photo attached"}
                 </Label>
+                {requirements.business_documents_required && (
+                  <View style={{ gap: 4 }}>
+                    <Label meta>Registered business name</Label>
+                    <Label strong>{record?.business_name}</Label>
+                    {record?.has_business_registration && record.has_business_operating_document && (
+                      <Label meta>Business registration and operating document attached</Label>
+                    )}
+                  </View>
+                )}
                 {requirements.email_code_required && (
                   <>
                     <Label>

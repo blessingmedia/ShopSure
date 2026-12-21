@@ -8,6 +8,10 @@ jest.mock("../src/live-shop", () => ({
   useLiveShop: () => ({ pilotRetailer: true, requestWithSession: mockRequest }),
 }));
 const mockPhoto = { mime: "image/jpeg", bytes: new ArrayBuffer(24) };
+const mockChooseBusinessImage = jest.fn();
+jest.mock("../src/customer-photo", () => ({
+  chooseImageUpload: (...args: unknown[]) => mockChooseBusinessImage(...args),
+}));
 jest.mock("../src/retailer-document-camera", () => ({
   RetailerDocumentCamera: ({
     onConfirm,
@@ -56,7 +60,10 @@ const draft = {
   has_document: false,
 };
 
-beforeEach(() => mockRequest.mockReset());
+beforeEach(() => {
+  mockRequest.mockReset();
+  mockChooseBusinessImage.mockReset();
+});
 afterEach(() => jest.restoreAllMocks());
 
 function timeoutAtTransport(method: string, timeoutMs = 10) {
@@ -215,4 +222,79 @@ it("keeps the document preview available after an upload timeout and retries the
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]?.[3].upload).toBe(mockPhoto);
+});
+
+it("requires both business documents and reviews the registered name before submission", async () => {
+  const applicant = {
+    ...draft,
+    business_name: "Fixture Trading (Private) Limited",
+    has_document: true,
+  };
+  const registration = {
+    ...applicant,
+    has_business_registration: true,
+    revision: "registration-revision",
+  };
+  const operating = {
+    ...registration,
+    has_business_operating_document: true,
+    revision: "operating-revision",
+  };
+  const operatingPhoto = { mime: "image/png", bytes: new ArrayBuffer(32) };
+  mockChooseBusinessImage
+    .mockResolvedValueOnce(mockPhoto)
+    .mockResolvedValueOnce(operatingPhoto);
+  mockRequest
+    .mockResolvedValueOnce(applicant)
+    .mockResolvedValueOnce({
+      ...policy,
+      draft: details,
+      business_documents_required: true,
+    })
+    .mockResolvedValueOnce(registration)
+    .mockResolvedValueOnce(operating)
+    .mockResolvedValueOnce({ ...operating, status: "submitted" });
+
+  await render(<LiveRetailerApplication />);
+  const registrationButton = await screen.findByRole("button", {
+    name: "Upload business registration",
+  });
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await fireEvent.press(registrationButton);
+  expect(
+    screen.getByRole("button", { name: "Replace business registration" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Upload operating document" }),
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByText("Registered business name")).toBeTruthy();
+  expect(screen.getByText(applicant.business_name)).toBeTruthy();
+  expect(
+    screen.getByText("Business registration and operating document attached"),
+  ).toBeTruthy();
+  expect(mockChooseBusinessImage.mock.calls).toEqual([
+    ["gallery"],
+    ["gallery"],
+  ]);
+  expect(mockRequest).toHaveBeenCalledWith(
+    path + "/business-registration/" + applicant.revision,
+    "PUT",
+    undefined,
+    expect.objectContaining({ upload: mockPhoto }),
+  );
+  expect(mockRequest).toHaveBeenCalledWith(
+    path + "/business-operating/" + registration.revision,
+    "PUT",
+    undefined,
+    expect.objectContaining({ upload: operatingPhoto }),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Submit application" }),
+  );
+  expect(await screen.findByText("Application submitted")).toBeTruthy();
+  expect(mockRequest).toHaveBeenCalledWith(path + "/submit", "POST", {
+    revision: operating.revision,
+  });
 });

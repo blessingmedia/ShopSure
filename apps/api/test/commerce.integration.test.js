@@ -3227,7 +3227,26 @@ test(
                 );
                 assert.equal(evidence.has_business_registration, true);
                 assert.equal(evidence.has_business_operating_document, true);
-                const submitted = await submitDraft(evidence);
+                const renameResponse = await put(applicantPath, {
+                  ...fields,
+                  business_name: "Fixture Retail (Private) Limited",
+                  revision: evidence.revision,
+                });
+                assert.equal(renameResponse.status, 200);
+                const renamed = await renameResponse.json();
+                assert.equal(renamed.has_business_registration, false);
+                assert.equal(renamed.has_business_operating_document, false);
+                assert.equal((await submitDraft(renamed)).status, 409);
+
+                const replacementRegistration = await upload(
+                  "business-registration",
+                  renamed,
+                );
+                const replacementEvidence = await upload(
+                  "business-operating",
+                  replacementRegistration,
+                );
+                const submitted = await submitDraft(replacementEvidence);
                 assert.equal(submitted.status, 200);
                 const { revision } = await submitted.json();
                 const decisionPath = `${staffPath}/${draft.id}/decision`;
