@@ -1870,6 +1870,10 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
     info.project.name === "operations" &&
     process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE
   ) {
+    await page.setViewportSize({ width: 1680, height: 1050 });
+    await page
+      .getByRole("heading", { name: "Fixture shop", exact: true })
+      .evaluate((heading) => heading.scrollIntoView({ block: "center" }));
     await page.screenshot({
       path: process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE,
       animations: "disabled",
