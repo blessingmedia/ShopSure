@@ -17,6 +17,16 @@ retailer inside the customer transaction. PostgreSQL 18.7 tested the private
 settings, retired storefront and grouped checkout paths.
 [Runtime rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50816832663)
 
+[Samsung QA build 74](https://github.com/blessingmedia/ShopSure/actions/runs/50816832605)
+was built from the same source as the deployed API. Installed in place as
+`com.shopsure.pilotci` with the pinned QA signer and callback scheme. The
+first-install time and app-data directory were preserved, and the installed APK
+SHA-256 matched `0a1ce406246f509a746321e6a69f4e12cb20d99e9ee44c64f5dcdc6181507f42`.
+The physical device opened a catalogue product with its bag action and no
+retailer link. The existing signed-in retailer opened private Store settings
+with no publication control. No order was placed.
+[CI](https://github.com/blessingmedia/ShopSure/actions/runs/50817496372)
+
 ## 21 December - Kilometre quoting deployed to isolated QA
 
 - EasyPanel QA API uses `fix/qa-km-shipping-20261221` at `e4a8eadd`, a
