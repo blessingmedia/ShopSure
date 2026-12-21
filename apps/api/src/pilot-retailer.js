@@ -6,7 +6,7 @@ import { transaction } from "./db.js";
 import { consumeRegistrationAttempt } from "./customer-registration.js";
 import { finishEmailAccess, requestEmailCode } from "./email-access.js";
 import { HttpError } from "./identity.js";
-import { processImage } from "./storage.js";
+import { maxUploadBytes, processImage } from "./storage.js";
 import {
   openOnboardingDetails,
   retailerDetails,
@@ -75,6 +75,14 @@ const reviewQueue = z
 const editable = "status in ('draft','changes_requested')";
 const applicationColumns =
   "id, shop_name, legal_name, status, reason, retailer_id, revision, updated_at, verification_image is not null as has_document";
+
+const pdfMime = "application/pdf";
+const isBusinessEvidence = (kind) =>
+  kind === "business-registration" || kind === "business-operating";
+const hasPdfHeader = (bytes) =>
+  /^%PDF-(?:1\.[0-7]|2\.0)[\r\n]$/.test(
+    bytes.subarray(0, 9).toString("latin1"),
+  );
 
 function onboarding(pool, actor, run) {
   return transaction(pool, async (db) => {
@@ -466,11 +474,21 @@ export function registerPilotRetailer(
       ),
     );
     if (!draft.rowCount) throw new HttpError(409, "application_changed");
-    const { main } = await processImage(
-      Buffer.from(await c.req.arrayBuffer()),
-      c.req.header("content-type"),
-      { thumbnail: false },
-    );
+    const bytes = Buffer.from(await c.req.arrayBuffer());
+    const mime = c.req.header("content-type");
+    let main;
+    if (isBusinessEvidence(kind) && mime === pdfMime) {
+      if (bytes.byteLength > maxUploadBytes)
+        throw new HttpError(413, "body_too_large");
+      if (
+        !hasPdfHeader(bytes) ||
+        !/%%EOF[\t\n\f\r ]*$/.test(bytes.subarray(-1024).toString("latin1"))
+      )
+        throw new HttpError(415, "unsupported_business_document");
+      main = bytes;
+    } else {
+      ({ main } = await processImage(bytes, mime, { thumbnail: false }));
+    }
     return c.json(
       await onboarding(pool, actor, async (db) => {
         const {
@@ -691,9 +709,14 @@ export function registerPilotRetailer(
       await audit(db, actor.userId, `retailer_${kind}_viewed`, id);
       return record.image;
     });
+    const pdf = isBusinessEvidence(kind) && hasPdfHeader(doc);
     return new Response(doc, {
       headers: {
-        "Content-Type": "image/webp",
+        "Content-Type": pdf ? pdfMime : "image/webp",
+        ...(pdf && {
+          "Content-Disposition": `attachment; filename="${kind}.pdf"`,
+          "Content-Security-Policy": "sandbox",
+        }),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

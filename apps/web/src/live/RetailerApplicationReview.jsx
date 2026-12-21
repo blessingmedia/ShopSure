@@ -380,14 +380,23 @@ function PrivateIdentityDetails({ path, read }) {
   );
 }
 
-async function fetchVerificationImage(apiOrigin, path, signal) {
+async function fetchVerificationImage(
+  apiOrigin,
+  path,
+  signal,
+  allowPdf = false,
+) {
   const response = await fetch(new URL(path, apiOrigin), {
     credentials: "include",
     cache: "no-store",
     signal,
   });
-  if (!response.ok || response.headers.get("Content-Type") !== "image/webp")
-    throw new Error("Verification image is unavailable.");
+  const mime = response.headers.get("Content-Type");
+  if (
+    !response.ok ||
+    (mime !== "image/webp" && !(allowPdf && mime === "application/pdf"))
+  )
+    throw new Error("Verification document is unavailable.");
   return response.blob();
 }
 
@@ -404,17 +413,17 @@ const businessEvidence = [
   },
 ];
 
-function BusinessEvidenceImage({ label, path, apiOrigin, onRead }) {
-  const [image, setImage] = useState("");
+function EvidencePreview({ label, path, apiOrigin, onRead }) {
+  const [document, setDocument] = useState(null);
   const [state, setState] = useState("ready");
   const request = useRef(null);
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(
     () => () => {
-      if (image) URL.revokeObjectURL(image);
+      if (document) URL.revokeObjectURL(document.url);
     },
-    [image],
+    [document],
   );
 
   async function open() {
@@ -428,8 +437,11 @@ function BusinessEvidenceImage({ label, path, apiOrigin, onRead }) {
         apiOrigin,
         path,
         controller.signal,
+        true,
       );
-      if (!controller.signal.aborted) setImage(URL.createObjectURL(data));
+      if (!controller.signal.aborted)
+        setDocument({ url: URL.createObjectURL(data), type: data.type });
+      else setState("failed");
     } catch {
       setState("failed");
     } finally {
@@ -438,15 +450,29 @@ function BusinessEvidenceImage({ label, path, apiOrigin, onRead }) {
     }
   }
 
-  return image ? (
+  if (document?.type === "application/pdf") {
+    return (
+      <Button asChild size="sm" variant="outline">
+        <a
+          href={document.url}
+          download={`${label.replaceAll(" ", "-")}.pdf`}
+          onClick={onRead}
+        >
+          {`Download ${label} (PDF)`}
+        </a>
+      </Button>
+    );
+  }
+
+  return document ? (
     <div className="grid justify-items-start gap-2">
       <img
-        src={image}
+        src={document.url}
         alt={label}
         className="aspect-[4/3] w-full object-contain"
         onLoad={onRead}
         onError={() => {
-          setImage("");
+          setDocument(null);
           setState("failed");
         }}
       />
@@ -463,7 +489,7 @@ function BusinessEvidenceImage({ label, path, apiOrigin, onRead }) {
             <DialogDescription>{label}</DialogDescription>
           </DialogHeader>
           <img
-            src={image}
+            src={document.url}
             alt={label}
             className="max-h-[72dvh] w-full object-contain"
           />
@@ -516,7 +542,7 @@ function RetainedEvidence({ application, apiOrigin }) {
       <CardContent className="grid gap-3">
         {files.length ? (
           files.map(({ kind, label }) => (
-            <BusinessEvidenceImage
+            <EvidencePreview
               key={kind}
               label={label}
               apiOrigin={apiOrigin}
@@ -764,7 +790,7 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
                 </div>
                 {businessEvidence.map(({ kind, label, available }) =>
                   application[available] ? (
-                    <BusinessEvidenceImage
+                    <EvidencePreview
                       key={kind}
                       label={label}
                       path={`${path}/${kind}`}

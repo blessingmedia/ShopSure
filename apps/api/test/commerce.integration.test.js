@@ -3200,11 +3200,16 @@ test(
               const draft = await draftResponse.json();
 
               try {
-                const upload = async (kind, record) => {
+                const upload = async (
+                  kind,
+                  record,
+                  bytes = image,
+                  mime = "image/png",
+                ) => {
                   const response = await put(
                     `${applicantPath}/${kind}/${record.revision}`,
-                    image,
-                    "image/png",
+                    bytes,
+                    mime,
                   );
                   assert.equal(response.status, 200);
                   return response.json();
@@ -3238,9 +3243,22 @@ test(
                 assert.equal(renamed.has_business_operating_document, false);
                 assert.equal((await submitDraft(renamed)).status, 409);
 
+                const pdf = Buffer.from("%PDF-1.7\n%%EOF\n");
+                assert.equal(
+                  (
+                    await put(
+                      `${applicantPath}/business-registration/${renamed.revision}`,
+                      Buffer.from("<html>Fixture</html>"),
+                      "application/pdf",
+                    )
+                  ).status,
+                  415,
+                );
                 const replacementRegistration = await upload(
                   "business-registration",
                   renamed,
+                  pdf,
+                  "application/pdf",
                 );
                 const replacementEvidence = await upload(
                   "business-operating",
@@ -3303,6 +3321,18 @@ test(
                   cookie: admin,
                 });
                 assert.equal(retained.status, 200);
+                assert.equal(
+                  retained.headers.get("content-type"),
+                  "application/pdf",
+                );
+                assert.equal(
+                  retained.headers.get("content-disposition"),
+                  'attachment; filename="business-registration.pdf"',
+                );
+                assert.deepEqual(
+                  Buffer.from(await retained.arrayBuffer()),
+                  pdf,
+                );
                 assert.equal(
                   retained.headers.get("cache-control"),
                   "private, no-store",

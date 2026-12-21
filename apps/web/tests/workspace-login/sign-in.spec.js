@@ -299,6 +299,17 @@ async function mockApi(page, state) {
       }
       if (
         path ===
+        "/api/admin/retailer-applications/fixture-application/business-operating"
+      ) {
+        return route.fulfill({
+          status: 200,
+          headers,
+          contentType: "application/pdf",
+          body: "%PDF-1.7\n%%EOF\n",
+        });
+      }
+      if (
+        path ===
           "/api/admin/retailer-applications/fixture-application/document" ||
         path ===
           "/api/admin/retailer-applications/fixture-application/business-registration"
@@ -1754,6 +1765,7 @@ test("retailer evidence follows the status selector and Operations can change re
         evidence_available: true,
         has_document: true,
         has_business_registration: true,
+        has_business_operating_document: true,
       },
       {
         id: "fixture-expired",
@@ -1792,6 +1804,14 @@ test("retailer evidence follows the status selector and Operations can change re
   await page.keyboard.press("Escape");
   await expect(document).toHaveCount(0);
   await expect(enlarge).toBeFocused();
+  await page.getByRole("button", { name: "View operating document" }).click();
+  const pdfDownload = page.waitForEvent("download");
+  await page
+    .getByRole("link", { name: "Download operating document (PDF)" })
+    .click();
+  expect((await pdfDownload).suggestedFilename()).toBe(
+    "operating-document.pdf",
+  );
   await page.getByRole("button", { name: "Expired shop", exact: true }).click();
   await expect(
     page.getByText("The retention period for these documents has ended."),

@@ -8,6 +8,7 @@ import {
 } from "@shopsure/core/domain/zimbabwe-id.js";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { chooseImageUpload } from "./customer-photo";
+import { chooseBusinessDocument } from "./retailer-business-document";
 import { useLiveShop } from "./live-shop";
 import {
   RetailerDocumentCamera,
@@ -318,7 +319,9 @@ export function LiveRetailerApplication() {
             : api?.code === "email_code_invalid"
               ? "That code is invalid or has expired. Check the six digits or request a new code."
               : api?.status === 413
-                ? "The photo is too large. Retake it and try again."
+                ? "Choose a file of 5 MB or less."
+                : api?.code === "unsupported_business_document"
+                  ? "ShopSure could not read this PDF. Choose another copy and try again."
                 : api?.status === 415 || api?.code === "unsupported_image"
                   ? "ShopSure could not read this photo. Retake it and try again."
                   : failure instanceof Error
@@ -408,7 +411,11 @@ export function LiveRetailerApplication() {
 
   async function attach(kind: EvidenceKind, photo?: IdentityPhoto) {
     if (!record) return;
-    const upload = photo ?? (await chooseImageUpload(kind === "selfie" ? "camera" : "gallery"));
+    const upload = photo ?? (
+      kind === "document" || kind === "selfie"
+        ? await chooseImageUpload(kind === "selfie" ? "camera" : "gallery")
+        : await chooseBusinessDocument()
+    );
     if (!upload) return;
     setRecord(
       await shop!.requestWithSession<Application>(
@@ -829,6 +836,7 @@ export function LiveRetailerApplication() {
                 <Label>
                   Upload your registration certificate and current operating evidence. Use a business licence if your activity requires one, or current tax clearance otherwise. Both documents must show the registered business name above.
                 </Label>
+                <Label meta>PDF, JPEG, PNG or WebP. Up to 5 MB each.</Label>
                 {businessSlots.map(({ kind, label, saved }) => (
                   <View key={kind} style={{ gap: 8 }}>
                     <Label strong>{label}</Label>

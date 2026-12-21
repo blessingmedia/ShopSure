@@ -8,9 +8,9 @@ jest.mock("../src/live-shop", () => ({
   useLiveShop: () => ({ pilotRetailer: true, requestWithSession: mockRequest }),
 }));
 const mockPhoto = { mime: "image/jpeg", bytes: new ArrayBuffer(24) };
-const mockChooseBusinessImage = jest.fn();
-jest.mock("../src/customer-photo", () => ({
-  chooseImageUpload: (...args: unknown[]) => mockChooseBusinessImage(...args),
+const mockChooseBusinessDocument = jest.fn();
+jest.mock("../src/retailer-business-document", () => ({
+  chooseBusinessDocument: () => mockChooseBusinessDocument(),
 }));
 jest.mock("../src/retailer-document-camera", () => ({
   RetailerDocumentCamera: ({
@@ -62,7 +62,7 @@ const draft = {
 
 beforeEach(() => {
   mockRequest.mockReset();
-  mockChooseBusinessImage.mockReset();
+  mockChooseBusinessDocument.mockReset();
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -240,10 +240,10 @@ it("requires both business documents and reviews the registered name before subm
     has_business_operating_document: true,
     revision: "operating-revision",
   };
-  const operatingPhoto = { mime: "image/png", bytes: new ArrayBuffer(32) };
-  mockChooseBusinessImage
+  const operatingPdf = { mime: "application/pdf", bytes: new ArrayBuffer(32) };
+  mockChooseBusinessDocument
     .mockResolvedValueOnce(mockPhoto)
-    .mockResolvedValueOnce(operatingPhoto);
+    .mockResolvedValueOnce(operatingPdf);
   mockRequest
     .mockResolvedValueOnce(applicant)
     .mockResolvedValueOnce({
@@ -274,10 +274,7 @@ it("requires both business documents and reviews the registered name before subm
   expect(
     screen.getByText("Business registration and operating document attached"),
   ).toBeTruthy();
-  expect(mockChooseBusinessImage.mock.calls).toEqual([
-    ["gallery"],
-    ["gallery"],
-  ]);
+  expect(mockChooseBusinessDocument).toHaveBeenCalledTimes(2);
   expect(mockRequest).toHaveBeenCalledWith(
     path + "/business-registration/" + applicant.revision,
     "PUT",
@@ -288,7 +285,7 @@ it("requires both business documents and reviews the registered name before subm
     path + "/business-operating/" + registration.revision,
     "PUT",
     undefined,
-    expect.objectContaining({ upload: operatingPhoto }),
+    expect.objectContaining({ upload: operatingPdf }),
   );
   await fireEvent.press(
     screen.getByRole("button", { name: "Submit application" }),
