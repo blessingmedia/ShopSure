@@ -28,6 +28,7 @@ export type LiveProduct = {
   description?: string | null;
   category?: string | null;
   photo_keys?: string[];
+  store?: { id: string; name: string };
   size_guide?: LiveSizeMeasurement[] | null;
   variants: {
     id: string;

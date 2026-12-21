@@ -584,6 +584,10 @@ export function LiveProductDetail() {
           <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} onZoom={setZoom} />
           {zoom && <ProductPhotoZoom photo={zoom} onClose={() => setZoom(undefined)} />}
           <Heading>{product.name}</Heading>
+          {read?.product?.store && <Pressable accessibilityRole="link"
+            onPress={() => router.push({ pathname: "/store", params: { sellerId: read.product!.store!.id } })}>
+            <Label strong>{`Visit ${read.product.store.name}`}</Label>
+          </Pressable>}
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
           <View style={{ gap: 12 }}>
             {colours.length > 0 && (

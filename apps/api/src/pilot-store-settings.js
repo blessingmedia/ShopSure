@@ -45,7 +45,7 @@ const initial = {
 
 export function registerPilotStoreSettings(
   app,
-  { pool, identity, json, validated },
+  { pool, identity, json, validated, publicStorefronts = false },
 ) {
   const path = "/api/retailer/studio/store";
   const actorFor = (c) => identity(c, ["customer", "retailer"]);
@@ -60,7 +60,20 @@ export function registerPilotStoreSettings(
           `select ${projection} from shopsure.retailer_store_settings where retailer_id=$1`,
           [retailerId],
         );
-        return record ?? initial;
+        if (!publicStorefronts) return record ?? initial;
+        const {
+          rows: [published],
+        } = await db.query(
+          "select settings_revision from shopsure.retailer_storefronts where retailer_id=$1",
+          [retailerId],
+        );
+        return {
+          ...(record ?? initial),
+          storefront: {
+            retailer_id: retailerId,
+            published_revision: published?.settings_revision ?? null,
+          },
+        };
       }),
     );
   });
@@ -134,7 +147,20 @@ export function registerPilotStoreSettings(
           "retailer_store_settings_saved",
           retailerId,
         );
-        return record;
+        if (!publicStorefronts) return record;
+        const {
+          rows: [published],
+        } = await db.query(
+          "select settings_revision from shopsure.retailer_storefronts where retailer_id=$1",
+          [retailerId],
+        );
+        return {
+          ...record,
+          storefront: {
+            retailer_id: retailerId,
+            published_revision: published?.settings_revision ?? null,
+          },
+        };
       }),
     );
   });

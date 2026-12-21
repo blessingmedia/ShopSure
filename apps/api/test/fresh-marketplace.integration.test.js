@@ -108,6 +108,7 @@ test(
       "pilot-retailer-business-documents",
       "pilot-catalogue",
       "pilot-store-settings",
+      "pilot-public-storefronts",
       "pilot-product-details",
       "pilot-product-review",
       "pilot-customer-state",
@@ -2939,6 +2940,7 @@ test(
             ...config,
             PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
             PILOT_STORE_SETTINGS_ENABLED: "true",
+            PILOT_PUBLIC_STOREFRONTS_ENABLED: "true",
           },
         });
         const fields = {
@@ -2988,7 +2990,11 @@ test(
         assert.equal(approved.shop_closure_available, true);
         const storePath = "/api/retailer/studio/store";
         const storeOptions = { targetApp, session };
-        const emptySettings = await json(storePath, storeOptions);
+        const { storefront, ...emptySettings } = await json(
+          storePath,
+          storeOptions,
+        );
+        assert.equal(storefront.published_revision, null);
         const hours = [
           { opens: "09:00", closes: "17:00" },
           ...Array(6).fill(null),
@@ -3054,6 +3060,53 @@ test(
             hours,
           },
         );
+        const publicPath = `/api/catalogue/stores/${approved.retailer_id}`;
+        await request(publicPath, { targetApp, status: 404 });
+        const publishStore = (published, status = 200) =>
+          json(storePath + "/publication", {
+            ...storeOptions,
+            method: "PUT",
+            body: { revision: store.revision, published },
+            status,
+          });
+        await publishStore(true);
+        const emptyPublic = await json(publicPath, { targetApp });
+        assert.deepEqual(emptyPublic.products, []);
+        assert.deepEqual(emptyPublic.collections, []);
+        assert.equal(emptyPublic.pickup_notes, undefined);
+        assert.equal(emptyPublic.hours, undefined);
+
+        for (const image of photos)
+          await request(`${studioPath}/${product.id}/photo`, {
+            ...storeOptions,
+            method: "PUT",
+            image,
+            status: 201,
+          });
+        const listing = await json(`${studioPath}/${product.id}/publication`, {
+          ...storeOptions,
+          method: "PUT",
+          body: { active: true },
+        });
+        if (!listing.active)
+          await decision(product.id, listing.review_revision, "approve", {
+            targetApp,
+            session: reviewer,
+          });
+        const publishedStore = await json(publicPath, { targetApp });
+        assert.deepEqual(publishedStore.collections, input.collections);
+        assert.deepEqual(
+          publishedStore.products.map(({ id }) => id),
+          [product.id],
+        );
+        const publicProduct = await json(`${cataloguePath}/${product.id}`, {
+          targetApp,
+        });
+        assert.equal(publicProduct.store.id, approved.retailer_id);
+        await publishStore(false);
+        await request(publicPath, { targetApp, status: 404 });
+        await publishStore(true);
+
         const closePath = `${applicationPath}/${approved.id}/close`;
         const close = (options = {}) =>
           json(closePath, {
@@ -3086,6 +3139,7 @@ test(
         );
         assert.deepEqual(await close(), { closed: true });
         assert.deepEqual(await close(), { closed: true });
+        await request(publicPath, { targetApp, status: 404 });
         assert.equal(await json(applicationPath, { targetApp, session }), null);
         await request("/api/retailer/studio/access", {
           targetApp,

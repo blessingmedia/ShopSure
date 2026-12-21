@@ -1,3 +1,7 @@
+import {
+  publicStoreForProduct,
+  registerPilotPublicStorefronts,
+} from "./pilot-public-storefronts.js";
 import { randomUUID } from "node:crypto";
 import { registerPilotStoreSettings } from "./pilot-store-settings.js";
 import { Hono } from "hono";
@@ -332,6 +336,8 @@ export function createApp({
     (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
   const studioStoreSettings =
     pilotCatalogue && config.PILOT_STORE_SETTINGS_ENABLED === "true";
+  const publicStorefronts =
+    studioStoreSettings && config.PILOT_PUBLIC_STOREFRONTS_ENABLED === "true";
   const studioDetails =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -490,6 +496,10 @@ export function createApp({
           "select user_id from shopsure.retailer_applications limit 0",
         );
       }
+      if (publicStorefronts)
+        await pool.query(
+          "select settings_revision from shopsure.retailer_storefronts limit 0",
+        );
       if (studioStoreSettings)
         await pool.query(
           "select revision from shopsure.retailer_store_settings limit 0",
@@ -961,14 +971,20 @@ export function createApp({
       );
     },
   );
+  if (publicStorefronts)
+    registerPilotPublicStorefronts(app, { pool, identity, json, validated });
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
-    const [product] = await search.readCatalogue({
+    const [listing] = await search.readCatalogue({
       id,
       limit: 1,
       includeDetails: studioDetails,
     });
-    if (!product) throw new HttpError(404, "product_not_found");
+    if (!listing) throw new HttpError(404, "product_not_found");
+    const store = publicStorefronts
+      ? await publicStoreForProduct(pool, id)
+      : undefined;
+    const product = store ? { ...listing, store } : listing;
     if (pilotCatalogue) {
       const { rows } = await pilotPhotoKeys(pool, id, true);
       if (rows.length)
@@ -1116,7 +1132,13 @@ export function createApp({
     });
   }
   if (studioStoreSettings)
-    registerPilotStoreSettings(app, { pool, identity, json, validated });
+    registerPilotStoreSettings(app, {
+      pool,
+      identity,
+      json,
+      validated,
+      publicStorefronts,
+    });
   if (studioFulfilment) {
     app.get("/api/retailer/studio/orders", async (c) => {
       c.header("Cache-Control", "private, no-store");
