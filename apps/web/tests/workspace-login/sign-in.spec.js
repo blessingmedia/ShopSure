@@ -1880,8 +1880,8 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
     expect(decision.x).toBeGreaterThan(evidence.x);
     await page.setViewportSize({ width: 1680, height: 1050 });
     await page
-      .getByRole("heading", { name: "Fixture shop", exact: true })
-      .evaluate((heading) => heading.scrollIntoView({ block: "center" }));
+      .getByRole("region", { name: "Retailer review", exact: true })
+      .evaluate((review) => review.scrollIntoView({ block: "center" }));
     await page.screenshot({
       path: process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE,
       animations: "disabled",
