@@ -33,3 +33,7 @@ The single named managerial inbox is private. Keep its address and membership in
 | sales | partnerships |
 
 Replies use the authorised canonical sender unless alias From is independently accepted. Use the department display name, ShopSure, and the flagship URL in signatures. Keep catch-all disabled.
+
+### Provisioning acceptance
+
+Keep the 17 departmental addresses, five aliases and one private mailbox in a restricted provisioning manifest. Use exact routes only. Each alias should resolve to one canonical inbox and have a corresponding authorised reply identity. Do not use the flagship waitlist as an employee directory. Verify one consented inbound fixture and reply per destination, then verify an unrelated account cannot read or send as that mailbox. Save delivery status and the date in the restricted handover. None of these routes is accepted yet.
