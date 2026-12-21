@@ -2,14 +2,20 @@
 
 ## 21 December - Retailer privacy
 
-ShopSure is the customer-facing seller and fulfilment contact. Retailer
-storefronts and publication are retired. Studio store settings remain private
-to the retailer and authorized Operations staff. The current customer app's
-old storefront links disappear when the QA API omits the store projection.
-QA was verified with storefronts disabled and the public route returning 404,
-while the public catalogue and readiness returned 200. The public checkout
-group uses a cart variant reference instead of a retailer identifier in the
-source candidate.
+Customers shop from the ShopSure catalogue and receive parcels through
+ShopSure delivery or collection centres. Retailers hand goods to ShopSure staff.
+Retailer business details, handoff notes and settings are visible only in the
+authorized Studio and Operations workspaces. Customer listings, photos,
+receipts and parcel labels must use ShopSure fulfilment details and omit
+retailer identity.
+
+Isolated QA runs API revision `455650d3695d9103b2af8c12cafeab927ac0e32f`.
+Public storefront reads and publication writes return 404. The catalogue and
+readiness return 200, and a public product detail has no retailer projection.
+Grouped checkout uses an existing cart variant reference and resolves the
+retailer inside the customer transaction. PostgreSQL 18.7 tested the private
+settings, retired storefront and grouped checkout paths.
+[Runtime rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50816832663)
 
 ## 21 December - Kilometre quoting deployed to isolated QA
 
