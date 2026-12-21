@@ -64,6 +64,9 @@ function pageResponse(value: StudioCataloguePage | Product[]): value is StudioCa
 }
 
 const cataloguePath = "/api/retailer/products";
+const photoBackgroundOptions = [
+  ["", "Original"], ["white", "White"], ["stone", "Soft stone"], ["blue", "Pale blue"],
+] as const;
 const reviewLabels = {
   draft: "Draft",
   pending_review: "Pending review",
@@ -107,6 +110,7 @@ const messages: Record<string, string> = {
   studio_product_limit: "This Studio has reached its product limit.",
   studio_photo_storage_limit: "Studio photo storage is full. Remove unused draft photos and try again.",
   duplicate_photo: "That photo is already in this gallery.",
+  photo_background_requires_plain_backdrop: "Try a photo with a plain backdrop or keep the original background.",
   gallery_changed: "The gallery changed. Refresh your products.",
   variant_stock_changed: "Stock changed. Refresh your products.",
 };
@@ -149,11 +153,36 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [galleryRequest, setGalleryRequest] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState<{
+    productId: string; key?: string; upload: { mime: string; bytes: ArrayBuffer };
+  }>();
+  const [photoBackground, setPhotoBackground] = useState("");
+  const [photoPreview, setPhotoPreview] = useState("");
   const lock = useRef(false);
   const product = selectedProduct?.id === selected
     ? selectedProduct
     : products?.find(({ id }) => id === selected);
   const productPage = tab === "Products";
+  async function adjustPhoto(publish: boolean) {
+    if (!photoDraft) return;
+    const { productId, key, upload } = photoDraft;
+    const query = new URLSearchParams();
+    if (photoBackground) query.set("background", photoBackground);
+    if (!publish) query.set("preview", "1");
+    const url = `${cataloguePath}/${productId}/photo${key ? `/${key}` : ""}${query.size ? `?${query}` : ""}`;
+    await run(async () => {
+      const response = await shop!.requestWithSession<{ preview?: string }>(url, "PUT", undefined, { upload })
+        .catch((failure) => {
+          if (publish && failure instanceof ApiFailure && failure.outcomeUnknown) setPhotoDraft(undefined);
+          throw failure;
+        });
+      if (!publish && response.preview) setPhotoPreview(response.preview);
+      if (publish) {
+        setPhotoDraft(undefined);
+        await read(productId);
+      }
+    }, true);
+  }
   const manualReview = inventory?.review_required ?? products?.some((item) => item.review_required) ?? false;
   const listingList = productPage && !!(inventory?.counts.total ?? products?.length) && !preview && !creating && !product;
   function toggleSort(by: "price" | "stock") {
@@ -483,6 +512,23 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         />
       )}
       {product && !creating && (
+        photoDraft?.productId === product.id ? (
+          <Card>
+            <Heading>Photo background</Heading>
+            <Label>Choose a photo background and preview it before saving. Use a transparent PNG or a plain backdrop for automatic replacement.</Label>
+            {error && <Notice message={error} />}
+            <Row>
+              {photoBackgroundOptions.map(([value, title]) => <Button key={title}
+                title={title} variant={value === photoBackground ? "studio" : "secondary"} disabled={busy}
+                onPress={() => { setPhotoBackground(value); setPhotoPreview(""); setError(""); }} />)}
+            </Row>
+            {photoPreview && <Photo name={photoPreview} label="Product photo preview" fit="contain" />}
+            <Button title="Preview photo" disabled={busy} onPress={() => void adjustPhoto(false)} />
+            <Button title="Save photo" disabled={busy || (!!photoBackground && !photoPreview)} onPress={() => void adjustPhoto(true)} />
+            <Button title="Cancel" variant="secondary" disabled={busy}
+              onPress={() => { setPhotoDraft(undefined); setPhotoPreview(""); setError(""); }} />
+          </Card>
+        ) : (
         <ManageProduct
           key={product.id}
           product={product}
@@ -495,19 +541,16 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             void run(async () => {
               const upload = await chooseImageUpload();
               if (!upload) return;
-              await shop!.requestWithSession(
-                cataloguePath + "/" + product.id + "/photo" + (key ? "/" + key : ""),
-                "PUT",
-                undefined,
-                { upload },
-              );
-              await read();
+              setPhotoBackground("");
+              setPhotoPreview("");
+              setPhotoDraft({ productId: product.id, key, upload });
             }, true)
           }
           write={(section, body, onSaved) =>
             void write(cataloguePath + "/" + product.id + "/" + section, body, onSaved)
           }
         />
+        )
       )}
     </Screen>
   );

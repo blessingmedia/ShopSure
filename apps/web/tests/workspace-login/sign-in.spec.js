@@ -2156,13 +2156,13 @@ test("Operations invites fulfilment staff to an open centre", async ({
   await page.getByRole("textbox", { name: "Staff email" }).fill(email);
   await page.getByRole("combobox", { name: "Invitation role" }).click();
   await expect(
-    page.getByRole("option", { name: "Courier", exact: true }),
+    page.getByRole("option", { name: "Deliverer", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("option", { name: "Administrator", exact: true }),
   ).toHaveCount(0);
   await page
-    .getByRole("option", { name: "Pickup operator", exact: true })
+    .getByRole("option", { name: "Collection Centre operator", exact: true })
     .click();
   await page
     .getByRole("combobox", { name: "Pickup centre for invitation" })

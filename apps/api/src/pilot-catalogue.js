@@ -9,6 +9,7 @@ import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
 import { processImage } from "./storage.js";
+import { productBackgrounds } from "./product-photo-background.js";
 
 const cataloguePageInput = z.object({
   q: z.string().trim().max(120).default(""),
@@ -537,10 +538,21 @@ export function registerPilotCatalogue(
     if (scope.rows[0].active) throw new HttpError(409, "product_is_published");
     if (c.req.header("x-shopsure-request") !== "1")
       throw new HttpError(415, "image_required");
+    const backdrop = c.req.query("background");
+    if (backdrop !== undefined && !Object.hasOwn(productBackgrounds, backdrop))
+      throw new HttpError(400, "invalid_input");
+    const preview = c.req.query("preview") === "1";
     const { main, thumb } = await processImage(
       Buffer.from(await c.req.arrayBuffer()),
       c.req.header("content-type"),
+      { background: productBackgrounds[backdrop] },
     );
+    if (preview) {
+      c.header("Cache-Control", "private, no-store");
+      return c.json({
+        preview: `data:image/webp;base64,${thumb.toString("base64")}`,
+      });
+    }
     return c.json(
       await withProduct(actor, id, async (db, productId, owner, record) => {
         await ensureDraft(db, record);

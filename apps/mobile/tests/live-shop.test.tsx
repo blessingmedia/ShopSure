@@ -1175,6 +1175,7 @@ it("refreshes an interrupted Studio photo upload without sending the image twice
   const button = (name: string) => screen.getByRole("button", { name });
   expect(button("Publish product")).toBeDisabled();
   await fireEvent.press(button("Add photo"));
+  await fireEvent.press(await screen.findByRole("button", { name: "Save photo" }));
   expect(await screen.findByText(/change could not be confirmed/)).toBeTruthy();
   expect(button("Add photo")).toBeDisabled();
   await fireEvent.press(button("Refresh products"));
@@ -1365,6 +1366,7 @@ it("edits Studio details and photos before submitting a listing for review", asy
   expect(screen.getByRole("button", { name: "Move later" })).toBeDisabled();
   await fireEvent.press(screen.getByRole("button", { name: "Replace photo" }));
   expect(choose).toHaveBeenCalledTimes(1);
+  await fireEvent.press(await screen.findByRole("button", { name: "Save photo" }));
   expect(request).toHaveBeenCalledWith(
     `${productPath}/photo/side`,
     "PUT",
