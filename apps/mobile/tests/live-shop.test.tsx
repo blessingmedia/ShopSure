@@ -40,7 +40,7 @@ let mockQuery: string[] | undefined;
 let mockCatalogueCategory: string | undefined;
 let mockStoreSellerId: string | undefined;
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn() },
+  router: { push: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory, query: mockQuery, sellerId: mockStoreSellerId }),
   useFocusEffect: (callback: () => void) =>
     require("react").useEffect(callback, [callback]),
@@ -2510,6 +2510,38 @@ it("edits Store settings when the signed-in API offers them", async () => {
   await fireEvent.press(screen.getByRole("button", { name: "Save store settings" }));
   expect(await screen.findByText("Store settings saved.")).toBeTruthy();
   expect(writes).toEqual([{ ...initial, description: "Verified studio description" }]);
+});
+
+it("confirms shop closure, retains Studio on a conflict and returns to Me after success", async () => {
+  const writes: unknown[] = [];
+  jest.mocked(liveRequest).mockImplementation(async (path, method, body) => {
+    if (path === "/api/me") return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/application") return {
+      id: "fixture-shop", revision: "fixture-revision", shop_name: "Fixture studio",
+      status: "approved", shop_closure_available: true,
+    } as never;
+    if (path === "/api/retailer/application/fixture-shop/close" && method === "POST") {
+      writes.push(body);
+      if (writes.length === 1) throw new ApiFailure({
+        status: 409, code: "shop_has_open_orders", message: "Open orders",
+      } as never);
+      return { closed: true } as never;
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Store" /></LiveCustomerGate>);
+  const closeShop = () => screen.findByRole("button", { name: "Close this shop" });
+  const confirm = () => screen.getByRole("button", { name: "Confirm shop closure" });
+  await fireEvent.press(await closeShop());
+  await fireEvent.press(screen.getByRole("button", { name: "Keep shop open" }));
+  expect(writes).toEqual([]);
+  await fireEvent.press(await closeShop());
+  await fireEvent.press(confirm());
+  expect(await screen.findByText("Finish or hand off open orders before closing this shop.")).toBeTruthy();
+  expect(router.dismissTo).not.toHaveBeenCalled();
+  await fireEvent.press(confirm());
+  expect(router.dismissTo).toHaveBeenCalledWith("/(tabs)/profile");
+  expect(writes).toEqual([{ revision: "fixture-revision" }, { revision: "fixture-revision" }]);
 });
 
 it("clears Studio order details when retailer approval is withdrawn", async () => {

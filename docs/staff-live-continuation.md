@@ -1,5 +1,22 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Samsung Store baseline
+
+- On the physical Samsung, the signed QA 72 APK opened the approved
+  retailer's Studio. A read-only tap on Store selected that tab and exposed
+  the approval badge. The body did not expose Customer Area, Close shop,
+  Store settings, collection hours or collections. This is baseline
+  evidence for the installed APK. Those controls require the signed
+  retailer candidate and matching QA API.
+- [Restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50789667352)
+  passed at `900ea008`: an open native pilot order blocked closure until
+  cancellation, a pre-closure quote could not create an order, and expired
+  evidence cleanup preserved the closed decision and fresh application.
+- The existing signing branch is an ancestor of the retailer candidate.
+  Advancing that shared branch and generating the next signed APK are
+  awaiting owner authorization. No device installation or live closure was
+  performed.
+
 ## 21 December - Checkout after retailer closure
 
 - [Restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50789106832)
