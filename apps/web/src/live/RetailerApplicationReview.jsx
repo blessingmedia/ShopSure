@@ -683,7 +683,7 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
       </CardHeader>
       <CardContent className="grid gap-6">
         <Separator />
-        <div className="grid items-start gap-6 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
+        <div className="grid items-start gap-6 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
           <section
             className="grid min-w-0 gap-3"
             aria-label="Verification evidence"

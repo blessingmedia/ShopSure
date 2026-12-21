@@ -1870,6 +1870,14 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
     info.project.name === "operations" &&
     process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE
   ) {
+    const evidence = await page
+      .getByRole("region", { name: "Verification evidence" })
+      .boundingBox();
+    const decision = await page
+      .getByRole("region", { name: "Decision" })
+      .boundingBox();
+    expect(decision.y).toBeCloseTo(evidence.y, 0);
+    expect(decision.x).toBeGreaterThan(evidence.x);
     await page.setViewportSize({ width: 1680, height: 1050 });
     await page
       .getByRole("heading", { name: "Fixture shop", exact: true })
