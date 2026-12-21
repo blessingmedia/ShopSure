@@ -13,3 +13,13 @@
 3. Disable automatic apex configuration and catch-all. Verify Resend sending records in the provider dashboard, preserve legacy senders, and create exact recipient routes only after isolated acceptance and legacy MX migration planning.
 4. If cutover fails, restore only changed DNS and routes from the restricted snapshot and restore the previous Worker version independently. Keep the legacy service available through DNS propagation, preserve messages accepted by both systems, and reconcile pending sends against provider events.
 5. Publish approved website contacts after actual external receipt and reply verification. Keep the managerial mailbox out of public navigation and retain closed public registration.
+
+## Flagship interest capture, 21 December 2026
+
+This is independent of corporate mail. The previous flagship Worker version prefix was e241f5e7. Its existing POST /api/interest validates origin, JSON, consent, rate and field sizes. Its campaign-only REGISTRATION flag controls interest submissions, not ShopSure user creation. Keep the deployed assets, limiter, indexing and both routes intact.
+
+The account now has a dedicated D1 database named shopsure-flagship-interests. The schema is in infra/flagship/interests.sql. Bind it to shopsure-flagship as DB and preserve REGISTRATION=open in future Wrangler deploys. Obtain the database ID in the company dashboard. Never bind this table to an unauthorised preview or to the application account store.
+
+Authorised staff can review the interests table in Cloudflare D1 Studio. Filter status=new, sort created_at descending and handle contact and investor requests separately from the customer and retailer waitlists. Mark reviewed or closed only after handling. Keep access restricted, honour withdrawal requests and do not export personal data into Git. The handler stores requests only. It does not send notifications, enrol users or subscribe enquirers to marketing.
+
+For rollback set the flagship variable REGISTRATION to closed, verify /api/registration-status and preserve the database. The earlier deployment can be restored independently. Do not delete submitted records or edit API settings during site rollback.
