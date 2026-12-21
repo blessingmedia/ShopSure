@@ -549,7 +549,7 @@ test(
     const bag = await createProduct("Market tote", "Bags");
 
     await t.test(
-      "QA customer OTPs reach unlisted email addresses and onboarding details prefill the same customer",
+      "encrypted onboarding details prefill the same customer",
       async () => {
         const email = "fresh-detailed-enrollment@example.invalid";
         const password = secureFixtureValue();
@@ -561,8 +561,7 @@ test(
             ONBOARDING_DETAILS_ENABLED: "true",
             PILOT_RETAILER_SELFIE_REQUIRED: "true",
             AUTH_EMAIL_OTP_ENABLED: "true",
-            AUTH_EMAIL_OTP_RECIPIENTS: "restricted-fixture@example.invalid",
-            QA_OPEN_CUSTOMER_OTP_ENABLED: "true",
+            AUTH_EMAIL_OTP_RECIPIENTS: email,
             AUTH_EMAIL_OTP_SENDER: "shop@example.invalid",
             AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
           },
@@ -599,9 +598,6 @@ test(
           email,
           password,
         });
-        const messageCount = messages.length;
-        await post("/api/auth/email-recovery/request", { email });
-        assert.equal(messages.length, messageCount);
         const applicant = {
           headers: nativeHeaders,
           cookie: signed.headers
@@ -1457,7 +1453,7 @@ test(
 
     await t.test(
       "HTTPS QA checkout keeps orders and notifications customer-scoped",
-      async () => {
+      async (qaTest) => {
         const base = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
         const headers = { "expo-origin": "shopsure-pilotci://" };
         const qaEnv = {
@@ -1635,6 +1631,101 @@ test(
           TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
           TRUSTED_ORIGINS: headers["expo-origin"] + "," + operator,
         };
+        await qaTest.test(
+          "open QA OTPs are restricted to customer signup and retailer applications",
+          async () => {
+            const otpEnv = {
+              ...courierEnv,
+              AUTH_EMAIL_OTP_ENABLED: "true",
+              ONBOARDING_DETAILS_ENABLED: "true",
+              AUTH_EMAIL_OTP_RECIPIENTS: "allowed-fixture@example.invalid",
+              AUTH_EMAIL_OTP_SENDER: "shop@example.invalid",
+              AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
+              QA_OPEN_CUSTOMER_OTP_ENABLED: "true",
+            };
+            assert.throws(
+              () => readConfig({ ...otpEnv, AUTH_EMAIL_OTP_ENABLED: "false" }),
+              /Open customer OTPs/,
+            );
+            const messages = [];
+            const otp = {
+              base,
+              headers,
+              targetApp: createApp({
+                ...appOptions,
+                config: readConfig(otpEnv),
+                ownerMailTransport: async (_url, options) => {
+                  messages.push(JSON.parse(options.body));
+                  return Response.json({ id: randomUUID() });
+                },
+              }),
+            };
+            fixturePeer++;
+            const email = "outside-qa-allowlist@example.invalid";
+            const password = secureFixtureValue();
+            const contact = {
+              first_name: "Synthetic",
+              surname: "Applicant",
+              residential_address: "Fictional address",
+              phone: "+263 771 234 567",
+            };
+            const post = (path, body, session) =>
+              request(path, { ...otp, method: "POST", body, session });
+            await post("/api/auth/email-signup/request", { email });
+            assert.deepEqual(messages.at(-1).to, [email]);
+            await post("/api/auth/email-signup/confirm", {
+              email,
+              password,
+              details: contact,
+              code: messages.at(-1).text.match(/\b\d{6}\b/)[0],
+            });
+            const signed = await post("/api/auth/sign-in/email", {
+              email,
+              password,
+            });
+            await post("/api/auth/email-recovery/request", { email });
+            assert.equal(messages.length, 1);
+            const applicant = {
+              headers,
+              cookie: signed.headers
+                .getSetCookie()
+                .map((value) => value.split(";")[0])
+                .join("; "),
+            };
+            const draft = await json(applicationPath, {
+              ...otp,
+              session: applicant,
+              method: "PUT",
+              body: {
+                shop_name: "Synthetic OTP retailer",
+                legal_name: "Synthetic Applicant",
+                adult: true,
+                consent: true,
+                details: {
+                  ...contact,
+                  document_type: "passport",
+                  document_number: "TEST-12345",
+                },
+              },
+            });
+            const proof = await json(
+              `${applicationPath}/document/${draft.revision}`,
+              {
+                ...otp,
+                session: applicant,
+                method: "PUT",
+                image: await png("gray"),
+              },
+            );
+            await post(
+              applicationPath + "/email-code",
+              { revision: proof.revision },
+              applicant,
+            );
+            assert.equal(messages.length, 2);
+            assert.deepEqual(messages[1].to, [email]);
+          },
+        );
         const courierCredentials = {
           email: "fresh-shared-qa-courier@example.invalid",
           password: secureFixtureValue(),
