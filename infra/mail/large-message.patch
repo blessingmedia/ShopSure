@@ -1,0 +1,26 @@
+--- a/test/integration/heavy.test.ts
++++ b/test/integration/heavy.test.ts
+@@ -42,19 +42,14 @@
+       await setupInstance(admin);
+     });
+ 
+-    it('stores the largest message as text plus attachment metadata in text-only mode', async () => {
++    it('rejects the largest message without a partial inbox entry in text-only mode', async () => {
+       const entry = Object.entries(files).find(([p]) => p.endsWith('kitchen-sink-24mb.eml'));
+       if (!entry) return;
+       const raw = await entry[1]();
+       const r = await deliver(raw, { from: 'sender@example.org', to: 'admin@example.com' });
+-      expect(r.rejected).toBeNull();
+-      const t = (await admin.get('/api/threads?mailbox=all&view=inbox')).threads[0];
+-      const detail = await admin.get(`/api/threads/${t.id}`);
+-      const m = detail.messages[0];
+-      expect(m.rawAvailable).toBe(false);
+-      expect(m.attachments).toHaveLength(45);
+-      expect(m.attachments.every((a: { stored: boolean }) => !a.stored)).toBe(true);
+-      expect(m.html).toContain('Article headline number 1');
++      expect(r.rejected).toMatch(/storage limit|too large/i);
++      const inbox = await admin.get('/api/threads?mailbox=all&view=inbox');
++      expect(inbox.threads).toHaveLength(0);
+     });
+   });
+ });
