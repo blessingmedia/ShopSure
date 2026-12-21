@@ -35,12 +35,20 @@ function digest(code) {
   return createHash("sha256").update(code).digest();
 }
 
-async function isSuperadmin(db, actorId) {
-  const { rowCount } = await db.query(
-    "select 1 from shopsure.memberships where user_id=$1 and role='superadmin' for share",
+async function issuerRole(db, actorId) {
+  const { rows } = await db.query(
+    "select role from shopsure.memberships where user_id=$1 for share",
     [actorId],
   );
-  return rowCount === 1;
+  return rows[0]?.role;
+}
+
+function canIssue(actorRole, role) {
+  return (
+    actorRole === "superadmin" ||
+    (actorRole === "admin" &&
+      (role === "deliverer" || role === "pickup_operator"))
+  );
 }
 
 async function hasAccount(db, email) {
@@ -66,8 +74,8 @@ export function issueStaffInvitation(
 ) {
   return transaction(pool, async (db) => {
     await lockProvisioningEmail(db, email);
-    if (!(await isSuperadmin(db, actorId)))
-      throw new HttpError(403, "access_denied");
+    const actorRole = await issuerRole(db, actorId);
+    if (!canIssue(actorRole, role)) throw new HttpError(403, "access_denied");
     if (await hasAccount(db, email))
       throw new HttpError(409, "invitation_account_exists");
     if (siteId && !(await isOpenCentre(db, siteId)))
@@ -76,18 +84,28 @@ export function issueStaffInvitation(
     const id = randomUUID();
     const code = randomBytes(32).toString("base64url");
     const {
-      rows: [{ expires_at }],
+      rows: [issued],
     } = await db.query(
-      `insert into shopsure.staff_invitations(email,id,code_digest,role,pickup_site_id,issued_by,expires_at)
+      `insert into shopsure.staff_invitations as invitations(email,id,code_digest,role,pickup_site_id,issued_by,expires_at)
        values($1,$2,$3,$4,$5,$6,statement_timestamp() + interval '24 hours')
        on conflict(email) do update set id=excluded.id,code_digest=excluded.code_digest,
          role=excluded.role,pickup_site_id=excluded.pickup_site_id,
          issued_by=excluded.issued_by,expires_at=excluded.expires_at
+       where $7 or invitations.role <> 'admin'
        returning expires_at`,
-      [email, id, digest(code), role, siteId ?? null, actorId],
+      [
+        email,
+        id,
+        digest(code),
+        role,
+        siteId ?? null,
+        actorId,
+        actorRole === "superadmin",
+      ],
     );
+    if (!issued) throw new HttpError(409, "invitation_control_reserved");
     await audit(db, actorId, "staff_invitation_issued", id);
-    return { id, code, expires_at };
+    return { id, code, expires_at: issued.expires_at };
   });
 }
 
@@ -107,7 +125,7 @@ export function redeemStaffInvitation(
     );
     if (
       !invitation ||
-      !(await isSuperadmin(db, invitation.issued_by)) ||
+      !canIssue(await issuerRole(db, invitation.issued_by), invitation.role) ||
       (invitation.pickup_site_id &&
         !(await isOpenCentre(db, invitation.pickup_site_id))) ||
       (await hasAccount(db, email))

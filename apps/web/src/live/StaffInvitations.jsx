@@ -17,7 +17,11 @@ const operatorOrigin =
   "https://shopsure-operator.pages.dev";
 const invitationPage = new URL("/staff-invitation", operatorOrigin).href;
 
-export function StaffInvitationIssue({ request, centres }) {
+export function StaffInvitationIssue({
+  request,
+  centres,
+  fulfilmentOnly = false,
+}) {
   const [role, setRole] = useState("");
   const [site, setSite] = useState("");
   const [result, setResult] = useState(null);
@@ -51,6 +55,8 @@ export function StaffInvitationIssue({ request, centres }) {
         {
           invitation_account_exists:
             "An account already uses that email address.",
+          invitation_control_reserved:
+            "Control has already reserved the invitation for this email address.",
           staff_scope_not_found: "Choose a pickup centre that is open.",
           invalid_input: "Check the email address and selected role.",
         }[error.code] ??
@@ -68,7 +74,7 @@ export function StaffInvitationIssue({ request, centres }) {
       aria-labelledby="staff-invitation-heading"
     >
       <h3 id="staff-invitation-heading" className="text-sm font-semibold">
-        Create staff invitation
+        {fulfilmentOnly ? "Invite fulfilment staff" : "Create staff invitation"}
       </h3>
       <form onSubmit={submit} className="grid gap-3">
         <label className="grid gap-1 text-sm">
@@ -96,7 +102,9 @@ export function StaffInvitationIssue({ request, centres }) {
               <SelectValue placeholder="Choose a role" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="admin">Administrator</SelectItem>
+              {!fulfilmentOnly && (
+                <SelectItem value="admin">Administrator</SelectItem>
+              )}
               <SelectItem value="deliverer">Courier</SelectItem>
               <SelectItem value="pickup_operator">Pickup operator</SelectItem>
             </SelectContent>

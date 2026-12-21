@@ -1,5 +1,22 @@
 # API and database recovery
 
+## 21 December production fulfilment cutover
+
+The production inspection showed `shopsure_db` at migration `007` and an
+API image without staff email recovery. The newer candidate has base
+migrations `008`–`011`. Connected fulfilment and invitations additionally
+require the matching SQL and restricted-role grants under `apps/api/tools`.
+Stage those contracts on an isolated restore with the production migration
+ledger and upload manifest before a live write. Keep QA hostnames, fixtures,
+credentials and order records in QA.
+
+Verify Operations courier and centre-scoped pickup invitations, denial of
+privileged and cross-workspace invitations, redemption and audit, then trace
+a new order through Studio, Operations, Courier and Collect. Check wrong-centre
+and duplicate release handling on the matched deployment. Prior isolated
+order `9082bad5` and synthetic SmartHandoff checks cover their tested settings.
+Production fulfilment requires its own connected acceptance.
+
 Use the [ShopSure Ops runbook](https://github.com/blessingmedia/shopsure-ops/blob/main/docs/recovery.md) for database and upload restore commands.
 
 The migration runner serializes execution in a PostgreSQL advisory-locked transaction and stores a SHA-256 checksum for each committed migration. A failed migration rolls back the complete run. On a checksum mismatch, compare the checked-out commit with the recorded database migration before editing. For an applied migration, ship a new forward-repair migration. Revert an application image only when compatibility with the applied schema is verified. Restore into an isolated recovery database before planning a cutover.

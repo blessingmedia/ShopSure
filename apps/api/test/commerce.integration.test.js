@@ -4810,8 +4810,8 @@ test(
             );
             assert.equal(response.headers.get("set-cookie"), null);
           };
-          const invite = async (body) => {
-            const response = await issue(body);
+          const invite = async (body, options) => {
+            const response = await issue(body, options);
             assert.equal(response.status, 201);
             assert.equal(
               response.headers.get("cache-control"),
@@ -4898,6 +4898,29 @@ test(
 
           const expiredEmail = `expired-invite-${suffix}@example.invalid`;
           const expired = await invite({ email: expiredEmail, role: "admin" });
+          const operations = { cookie: admin, origin: operatorWorkspace };
+          const opsAccount = await request("/api/me", {
+            ...operations,
+            targetApp: invitations,
+          });
+          assert.equal(opsAccount.status, 200);
+          assert.equal(
+            (await opsAccount.json()).operations_staff_invitations,
+            true,
+          );
+          assert.equal(
+            (await issue({ email, role: "admin" }, operations)).status,
+            403,
+          );
+          const reserved = await issue(
+            { email: expiredEmail, role },
+            operations,
+          );
+          assert.equal(reserved.status, 409);
+          assert.equal(
+            (await reserved.json()).code,
+            "invitation_control_reserved",
+          );
           const aged = await pool.query(
             "update shopsure.staff_invitations set expires_at=statement_timestamp()-interval '1 second' where id=$1",
             [expired.id],
@@ -4913,11 +4936,14 @@ test(
           assert.equal(expiredUser.rowCount, 0);
 
           const scopedEmail = `invited-collection-${suffix}@example.invalid`;
-          const scoped = await invite({
-            email: scopedEmail,
-            role: "pickup_operator",
-            pickup_site_id: wrongCentreId,
-          });
+          const scoped = await invite(
+            {
+              email: scopedEmail,
+              role: "pickup_operator",
+              pickup_site_id: wrongCentreId,
+            },
+            operations,
+          );
           await pool.query(
             "update shopsure.pickup_sites set pilot_open=false where id=$1",
             [wrongCentreId],

@@ -105,6 +105,9 @@ async function mockApi(page, state) {
               ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
               ...(state.staffInvitations && { staff_invitations: true }),
+              ...(state.operationsInvitations && {
+                operations_staff_invitations: true,
+              }),
             })
           : reply(401, { error: "unauthenticated" });
       }
@@ -1900,6 +1903,62 @@ test("Control creates a staff invitation and displays its code for manual sharin
   expect(requestUrls.some((url) => url.includes(code))).toBe(false);
   expect(page.url()).not.toContain(code);
   await expect(page.getByText(/invitation (?:was )?sent/i)).toHaveCount(0);
+});
+
+test("Operations invites fulfilment staff to an open centre", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Operations issues fulfilment invitations",
+  );
+  const email = "centre-staff@example.invalid";
+  const id = "a1880000-0000-4000-8000-000000000001";
+  const state = {
+    account: "admin",
+    operationsInvitations: true,
+    pilotFulfilment: true,
+    centres: [
+      { id, name: "Open fixture centre", active: true },
+      { id: "closed-centre", name: "Closed fixture centre", active: false },
+    ],
+    invitationIssues: [],
+    issuedInvitation: {
+      id,
+      code: "A".repeat(43),
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+  };
+  await mockApi(page, state);
+  await page.goto("/centres");
+  await expect(page.getByText("Invite fulfilment staff")).toBeVisible();
+  await page.getByRole("textbox", { name: "Staff email" }).fill(email);
+  await page.getByRole("combobox", { name: "Invitation role" }).click();
+  await expect(
+    page.getByRole("option", { name: "Courier", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: "Administrator", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("option", { name: "Pickup operator", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Pickup centre for invitation" })
+    .click();
+  await expect(
+    page.getByRole("option", { name: "Closed fixture centre", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("option", { name: "Open fixture centre", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Invitation code" }),
+  ).toHaveValue(state.issuedInvitation.code);
+  expect(state.invitationIssues).toEqual([
+    { email, role: "pickup_operator", pickup_site_id: id },
+  ]);
 });
 
 test("signed-out Operations accepts an invitation and returns to staff sign-in", async ({
