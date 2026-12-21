@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 // Contract fixtures exist ONLY in browser interception, never the application.
 const product = {
   id: "00000000-0000-4000-8000-000000000001", name: "Cotton tee",
-  price_minor: 725, image_key: null, variants: [
+  price_minor: 725, image_key: "fixture-cotton-tee", variants: [
     { id: "00000000-0000-4000-8000-000000000002", size: "M", colour: "Emerald", inStock: true },
     { id: "00000000-0000-4000-8000-000000000003", size: "L", colour: "Black", inStock: false },
   ],
@@ -23,6 +24,10 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
     if (message.type() === "error" && message.text().includes("Unexpected text node"))
       errors.push(message.text());
   });
+  await page.route("**/media/fixture-cotton-tee/**", (route) => route.fulfill({
+    contentType: "image/webp",
+    path: fileURLToPath(new URL("../../assets/clean-shirt.webp", import.meta.url)),
+  }));
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url()), path = url.pathname;
     const json = (status, body) => route.fulfill({ status, json: body });
@@ -82,7 +87,7 @@ test("public catalogue, guest boundaries and persisted delivery preference", asy
   await button("Men").click();
   await expect(visible("Cotton tee")).toBeVisible();
   await page.goto("/trends");
-  await expect(visible("In-stock picks")).toBeVisible();
+  await expect(button("View Cotton tee")).toBeVisible();
   await expect(visible("Cotton tee")).toBeVisible();
   await page.goto("/");
   await expect(tab("Shop")).toBeVisible();
