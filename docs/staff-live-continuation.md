@@ -42,6 +42,20 @@
   is tracked separately. At this checkpoint the Linear connector returned
   `Unknown tool` for issue reads and comment writes.
 
+- Both synthetic QA accounts completed five-tab capture on build 75. The
+  volume capture reached inventory rows 50?54 and showed 38 scoped no-money
+  queue fixtures, including the expanded first row. The operator opened and
+  canceled Close shop at the end of Store. There are ten side-by-side
+  comparisons plus overflow and Store-footer edge captures.
+- The report and signed APK are under `Downloads/ShopSure Studio QA 75`.
+  The queue fixture is seeded for visual verification and does not represent
+  checkout, stock reservation or paid orders. Published high-volume inventory,
+  paid-sales chart and cross-role physical fulfilment are still open.
+- Device comparison changes are in `cd27350a`. They move the chart above
+  catalogue metrics, surface Store shortcuts before the optional edit form,
+  and compact inventory rows. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/50848739083)
+  passed. [Signed follow-up](https://github.com/blessingmedia/ShopSure/actions/runs/50848739104).
+
 ## 21 December - Retailer privacy
 
 Customers shop from the ShopSure catalogue and receive parcels through
