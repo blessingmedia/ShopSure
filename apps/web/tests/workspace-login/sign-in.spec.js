@@ -101,6 +101,7 @@ async function mockApi(page, state) {
               }),
               ...(state.exchange && { exchange_rates: true }),
               ...(state.pilotRetailer && { pilot_retailer: true }),
+              ...(state.retailerEvidence && { retailer_evidence: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
               ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
@@ -273,6 +274,14 @@ async function mockApi(page, state) {
           items: rows.slice(start, start + 10),
           next_cursor: rows.length > start + 10 ? "fixture-page-two" : null,
         });
+      }
+      if (path === "/api/admin/retailer-applications/retention") {
+        if (request.method() === "POST") {
+          const next = request.postDataJSON();
+          state.retentionUpdate = next;
+          state.retention = { days: next.days, revision: "policy-next" };
+        }
+        return reply(200, state.retention);
       }
       if (path === "/api/admin/retailer-applications/fixture-access/access") {
         const body = request.postDataJSON();
@@ -1650,6 +1659,72 @@ test("staff privately opens a verification image and records a revision-checked 
     revision: "current",
     reason: "Correct the shop name",
   });
+});
+
+test("retailer evidence follows the status selector and Operations can change retention", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const state = {
+    account: control ? "superadmin" : "admin",
+    pilotRetailer: true,
+    retailerEvidence: true,
+    retention: { days: 90, revision: "policy-current" },
+    accessRows: [
+      {
+        id: "fixture-application",
+        shop_name: "Retained shop",
+        legal_name: "Fixture applicant",
+        status: "rejected",
+        revision: "reviewed",
+        evidence_available: true,
+        has_document: true,
+      },
+      {
+        id: "fixture-expired",
+        shop_name: "Expired shop",
+        legal_name: "Fixture applicant",
+        status: "rejected",
+        revision: "expired",
+        evidence_available: false,
+        has_document: true,
+      },
+    ],
+    documentReads: 1,
+  };
+  await mockApi(page, state);
+  await page.goto("/retailers");
+  await page.getByRole("combobox", { name: "Application status" }).click();
+  await page.getByRole("option", { name: "Denied applications" }).click();
+  await page
+    .getByRole("button", { name: "Retained shop", exact: true })
+    .click();
+  await page.getByRole("button", { name: "View identity document" }).click();
+  await expect(
+    page.getByRole("img", { name: "identity document" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Expired shop", exact: true }).click();
+  await expect(
+    page.getByText("The retention period for these documents has ended."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "identity document" }),
+  ).toHaveCount(0);
+  const retention = page.getByRole("spinbutton", {
+    name: "Days after denial or shop closure",
+  });
+  if (control) {
+    await expect(retention).toHaveCount(0);
+  } else {
+    await expect(retention).toHaveValue("90");
+    await retention.fill("120");
+    await page.getByRole("button", { name: "Save retention policy" }).click();
+    await expect(page.getByText("Document retention saved.")).toBeVisible();
+    expect(state.retentionUpdate).toEqual({
+      days: 120,
+      revision: "policy-current",
+    });
+  }
 });
 
 test("staff retries the pickup centre list and assigns a centre on approval", async ({

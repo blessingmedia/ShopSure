@@ -2930,6 +2930,7 @@ test(
       "the owner can close a shop and reapply while Operations retains its record",
       async () => {
         const session = await enroll("closure-seller");
+        const customer = await enroll("closure-customer");
         const reviewer = await retailerFeatureReviewer("closure");
         const targetApp = createApp({
           ...appOptions,
@@ -2989,12 +2990,18 @@ test(
             body: { revision: approved.revision },
             ...options,
           });
-        await close({ session: buyer, status: 409 });
+        await close({ session: customer, status: 409 });
         const openOrder = randomUUID();
         await owner.query(
           `insert into shopsure.orders(id, customer_id, retailer_id, checkout_key, status, total_minor, pickup_site_id)
          values($1,$2,$3,$4,'awaiting_payment',100,$5)`,
-          [openOrder, buyer.id, approved.retailer_id, randomUUID(), centre.id],
+          [
+            openOrder,
+            customer.id,
+            approved.retailer_id,
+            randomUUID(),
+            centre.id,
+          ],
         );
         assert.equal(
           (await close({ status: 409 })).code,
@@ -3052,6 +3059,7 @@ test(
             "utf8",
           ),
         );
+        const customer = await enroll("commission-customer");
         const reviewer = await retailerFeatureReviewer("commission");
         const targetApp = createApp({
           ...appOptions,
@@ -3067,7 +3075,7 @@ test(
           await owner.query(
             `insert into shopsure.orders(id,customer_id,retailer_id,checkout_key,status,total_minor,pickup_site_id)
            values($1,$2,$3,$4,'awaiting_payment',1111,$5)`,
-            [id, buyer.id, retailerId, randomUUID(), centre.id],
+            [id, customer.id, retailerId, randomUUID(), centre.id],
           );
           await owner.query(
             `insert into shopsure.order_items(order_id,variant_id,name,quantity,unit_minor)
@@ -3095,7 +3103,7 @@ test(
         const path = `/api/admin/retailers/${retailerId}/commission`;
         await request(path, {
           targetApp,
-          session: buyer,
+          session: customer,
           method: "POST",
           body: update,
           status: 403,

@@ -19,6 +19,10 @@
   the agreed 15% default or Operations override on new paid-path orders and
   recognizes merchandise commission when payment succeeds. No-money QA orders
   never use that ledger. Finance activation and device walkthrough remain open.
+- Before a coordinated rollout, establish a rollback API with the compatible
+  draft upsert. The partial current-application index permits closed history
+  and fresh applications. An API that still targets the old unconditional
+  unique constraint cannot create drafts against this schema.
 - Checkout can compute delivery from verified route metres and a configured
   USD tariff. Existing fixed routes stay supported. Real route measurements,
   tariff approval, matched QA quote and confirmation, and the device walkthrough

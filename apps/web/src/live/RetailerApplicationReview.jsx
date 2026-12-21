@@ -766,7 +766,8 @@ function Application({ application, apiOrigin, decide, onReviewed, refresh }) {
                       }
                     />
                     <label htmlFor={businessReviewId} className="text-sm">
-                      Both documents show the registered business name.
+                      I verified the business name on both documents and checked
+                      that the operating document is current.
                     </label>
                   </div>
                 )}

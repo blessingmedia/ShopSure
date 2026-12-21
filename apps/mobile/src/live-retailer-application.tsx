@@ -827,7 +827,7 @@ export function LiveRetailerApplication() {
                 <Heading>Business documents</Heading>
                 <Label strong>{record?.business_name}</Label>
                 <Label>
-                  Upload your registration certificate and a current business licence or tax clearance. Both documents must show the registered business name above.
+                  Upload your registration certificate and current operating evidence. Use a business licence if your activity requires one, or current tax clearance otherwise. Both documents must show the registered business name above.
                 </Label>
                 {businessSlots.map(({ kind, label, saved }) => (
                   <View key={kind} style={{ gap: 8 }}>
