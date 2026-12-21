@@ -1,5 +1,31 @@
 # ShopSure — current engineering continuation
 
+## 21 December - Operations commission and EasyPanel QA baseline
+
+- [Draft PR 15](https://github.com/blessingmedia/ShopSure/pull/15) at
+  `74ff7005` adds a staff-only paid-order commission ledger. Each page shows
+  the placed order, merchandise basis, rate snapshot and recorded commission.
+  The [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50787756010)
+  passed cross-role access, first and second pages at the same timestamp,
+  exact commission and canceled-order exclusion. The
+  [push CI](https://github.com/blessingmedia/ShopSure/actions/runs/50787756037)
+  passed the Operations Chromium interaction with the two ledger pages.
+- Read-only EasyPanel inspection of `shopsure / shopsure-qa-api` showed Git
+  source `feat/operations-fulfilment-invites-20261221`. GitHub resolved it to
+  `bc986e222d30db2d15b7ea51caf44671aea192d6`, matching the unique title of
+  the latest deployment record. That build log exported manifest-list digest
+  `sha256:ff4760f6c3c4583f8b86ecec83ad56f2f8be5ce609bcfc6697940b5b3c3936cf`.
+  This identifies the observed deployment artifact. The runtime image digest
+  remains to be confirmed separately before relying on it for rollback.
+- For a matched isolated QA rehearsal, review Draft PR 15 against the
+  canonical engineering branch and choose an explicitly approved signing ref.
+  Keep the installer package `com.shopsure.pilotci`, the pinned QA signer,
+  callback `shopsure-pilotci://oauth`, ARM64 and versionCode above 72.
+  Confirm the active API image and retain rollback artifacts for it and the
+  two QA dashboards. Check schema compatibility under the restricted role
+  before enabling business documents, public stores or commission. The paid
+  order ledger does not settle or transfer retailer funds.
+
 ## 21 December - Published storefront candidate
 
 - [Draft PR 15](https://github.com/blessingmedia/ShopSure/pull/15) adds
