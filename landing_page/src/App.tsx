@@ -158,10 +158,10 @@ const steps = [
   {
     title: "Discover",
     description: "A local find. A whole new possibility.",
-    text: "Explore fashion from participating retailers, find coordinated looks and discover a little beyond your usual places.",
-    screen: "home",
-    label: "Actual ShopSure Home screen",
-    tag: "SUPPLIED FRONTEND · DEMO CONTENT",
+    text: "Browse fashion in Trends, save favourites and shop the individual pieces in a coordinated look.",
+    screen: "trends",
+    label: "ShopSure Trends on Samsung, showing the fashion feed and saved-product controls",
+    tag: "SAMSUNG CAPTURE · DEMO CONTENT",
   },
   {
     title: "Choose your fit",
@@ -169,23 +169,23 @@ const steps = [
     text: "See product photographs, the displayed price, available colors and size-selection tools. Look for the measurements that matter to you.",
     screen: "product",
     label: "Actual ShopSure Product Details screen",
-    tag: "SUPPLIED FRONTEND · DEMO CONTENT",
+    tag: "SAMSUNG CAPTURE · DEMO CONTENT",
   },
   {
     title: "Review your bag",
     description: "A clear look before the next step.",
-    text: "The intended bag brings selected items, sizes, colors, quantities and totals together. Nothing should get lost between finding it and ordering it.",
-    screen: "",
-    label: "Bag journey outline, not an app screenshot",
-    tag: "JOURNEY OUTLINE · SCREEN PREVIEW FORTHCOMING",
+    text: "Check the items, sizes, colours, quantities and subtotal in your bag before opening checkout.",
+    screen: "bag",
+    label: "ShopSure Bag on Samsung with an item, selected size and subtotal",
+    tag: "SAMSUNG CAPTURE · DEMO CONTENT",
   },
   {
-    title: "Choose how it reaches you",
-    description: "Your order. A clearer way home.",
-    text: "Review eligible delivery or collection choices and their applicable costs before confirmation. Options depend on approved pilot fulfillment locations.",
-    screen: "",
-    label: "Fulfillment journey outline, not an app screenshot",
-    tag: "PLANNED PILOT · SCREEN PREVIEW FORTHCOMING",
+    title: "Choose a collection centre",
+    description: "Know where to collect and what it costs.",
+    text: "Choose your collection city and an available centre. Review the shipping charge before confirming your order.",
+    screen: "collection",
+    label: "ShopSure checkout on Samsung with collection cities, a collection centre and its quoted shipping fee",
+    tag: "SAMSUNG CAPTURE · DEMO CONTENT",
   },
 ];
 
@@ -222,7 +222,7 @@ function AppShowcase() {
         <p>
           One thoughtful shopping journey,
           <br />
-          from discovery to delivery.
+          from discovery to collection.
         </p>
       </div>
       <div className="showcase-layout">
@@ -292,7 +292,7 @@ function AppShowcase() {
             aria-labelledby={`journey-tab-${step}`}
             tabIndex={0}
           >
-            {steps.slice(0, 2).map((s, i) => (
+            {steps.map((s, i) => (
               <img
                 key={s.screen}
                 className={`actual-screen ${step === i ? "screen-active" : ""}`}
@@ -304,41 +304,6 @@ function AppShowcase() {
                 loading="lazy"
               />
             ))}
-            {step > 1 && (
-              <div className="journey-outline" key={step}>
-                <span className="outline-badge">JOURNEY OUTLINE</span>
-                <Icon name={step === 2 ? "bag" : "route"} />
-                <h3>{step === 2 ? "Everything, in the bag." : "A way that works for you."}</h3>
-                <ul>
-                  {(step === 2
-                    ? [
-                        "The items you chose",
-                        "Your size and color",
-                        "Quantities to review",
-                        "A transparent total",
-                      ]
-                    : [
-                        "Eligible delivery routes",
-                        "Approved collection locations",
-                        "Applicable fulfillment charges",
-                        "Review before confirmation",
-                      ]
-                  ).map((text) => (
-                    <li key={text}>
-                      <Icon name="check" />
-                      {text}
-                    </li>
-                  ))}
-                </ul>
-                <p>
-                  {step === 2
-                    ? "Bag screenshot not supplied."
-                    : "Delivery-choice screenshot not supplied."}
-                  <br />
-                  This explains the planned journey; it is not a live app screen.
-                </p>
-              </div>
-            )}
           </div>
           <div className="stage-navigation">
             <button aria-label="Previous journey step" onClick={() => setStep((n) => (n + 3) % 4)}>
@@ -576,6 +541,14 @@ function RetailerSection({
             height="600"
             loading="lazy"
           />
+          <img
+            className={screen === 2 ? "studio-active" : ""}
+            src="/app/studio-store.webp"
+            alt="ShopSure Retailer Studio Store on Samsung, showing a cover image and profile shortcuts"
+            width="289"
+            height="600"
+            loading="lazy"
+          />
         </div>
         <div className="studio-controls" role="group" aria-label="Select a Studio preview">
           <button aria-pressed={screen === 0} onClick={() => setScreen(0)}>
@@ -584,8 +557,11 @@ function RetailerSection({
           <button aria-pressed={screen === 1} onClick={() => setScreen(1)}>
             Orders
           </button>
+          <button type="button" aria-pressed={screen === 2} onClick={() => setScreen(2)}>
+            Store
+          </button>
         </div>
-        <p>ACTUAL FRONTEND SCREENS · SIMULATED DEMO DATA</p>
+        <p>SAMSUNG CAPTURES · DEMO DATA</p>
       </div>
     </section>
   );

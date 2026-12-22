@@ -134,9 +134,13 @@ async function run() {
     );
     await tabs.nth(1).press("End");
     await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator(".journey-outline")).toContainText("not a live app screen");
+    await expect(page.locator(".actual-screen.screen-active")).toHaveAttribute(
+      "src",
+      "/app/collection.webp",
+    );
     await page.getByRole("button", { name: "Previous journey step" }).click();
     await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".actual-screen.screen-active")).toHaveAttribute("src", "/app/bag.webp");
     await page.locator(".showcase-stage").evaluate((element) => {
       const touch = (x, y) => new Touch({ identifier: 1, target: element, clientX: x, clientY: y });
       element.dispatchEvent(
@@ -166,6 +170,8 @@ async function run() {
     await expect(page.locator("#coverage-details")).toBeVisible();
     await page.getByRole("button", { name: "Orders", exact: true }).click();
     await expect(page.locator(".studio-active")).toHaveAttribute("src", "/app/studio-orders.webp");
+    await page.getByRole("button", { name: "Store", exact: true }).click();
+    await expect(page.locator(".studio-active")).toHaveAttribute("src", "/app/studio-store.webp");
     await page.getByRole("button", { name: "Overview", exact: true }).click();
     await page.getByRole("button", { name: /See how ShopSure Studio works/ }).click();
     await expect(page.locator("#studio-guide")).toBeVisible();
