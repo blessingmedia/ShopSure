@@ -1,3 +1,4 @@
+import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import React, { createContext, useContext, useState } from "react";
 import {
   View,
@@ -402,7 +403,7 @@ export function Photo({
         source={
           headers ? { uri: name, headers } : assets[name] || { uri: name }
         }
-        cachePolicy={headers ? "none" : undefined}
+        cachePolicy={headers ? "none" : "memory-disk"}
         style={{
           height: aspectRatio ? undefined : height,
           aspectRatio,
@@ -474,6 +475,7 @@ export function Screen({
   };
 }) {
   const t = useTokens();
+  const tabHeight = React.useContext(BottomTabBarHeightContext) ?? 0;
   const demo = useOptionalDemo();
   const reload = demo?.reload;
   const storageError = demo?.error;
@@ -528,10 +530,11 @@ export function Screen({
             columnWrapperStyle={list.columns === 1 ? undefined : { gap: 12 }}
             contentContainerStyle={[
               s.content,
+              !!tabHeight && {paddingBottom: tabHeight+24},
               density === "compact" && {
                 padding: 16,
                 gap: 16,
-                paddingBottom: 24,
+                paddingBottom: tabHeight+24,
               },
             ]}
             keyboardShouldPersistTaps="handled"
@@ -553,10 +556,11 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               s.content,
+              !!tabHeight && {paddingBottom: tabHeight+24},
               density === "compact" && {
                 padding: 16,
                 gap: 16,
-                paddingBottom: 24,
+                paddingBottom: tabHeight+24,
               },
             ]}
             refreshControl={reload && Platform.OS !== "web" ? (
@@ -578,6 +582,7 @@ export function Screen({
             edges={["bottom"]}
             style={[
               s.footer,
+              !!tabHeight && {marginBottom:tabHeight},
               footerVariant === "navigation" && {
                 paddingHorizontal: 8,
                 paddingVertical: 6,

@@ -8,6 +8,7 @@ import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
 import { BagLine, PriceRow } from "./bag-ui";
 import { EmptyBag } from "./empty-bag";
+import { CategoryResults } from "./category-results";
 import { LiveCategoryDiscovery } from "./category-discovery";
 import { ProductPhotoZoom } from "./zoom";
 import { apiOrigin, beginGoogleLink, googleSignInEnabled, liveRequest, readGoogleLink } from "./live-api";
@@ -44,17 +45,17 @@ import { ColourSwatches, SizeGuideDrawer, ProductDetailSkeleton, useBagConfirmat
 import { LiveDeliveryHeader, useDeliveryTown } from "./live-delivery";
 import { RetailerProfileEntry } from "./live-retailer-application";
 
-function ProductPhoto({ product }: { product: LiveProduct }) {
+function ProductPhoto({ product, square=false }: { product: LiveProduct; square?:boolean }) {
   const tokens = useTokens();
   return product.image_key && apiOrigin ? (
-    <Photo
+    <Photo key={product.image_key}
       name={
         new URL(
           "/media/" + encodeURIComponent(product.image_key) + "/thumb",
           apiOrigin,
         ).href
       }
-      aspectRatio={0.83}
+      aspectRatio={square?1:0.83} fit={square?"contain":"cover"}
       label={product.name}
     />
   ) : (
@@ -149,10 +150,10 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
 }
 
 export const CatalogueTile = React.memo(function CatalogueTile({
-  product,
-}: {
-  product: LiveProduct;
-}) {
+  compact=false, product,
+}: {compact?:boolean; product:LiveProduct}) {
+  const tokens=useTokens();
+  const name=compact?product.name.replace(/^QA sample \| /,""):product.name;
   const shop = useLiveShop()!;
   const { money } = useMoney();
   const price = money(product.price_minor);
@@ -163,16 +164,16 @@ export const CatalogueTile = React.memo(function CatalogueTile({
     <View style={{ gap: 6 }}>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[product.name, price, availability].join(", ")}
+      accessibilityLabel={[name, price, availability].join(", ")}
       onPress={() => router.push("/product/" + product.id)}
       style={({ pressed }) => ({ gap: 8, opacity: pressed ? 0.7 : 1 })}
     >
-      <ProductPhoto product={product} />
-      <Label>{product.name}</Label>
-      <Label strong>{price}</Label>
-      <Label meta>{availability}</Label>
+      <ProductPhoto product={compact?{...product,name}:product} square={compact}/>
+      {compact?<Text numberOfLines={2} style={{fontFamily:"Inter-Regular",color:tokens.foreground,fontSize:14,lineHeight:18,minHeight:36}}>{name}</Text>:<Label>{name}</Label>}
+      <Label strong>{compact?price.replace(/\.00$/,""):price}</Label>
+      {(!compact||availability!=="In stock")&&<Label meta>{availability}</Label>}
     </Pressable>
-    {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, top: 6 }}>
+    {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, ...(compact?{bottom:73}:{top:6}) }}>
       <WishlistAction product={product} />
     </View>}
     </View>
@@ -363,6 +364,14 @@ export function LiveBrowse({ mode }: { mode: string }) {
     if (search?.after) void moreSearch();
     else setSearchAttempt((count) => count + 1);
   };
+  const [destination,setDestination]=useState("");
+  useEffect(()=>{
+    if(mode==="categories"&&typeof params.category==="string"&&params.category){
+      setDestination(params.category);
+      router.setParams({category:""});
+    }
+  },[mode,params.category]);
+  if(mode==="categories"&&destination)return <CategoryResults category={destination} close={()=>setDestination("")} tile={product=><CatalogueTile compact product={product}/>}><WishlistNotice/></CategoryResults>;
   const canLoadCatalogue = matches.length > shown || shop.hasMoreCatalogue;
   const loadNextPage = () => {
     if (filtered) {
@@ -416,7 +425,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
       {mode !== "search" && <View style={{ gap: 10 }}>
         {mode === "categories" && <Heading>Shop by style</Heading>}
         {mode === "home" && <HotDeals catalogue={catalogue} />}
-        {mode === "categories" && <LiveCategoryDiscovery />}
+        {mode === "categories" && <LiveCategoryDiscovery onSelect={setDestination}/>}
         {mode === "home" && <Heading>Discover your style</Heading>}
       </View>}
       {mode === "search" && !!category && <Label strong>{category}</Label>}

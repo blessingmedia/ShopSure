@@ -1,3 +1,4 @@
+import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import { FlashList } from "@shopify/flash-list";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -106,6 +107,7 @@ function feedRows(
 }
 
 export function LiveTrends() {
+  const tabHeight = React.useContext(BottomTabBarHeightContext) ?? 0;
   const shop = useLiveShop()!;
   const t = useTokens(),
     currency = useMoney();
@@ -685,7 +687,7 @@ export function LiveTrends() {
           maxWidth: 760,
           alignSelf: "center",
           paddingHorizontal: 6,
-          paddingBottom: 24,
+          paddingBottom: tabHeight+24,
           gap: 9,
         }}
         refreshing={refreshing}

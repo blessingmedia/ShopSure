@@ -27,6 +27,7 @@ export type LiveProduct = {
   image_key: string | null;
   description?: string | null;
   category?: string | null;
+  subcategory?: string | null;
   photo_keys?: string[];
   size_guide?: LiveSizeMeasurement[] | null;
   variants: {

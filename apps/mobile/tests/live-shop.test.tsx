@@ -128,7 +128,7 @@ it("loads connected Categories from the catalogue API and links to the selected 
   expect(request).toHaveBeenCalledWith(
     "/api/catalogue/categories", "GET", undefined, expect.objectContaining({ signal: expect.anything() }),
   );
-  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/search", params: { category: "Bags" } });
+  expect(await screen.findByLabelText("Search Bags")).toBeTruthy();
 });
 
 it("shows varied in-stock catalogue picks in Trends and opens the selected product", async () => {

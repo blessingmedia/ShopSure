@@ -3,22 +3,24 @@ import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { liveRequest } from "./live-api";
-import { Button, Empty, Label, Notice, Photo, Skeleton, useTokens } from "./ui";
+import { Button, Empty, Label, Notice, Skeleton, useTokens } from "./ui";
 
-const artwork: Record<string, { photo: string; icon: React.ComponentProps<typeof Ionicons>["name"] }> = {
-  Women: { photo: "clean-dress.webp", icon: "woman-outline" },
-  Men: { photo: "supplied-royal-blazer.webp", icon: "man-outline" },
-  Jewelry: { photo: "accessory-necklace.webp", icon: "diamond-outline" },
-  Bags: { photo: "clean-bag.webp", icon: "bag-handle-outline" },
-  Shoes: { photo: "clean-other.webp", icon: "footsteps-outline" },
-  Accessories: { photo: "accessory-sunglasses.webp", icon: "glasses-outline" },
-};
+import { Image } from "expo-image";
+import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
+import { art } from "./category-art";
+import { listingCategories } from "@shopsure/core/studio/domain.js";
+import { Text } from "react-native";
 
 function openCategory(category: string) {
-  router.push({ pathname: "/search", params: { category } });
+  router.push({ pathname: "/(tabs)/categories", params: { category } });
 }
 
-export function LiveCategoryDiscovery({ chips = false, small = false }: {
+export function LiveCategoryDiscovery({
+  onSelect = openCategory,
+  chips = false,
+  small = false,
+}: {
+  onSelect?: (category: string) => void;
   chips?: boolean;
   small?: boolean;
 }) {
@@ -28,64 +30,145 @@ export function LiveCategoryDiscovery({ chips = false, small = false }: {
   const [attempt, setAttempt] = useState(0);
   const retry = () => setAttempt((count) => count + 1);
 
-  useFocusEffect(useCallback(() => {
-    const controller = new AbortController();
-    setError(false);
-    void liveRequest<string[]>("/api/catalogue/categories", "GET", undefined, {
-      signal: controller.signal,
-    }).then((items) => {
-      if (controller.signal.aborted) return;
-      if (Array.isArray(items) && items.every((name) => typeof name === "string" && name.trim())) {
-        setNames(items);
-      } else {
-        setError(true);
-      }
-    }, () => {
-      if (!controller.signal.aborted) setError(true);
-    });
-    return () => controller.abort();
-  }, [attempt]));
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      setError(false);
+      void liveRequest<string[]>(
+        "/api/catalogue/categories",
+        "GET",
+        undefined,
+        {
+          signal: controller.signal,
+        },
+      ).then(
+        (items) => {
+          if (controller.signal.aborted) return;
+          if (
+            Array.isArray(items) &&
+            items.every((name) => typeof name === "string" && name.trim())
+          ) {
+            setNames([...new Set<string>([...listingCategories, ...items])]);
+          } else {
+            setError(true);
+          }
+        },
+        () => {
+          if (!controller.signal.aborted) setError(true);
+        },
+      );
+      return () => controller.abort();
+    }, [attempt]),
+  );
 
   return (
     <View style={{ gap: 8 }}>
       {!names && !error && <Skeleton />}
       {error && <Notice message="Couldn’t load categories." retry={retry} />}
       {names?.length === 0 && !error && (
-        <Empty title="No categories available yet" action="Refresh categories" onPress={retry} />
+        <Empty
+          title="No categories available yet"
+          action="Refresh categories"
+          onPress={retry}
+        />
       )}
-      {!!names?.length && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {names.map((name) => {
-            const item = artwork[name];
-            return chips ? (
-              <Button key={name} title={name} variant="outline" onPress={() => openCategory(name)} />
-            ) : (
-              <Pressable
-                key={name}
-                accessibilityRole="button"
-                accessibilityLabel={name}
-                onPress={() => openCategory(name)}
-                style={({ pressed }) => ({
-                  width: small ? "31%" : "48%",
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: tokens.border,
-                  backgroundColor: tokens.card,
-                  overflow: "hidden",
-                  opacity: pressed ? 0.8 : 1,
-                })}
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          rowGap: 6,
+        }}
+      >
+        {names?.map((name) => {
+          const key = name.toLowerCase();
+          const portrait = key === "women" || key === "men";
+          const ratio = portrait
+            ? 0.9
+            : key === "bags" || key === "jewelry"
+              ? 14 / 13
+              : 1.2;
+          return chips || !art[key] ? (
+            <Button
+              key={name}
+              title={name}
+              variant="outline"
+              onPress={() => onSelect(name)}
+            />
+          ) : (
+            <Pressable
+              key={name}
+              accessibilityRole="button"
+              accessibilityLabel={name}
+              onPress={() => onSelect(name)}
+              style={({ pressed }) => ({
+                width: small ? "32%" : "49.1%",
+                aspectRatio: small ? 1 : ratio,
+                borderRadius: 12,
+                overflow: "hidden",
+                backgroundColor: tokens.card,
+                opacity: pressed ? 0.8 : 1,
+                justifyContent: "flex-end",
+              })}
+            >
+              <Image
+                source={art[key]}
+                contentFit="cover"
+                contentPosition={portrait ? "top center" : "center"}
+                cachePolicy="memory-disk"
+                style={{ position: "absolute", width: "100%", height: "100%" }}
+              />
+              <Svg
+                width="100%"
+                height="40%"
+                style={{ position: "absolute", bottom: 0 }}
               >
-                {item && <Photo name={item.photo} aspectRatio={1} fit="cover" label={name + " collection"} />}
-                <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 6, paddingHorizontal: 8 }}>
-                  {!small && <Ionicons name={item?.icon ?? "grid-outline"} size={18} color={tokens.primary} aria-hidden />}
-                  <View style={{ flex: 1 }}><Label strong>{name}</Label></View>
-                  {!small && <Ionicons name="arrow-forward" size={17} color={tokens.primary} aria-hidden />}
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+                <Defs>
+                  <LinearGradient id="shade" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop
+                      offset="0"
+                      stopColor={tokens.photoShade}
+                      stopOpacity={0}
+                    />
+                    <Stop
+                      offset="1"
+                      stopColor={tokens.photoShade}
+                      stopOpacity={0.68}
+                    />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#shade)" />
+              </Svg>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  padding: small ? 6 : 10,
+                }}
+              >
+                <Text
+                  style={{
+                    flex: 1,
+                    fontFamily: "Inter-SemiBold",
+                    fontSize: small ? 13 : 16,
+                    color: tokens.onPhoto,
+                  }}
+                >
+                  {name}
+                </Text>
+                {!small && (
+                  <Ionicons
+                    name="arrow-forward"
+                    size={19}
+                    color={tokens.onPhoto}
+                    aria-hidden
+                  />
+                )}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

@@ -71,6 +71,7 @@ jest.mock("expo-router", () => ({
   useFocusEffect: (effect: any) => require("react").useEffect(effect, [effect]),
 }));
 jest.mock("expo-router/js-tabs", () => ({
+  BottomTabBarHeightContext: require("react").createContext(undefined),
   BottomTabBarHeightCallbackContext: require("react").createContext(undefined),
 }));
 jest.mock("expo-image", () => ({ Image: require("react-native").View }));
