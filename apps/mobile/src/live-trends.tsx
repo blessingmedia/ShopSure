@@ -34,6 +34,7 @@ import {
   TrendSheetAction,
   TrendTile,
   trendPhoto,
+  trendPrice,
   trendStyles,
   type TrendLook,
   type TrendProduct,
@@ -585,18 +586,24 @@ export function LiveTrends() {
     }
   }
 
-  function chip(label: string, chosen: boolean, press: () => void) {
+  function chip(
+    label: string,
+    chosen: boolean,
+    press: () => void,
+    compact = false,
+  ) {
     return (
       <Pressable
         key={label}
         accessibilityRole="button"
         accessibilityState={{ selected: chosen }}
         onPress={press}
+        hitSlop={compact ? 7 : undefined}
         style={{
           borderRadius: 18,
-          minHeight: 34,
+          minHeight: compact ? 27 : 34,
           justifyContent: "center",
-          paddingHorizontal: 14,
+          paddingHorizontal: compact ? 12 : 14,
           backgroundColor: chosen
             ? t.accent
             : t.scheme === "light"
@@ -607,6 +614,7 @@ export function LiveTrends() {
         <Text
           style={[
             trendStyles.body,
+            compact && trendStyles.tileName,
             { color: chosen ? t.primary : t.foreground },
           ]}
         >
@@ -627,7 +635,7 @@ export function LiveTrends() {
       <View
         style={[
           trendStyles.row,
-          { paddingLeft: 14, paddingRight: 8, minHeight: 56, gap: 1 },
+          { paddingLeft: 14, paddingRight: 8, minHeight: 47, gap: 1 },
         ]}
       >
         <Text
@@ -667,7 +675,7 @@ export function LiveTrends() {
             accessibilityState={{ selected: tab === key }}
             onPress={() => setTab(key)}
             style={{
-              minHeight: 43,
+              minHeight: 36,
               paddingHorizontal: fontScale > 1.2 ? 12 : 9,
               alignItems: "center",
               justifyContent: "center",
@@ -730,6 +738,7 @@ export function LiveTrends() {
           uri={trendPhoto(selected)}
           label={selected.name}
           priority="high"
+          position="top"
         />
       </View>
       <View style={{ flex: 1, gap: 3 }}>
@@ -740,7 +749,7 @@ export function LiveTrends() {
           {selected.name}
         </Text>
         <Text style={[trendStyles.price, { color: t.foreground }]}>
-          {currency.money(selected.price_minor)}
+          {trendPrice(currency.money, selected.price_minor)}
         </Text>
       </View>
     </Pressable>
@@ -791,8 +800,11 @@ export function LiveTrends() {
               }}
             >
               {interests.map(({ id, label }) =>
-                chip(label, interest === id, () =>
-                  setInterest(interest === id ? "" : id),
+                chip(
+                  label,
+                  interest === id,
+                  () => setInterest(interest === id ? "" : id),
+                  true,
                 ),
               )}
             </ScrollView>
@@ -828,7 +840,7 @@ export function LiveTrends() {
                         money={currency.money}
                         open={open}
                         actions={actions}
-                        featured={index === 0 && position === 0}
+                        featured={index === 0 && position < 2}
                         toggleSaved={showSave ? toggleSave : undefined}
                         saved={isSaved(product)}
                         saveDisabled={saveDisabled}

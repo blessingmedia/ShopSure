@@ -24,8 +24,7 @@ export type TrendProduct = LiveProduct & {
   width?: number;
   height?: number;
   tags?: string[];
-  original_price_minor?: number;
-  deal?: boolean;
+  previous_minor?: number;
 };
 export type TrendLook = {
   id: string;
@@ -36,6 +35,13 @@ export type TrendLook = {
   items: { product: TrendProduct; x: number; y: number }[];
 };
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
+
+export function trendPrice(money: (minor: number) => string, minor: number) {
+  const value = money(minor);
+  return value.startsWith("US$") && minor % 100 === 0
+    ? value.replace(/\.00$/, "")
+    : value;
+}
 
 export function trendPhoto(product: TrendProduct) {
   const key = product.image_key || product.photo_keys?.[0];
@@ -63,7 +69,7 @@ export const trendStyles = StyleSheet.create({
   title: {
     fontFamily: "Inter-Bold",
     fontWeight: "700",
-    fontSize: 27,
+    fontSize: 25,
     letterSpacing: -1.15,
   },
   heading: {
@@ -82,8 +88,8 @@ export const trendStyles = StyleSheet.create({
   price: {
     fontFamily: "Inter-Bold",
     fontWeight: "700",
-    fontSize: 16,
-    lineHeight: 19,
+    fontSize: 14,
+    lineHeight: 17,
     fontVariant: ["tabular-nums"],
   },
   iconButton: {
@@ -92,6 +98,7 @@ export const trendStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  tileName: { fontFamily: "Inter-Regular", fontSize: 12, lineHeight: 15 },
   control: {
     minHeight: 44,
     alignItems: "center",
@@ -111,6 +118,7 @@ export function TrendIcon({
   size = 24,
   disabled,
   style,
+  hitSlop,
 }: {
   icon: IconName;
   label: string;
@@ -119,6 +127,7 @@ export function TrendIcon({
   size?: number;
   disabled?: boolean;
   style?: React.ComponentProps<typeof Pressable>["style"];
+  hitSlop?: number;
 }) {
   const t = useTokens();
   return (
@@ -128,6 +137,7 @@ export function TrendIcon({
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={action}
+      hitSlop={hitSlop}
       style={({ pressed }) => [
         trendStyles.iconButton,
         { opacity: disabled ? 0.45 : pressed ? 0.6 : 1 },
@@ -148,11 +158,13 @@ export function TrendPhoto({
   label,
   priority = "normal",
   contain = false,
+  position = "center",
 }: {
   uri?: string;
   label: string;
   priority?: "normal" | "high";
   contain?: boolean;
+  position?: "center" | "top";
 }) {
   const t = useTokens();
   const [failed, setFailed] = useState(false);
@@ -167,6 +179,7 @@ export function TrendPhoto({
       priority={priority}
       cachePolicy="memory-disk"
       contentFit={contain ? "contain" : "cover"}
+      contentPosition={position}
       style={trendStyles.image}
       onError={() => setFailed(true)}
     />
@@ -269,24 +282,38 @@ export function TrendTile({
           </Pressable>
         )}
       </View>
-      <View style={[trendStyles.row, { paddingLeft: 6 }]}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[trendStyles.price, { color: t.foreground }]}>
-            {money(product.price_minor)}
+      <View style={{ paddingHorizontal: 5, minHeight: 34 }}>
+        <View style={trendStyles.row}>
+          <Text style={[trendStyles.price, { color: t.foreground, flex: 1 }]}>
+            {trendPrice(money, product.price_minor)}
           </Text>
-          <Text
-            numberOfLines={2}
-            style={[trendStyles.body, { color: t.foreground }]}
-          >
-            {product.name}
-          </Text>
+          <TrendIcon
+            icon="ellipsis-horizontal"
+            label={"Actions for " + product.name}
+            action={() => actions(product)}
+            size={16}
+            style={{ minHeight: 19, minWidth: 24 }}
+            hitSlop={10}
+          />
         </View>
-        <TrendIcon
-          icon="ellipsis-horizontal"
-          label={"Actions for " + product.name}
-          action={() => actions(product)}
-          size={19}
-        />
+        {!!product.previous_minor &&
+          product.previous_minor > product.price_minor && (
+            <Text
+              accessibilityLabel={`Previous price ${money(product.previous_minor)}`}
+              style={[
+                trendStyles.tileName,
+                { color: t.muted, textDecorationLine: "line-through" },
+              ]}
+            >
+              {trendPrice(money, product.previous_minor)}
+            </Text>
+          )}
+        <Text
+          numberOfLines={2}
+          style={[trendStyles.tileName, { color: t.foreground }]}
+        >
+          {product.name}
+        </Text>
       </View>
     </View>
   );
