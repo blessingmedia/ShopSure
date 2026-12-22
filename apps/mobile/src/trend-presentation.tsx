@@ -551,6 +551,7 @@ export function TrendSheetAction({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={action}
       style={({ pressed }) => [
         trendStyles.row,
