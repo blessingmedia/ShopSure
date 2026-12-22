@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Alert, BackHandler, Keyboard, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -1029,6 +1029,21 @@ function NewProduct({
     { size: "", colour: "", stock: "" },
   ]);
   const canContinue = Boolean(form.name.trim() && validBasePrice(form.price) && (!form.proposal || (form.proposal.parent.trim().length>1&&form.proposal.child.trim().length>1)));
+  function leaveDraft(){
+    if(busy)return;
+    if(!(form.name||form.price||form.category||form.description||form.proposal)){cancel();return}
+    Alert.alert("Discard this product draft?","Your entries have not been saved.",[
+      {text:"Keep editing",style:"cancel"},
+      {text:"Discard draft",style:"destructive",onPress:cancel},
+    ]);
+  }
+  useEffect(()=>{
+    const handler=BackHandler.addEventListener("hardwareBackPress",()=>{
+      if(!busy){if(step==="options")setStep("details");else leaveDraft()}
+      return true;
+    });
+    return ()=>handler.remove();
+  });
   const sizes = guideSizes(variants);
   const guide = sizeGuideRows(sizes, guideValues);
   const canSave =
@@ -1060,7 +1075,7 @@ function NewProduct({
         <Label meta>Step 1 of 3 · Product details</Label>
         <ProductFields form={form} change={setForm} studioDetails={studioDetails} busy={busy} />
         <Button title="Continue to variants" disabled={busy || !canContinue} onPress={() => setStep("options")} />
-        <Button title="Back to products" variant="secondary" onPress={cancel} />
+        <Button title="Back to products" variant="secondary" onPress={leaveDraft} />
       </> : <>
       <Label meta>Step 2 of 3 · Variants and measurements</Label>
       {variants.map((variant, index) => (
