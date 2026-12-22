@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Shirt,
   Store,
   Truck,
 } from "lucide-react";
@@ -55,6 +56,13 @@ const sections = {
     ],
     ["retailers", "Retailers", Store, "Retailers"],
     ["catalogue", "Sample catalogue", Package, "Sample catalogue"],
+    [
+      "outfit-editor",
+      "Outfit editor",
+      Shirt,
+      "Outfit editor",
+      "Curate the looks customers can shop in Trends.",
+    ],
     ["demo-orders", "Demo orders", Package, "Demo orders"],
     [
       "shipments",
@@ -118,6 +126,7 @@ export function WorkspaceShell({
   role,
   pilotFulfilment,
   catalogue,
+  trendsOutfitEditor,
   isolatedFixtures,
   onRefresh,
   onSignOut,
@@ -148,6 +157,8 @@ export function WorkspaceShell({
         (role === "pickup_operator" || canReadPartnerDirectories(role))
         ? [entry]
         : [];
+    if (path === "outfit-editor")
+      return role === "admin" && trendsOutfitEditor ? [entry] : [];
     if (path === "catalogue") {
       if (!canReadPartnerDirectories(role) || (!catalogue && !isolatedFixtures))
         return [];

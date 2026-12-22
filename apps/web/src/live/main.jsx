@@ -18,6 +18,7 @@ import {
   collectionRatesPath,
 } from "./PilotCollectionRates";
 import { PilotOperatingPolicy } from "./PilotOperatingPolicy";
+import { TrendsOutfitEditor } from "./TrendsOutfitEditor";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
 import { Badge } from "@/components/reui/badge";
@@ -566,6 +567,7 @@ function Workspace() {
       role={account.role}
       pilotFulfilment={pilotFulfilment}
       catalogue={account.pilot_catalogue === true}
+      trendsOutfitEditor={account.trends_outfit_editor === true}
       isolatedFixtures={account.isolated_staff_fixtures === true}
       onRefresh={() => setVersion((value) => value + 1)}
       onSignOut={signOut}
@@ -660,6 +662,9 @@ function Workspace() {
               <RetailerDirectory version={version} />
             </div>
           );
+        if (section === "outfit-editor" && !control &&
+          account.role === "admin" && account.trends_outfit_editor === true)
+          return <TrendsOutfitEditor origin={apiOrigin} version={version} />;
         if (section === "catalogue")
           return (
             <div className="grid gap-6">

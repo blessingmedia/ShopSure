@@ -10,6 +10,7 @@ import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
+import { LiveStudioOutfits } from "./live-studio-outfits";
 import { LiveStudioStoreSettings } from "./live-studio-store-settings";
 import { LiveStudioCover } from "./live-studio-cover";
 import { LiveStudioSales, StudioTodaySales } from "./live-studio-sales";
@@ -665,8 +666,27 @@ function StudioShop({ onSelect, products, storeSettingsEnabled }: {
   storeSettingsEnabled: boolean;
 }) {
   const t = useTokens();
+  const shop = useLiveShop()!;
   const identity = useStudioStoreProfile();
   const [editing, setEditing] = useState(false);
+  const [outfitsEnabled, setOutfitsEnabled] = useState(false);
+  const [outfitsOpen, setOutfitsOpen] = useState(false);
+  const checkAccess = useRef(shop.requestWithSession);
+  checkAccess.current = shop.requestWithSession;
+  useEffect(() => {
+    if (identity.profile?.status !== "approved") return;
+    const controller = new AbortController();
+    void checkAccess.current<{ trends_outfit_editor?: boolean }>(
+      "/api/retailer/studio/access", "GET", undefined, { signal: controller.signal },
+    ).then((access) => {
+      if (!controller.signal.aborted) setOutfitsEnabled(access.trends_outfit_editor === true);
+    }).catch(() => {
+      if (!controller.signal.aborted) setOutfitsEnabled(false);
+    });
+    return () => controller.abort();
+  }, [identity.profile?.id, identity.profile?.status]);
+  if (outfitsOpen && outfitsEnabled && identity.profile?.status === "approved")
+    return <LiveStudioOutfits request={shop.requestWithSession} onBack={() => setOutfitsOpen(false)} />;
   const destinations = [
     { title: "Products", description: "Add and manage products.", icon: "cube-outline", open: () => onSelect("Products") },
     { title: "Order queue", description: "Review orders and handoffs.", icon: "clipboard-outline", open: () => onSelect("Orders") },
@@ -700,6 +720,9 @@ function StudioShop({ onSelect, products, storeSettingsEnabled }: {
         {destinations.map(({ title, description, icon, open }) => (
           <StudioShortcut key={title} title={title} description={description} icon={icon} onPress={open} />
         ))}
+        {outfitsEnabled && identity.profile?.status === "approved" && <StudioShortcut
+          title="Outfits" description="Create shoppable looks with your products."
+          icon="shirt-outline" onPress={() => setOutfitsOpen(true)} />}
       </Card>
       {editing && storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
       {identity.profile?.status === "approved" && identity.profile.shop_closure_available && (
