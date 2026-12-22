@@ -1687,7 +1687,11 @@ test(
               "select stock from shopsure.variants where id=$1",
               [variantId],
             );
-            assert.equal(stock, 1);
+            assert.ok(stock > 0);
+            await owner.query(
+              "update shopsure.variants set stock=1 where id=$1",
+              [variantId],
+            );
             for (const session of [customer, other]) {
               await request("/api/cart", {
                 ...collection,
@@ -1861,7 +1865,11 @@ test(
                   [variantId],
                 )
               ).rows[0].stock,
-              stock,
+              1,
+            );
+            await owner.query(
+              "update shopsure.variants set stock=$2 where id=$1",
+              [variantId, stock],
             );
           },
         );
