@@ -45,7 +45,9 @@ cat > wrangler.shopsure-production.json <<'CONFIG'
 }
 CONFIG
 npm ci --ignore-scripts --no-audit --no-fund
-npm run typecheck
+if [[ "${1:-check}" == check ]]; then
+  npm run typecheck
+fi
 CLOUDFLARE_VITE_WRANGLER_CONFIG_PATH=wrangler.shopsure-production.json npm run build
 case "${1:-check}" in
   check) ./node_modules/.bin/wrangler deploy --dry-run --config dist/shopsure_mail/wrangler.json ;;
