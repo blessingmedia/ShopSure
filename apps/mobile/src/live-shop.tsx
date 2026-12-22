@@ -470,6 +470,7 @@ const LiveStore = createContext<
       pilotFulfilment: boolean;
       pilotRetailer: boolean;
       studioDetails: boolean;
+  taxonomy?: boolean;
       studioFulfilment: boolean;
       studioOrderHistory: boolean;
       studioStoreSettings: boolean;
@@ -489,7 +490,7 @@ function CustomerStore({
   pilotCheckout,
   pilotFulfilment,
   pilotRetailer,
-  studioDetails,
+  studioDetails, taxonomy,
   studioFulfilment,
   studioOrderHistory,
   studioStoreSettings,
@@ -507,6 +508,7 @@ function CustomerStore({
   pilotFulfilment: boolean;
   pilotRetailer: boolean;
   studioDetails: boolean;
+  taxonomy?: boolean;
   studioFulfilment: boolean;
   studioOrderHistory: boolean;
   studioStoreSettings: boolean;
@@ -531,7 +533,7 @@ function CustomerStore({
         pilotCheckout,
         pilotFulfilment,
         pilotRetailer,
-        studioDetails,
+        studioDetails, taxonomy,
         studioFulfilment,
         studioOrderHistory,
         studioStoreSettings,
@@ -580,6 +582,7 @@ export function LiveCustomerGate({
   const [pilotCheckout, setPilotCheckout] = useState(false);
   const [pilotFulfilment, setPilotFulfilment] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
+  const [taxonomy,setTaxonomy]=useState(false);
   const [studioDetails, setStudioDetails] = useState(false);
   const [studioFulfilment, setStudioFulfilment] = useState(false);
   const [studioOrderHistory, setStudioOrderHistory] = useState(false);
@@ -601,7 +604,7 @@ export function LiveCustomerGate({
         pilot_checkout,
         pilot_fulfilment,
         pilot_retailer,
-        pilot_catalogue_details,
+        pilot_taxonomy, pilot_catalogue_details,
         pilot_studio_fulfilment,
         studio_order_history,
         studio_store_settings,
@@ -614,7 +617,7 @@ export function LiveCustomerGate({
         pilot_checkout?: boolean;
         pilot_fulfilment?: boolean;
         pilot_retailer?: boolean;
-        pilot_catalogue_details?: boolean;
+        pilot_taxonomy?:boolean; pilot_catalogue_details?: boolean;
         pilot_studio_fulfilment?: boolean;
         studio_order_history?: boolean;
         studio_store_settings?: boolean;
@@ -626,6 +629,7 @@ export function LiveCustomerGate({
       setPilotCheckout(pilot_checkout === true);
       setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
+      setTaxonomy(pilot_taxonomy===true);
       setStudioDetails(pilot_catalogue_details === true);
       setStudioFulfilment(pilot_studio_fulfilment === true);
       setStudioOrderHistory(studio_order_history === true);
@@ -818,6 +822,7 @@ export function LiveCustomerGate({
           pilotCheckout={!guest && pilotCheckout}
           pilotFulfilment={!guest && pilotFulfilment}
           pilotRetailer={!guest && pilotRetailer}
+          taxonomy={!guest&&taxonomy}
           studioDetails={!guest && studioDetails}
           studioFulfilment={!guest && studioFulfilment}
           studioOrderHistory={!guest && studioOrderHistory}

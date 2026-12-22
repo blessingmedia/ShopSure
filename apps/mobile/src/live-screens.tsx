@@ -166,14 +166,14 @@ export const CatalogueTile = React.memo(function CatalogueTile({
       accessibilityRole="button"
       accessibilityLabel={[name, price, availability].join(", ")}
       onPress={() => router.push("/product/" + product.id)}
-      style={({ pressed }) => ({ gap: 8, opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ gap: compact?3:8, opacity: pressed ? 0.7 : 1 })}
     >
       <ProductPhoto product={compact?{...product,name}:product} square={compact}/>
-      {compact?<Text numberOfLines={2} style={{fontFamily:"Inter-Regular",color:tokens.foreground,fontSize:14,lineHeight:18,minHeight:36}}>{name}</Text>:<Label>{name}</Label>}
+      {compact?<Text numberOfLines={2} style={{fontFamily:"Inter-Regular",color:tokens.foreground,fontSize:14,lineHeight:17,minHeight:34}}>{name}</Text>:<Label>{name}</Label>}
       <Label strong>{compact?price.replace(/\.00$/,""):price}</Label>
       {(!compact||availability!=="In stock")&&<Label meta>{availability}</Label>}
     </Pressable>
-    {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, ...(compact?{bottom:73}:{top:6}) }}>
+    {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, ...(compact?{bottom:70}:{top:6}) }}>
       <WishlistAction product={product} />
     </View>}
     </View>
@@ -211,7 +211,7 @@ export function LiveWishlist() {
     {!shop.wishlist.value && !shop.wishlist.error && <Skeleton />}
     {shop.wishlist.value?.length === 0 && <Empty title="Your wishlist is empty" />}
     {shop.wishlist.value?.map((product) => <Card key={product.id} spacing="compact">
-      <Heading>{product.name}</Heading>
+      <Heading>{product.name.replace(/^QA sample \| /,"")}</Heading>
       {product.price_minor !== null && <Label>{display.money(product.price_minor)}</Label>}
       <Row>
         {product.active && <Button title="View product" variant="secondary" onPress={() => router.push("/product/" + product.id)} />}
@@ -592,7 +592,7 @@ export function LiveProductDetail() {
         <>
           <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} onZoom={setZoom} />
           {zoom && <ProductPhotoZoom photo={zoom} onClose={() => setZoom(undefined)} />}
-          <Heading>{product.name}</Heading>
+          <Heading>{product.name.replace(/^QA sample \| /,"")}</Heading>
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
           <View style={{ gap: 12 }}>
             {colours.length > 0 && (

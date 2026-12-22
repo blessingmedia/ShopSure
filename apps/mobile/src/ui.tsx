@@ -408,7 +408,7 @@ export function Photo({
           height: aspectRatio ? undefined : height,
           aspectRatio,
           width: "100%",
-          backgroundColor: t.accent,
+          backgroundColor: fit==="contain"?t.card:t.accent,
           borderRadius: 12,
         }}
         contentFit={fit}

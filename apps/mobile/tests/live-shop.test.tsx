@@ -1392,14 +1392,14 @@ it("edits Studio details and photos before submitting a listing for review", asy
     screen.getByRole("button", { name: "Edit product details" }),
   );
   const name = screen.getByLabelText("Product name");
-  const basePrice = screen.getByLabelText("Base price in US cents");
+  const basePrice = screen.getByLabelText("Base price (USD)");
   const save = () =>
     screen.getByRole("button", { name: "Save product details" });
   expect(name).toHaveProp("value", "Fixture bag");
-  expect(basePrice).toHaveProp("value", "500");
+  expect(basePrice).toHaveProp("value", "5.00");
   expect(save()).toBeDisabled();
   await fireEvent.changeText(name, editedDetails.name);
-  await fireEvent.changeText(basePrice, "620");
+  await fireEvent.changeText(basePrice, "6.20");
   await fireEvent.press(screen.getByRole("button", { name: "Bags" }));
   expect(save()).toBeDisabled();
   await fireEvent.changeText(
@@ -1468,8 +1468,8 @@ it("creates separate Studio variants with the same size and different colours", 
     "Pilot tee",
   );
   await fireEvent.changeText(
-    screen.getByLabelText("Base price in US cents"),
-    "1200",
+    screen.getByLabelText("Base price (USD)"),
+    "12.00",
   );
   await fireEvent.press(screen.getByRole("button", { name: "Continue to variants" }));
   await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));

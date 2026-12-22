@@ -346,6 +346,7 @@ function ProductPicker({
         const added = items.some(({ product_id }) => product_id === product.id);
         return (
           <Row key={product.id}>
+            {!!thumb(product.image_key)&&<View style={{width:58}}><Photo key={product.id} name={thumb(product.image_key)!} aspectRatio={1} fit="contain" label={product.name}/></View>}
             <View style={{ flex: 1 }}>
               <Label strong>{product.name}</Label>
               {!product.available && <Label meta>Out of stock</Label>}
@@ -996,7 +997,6 @@ export function LiveStudioOutfits({
         : items,
     );
     setSelected(product.id);
-    setPicking(false);
   }
 
   const currentItem = draft?.items.find(
@@ -1016,7 +1016,7 @@ export function LiveStudioOutfits({
               ? "Back to editor"
               : outfit
                 ? "All outfits"
-                : "Back to Store"
+                : "Back to creation"
           }
           icon="arrow-back-outline"
           variant="outline"
@@ -1158,6 +1158,7 @@ export function LiveStudioOutfits({
               <Row>
                 <View style={{ flex: 1 }}>
                   <Heading>Outfit products</Heading>
+                  <Label meta>{draft.items.length+" of "+maxItems+" selected"}</Label>
                 </View>
                 {editable && (
                   <Button
