@@ -86,3 +86,10 @@ must be explicit; never invent signups, revenue, payments or successful writes.
   grants, deployment, public rollout, payments or other provider substitution
   without exact approval. Paynow remains paused. No bypass of sandbox or
   permissions. Record unavailable gates and proceed with independent work.
+
+## Mobile commerce
+- Follow SPEC.md. Use FlashList for product grids and expo-image with disk caching and stored BlurHash placeholders. Keep server photo keys on bag lines.
+- Resolve SKU stock, prices, discounts, conversion and currency formatting on the server. Confirm orders with idempotency keys.
+- Flag native dependencies before adding them and rebuild the dev client or Gradle app when native code changes.
+- Run npm run typecheck:mobile, npm test -w @shopsure/mobile, npm test -w @shopsure/api and (in apps/mobile) npx expo-doctor. Run adb devices and adb reverse tcp:8081 tcp:8081 before device smoke checks.
+- Review session storage, authorization, payment callbacks and public configuration separately.
