@@ -373,9 +373,16 @@ export function createApp({
   });
   const catalogueReview = pilotCatalogue && catalogueReviewEnabled(config);
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
-  const marketplaceTrends = config.TRENDS_ENABLED === "true" && pilotCatalogue && pilotRetailer && customerState;
-  const trendsEnabled = marketplaceTrends || (qaMarketplace && config.QA_TRENDS_ENABLED === "true");
-  const trendsEditor = marketplaceTrends || (qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true");
+  const marketplaceTrends =
+    config.TRENDS_ENABLED === "true" &&
+    pilotCatalogue &&
+    pilotRetailer &&
+    customerState;
+  const trendsEnabled =
+    marketplaceTrends || (qaMarketplace && config.QA_TRENDS_ENABLED === "true");
+  const trendsEditor =
+    marketplaceTrends ||
+    (qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true");
   const customerNotifications =
     qaCheckout || (customerState && pilotCheckout && pilotRetailer);
   const studioFulfilment =
@@ -547,6 +554,7 @@ export function createApp({
       if (trendsEnabled) {
         await pool.query(`select
           (select product_id from shopsure.customer_wishlist limit 0),
+          (select photo_key from shopsure.trends_media limit 0),
           (select product_id from shopsure.trends_product_details limit 0),
           (select customer_id from shopsure.trends_profiles limit 0),
           (select customer_id from shopsure.trends_feedback limit 0),
@@ -716,9 +724,23 @@ export function createApp({
   });
 
   if (trendsEnabled)
-    registerTrends(app, { pool, identity, json, validated, origin: new URL(config.BETTER_AUTH_URL).origin, marketplaceTrends });
+    registerTrends(app, {
+      pool,
+      identity,
+      json,
+      validated,
+      origin: new URL(config.BETTER_AUTH_URL).origin,
+      marketplaceTrends,
+      qaMarketplace,
+    });
   if (trendsEditor)
-    registerTrendsEditor(app, { pool, identity, json, validated, marketplaceTrends });
+    registerTrendsEditor(app, {
+      pool,
+      identity,
+      json,
+      validated,
+      marketplaceTrends,
+    });
 
   app.get("/api/auth/registration", async (c) => {
     const operatingPolicy = pilotOperatingPolicy
@@ -1181,7 +1203,8 @@ export function createApp({
         }),
       ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
-      ...(trendsEditor && !marketplaceTrends &&
+      ...(trendsEditor &&
+        !marketplaceTrends &&
         admins.includes(actor.role) && { trends_outfit_editor: true }),
       ...(pilotOperatingPolicy &&
         actor.role === "admin" && { pilot_operating_policy: true }),
@@ -1298,6 +1321,7 @@ export function createApp({
   }
   if (pilotCatalogue) {
     registerPilotCatalogue(app, {
+      trendsEnabled,
       studioDetails,
       catalogueReview,
       productLimit: config.PILOT_STUDIO_PRODUCT_LIMIT,
@@ -1495,18 +1519,41 @@ export function createApp({
         return c.json(
           await customerTransaction(pool, actor.userId, async (db) => {
             const { origins } = await readCheckoutCart(
-              db, actor.userId, false, checkout_group, studioFulfilment,
+              db,
+              actor.userId,
+              false,
+              checkout_group,
+              studioFulfilment,
             );
             let cities, centres;
             for (const origin of origins) {
               const served = await listPilotCollectionCities(db, origin);
-              const routes = city ? await listPilotCollectionOptions(db, origin, city) : [];
-              cities = cities ? cities.filter(name => served.some(other => other.toLowerCase() === name.toLowerCase())) : served;
-              const byId = new Map(routes.map(route => [route.id, route]));
-              centres = centres ? centres.flatMap(centre => {
-                const leg = byId.get(centre.id);
-                return leg ? [{...centre, shipping_minor: centre.shipping_minor + leg.shipping_minor, distance_m: null}] : [];
-              }) : routes;
+              const routes = city
+                ? await listPilotCollectionOptions(db, origin, city)
+                : [];
+              cities = cities
+                ? cities.filter((name) =>
+                    served.some(
+                      (other) => other.toLowerCase() === name.toLowerCase(),
+                    ),
+                  )
+                : served;
+              const byId = new Map(routes.map((route) => [route.id, route]));
+              centres = centres
+                ? centres.flatMap((centre) => {
+                    const leg = byId.get(centre.id);
+                    return leg
+                      ? [
+                          {
+                            ...centre,
+                            shipping_minor:
+                              centre.shipping_minor + leg.shipping_minor,
+                            distance_m: null,
+                          },
+                        ]
+                      : [];
+                  })
+                : routes;
             }
             return { cities, centres };
           }),

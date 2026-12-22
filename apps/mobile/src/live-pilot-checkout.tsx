@@ -79,7 +79,7 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
   const quoteCurrency = chosenCurrency ?? (quoteAvailable ? currency : "USD");
   const { sendPilotCheckout, requestWithSession, refreshBag, catalogue, deliveryPreferencesEnabled, deliveryPreferences } = useLiveShop()!;
   const collectionOnly = preview.collection_only === true;
-  function photoFor(variantId:string){const key=catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
+  function photoFor(variantId:string){const key=preview.items.find(item=>item.variant_id===variantId)?.image_key ?? catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
   const [phone, setPhone] = useState("");

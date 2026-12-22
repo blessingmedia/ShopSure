@@ -18,6 +18,8 @@ import { registerTrends } from "../src/trends.js";
 import { registerTrendsEditor } from "../src/trends-editor.js";
 import { HttpError } from "../src/identity.js";
 
+// Windows endpoint scanning can delay a fresh Node process. This bound applies only to fixture CLIs.
+const provisionTimeout = process.platform === "win32" ? 60_000 : 10_000;
 const databaseUrl = process.env.TEST_FRESH_MARKETPLACE_DATABASE_URL;
 const secureFixtureValue = () => randomBytes(32).toString("hex");
 const staffOrigin = "https://operator.example";
@@ -76,7 +78,7 @@ test(
     for (const seed of ["seed", "seed-demo-orders"]) {
       const refused = spawnSync(process.execPath, nodeArgs(seed), {
         encoding: "utf8",
-        timeout: 10_000,
+        timeout: provisionTimeout,
         env: {
           ...env,
           NODE_ENV: "production",
@@ -165,7 +167,7 @@ test(
     };
     const provisioned = execFileSync(process.execPath, nodeArgs("provision"), {
       encoding: "utf8",
-      timeout: 10_000,
+      timeout: provisionTimeout,
       env: {
         ...env,
         AUTH_ALLOW_SIGNUP: "false",
@@ -2069,7 +2071,7 @@ test(
         assert.match(
           execFileSync(process.execPath, nodeArgs("provision"), {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...courierEnv,
               PROVISION_ROLE: "deliverer",
@@ -2323,7 +2325,7 @@ test(
           };
           const result = execFileSync(process.execPath, nodeArgs("provision"), {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...env,
               PILOT_CHECKOUT_ENABLED: "true",
@@ -2792,7 +2794,7 @@ test(
           nodeArgs("provision"),
           {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...internalEnv,
               AUTH_ALLOW_SIGNUP: "false",
@@ -3294,7 +3296,7 @@ test(
           nodeArgs("provision"),
           {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...env,
               AUTH_ALLOW_SIGNUP: "false",
@@ -3420,7 +3422,7 @@ test(
     );
 
     await t.test(
-      "mixed bags keep independently fulfilled items and their size guides",
+      "one mixed checkout creates isolated retailer queues with one idempotent confirmation",
       async () => {
         const customer = await enroll("mixed-customer");
         const targetApp = createApp({
@@ -3481,10 +3483,14 @@ test(
         const preview = () => json("/api/checkout/preview", context);
         const basket = await preview();
         assert.equal(basket.items.length, 2);
-        assert.ok(basket.items.every(item => item.image_key));
-        await owner.query("update shopsure.variants set stock=0 where id=$1", [second]);
+        assert.ok(basket.items.every((item) => item.image_key));
+        await owner.query("update shopsure.variants set stock=0 where id=$1", [
+          second,
+        ]);
         await request("/api/checkout/preview", { ...context, status: 409 });
-        await owner.query("update shopsure.variants set stock=2 where id=$1", [second]);
+        await owner.query("update shopsure.variants set stock=2 where id=$1", [
+          second,
+        ]);
         const details = {
           method: "pickup",
           recipient: "Mixed order tester",
@@ -3516,11 +3522,15 @@ test(
         });
         assert.equal(replay.id, order.id);
         const picks = await owner.query(
-          "select retailer_id,items from shopsure.pilot_studio_orders where id=$1", [order.id],
+          "select retailer_id,items from shopsure.pilot_studio_orders where id=$1",
+          [order.id],
         );
-        assert.equal(new Set(picks.rows.map(row => row.retailer_id)).size, 2);
-        assert.ok(picks.rows.every(row => row.items.length === 1));
-        assert.deepEqual(picks.rows.map(row => row.items[0].name).sort(), ["Mixed top A", "Mixed top B"]);
+        assert.equal(new Set(picks.rows.map((row) => row.retailer_id)).size, 2);
+        assert.ok(picks.rows.every((row) => row.items.length === 1));
+        assert.deepEqual(picks.rows.map((row) => row.items[0].name).sort(), [
+          "Mixed top A",
+          "Mixed top B",
+        ]);
         assert.deepEqual(await json("/api/cart", context), []);
       },
     );
@@ -3533,7 +3543,7 @@ test(
       };
       const output = execFileSync(process.execPath, nodeArgs("provision"), {
         encoding: "utf8",
-        timeout: 10_000,
+        timeout: provisionTimeout,
         env: {
           ...env,
           AUTH_ALLOW_SIGNUP: "false",
@@ -4200,22 +4210,47 @@ test(
       async () => {
         const street = await enroll("trends-streetwear");
         const casual = await enroll("trends-casual");
-        const { retailer_id } = await json("/api/retailer/studio/access", {
-          session: seller,
+        const targetApp = createApp({
+          ...appOptions,
+          config: {
+            ...config,
+            TRENDS_ENABLED: "true",
+            PILOT_CATALOGUE_MANUAL_REVIEW: "false",
+          },
         });
-        const { rows: styleRows } = await owner.query(
-          `insert into shopsure.products(id,retailer_id,name,requires_size,base_minor,markup_minor,active,image_key,pilot_category)
-         select gen_random_uuid(),$1,'QA Trend '||i,false,1500,0,true,gen_random_uuid()::text,'Accessories'
-           from generate_series(1,22) i returning id,name`,
-          [retailer_id],
-        );
-        const schemaId = styleRows.map(({ id }) => id);
+        const schemaId = [];
+        for (let index = 0; index < 22; index++) {
+          const context = { session: seller, targetApp };
+          const draft = await json(studioPath, {
+            ...context,
+            method: "POST",
+            status: 201,
+            body: {
+              name: "QA Trend " + index,
+              category: "Accessories",
+              description: "Synthetic catalogue media rehearsal.",
+              base_minor: 1500,
+              variants: [{ size: null, colour: "Ivory", stock: 10 }],
+            },
+          });
+          for (const image of photos)
+            await request(studioPath + "/" + draft.id + "/photo", {
+              ...context,
+              method: "PUT",
+              image,
+              status: 201,
+            });
+          await json(studioPath + "/" + draft.id + "/publication", {
+            ...context,
+            method: "PUT",
+            body: { active: true },
+          });
+          schemaId.push(draft.id);
+        }
         const muted = schemaId[21];
         await owner.query(
-          `insert into shopsure.variants(id,product_id,stock,colour)
-         select gen_random_uuid(),id,case when id=$2 then 0 else 10 end,'Ivory'
-         from unnest($1::uuid[]) id`,
-          [schemaId, muted],
+          "update shopsure.variants set stock=0 where product_id=$1",
+          [muted],
         );
         await owner.query(
           `insert into shopsure.trends_product_details(product_id,tags,width,height,fixture_rank)
@@ -4255,7 +4290,13 @@ test(
         const seen = [...first.items, ...rest.items].map(({ id }) => id);
         assert.equal(seen.length, new Set(seen).size);
         assert.ok(!seen.includes(muted));
-        assert.equal(first.items[0].width, 948);
+        assert.ok(
+          first.items[0].width &&
+            first.items[0].height &&
+            first.items[0].blurhash,
+        );
+        await request(first.items[0].image_url, { targetApp });
+        await request("/product/" + first.items[0].id, { targetApp });
         assert.ok(first.items.every((p) => !("retailer_id" in p)));
         await run("/preferences", street, { interests: ["streetwear"] });
         await run("/preferences", casual, { interests: ["casual"] });
@@ -4300,7 +4341,7 @@ test(
         assert.match(
           execFileSync(process.execPath, nodeArgs("provision"), {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...env,
               AUTH_ALLOW_SIGNUP: "false",
@@ -4439,6 +4480,40 @@ test(
           x: index * 0.2,
           y: 0.8,
         }));
+        const production = new Hono();
+        production.onError((error, c) =>
+          c.json({ code: error.code }, error.status ?? 500),
+        );
+        registerTrendsEditor(production, {
+          ...dependencies,
+          marketplaceTrends: true,
+        });
+        const studio = (path, actor, options = {}) =>
+          json(prefix + path, {
+            targetApp: production,
+            headers: { "x-editor-test-actor": actor.id },
+            ...options,
+          });
+        await studio("/products", editorStaff, { status: 403 });
+        assert.equal(
+          (await studio("/products?q=Editorial", seller)).items.length,
+          3,
+        );
+        const mixed = await studio("/outfits", seller, {
+          method: "POST",
+          status: 201,
+          body: { id: randomUUID(), title: "Cross-shop QA look" },
+        });
+        const linked = await studio("/outfits/" + mixed.id, seller, {
+          method: "PUT",
+          body: {
+            revision: mixed.revision,
+            title: mixed.title,
+            items: entries,
+          },
+        });
+        assert.equal(linked.items.length, 3);
+        await studio("/outfits/" + mixed.id, otherSeller, { status: 404 });
         const owned = entries.filter(
           ({ product_id }) => product_id !== otherProduct.id,
         );

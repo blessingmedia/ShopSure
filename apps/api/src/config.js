@@ -129,7 +129,7 @@ const schema = z.object({
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_COLLECTION_ONLY_ENABLED: z.enum(["true", "false"]).default("false"),
-  TRENDS_ENABLED: z.enum(["true","false"]).default("false"),
+  TRENDS_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_TRENDS_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_TRENDS_EDITOR_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),

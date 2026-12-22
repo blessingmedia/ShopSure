@@ -1940,7 +1940,7 @@ it("keeps a withdrawn item removable and disables pilot checkout", async () => {
   ).toBeEnabled();
 });
 
-it("lets a shopper check out a healthy retailer group while a withdrawn item stays in the bag", async () => {
+it("blocks a mixed checkout until the unavailable SKU is removed", async () => {
   const withdrawn = {
     variant_id: "withdrawn", name: "Withdrawn jacket", size: "M",
     quantity: 1, unit_minor: 500, withdrawn: true,
@@ -1967,14 +1967,10 @@ it("lets a shopper check out a healthy retailer group while a withdrawn item sta
   const view = await render(<LiveCustomerGate><LiveBag /></LiveCustomerGate>);
   expect(await screen.findByText("This item is no longer available.")).toBeTruthy();
   const checkout = screen.getByRole("button", { name: "Continue to checkout" });
-  expect(checkout).toBeEnabled();
-  await fireEvent.press(checkout);
-  expect(router.push).toHaveBeenLastCalledWith("/checkout");
+  expect(checkout).toBeDisabled();
   await view.rerender(<LiveCustomerGate><LiveCheckout /></LiveCustomerGate>);
-  expect(await screen.findByText(/An item in this group is unavailable/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Check out group 1" })).toBeNull();
-  await fireEvent.press(screen.getByRole("button", { name: "Check out group 2" }));
-  expect(await screen.findByRole("button", { name: "Review quote" })).toBeTruthy();
+  expect(await screen.findByText(/Combined checkout is unavailable/)).toBeTruthy();
+  expect(screen.queryByText(/Check out group/)).toBeNull();
   expect(request.mock.calls.some(([path, method]) =>
     path === "/api/cart" && method && method !== "GET",
   )).toBe(false);

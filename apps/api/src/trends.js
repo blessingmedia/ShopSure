@@ -2,17 +2,32 @@ import { z } from "zod";
 import { html } from "hono/html";
 
 export function productPage(name, image, url, id, marketplace) {
-  const appLink = (marketplace ? "shopsure" : "shopsure-pilotci") + ":///product/" + id;
-  return html`<!doctype html><html lang="en"><head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>${name} | ShopSure</title><link rel="canonical" href="${url}">
-    <meta property="og:type" content="website"><meta property="og:site_name" content="ShopSure">
-    <meta property="og:title" content="${name} on ShopSure"><meta property="og:url" content="${url}">
-    <meta property="og:image" content="${image}"><meta property="og:image:alt" content="${name}">
-    <meta name="twitter:card" content="summary_large_image"></head>
-    <body><main><strong>ShopSure</strong><h1>${name}</h1>
-    <a href="${appLink}">View sizes and availability in ShopSure</a>
-    <p><img width="100%" alt="${name}" src="${image}"></p></main></body></html>`;
+  const appLink =
+    (marketplace ? "shopsure" : "shopsure-pilotci") + ":///product/" + id;
+  return html`<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>${name} | ShopSure</title>
+        <link rel="canonical" href="${url}" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="ShopSure" />
+        <meta property="og:title" content="${name} on ShopSure" />
+        <meta property="og:url" content="${url}" />
+        <meta property="og:image" content="${image}" />
+        <meta property="og:image:alt" content="${name}" />
+        <meta name="twitter:card" content="summary_large_image" />
+      </head>
+      <body>
+        <main>
+          <strong>ShopSure</strong>
+          <h1>${name}</h1>
+          <a href="${appLink}">View sizes and availability in ShopSure</a>
+          <p><img width="100%" alt="${name}" src="${image}" /></p>
+        </main>
+      </body>
+    </html>`;
 }
 import { listingCategories } from "../../../packages/core/studio/domain.js";
 import { customerPriceMinorSql, customerTransaction } from "./commerce.js";
@@ -68,7 +83,7 @@ export const eligible = `p.active and p.image_key is not null and p.pilot_catalo
 const publicFields = `
   p.id,p.name,p.requires_size,p.image_key,
   ${customerPriceMinorSql} as price_minor,p.pilot_category as category,
-  d.width,d.height
+  coalesce(media.width,d.width) as width,coalesce(media.height,d.height) as height,media.blurhash
 `;
 const variants = `(
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -103,6 +118,7 @@ function publicProduct(row, photo = row.image_key) {
     category,
     variants,
     ...(width && height && { width, height }),
+    ...(row.blurhash && photo === image_key && { blurhash: row.blurhash }),
     ...(photo && {
       image_url: `/media/${encodeURIComponent(photo)}/${width ? "main" : "thumb"}`,
     }),
@@ -124,11 +140,11 @@ async function readProfile(db, customerId) {
 async function readOutfits(db, profile, customerId, { saved = false } = {}) {
   const { rows } = await db.query(
     `
-    select o.id,o.title,o.width,o.height,jsonb_agg(jsonb_build_object(
+    select o.id,o.title,o.width,o.height,o.revision,jsonb_agg(jsonb_build_object(
       'product',to_jsonb(listing), 'photo_key', i.photo_key,'x', i.x,'y',i.y
     ) order by i.position) as items
     from (
-      select id,title,width,height from shopsure.trends_outfits o
+      select id,title,width,height,revision from shopsure.trends_outfits o
       where published and (not fixture_only or $1::boolean)
         and (not $2::boolean or exists(select 1 from shopsure.trends_saved_outfits s where s.customer_id=$3 and s.outfit_id=o.id))
       order by id limit 20
@@ -136,20 +152,21 @@ async function readOutfits(db, profile, customerId, { saved = false } = {}) {
     join lateral (
       select ${publicFields},${variants} as variants
       from shopsure.products p
+      left join shopsure.trends_media media on media.photo_key::text=p.image_key
       left join shopsure.trends_product_details d on d.product_id=p.id
       where p.id=i.product_id and ${eligible}
     ) listing on true
-    group by o.id,o.title,o.width,o.height having count(*)>=2 and count(*)=(select count(*) from shopsure.trends_outfit_items all_items where all_items.outfit_id=o.id)
+    group by o.id,o.title,o.width,o.height,o.revision having count(*)>=2 and count(*)=(select count(*) from shopsure.trends_outfit_items all_items where all_items.outfit_id=o.id)
     order by o.id
   `,
     [profile.fixture_enabled, saved, customerId],
   );
-  return rows.map(({ id, title, width, height, items }) => ({
+  return rows.map(({ id, title, width, height, revision, items }) => ({
     id,
     title,
     width,
     height,
-    image_url: `/api/trends/outfits/${id}/photo`,
+    image_url: `/api/trends/outfits/${id}/photo?v=${revision}`,
     items: items.map(({ product, photo_key, x, y }) => ({
       product: publicProduct(
         photo_key ? { ...product, width: null, height: null } : product,
@@ -202,6 +219,7 @@ async function readRanked(db, customerId, profile, options) {
              + case when feedback.preference='more' then 9 else 0 end
         end as score
       from shopsure.products p
+      left join shopsure.trends_media media on media.photo_key::text=p.image_key
       left join shopsure.trends_product_details d on d.product_id=p.id
       left join shopsure.trends_feedback feedback on feedback.product_id=p.id and feedback.customer_id=$1
       left join preference pref on pref.category=p.pilot_category
@@ -252,18 +270,31 @@ async function readRanked(db, customerId, profile, options) {
   };
 }
 
-export function registerTrends(app, { pool, identity, json, validated, origin, marketplaceTrends }) {
-  app.get("/product/:id", async c => {
+export function registerTrends(
+  app,
+  { pool, identity, json, validated, origin, marketplaceTrends, qaMarketplace },
+) {
+  app.get("/product/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
-    const { rows: [product] } = await pool.query(
+    const {
+      rows: [product],
+    } = await pool.query(
       `select p.name,p.image_key from shopsure.products p
-       where p.id=$1 and ${eligible}`, [id]);
+       where p.id=$1 and ${eligible}`,
+      [id],
+    );
     if (!product) throw new HttpError(404, "not_found");
     const url = new URL("/product/" + id, origin).href;
-    const image = new URL("/media/" + encodeURIComponent(product.image_key) + "/main", origin).href;
-    c.header("Content-Security-Policy","default-src 'none'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'");
-    c.header("Cache-Control","no-cache");
-    return c.html(productPage(product.name, image, url, id, marketplaceTrends));
+    const image = new URL(
+      "/media/" + encodeURIComponent(product.image_key) + "/main",
+      origin,
+    ).href;
+    c.header(
+      "Content-Security-Policy",
+      "default-src 'none'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+    );
+    c.header("Cache-Control", "no-cache");
+    return c.html(productPage(product.name, image, url, id, !qaMarketplace));
   });
   const path = "/api/trends";
   const interests = z
@@ -363,7 +394,8 @@ export function registerTrends(app, { pool, identity, json, validated, origin, m
               `
         select ${publicFields},${variants} as variants from shopsure.products p
         join shopsure.products anchor on anchor.id=$1 and anchor.active
-        left join shopsure.trends_product_details d on d.product_id=p.id
+        left join shopsure.trends_media media on media.photo_key::text=p.image_key
+      left join shopsure.trends_product_details d on d.product_id=p.id
         left join shopsure.trends_product_details a on a.product_id=anchor.id
         ${vectorJoins}
         where ${eligible} and p.id<>anchor.id
@@ -410,7 +442,7 @@ export function registerTrends(app, { pool, identity, json, validated, origin, m
     return c.json(
       await customerTransaction(pool, id, async (db) => {
         const profile = await readProfile(db, id);
-            if (marketplaceTrends) profile.fixture_enabled = false;
+        if (marketplaceTrends) profile.fixture_enabled = false;
         const { rows } = await db.query(
           "select product_id,preference from shopsure.trends_feedback where customer_id=$1 order by updated_at desc,product_id limit 200",
           [id],
@@ -503,7 +535,7 @@ export function registerTrends(app, { pool, identity, json, validated, origin, m
         return;
       }
       const profile = await readProfile(db, id);
-            if (marketplaceTrends) profile.fixture_enabled = false;
+      if (marketplaceTrends) profile.fixture_enabled = false;
       const result = await db.query(
         `insert into shopsure.trends_saved_outfits(customer_id,outfit_id)
          select $1,id from shopsure.trends_outfits where id=$2 and published and (not fixture_only or $3)

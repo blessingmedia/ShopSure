@@ -1,6 +1,6 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from "react";
+import { FlashList } from "@shopify/flash-list";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  FlatList,
   Pressable,
   ScrollView,
   Share,
@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import * as Linking from "expo-linking";
+import { apiOrigin } from "./live-api";
 import Storage from "expo-sqlite/kv-store";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
@@ -50,7 +50,7 @@ import {
   type TrendTab,
 } from "./trend-feed";
 
-type Panel = "actions" | "variants" | "similar" | "filters" | "saved" | "look";
+type Panel = "actions" | "similar" | "filters" | "saved" | "look";
 type FeedRow =
   { id: string; products: TrendProduct[] } | { id: string; look: TrendLook };
 const emptyProducts: TrendProduct[] = [];
@@ -105,14 +105,6 @@ function feedRows(
   return rows;
 }
 
-function variantLabel(variant: TrendProduct["variants"][number]) {
-  return (
-    [variant.size, variant.colour ?? variant.color]
-      .filter(Boolean)
-      .join(" · ") || "Standard"
-  );
-}
-
 export function LiveTrends() {
   const shop = useLiveShop()!;
   const t = useTokens(),
@@ -128,9 +120,9 @@ export function LiveTrends() {
     useState<TrendPreferences>(emptyPreferences);
   const [pendingInterests, setPendingInterests] = useState<string[]>([]);
   const [selected, select] = useState<TrendProduct>();
-  const [variantId, setVariantId] = useState("");
+
   const [look, setLook] = useState<TrendLook>();
-  const [lookVariants, setLookVariants] = useState<Record<string, string>>({});
+
   const [panel, setPanel] = useState<Panel>();
   const [related, setRelated] = useState<TrendProduct[]>();
   const [savedOutfits, setSavedOutfits] = useState<TrendLook[]>([]);
@@ -140,8 +132,7 @@ export function LiveTrends() {
   const [undo, setUndo] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
   const [working, setWorking] = useState(false);
-  const store = useRef(shop);
-  store.current = shop;
+
   const writing = useRef(false);
   const relatedRequest = useRef<AbortController | null>(null);
   const offsets = useRef<Record<string, number>>({});
@@ -309,7 +300,7 @@ export function LiveTrends() {
 
   function actions(product: TrendProduct) {
     setError("");
-    setVariantId("");
+
     select(product);
     setPanel("actions");
   }
@@ -317,56 +308,8 @@ export function LiveTrends() {
   function shopLook(outfit: TrendLook) {
     setError("");
     setLook(outfit);
-    setLookVariants({});
-    setPanel("look");
-  }
 
-  async function addLook(outfit: TrendLook) {
-    if (shop.guest) {
-      close();
-      shop.openSignIn("Sign in to add pieces to your bag.");
-      return;
-    }
-    if (writing.current) return;
-    const selectedItems = outfit.items.filter(
-      ({ product }) => !!lookVariants[product.id],
-    );
-    writing.current = true;
-    setWorking(true);
-    setError("");
-    let added = 0;
-    try {
-      for (const { product } of selectedItems) {
-        const variant = lookVariants[product.id];
-        const current = store.current;
-        if (
-          !current.bag.value ||
-          current.bagError ||
-          !product.variants.some(
-            ({ id, inStock }) => id === variant && inStock,
-          ) ||
-          !(await current.changeBag(
-            variant,
-            (current.bag.value.find(({ variant_id }) => variant_id === variant)
-              ?.quantity ?? 0) + 1,
-          ))
-        ) {
-          setError(
-            added
-              ? "Some pieces were added. Refresh your bag before retrying the remaining pieces."
-              : "Couldn’t confirm these pieces. Refresh your bag before trying again.",
-          );
-          return;
-        }
-        added++;
-        setLookVariants((previous) => ({ ...previous, [product.id]: "" }));
-      }
-      close();
-      setNotice(added === 1 ? "Piece added to bag" : "Pieces added to bag");
-    } finally {
-      writing.current = false;
-      setWorking(false);
-    }
+    setPanel("look");
   }
 
   function isSaved(product: TrendProduct) {
@@ -532,53 +475,17 @@ export function LiveTrends() {
       });
   }
 
-  async function add(product: TrendProduct, id?: string) {
-    if (shop.guest) {
-      close();
-      shop.openSignIn("Sign in to add items to your bag.");
-      return;
-    }
-    if (writing.current) return;
-    const available = product.variants.filter((variant) => variant.inStock);
-    const variant =
-      available.find((option) => option.id === id) ??
-      (available.length === 1 ? available[0] : undefined);
-    if (!variant) {
-      if (available.length) setPanel("variants");
-      else setError("This style is currently unavailable.");
-      return;
-    }
-    if (!shop.bag.value || shop.bagError) {
-      setError(
-        "Refresh your bag to confirm its availability before trying again.",
-      );
-      return;
-    }
-    const quantity =
-      shop.bag.value.find(({ variant_id }) => variant_id === variant.id)
-        ?.quantity ?? 0;
-    writing.current = true;
-    setWorking(true);
-    try {
-      if (await shop.changeBag(variant.id, quantity + 1)) {
-        close();
-        setNotice("Added to bag");
-      } else
-        setError(
-          "Couldn’t confirm the change. Refresh your bag before trying again.",
-        );
-    } finally {
-      writing.current = false;
-      setWorking(false);
-    }
-  }
-
   async function share(product: TrendProduct) {
     try {
-      const url = Linking.createURL("/product/" + product.id);
+      if (!apiOrigin?.startsWith("https://"))
+        throw new Error("Sharing requires HTTPS");
+      const url = new URL(
+        "/product/" + encodeURIComponent(product.id),
+        apiOrigin,
+      ).href;
       await Share.share({
         title: product.name,
-        message: product.name + "\n" + url,
+        message: product.name + " on ShopSure\n" + url,
         url,
       });
     } catch {
@@ -762,7 +669,7 @@ export function LiveTrends() {
       style={{ flex: 1, backgroundColor: t.background }}
     >
       {header}
-      <FlatList
+      <FlashList
         key={query}
         data={rows}
         keyExtractor={(row) => row.id}
@@ -772,9 +679,7 @@ export function LiveTrends() {
         }}
         scrollEventThrottle={64}
         showsVerticalScrollIndicator={false}
-        initialNumToRender={2}
-        maxToRenderPerBatch={2}
-        windowSize={5}
+
         contentContainerStyle={{
           width: "100%",
           maxWidth: 760,
@@ -961,11 +866,9 @@ export function LiveTrends() {
                 ? "Saved"
                 : panel === "similar"
                   ? "Similar styles"
-                  : panel === "variants"
-                    ? "Choose a variant"
-                    : panel === "look"
-                      ? "Shop the look"
-                      : "Product actions"
+                  : panel === "look"
+                    ? "Shop the look"
+                    : "Product actions"
           }
           close={close}
           summary={panel === "actions" ? summary : undefined}
@@ -976,9 +879,7 @@ export function LiveTrends() {
               retry={
                 panel === "similar" && selected
                   ? () => showSimilar(selected)
-                  : panel === "variants" ||
-                      panel === "look" ||
-                      (panel === "actions" && shop.bagError)
+                  : panel === "look" || (panel === "actions" && shop.bagError)
                     ? () => {
                         setError("");
                         void shop.refreshBag();
@@ -1002,15 +903,7 @@ export function LiveTrends() {
                   </View>
                 )}
                 <View style={{ flex: 1 }}>
-                  <Button
-                    title="Add to bag"
-                    disabled={
-                      working ||
-                      shop.busy ||
-                      !selected.variants.some(({ inStock }) => inStock)
-                    }
-                    onPress={() => void add(selected)}
-                  />
+                  <Button title="View details" onPress={() => open(selected)} />
                 </View>
               </View>
               {wishFailure ? (
@@ -1043,29 +936,6 @@ export function LiveTrends() {
               />
             </>
           )}
-          {panel === "variants" && selected && (
-            <>
-              {summary}
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-                {selected.variants
-                  .filter(({ inStock }) => inStock)
-                  .map((variant) => (
-                    <React.Fragment key={variant.id}>
-                      {chip(
-                        variantLabel(variant),
-                        variantId === variant.id,
-                        () => setVariantId(variant.id),
-                      )}
-                    </React.Fragment>
-                  ))}
-              </View>
-              <Button
-                title="Add to bag"
-                disabled={!variantId || working || shop.busy}
-                onPress={() => void add(selected, variantId)}
-              />
-            </>
-          )}
           {panel === "similar" && (
             <>
               {!related && !error ? (
@@ -1088,55 +958,18 @@ export function LiveTrends() {
           {panel === "look" && look && (
             <>
               {look.items.map(({ product }) => (
-                <View key={product.id} style={{ gap: 6 }}>
-                  <Label strong>
-                    {product.name} · {currency.money(product.price_minor)}
-                  </Label>
-                  <View
-                    style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}
-                  >
-                    {product.variants
-                      .filter(({ inStock }) => inStock)
-                      .map((variant) => (
-                        <React.Fragment key={variant.id}>
-                          {chip(
-                            variantLabel(variant),
-                            lookVariants[product.id] === variant.id,
-                            () => {
-                              if (!working)
-                                setLookVariants((previous) => ({
-                                  ...previous,
-                                  [product.id]:
-                                    previous[product.id] === variant.id
-                                      ? ""
-                                      : variant.id,
-                                }));
-                            },
-                          )}
-                        </React.Fragment>
-                      ))}
-                  </View>
-                  {!product.variants.some(({ inStock }) => inStock) && (
-                    <Label meta>Currently unavailable</Label>
-                  )}
-                </View>
+                <TrendSheetAction
+                  key={product.id}
+                  label={
+                    product.name + " - " + currency.money(product.price_minor)
+                  }
+                  icon="arrow-forward-outline"
+                  action={() => open(product)}
+                />
               ))}
-              <Label strong>
-                {currency.money(
-                  look.items.reduce(
-                    (total, { product }) =>
-                      total +
-                      (lookVariants[product.id] ? product.price_minor : 0),
-                    0,
-                  ),
-                )}{" "}
-                selected
+              <Label meta>
+                Choose a piece to see its colours, sizes and availability.
               </Label>
-              <Button
-                title="Add selected pieces"
-                disabled={working || !Object.values(lookVariants).some(Boolean)}
-                onPress={() => void addLook(look)}
-              />
             </>
           )}
           {panel === "filters" && (

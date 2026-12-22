@@ -151,8 +151,12 @@ function page(rows) {
   return { items, next: rows.length > pageSize ? items.at(-1).id : null };
 }
 
-export function registerTrendsEditor(app, { pool, identity, json, validated, marketplaceTrends }) {
-  const actorFor = (c) => identity(c, marketplaceTrends ? ["customer","retailer"] : roleList);
+export function registerTrendsEditor(
+  app,
+  { pool, identity, json, validated, marketplaceTrends },
+) {
+  const actorFor = (c) =>
+    identity(c, marketplaceTrends ? ["customer", "retailer"] : roleList);
   const outfitId = (c) => validated(z.uuid(), c.req.param("id"));
   const photoRevision = (c) => validated(z.uuid(), c.req.param("revision"));
 
@@ -175,7 +179,12 @@ export function registerTrendsEditor(app, { pool, identity, json, validated, mar
           and ($2::uuid is null or p.id<$2)
           and ($3::text='' or strpos(lower(p.name),lower($3))>0)
         order by p.id desc limit $4`,
-          [marketplaceTrends ? null : retailer, query.after ?? null, query.q, pageSize + 1],
+          [
+            marketplaceTrends ? null : retailer,
+            query.after ?? null,
+            query.q,
+            pageSize + 1,
+          ],
         );
         return page(rows);
       }),
@@ -243,7 +252,11 @@ export function registerTrendsEditor(app, { pool, identity, json, validated, mar
         const found = await findOutfit(db, scope, id, true);
         requireRevision(found, input.revision);
         requireDraft(found);
-        await checkChoices(db, marketplaceTrends ? null : found.retailer_id, input.items);
+        await checkChoices(
+          db,
+          marketplaceTrends ? null : found.retailer_id,
+          input.items,
+        );
         await db.query(
           "delete from shopsure.trends_outfit_items where outfit_id=$1",
           [id],
@@ -354,7 +367,12 @@ export function registerTrendsEditor(app, { pool, identity, json, validated, mar
           );
           if (!found.width || items.length < 2)
             throw new HttpError(409, "trends_outfit_incomplete");
-          await checkChoices(db, marketplaceTrends ? null : found.retailer_id, items, true);
+          await checkChoices(
+            db,
+            marketplaceTrends ? null : found.retailer_id,
+            items,
+            true,
+          );
         }
         const {
           rows: [record],

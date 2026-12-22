@@ -1,5 +1,12 @@
 -- Apply after pilot checkout, catalogue details, and customer state.
 begin;
+create table if not exists shopsure.trends_media (
+  photo_key uuid primary key references shopsure.pilot_product_photos(key) on delete cascade,
+  width integer not null check (width between 1 and 1200),
+  height integer not null check (height between 1 and 1200),
+  blurhash text not null check (length(blurhash) between 6 and 128)
+);
+grant select,insert on shopsure.trends_media to shopsure_runtime;
 create table if not exists shopsure.trends_product_details (
   product_id uuid primary key references shopsure.products(id) on delete cascade,
   tags text[] not null default '{}',

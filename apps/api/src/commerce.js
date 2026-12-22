@@ -122,7 +122,7 @@ export async function cart(pool, customerId) {
       [customerId],
     );
     return rows.map(({ colour, withdrawn, insufficient, ...line }) => ({
-      ...(insufficient && {insufficient:true}),
+      ...(insufficient && { insufficient: true }),
       ...line,
       ...(colour && { colour }),
       ...(withdrawn && { withdrawn: true }),
@@ -185,7 +185,8 @@ function checkoutGroupIssue(lines) {
   ) {
     return "variant_unavailable";
   }
-  if (lines.some(line => !line.pickup_site_id)) return "pickup_site_unavailable";
+  if (lines.some((line) => !line.pickup_site_id))
+    return "pickup_site_unavailable";
   return null;
 }
 
@@ -196,7 +197,7 @@ function pricedCheckoutGroup(lines) {
   return {
     lines,
     retailerId: first.retailer_id,
-    origins: [...new Set(lines.map(line => line.pickup_site_id))].sort(),
+    origins: [...new Set(lines.map((line) => line.pickup_site_id))].sort(),
     pickup: { id: first.pickup_site_id, name: first.pickup_name },
     subtotal: lines.reduce(
       (sum, line) => sum + line.quantity * line.unit_minor,
@@ -205,24 +206,35 @@ function pricedCheckoutGroup(lines) {
   };
 }
 
-export async function readCheckoutCart(db, customerId, reserve = false, group, unified = false) {
+export async function readCheckoutCart(
+  db,
+  customerId,
+  reserve = false,
+  group,
+  unified = false,
+) {
   const lines = await readCheckoutLines(db, customerId, reserve, group);
-  if (!unified && lines.some((line) => line.retailer_id !== lines[0].retailer_id))
+  if (
+    !unified &&
+    lines.some((line) => line.retailer_id !== lines[0].retailer_id)
+  )
     throw new HttpError(409, "select_one_retailer");
 
   return pricedCheckoutGroup(lines);
 }
 
 function previewItems(lines) {
-  return lines.map(({ id, image_key, name, size, colour, quantity, unit_minor }) => ({
-    ...(image_key && {image_key}),
-    variant_id: id,
-    name,
-    size,
-    ...(colour && { colour }),
-    quantity,
-    unit_minor,
-  }));
+  return lines.map(
+    ({ id, image_key, name, size, colour, quantity, unit_minor }) => ({
+      ...(image_key && { image_key }),
+      variant_id: id,
+      name,
+      size,
+      ...(colour && { colour }),
+      quantity,
+      unit_minor,
+    }),
+  );
 }
 
 function checkoutGroupPreview({ lines, pickup, subtotal }, collectionOnly) {

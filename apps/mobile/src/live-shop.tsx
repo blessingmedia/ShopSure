@@ -50,11 +50,13 @@ export async function readCataloguePage(path: string, signal?: AbortSignal) {
 
 export type LiveLine = {
   variant_id: string;
+  image_key?: string | null;
   name: string;
   size: string | null;
   colour?: string | null;
   quantity: number;
   withdrawn?: true;
+  insufficient?: true;
   unit_minor: number;
 };
 export type SavedProduct = { id: string; name: string; active: boolean; price_minor: number | null; image_key: string | null };

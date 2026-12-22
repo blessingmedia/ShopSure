@@ -1758,6 +1758,7 @@ test(
       items: [
         {
           variant_id: variantId,
+          image_key,
           name: product.name,
           size: product.variants[0].size,
           quantity: 1,

@@ -81,14 +81,16 @@ export const pilotConfirmation = z.strictObject({
 
 const quoteLifetimeMs = 5 * 60 * 1000;
 
-function checkoutItems(lines) { return lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
-      variant_id: id,
-      name,
-      size,
-      ...(colour && { colour }),
-      quantity,
-      unit_minor,
-    })); }
+function checkoutItems(lines) {
+  return lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
+    variant_id: id,
+    name,
+    size,
+    ...(colour && { colour }),
+    quantity,
+    unit_minor,
+  }));
+}
 
 async function snapshot(
   db,
@@ -103,14 +105,28 @@ async function snapshot(
     // Bill each distinct route once and require coverage from every origin.
     const legs = [];
     for (const id of origins) {
-      legs.push(await snapshot(db, recipient, {
-        lines: [], subtotal: 0, pickup: { id }, origins: [id],
-      }, collectionOnly, lock));
+      legs.push(
+        await snapshot(
+          db,
+          recipient,
+          {
+            lines: [],
+            subtotal: 0,
+            pickup: { id },
+            origins: [id],
+          },
+          collectionOnly,
+          lock,
+        ),
+      );
     }
     const shipping = legs.reduce((sum, leg) => sum + leg.shipping_minor, 0);
     const { delivery_distance_m, ...base } = legs[0];
     return {
-      ...base, subtotal_minor: subtotal, shipping_minor: shipping, total_minor: subtotal + shipping,
+      ...base,
+      subtotal_minor: subtotal,
+      shipping_minor: shipping,
+      total_minor: subtotal + shipping,
       items: checkoutItems(lines),
     };
   }
@@ -264,7 +280,13 @@ export function quotePilotCheckout(
     const wrapped = "details" in input;
     const zwg = wrapped && input.currency === "ZWG";
     const group = wrapped ? input.checkout_group : undefined;
-    const cart = await readCheckoutCart(db, customerId, false, group, studioFulfilment);
+    const cart = await readCheckoutCart(
+      db,
+      customerId,
+      false,
+      group,
+      studioFulfilment,
+    );
     const usd = await snapshot(
       db,
       wrapped ? input.details : input,
@@ -360,7 +382,13 @@ export function confirmPilotCheckout(
           [quote_id, customerId],
         )
       ).rows[0];
-    const cart = await readCheckoutCart(db, customerId, true, checkout_group, studioFulfilment);
+    const cart = await readCheckoutCart(
+      db,
+      customerId,
+      true,
+      checkout_group,
+      studioFulfilment,
+    );
     const usd = await snapshot(db, details, cart, collectionOnly, true);
     if (checkout_group) usd.checkout_group = checkout_group;
     let quote = usd;
@@ -420,9 +448,17 @@ export function confirmPilotCheckout(
       ],
     );
     if (studioFulfilment) {
-      const bySku = new Map(quote.items.map(item => [item.variant_id, item]));
-      for (const [seller, lines] of Map.groupBy(cart.lines, line => line.retailer_id)) {
-        await recordPilotStudioOrder(db, id, seller, lines.map(line => bySku.get(line.id)));
+      const bySku = new Map(quote.items.map((item) => [item.variant_id, item]));
+      for (const [seller, lines] of Map.groupBy(
+        cart.lines,
+        (line) => line.retailer_id,
+      )) {
+        await recordPilotStudioOrder(
+          db,
+          id,
+          seller,
+          lines.map((line) => bySku.get(line.id)),
+        );
       }
     }
     for (const line of quote.items) {

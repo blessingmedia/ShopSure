@@ -191,6 +191,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   }
   function addProduct() {
     setTab("Products");
+    setCheckingEditor(true);
+    setProductChosen(false);
+    setOutfitsOpen(false);
     setCreating(true);
   }
   const search = query.trim().toLowerCase();
@@ -323,6 +326,26 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     if (enabled) void run(read);
   }, [enabled]);
 
+  const [productChosen, setProductChosen] = useState(false);
+  const [checkingEditor, setCheckingEditor] = useState(false);
+  const [outfitsEnabled, setOutfitsEnabled] = useState(false);
+  const [outfitsOpen, setOutfitsOpen] = useState(false);
+  const checkAccess = useRef(shop?.requestWithSession);
+  checkAccess.current = shop?.requestWithSession;
+  useEffect(() => {
+    if (!enabled || !creating || !checkAccess.current) return;
+    const controller = new AbortController();
+    void checkAccess.current<{ trends_outfit_editor?: boolean }>(
+      "/api/retailer/studio/access", "GET", undefined, { signal: controller.signal },
+    ).then((access) => {
+      if (!controller.signal.aborted) setOutfitsEnabled(access.trends_outfit_editor === true);
+    }).catch(() => {
+      if (!controller.signal.aborted) setOutfitsEnabled(false);
+    }).finally(() => { if (!controller.signal.aborted) setCheckingEditor(false); });
+    return () => controller.abort();
+  }, [enabled, creating]);
+  if (enabled && creating && outfitsOpen && outfitsEnabled)
+    return <LiveStudioOutfits request={shop!.requestWithSession} onBack={() => setOutfitsOpen(false)} />;
   if (!enabled)
     return (
       <Screen title="Studio">
@@ -493,7 +516,16 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           )}
         </>
       )}
-      {creating && (
+      {creating && checkingEditor && <Skeleton />}
+      {creating && !checkingEditor && outfitsEnabled && !productChosen && <Card>
+        <Heading>What would you like to create?</Heading>
+        <Button title="Product" icon="cube-outline" onPress={() => setProductChosen(true)} />
+        <Label>List a new item with its photos, price and stock.</Label>
+        <Button title="Outfit" icon="shirt-outline" variant="outline" onPress={() => setOutfitsOpen(true)} />
+        <Label>Style a look with published products from across ShopSure.</Label>
+        <Button title="Cancel" variant="secondary" onPress={() => setCreating(false)} />
+      </Card>}
+      {creating && !checkingEditor && (!outfitsEnabled || productChosen) && (
         <NewProduct
           studioDetails={shop.studioDetails}
           busy={busy || !!error}
@@ -669,24 +701,6 @@ function StudioShop({ onSelect, products, storeSettingsEnabled }: {
   const shop = useLiveShop()!;
   const identity = useStudioStoreProfile();
   const [editing, setEditing] = useState(false);
-  const [outfitsEnabled, setOutfitsEnabled] = useState(false);
-  const [outfitsOpen, setOutfitsOpen] = useState(false);
-  const checkAccess = useRef(shop.requestWithSession);
-  checkAccess.current = shop.requestWithSession;
-  useEffect(() => {
-    if (identity.profile?.status !== "approved") return;
-    const controller = new AbortController();
-    void checkAccess.current<{ trends_outfit_editor?: boolean }>(
-      "/api/retailer/studio/access", "GET", undefined, { signal: controller.signal },
-    ).then((access) => {
-      if (!controller.signal.aborted) setOutfitsEnabled(access.trends_outfit_editor === true);
-    }).catch(() => {
-      if (!controller.signal.aborted) setOutfitsEnabled(false);
-    });
-    return () => controller.abort();
-  }, [identity.profile?.id, identity.profile?.status]);
-  if (outfitsOpen && outfitsEnabled && identity.profile?.status === "approved")
-    return <LiveStudioOutfits request={shop.requestWithSession} onBack={() => setOutfitsOpen(false)} />;
   const destinations = [
     { title: "Products", description: "Add and manage products.", icon: "cube-outline", open: () => onSelect("Products") },
     { title: "Order queue", description: "Review orders and handoffs.", icon: "clipboard-outline", open: () => onSelect("Orders") },
@@ -720,9 +734,6 @@ function StudioShop({ onSelect, products, storeSettingsEnabled }: {
         {destinations.map(({ title, description, icon, open }) => (
           <StudioShortcut key={title} title={title} description={description} icon={icon} onPress={open} />
         ))}
-        {outfitsEnabled && identity.profile?.status === "approved" && <StudioShortcut
-          title="Outfits" description="Create shoppable looks with your products."
-          icon="shirt-outline" onPress={() => setOutfitsOpen(true)} />}
       </Card>
       {editing && storeSettingsEnabled && <LiveStudioStoreSettings products={products} openProducts={() => onSelect("Products")} />}
       {identity.profile?.status === "approved" && identity.profile.shop_closure_available && (
@@ -946,7 +957,7 @@ function NewProduct({
   const guide = sizeGuideRows(sizes, guideValues);
   const canSave =
     canContinue && variants.every(v => Boolean(v.size.trim()) === Boolean(variants[0].size.trim())) &&
-    variants.every((v) => stockCount(v.stock)) &&
+    variants.every((v) => stockCount(v.stock) && Boolean(v.colour.trim()) === Boolean(variants[0].colour.trim())) &&
     new Set(
       variants.map(({ size, colour }) =>
         JSON.stringify([
@@ -1010,6 +1021,7 @@ function NewProduct({
           />
         </View>
       ))}
+      <Label>Use one row for each size and colour you stock. Enter stock separately for each combination.</Label>
       {variants.length < 16 && (
         <Button
           title="Add variant"

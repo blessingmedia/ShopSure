@@ -511,7 +511,7 @@ export function LiveProductDetail() {
   const colours = allColours.some(Boolean) ? allColours : [];
   const colour = chosenColour !== undefined && colours.includes(chosenColour)
     ? chosenColour
-    : colours.length === 1 ? colours[0] : undefined;
+    : undefined;
   const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
   const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
@@ -667,7 +667,7 @@ function SignedInBag() {
   const hasError=!!(shop.bagError||shop.bag.error);
   const blocked=shop.busy||shop.bag.loading||hasError;
   const productFor=(id:string)=>shop.catalogue.value?.find(p=>p.variants.some(v=>v.id===id));
-  const unavailable=(line:NonNullable<typeof lines>[number])=>line.withdrawn===true||productFor(line.variant_id)?.variants.find(v=>v.id===line.variant_id)?.inStock===false;
+  const unavailable=(line:NonNullable<typeof lines>[number])=>line.withdrawn===true||line.insufficient===true||productFor(line.variant_id)?.variants.find(v=>v.id===line.variant_id)?.inStock===false;
   const hasUnavailable = lines?.some(unavailable) ?? false;
   const allWithdrawn = lines?.every((line) => line.withdrawn) ?? false;
   return <Screen title={count===undefined?"My bag":"My bag ("+count+")"} back={false} density="compact"
@@ -675,7 +675,7 @@ function SignedInBag() {
     footer={count?<>
       <PriceRow label="Subtotal" value={moneyLines(lines!)} total/>
       <Label meta>Shipping calculated at checkout</Label>
-      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||allWithdrawn} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
+      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||hasUnavailable} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
     </>:undefined}>
     <BagNotice/>
     {!lines&&!hasError&&<Skeleton/>}
@@ -689,10 +689,10 @@ function SignedInBag() {
       </View>
       {hasUnavailable && <Notice message={allWithdrawn
         ? "Remove unavailable items before checking out."
-        : "Some items may be unavailable. Checkout will check each group separately."} />}
+        : "Some items may be unavailable. Check availability before checkout."} />}
       {lines.map(line=>{
         const p=productFor(line.variant_id),missing=unavailable(line);
-        const photoKey=p?.image_key;
+        const photoKey=line.image_key ?? p?.image_key;
         const photo=photoKey&&apiOrigin?new URL("/media/"+encodeURIComponent(photoKey)+"/thumb",apiOrigin).href:undefined;
         return <BagLine key={line.variant_id} name={line.name} photo={photo}
           variant={[line.colour,line.size||"One size"].filter(Boolean).join(" · ")}
@@ -712,7 +712,7 @@ function SignedInBag() {
 export function LiveCheckout() {
   const { checkout, pilotCheckout } = useLiveShop()!;
   const [opened, setOpened] = useState(false);
-  const [selectedGroup, setSelectedGroup] = useState("");
+
   useEffect(() => {
     void checkout.refresh();
     setOpened(true);
@@ -720,31 +720,12 @@ export function LiveCheckout() {
   const pending = !opened || checkout.loading;
   const options = !pending && !checkout.error ? checkout.value : undefined;
   if (options === null) return <LiveUnavailable title="Checkout" />;
-  const groups = options && "groups" in options ? options.groups : undefined;
-  const selected = groups?.find(group => group.checkout_group === selectedGroup);
-  const preview = options && "items" in options ? options : selected && !("issue" in selected) ? selected : undefined;
-  if (pilotCheckout && preview)
-    return <LivePilotCheckout key={preview.checkout_group} preview={preview} onSelectGroup={groups && (() => setSelectedGroup(""))} />;
-  if (groups) return (
-    <Screen title="Checkout" density="compact">
-      <Heading>Choose a group to check out</Heading>
-      <Label>These items are fulfilled separately. The other groups stay in your bag.</Label>
-      {groups.map((group, index) => <Card key={group.checkout_group}>
-        <Heading>Group {index + 1}</Heading>
-        {group.items.map(item => <Label key={item.variant_id}>{item.quantity} × {item.name}</Label>)}
-        {"issue" in group ? (
-          <Label>{group.issue === "variant_unavailable"
-            ? "An item in this group is unavailable. Update your bag to continue."
-            : "Fulfilment is currently unavailable for these items."}</Label>
-        ) : <>
-          <PriceRow label="Items (USD)" value={money(group.subtotal_minor)} />
-          <Button title={`Check out group ${index + 1}`} onPress={() => setSelectedGroup(group.checkout_group)} />
-        </>}
-      </Card>)}
-      <Button title="Back to bag" variant="secondary" onPress={() => router.replace("/(tabs)/bag")} />
-    </Screen>
-  );
-
+  const preview = options && "items" in options ? options : undefined;
+  if (pilotCheckout && preview) return <LivePilotCheckout preview={preview} />;
+  if (options && "groups" in options) return <Screen title="Checkout">
+    <Notice message="Combined checkout is unavailable. Your bag is saved." retry={checkout.refresh} />
+    <Button title="Back to bag" onPress={() => router.replace("/(tabs)/bag")} />
+  </Screen>;
   return (
     <Screen title="Checkout" density="compact">
       {pending && <Skeleton />}

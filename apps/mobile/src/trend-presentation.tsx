@@ -20,6 +20,7 @@ import { useTokens } from "./ui";
 import type { LiveProduct } from "./live-shop";
 
 export type TrendProduct = LiveProduct & {
+  blurhash?: string;
   image_url?: string;
   width?: number;
   height?: number;
@@ -154,6 +155,7 @@ export function TrendIcon({
 }
 
 export function TrendPhoto({
+  blurhash,
   uri,
   label,
   priority = "normal",
@@ -161,6 +163,7 @@ export function TrendPhoto({
   position = "center",
 }: {
   uri?: string;
+  blurhash?: string;
   label: string;
   priority?: "normal" | "high";
   contain?: boolean;
@@ -175,6 +178,7 @@ export function TrendPhoto({
     <Image
       source={{ uri }}
       accessibilityLabel={label}
+      placeholder={blurhash ? { blurhash } : undefined}
       recyclingKey={uri}
       priority={priority}
       cachePolicy="memory-disk"
@@ -242,6 +246,7 @@ export function TrendTile({
         >
           <TrendPhoto
             uri={trendPhoto(product)}
+            blurhash={product.blurhash}
             label={product.name}
             priority={featured ? "high" : "normal"}
           />

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import sharp from "sharp";
 import {
   listingCategories,
   minimumListingPhotos,
@@ -226,6 +227,7 @@ export function registerPilotCatalogue(
     json,
     validated,
     invalidate,
+    trendsEnabled = false,
     studioDetails = false,
     catalogueReview = false,
     manualReview = false,
@@ -547,6 +549,8 @@ export function registerPilotCatalogue(
       c.req.header("content-type"),
       { background: productBackgrounds[backdrop] },
     );
+    const media =
+      trendsEnabled && !preview ? await trendMedia(main, thumb) : null;
     if (preview) {
       c.header("Cache-Control", "private, no-store");
       return c.json({
@@ -592,6 +596,11 @@ export function registerPilotCatalogue(
           [key, productId, digest, index + 1, main, thumb],
         );
         if (!added.rowCount) throw new HttpError(409, "duplicate_photo");
+        if (media)
+          await db.query(
+            "insert into shopsure.trends_media(photo_key,width,height,blurhash) values($1,$2,$3,$4)",
+            [key, media.width, media.height, media.blurhash],
+          );
         await audit(
           db,
           owner.userId,
@@ -1083,4 +1092,25 @@ export function registerPilotCatalogue(
     invalidate();
     return c.json(result);
   });
+}
+
+export async function trendMedia(main, thumb) {
+  const { encode } = await import("blurhash");
+  const { width, height } = await sharp(main).metadata();
+  const { data, info } = await sharp(thumb)
+    .resize(32, 32, { fit: "inside", withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return {
+    width,
+    height,
+    blurhash: encode(
+      new Uint8ClampedArray(data),
+      info.width,
+      info.height,
+      4,
+      3,
+    ),
+  };
 }
