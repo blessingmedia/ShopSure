@@ -536,8 +536,17 @@ export function createApp({
           "select distance_m from shopsure.pilot_collection_routes limit 0",
         );
       }
-      if (qaMarketplace && config.QA_TRENDS_ENABLED === "true")
-        await pool.query("select id from shopsure.trends_outfits limit 0");
+      if (qaMarketplace && config.QA_TRENDS_ENABLED === "true") {
+        await pool.query(`select
+          (select product_id from shopsure.customer_wishlist limit 0),
+          (select product_id from shopsure.trends_product_details limit 0),
+          (select customer_id from shopsure.trends_profiles limit 0),
+          (select customer_id from shopsure.trends_feedback limit 0),
+          (select id from shopsure.trends_outfits limit 0),
+          (select outfit_id from shopsure.trends_outfit_items limit 0),
+          (select outfit_id from shopsure.trends_saved_outfits limit 0),
+          (select product_id from shopsure.trends_offers limit 0)`);
+      }
       if (studioOrderHistory)
         await pool.query(
           "select id from shopsure.retailer_studio_order_history limit 0",
