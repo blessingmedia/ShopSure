@@ -37,6 +37,7 @@ create table if not exists shopsure.trends_outfits (
   published boolean not null default false,
   fixture_only boolean not null default false
 );
+alter table shopsure.trends_outfits add column if not exists revision uuid not null default gen_random_uuid();
 create table if not exists shopsure.trends_outfit_items (
   outfit_id uuid not null references shopsure.trends_outfits(id) on delete cascade,
   position integer not null check (position between 1 and 6),

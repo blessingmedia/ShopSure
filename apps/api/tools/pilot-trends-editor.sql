@@ -3,7 +3,7 @@ begin;
 
 alter table shopsure.trends_outfits
   add column retailer_id uuid references shopsure.retailers(id) on delete restrict,
-  add column revision uuid not null default gen_random_uuid(),
+  add column if not exists revision uuid not null default gen_random_uuid(),
   add column updated_at timestamptz not null default statement_timestamp(),
   add column archived_at timestamptz,
   alter column image drop not null,

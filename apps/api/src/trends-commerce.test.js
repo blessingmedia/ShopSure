@@ -10,7 +10,13 @@ test("share page escapes catalogue text and uses the configured public origin", 
   registerTrends(app, {
     pool: {
       query: async () => ({
-        rows: [{ name: "<script>alert(1)</script>", image_key: "cover" }],
+        rows: [
+          {
+            name: "<script>alert(1)</script>",
+            image_key: "cover",
+            price_minor: 2450,
+          },
+        ],
       }),
     },
     origin: "https://shop.example",
@@ -24,6 +30,7 @@ test("share page escapes catalogue text and uses the configured public origin", 
   const body = await response.text();
   assert.ok(body.includes("https://shop.example/media/cover/main"));
   assert.ok(body.includes("https://shop.example/product/" + id));
+  assert.ok(body.includes("US$24.50"));
   assert.doesNotMatch(body, /<script>|wrong.example|pilotci/);
 });
 

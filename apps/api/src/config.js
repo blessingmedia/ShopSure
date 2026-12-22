@@ -552,6 +552,16 @@ export function readConfig(env = process.env) {
     throw new Error(
       "Collection-only checkout requires the shared no-money QA API",
     );
+  if (
+    config.TRENDS_ENABLED === "true" &&
+    (config.PILOT_CUSTOMER_STATE_ENABLED !== "true" ||
+      (!qaMarketplaceEnabled(config) &&
+        (config.PILOT_RETAILER_ENABLED !== "true" ||
+          config.PILOT_CATALOGUE_ENABLED !== "true")))
+  )
+    throw new Error(
+      "Marketplace Trends requires customer state, retailer Studio and catalogue uploads",
+    );
   if (config.QA_TRENDS_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error(
       "Trends recommendations require the shared no-money QA marketplace",

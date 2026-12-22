@@ -4142,7 +4142,9 @@ test(
                       unit_minor: 600,
                     },
                   ];
-                  assert.deepEqual(await cart.json(), items);
+                  assert.deepEqual(await cart.json(), [
+                    { ...items[0], image_key: published.image_key },
+                  ]);
                   const confirmed = await post(
                     "confirm",
                     buyer,

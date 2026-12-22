@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { html } from "hono/html";
 
-export function productPage(name, image, url, id, marketplace) {
+import { listingCategories } from "../../../packages/core/studio/domain.js";
+import { customerPriceMinorSql, customerTransaction } from "./commerce.js";
+import { transaction } from "./db.js";
+import { HttpError } from "./identity.js";
+import { visualModel } from "./visual-search.js";
+
+function productPage(name, image, url, id, marketplace, priceMinor) {
+  const price = "US$" + (priceMinor / 100).toFixed(2);
   const appLink =
     (marketplace ? "shopsure" : "shopsure-pilotci") + ":///product/" + id;
   return html`<!doctype html>
@@ -10,6 +17,11 @@ export function productPage(name, image, url, id, marketplace) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>${name} | ShopSure</title>
+        <link rel="stylesheet" href="/product-preview.css" />
+        <meta
+          property="og:description"
+          content="${price} ? See current sizes and colours on ShopSure."
+        />
         <link rel="canonical" href="${url}" />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="ShopSure" />
@@ -20,21 +32,19 @@ export function productPage(name, image, url, id, marketplace) {
         <meta name="twitter:card" content="summary_large_image" />
       </head>
       <body>
+        <header>ShopSure</header>
         <main>
-          <strong>ShopSure</strong>
-          <h1>${name}</h1>
-          <a href="${appLink}">View sizes and availability in ShopSure</a>
-          <p><img width="100%" alt="${name}" src="${image}" /></p>
+          <img alt="${name}" src="${image}" fetchpriority="high" />
+          <section>
+            <h1>${name}</h1>
+            <strong>${price}</strong>
+            <p>Choose your size and colour in the ShopSure app.</p>
+            <a href="${appLink}">Open in ShopSure</a>
+          </section>
         </main>
       </body>
     </html>`;
 }
-import { listingCategories } from "../../../packages/core/studio/domain.js";
-import { customerPriceMinorSql, customerTransaction } from "./commerce.js";
-import { transaction } from "./db.js";
-import { HttpError } from "./identity.js";
-import { visualModel } from "./visual-search.js";
-
 const chips = [
   { id: "streetwear", label: "Streetwear" },
   { id: "under_20", label: "Under $20" },
@@ -274,12 +284,27 @@ export function registerTrends(
   app,
   { pool, identity, json, validated, origin, marketplaceTrends, qaMarketplace },
 ) {
+  app.get("/product-preview.css", (c) => {
+    c.header("Content-Type", "text/css; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=3600");
+    return c.body(`
+      :root{color-scheme:light dark;--brand:#09694e;--ink:#172720;--paper:#fff}
+      @media(prefers-color-scheme:dark){:root{--brand:#8ad9b6;--ink:#f2faf6;--paper:#101b16}}
+      body{font:1rem/1.5 system-ui,sans-serif;background:var(--paper);color:var(--ink);max-width:60rem;margin:auto;padding:1.25rem}
+      header{font-size:1.5rem;font-weight:750;color:var(--brand);margin-bottom:1.25rem}
+      main{display:grid;gap:1.5rem;align-items:center}
+      img{width:100%;max-height:55vh;object-fit:contain}
+      h1{font-size:clamp(1.5rem,4vw,2.5rem);line-height:1.15;overflow-wrap:anywhere;margin:0 0 .5rem}
+      strong{font-size:1.25rem}a{display:block;text-align:center;background:var(--brand);color:var(--paper);padding:1rem;text-decoration:none;font-weight:650;border-radius:2rem}
+      @media(min-width:44rem){main{grid-template-columns:1fr 1fr;gap:3rem}img{max-height:78vh}}
+    `);
+  });
   app.get("/product/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
     const {
       rows: [product],
     } = await pool.query(
-      `select p.name,p.image_key from shopsure.products p
+      `select p.name,p.image_key,${customerPriceMinorSql} as price_minor from shopsure.products p
        where p.id=$1 and ${eligible}`,
       [id],
     );
@@ -291,10 +316,19 @@ export function registerTrends(
     ).href;
     c.header(
       "Content-Security-Policy",
-      "default-src 'none'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'",
     );
     c.header("Cache-Control", "no-cache");
-    return c.html(productPage(product.name, image, url, id, !qaMarketplace));
+    return c.html(
+      productPage(
+        product.name,
+        image,
+        url,
+        id,
+        !qaMarketplace,
+        product.price_minor,
+      ),
+    );
   });
   const path = "/api/trends";
   const interests = z
