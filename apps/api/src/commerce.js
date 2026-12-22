@@ -221,19 +221,28 @@ function previewItems(lines) {
   }));
 }
 
-function checkoutGroupPreview({ lines, pickup, subtotal }) {
+function checkoutGroupPreview({ lines, pickup, subtotal }, collectionOnly) {
   return {
     currency: "USD",
     subtotal_minor: subtotal,
     pickup_site: pickup,
+    ...(collectionOnly && { collection_only: true }),
     items: previewItems(lines),
   };
 }
 
-export async function checkoutPreview(pool, customerId, allowGroups = false) {
+export async function checkoutPreview(
+  pool,
+  customerId,
+  allowGroups = false,
+  collectionOnly = false,
+) {
   return customerTransaction(pool, customerId, async (db) => {
     if (!allowGroups)
-      return checkoutGroupPreview(await readCheckoutCart(db, customerId));
+      return checkoutGroupPreview(
+        await readCheckoutCart(db, customerId),
+        collectionOnly,
+      );
     const groups = Map.groupBy(
       await readCheckoutLines(db, customerId, false),
       (line) => line.retailer_id,
@@ -241,6 +250,7 @@ export async function checkoutPreview(pool, customerId, allowGroups = false) {
     if (groups.size === 1)
       return checkoutGroupPreview(
         pricedCheckoutGroup(groups.values().next().value),
+        collectionOnly,
       );
     return {
       groups: Array.from(groups.values(), (lines) => {
@@ -249,7 +259,7 @@ export async function checkoutPreview(pool, customerId, allowGroups = false) {
         if (issue) return { checkout_group, issue, items: previewItems(lines) };
         return {
           checkout_group,
-          ...checkoutGroupPreview(pricedCheckoutGroup(lines)),
+          ...checkoutGroupPreview(pricedCheckoutGroup(lines), collectionOnly),
         };
       }),
     };

@@ -1,6 +1,12 @@
 import { registerRetailerCommissionRead } from "./retailer-commission-read.js";
 import { randomUUID } from "node:crypto";
 import { registerPilotStoreSettings } from "./pilot-store-settings.js";
+import { registerTrends } from "./trends.js";
+import {
+  listPilotCollectionCities,
+  listPilotCollectionOptions,
+  registerPilotCollectionRates,
+} from "./pilot-collection-rates.js";
 import {
   readPilotOperatingPolicy,
   registerPilotOperatingPolicy,
@@ -19,6 +25,8 @@ import {
   cart,
   checkout,
   checkoutPreview,
+  customerTransaction,
+  readCheckoutCart,
   fulfill,
   getCustomerOrder,
   listOrders,
@@ -320,6 +328,8 @@ export function createApp({
   const staffInvitations = pilotStaffInvitationsEnabled(config);
   const internal = internalRelease(config);
   const qaHandoff = qaRetailerHandoffEnabled(config);
+  const collectionOnly =
+    qaHandoff && config.QA_COLLECTION_ONLY_ENABLED === "true";
   const pilotOperatingPolicy =
     qaHandoff && config.QA_OPERATING_POLICY_ENABLED === "true";
   const protectedStaff = internal || qaHandoff;
@@ -515,6 +525,19 @@ export function createApp({
           "select user_id from shopsure.retailer_applications limit 0",
         );
       }
+      if (collectionOnly) {
+        await pool.query(
+          "select revision from shopsure.pilot_collection_tariff where singleton",
+        );
+        await pool.query(
+          "select centre_id from shopsure.pilot_collection_destinations limit 0",
+        );
+        await pool.query(
+          "select distance_m from shopsure.pilot_collection_routes limit 0",
+        );
+      }
+      if (qaMarketplace && config.QA_TRENDS_ENABLED === "true")
+        await pool.query("select id from shopsure.trends_outfits limit 0");
       if (studioOrderHistory)
         await pool.query(
           "select id from shopsure.retailer_studio_order_history limit 0",
@@ -670,6 +693,9 @@ export function createApp({
       c.header("Set-Cookie", cookie, { append: true });
     return c.json({ ok: true });
   });
+
+  if (qaMarketplace && config.QA_TRENDS_ENABLED === "true")
+    registerTrends(app, { pool, identity, json, validated });
 
   app.get("/api/auth/registration", async (c) => {
     const operatingPolicy = pilotOperatingPolicy
@@ -1134,6 +1160,8 @@ export function createApp({
         admins.includes(actor.role) && { pilot_catalogue: true }),
       ...(pilotOperatingPolicy &&
         actor.role === "admin" && { pilot_operating_policy: true }),
+      ...(collectionOnly &&
+        actor.role === "admin" && { pilot_collection_rates: true }),
       ...(studioDetails &&
         actor.role === "customer" && { pilot_catalogue_details: true }),
     });
@@ -1330,7 +1358,12 @@ export function createApp({
     const actor = await identity(c, ["customer"]);
     validated(emptyObject, c.req.query());
     return c.json(
-      await checkoutPreview(pool, actor.userId, pilotCheckout || qaCheckout),
+      await checkoutPreview(
+        pool,
+        actor.userId,
+        pilotCheckout || qaCheckout,
+        collectionOnly,
+      ),
     );
   });
   if (staffFulfilment) {
@@ -1413,6 +1446,45 @@ export function createApp({
     });
   }
   if (customerCheckout) {
+    if (collectionOnly) {
+      registerPilotCollectionRates(app, {
+        pool,
+        identity,
+        json,
+        validated,
+        staffOrigin,
+      });
+      const optionsQuery = z.strictObject({
+        city: z.string().trim().min(1).max(80).optional(),
+        checkout_group: z.uuid().optional(),
+      });
+      app.get("/api/checkout/pilot/collection-options", async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        const actor = await identity(c, ["customer"]);
+        if (
+          Object.values(c.req.queries()).some((values) => values.length !== 1)
+        )
+          throw new HttpError(400, "invalid_input");
+        const { city, checkout_group } = validated(optionsQuery, c.req.query());
+        return c.json(
+          await customerTransaction(pool, actor.userId, async (db) => {
+            const { pickup } = await readCheckoutCart(
+              db,
+              actor.userId,
+              false,
+              checkout_group,
+            );
+            const cities = await listPilotCollectionCities(db, pickup.id);
+            return {
+              cities,
+              centres: city
+                ? await listPilotCollectionOptions(db, pickup.id, city)
+                : [],
+            };
+          }),
+        );
+      });
+    }
     app.get("/api/pilot/fulfilment/:id/code", async (c) => {
       const actor = await identity(c, ["customer"]);
       const id = validated(z.uuid(), c.req.param("id"));
@@ -1435,6 +1507,7 @@ export function createApp({
           actor.userId,
           await json(c, pilotQuoteInput),
           exchangeRate,
+          collectionOnly,
         ),
       );
     });
@@ -1450,6 +1523,7 @@ export function createApp({
         exchangeEnabled,
         studioFulfilment,
         premiumEnabled,
+        collectionOnly,
       );
       if (created) search.invalidate();
       return c.json(order, created ? 201 : 200);

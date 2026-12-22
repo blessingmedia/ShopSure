@@ -103,6 +103,7 @@ async function mockApi(page, state) {
               ...(state.pilotRetailer && { pilot_retailer: true }),
               ...(state.retailerEvidence && { retailer_evidence: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
+              ...(state.collectionRates && { pilot_collection_rates: true }),
               ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
               ...(state.staffInvitations && { staff_invitations: true }),
@@ -224,6 +225,48 @@ async function mockApi(page, state) {
         const centre = { id: key, name, active: true };
         state.centres.push(centre);
         return reply(201, centre);
+      }
+      if (
+        path === "/api/admin/pilot-collection-rates" &&
+        state.collectionRates
+      ) {
+        const settings = state.collectionRates;
+        if (request.method() === "GET") return reply(200, settings);
+        const input = request.postDataJSON();
+        if (input.expected_revision !== settings.tariff.revision)
+          return reply(409, { code: "collection_rates_changed" });
+        settings.writes.push(input);
+        const revision = `revision-${settings.writes.length}`;
+        settings.tariff.revision = revision;
+        if (input.type === "destination") {
+          const centre = settings.centres.find(
+            ({ id }) => id === input.centre_id,
+          );
+          Object.assign(centre, {
+            city: input.city,
+            fixed_minor: input.fixed_minor,
+          });
+        }
+        return reply(200, { revision });
+      }
+      if (
+        path.startsWith("/api/admin/pilot-collection-rates/") &&
+        state.collectionRates
+      ) {
+        const centreId = path.split("/").at(-1);
+        const { writes, centres } = state.collectionRates;
+        return reply(200, {
+          routes: writes
+            .filter(
+              ({ type, centre_id }) =>
+                type === "route" && centre_id === centreId,
+            )
+            .map(({ origin_id, distance_m }) => ({
+              origin_id,
+              distance_m,
+              origin_name: centres.find(({ id }) => id === origin_id).name,
+            })),
+        });
       }
       if (path.startsWith("/api/pilot/centres/") && state.centres) {
         const centre = state.centres.find(
@@ -2002,6 +2045,102 @@ test("staff can reach a newer approved retailer and return to the previous page"
   await expect(
     page.getByRole("button", { name: "Suspend access" }),
   ).toHaveCount(0);
+});
+
+test("Operations configures route pricing and a fixed city collection fee", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === "control",
+    "Operations administers collection pricing",
+  );
+  const centres = [
+    {
+      id: "harare-hub",
+      name: "Fixture Harare hub",
+      active: true,
+      city: "Harare",
+      fixed_minor: 0,
+    },
+    {
+      id: "gweru-centre",
+      name: "Fixture Gweru centre",
+      active: true,
+      city: null,
+      fixed_minor: null,
+    },
+  ];
+  const collectionRates = {
+    centres,
+    tariff: {
+      revision: "revision-0",
+      per_km_milli_minor: null,
+      base_minor: 0,
+      minimum_minor: 0,
+    },
+    writes: [],
+  };
+  await mockApi(page, {
+    account: "admin",
+    pilotFulfilment: true,
+    centres,
+    collectionRates,
+  });
+  await page.goto("/centres");
+  await page.getByLabel("USD per kilometre").fill("0.029");
+  await page.getByLabel("Base charge in USD").fill("1.25");
+  await page.getByLabel("Minimum in USD").fill("2.00");
+  await page.getByRole("button", { name: "Save default tariff" }).click();
+  await expect(
+    page.getByRole("button", { name: "Save default tariff" }),
+  ).toBeDisabled();
+  await page.getByRole("combobox", { name: "Collection destination" }).click();
+  await page.getByRole("option", { name: "Fixture Gweru centre" }).click();
+  await page.getByLabel("Customer collection city").fill("Gweru");
+  await page.getByRole("button", { name: "Save centre pricing" }).click();
+  await expect(
+    page.getByRole("button", { name: "Save centre pricing" }),
+  ).toBeDisabled();
+  await page.getByRole("combobox", { name: "Origin fulfilment hub" }).click();
+  await page.getByRole("option", { name: "Fixture Harare hub" }).click();
+  await page.getByLabel("Road distance in km").fill("275.125");
+  await page.getByRole("button", { name: "Save route distance" }).click();
+  await expect(page.getByText("275.125 km", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Pricing method" }).click();
+  await page.getByRole("option", { name: "Fixed shipping price" }).click();
+  await page.getByLabel("Fixed price in USD").fill("4.75");
+  await page.getByRole("button", { name: "Save centre pricing" }).click();
+  await expect.poll(() => collectionRates.writes.length).toBe(4);
+  expect(collectionRates.writes).toEqual([
+    {
+      type: "tariff",
+      per_km_milli_minor: 2900,
+      base_minor: 125,
+      minimum_minor: 200,
+      expected_revision: "revision-0",
+    },
+    {
+      type: "destination",
+      centre_id: "gweru-centre",
+      city: "Gweru",
+      fixed_minor: null,
+      expected_revision: "revision-1",
+    },
+    {
+      type: "route",
+      centre_id: "gweru-centre",
+      origin_id: "harare-hub",
+      distance_m: 275125,
+      expected_revision: "revision-2",
+    },
+    {
+      type: "destination",
+      centre_id: "gweru-centre",
+      city: "Gweru",
+      fixed_minor: 475,
+      expected_revision: "revision-3",
+    },
+  ]);
 });
 
 test("staff can create and edit a centre and sees why an assigned centre stays open", async ({

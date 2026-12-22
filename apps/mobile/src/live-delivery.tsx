@@ -79,8 +79,8 @@ export function LiveDeliveryPreferences() {
     </View>
     {!!appearance.error && <Notice message={appearance.error} />}
     <RowCurrency/>
-    <Heading>Where are you shopping from?</Heading>
-    <Label>Choose your town. Confirm your full address at checkout.</Label>
+    <Heading>Preferred collection city</Heading>
+    <Label>Choose the city where you want to collect your order. Confirm your collection centre at checkout.</Label>
     {busy && blocked && <Skeleton />}
     {towns.map(value => <Button key={value} title={value} selected={town === value}
       disabled={busy || blocked} variant={town === value ? "primary" : "outline"} onPress={() => void choose(value)} />)}

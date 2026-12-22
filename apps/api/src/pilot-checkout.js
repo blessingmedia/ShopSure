@@ -11,6 +11,7 @@ import {
 import { HttpError } from "./identity.js";
 import { lockPilotOrder } from "./pilot-fulfilment.js";
 import { recordPilotStudioOrder } from "./pilot-studio-fulfilment.js";
+import { readPilotCollectionOption } from "./pilot-collection-rates.js";
 
 const field = (max) =>
   z
@@ -33,7 +34,16 @@ const details = {
   email: z.email().max(254).optional(),
 };
 export const pilotDetails = z.discriminatedUnion("method", [
-  z.strictObject({ ...details, method: z.literal("pickup") }),
+  z.strictObject({
+    ...details,
+    method: z.literal("pickup"),
+    collection: z
+      .strictObject({
+        id: z.uuid().transform((value) => value.toLowerCase()),
+        city: field(80),
+      })
+      .optional(),
+  }),
   z.strictObject({
     ...details,
     method: z.literal("delivery"),
@@ -71,9 +81,34 @@ export const pilotConfirmation = z.strictObject({
 
 const quoteLifetimeMs = 5 * 60 * 1000;
 
-async function snapshot(db, recipient, { lines, pickup, subtotal }) {
+async function snapshot(
+  db,
+  recipient,
+  { lines, pickup, subtotal },
+  collectionOnly,
+  lock = false,
+) {
   let shipping = 0;
   let distance;
+  if (collectionOnly) {
+    if (recipient.method !== "pickup")
+      throw new HttpError(409, "collection_only");
+    if (!recipient.collection)
+      throw new HttpError(409, "collection_centre_required");
+    const option = await readPilotCollectionOption(
+      db,
+      pickup.id,
+      recipient.collection.city,
+      recipient.collection.id,
+      lock,
+    );
+    if (!option) throw new HttpError(409, "collection_centre_unavailable");
+    pickup = { id: option.id, name: option.name, city: option.city };
+    shipping = option.shipping_minor;
+    distance = option.distance_m ?? undefined;
+  } else if (recipient.method === "pickup" && recipient.collection) {
+    throw new HttpError(409, "collection_centre_unavailable");
+  }
   if (recipient.method === "delivery") {
     const {
       rows: [{ area_rates }],
@@ -203,13 +238,19 @@ export function quotePilotCheckout(
   customerId,
   input,
   exchangeRate,
+  collectionOnly = false,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
     const wrapped = "details" in input;
     const zwg = wrapped && input.currency === "ZWG";
     const group = wrapped ? input.checkout_group : undefined;
     const cart = await readCheckoutCart(db, customerId, false, group);
-    const usd = await snapshot(db, wrapped ? input.details : input, cart);
+    const usd = await snapshot(
+      db,
+      wrapped ? input.details : input,
+      cart,
+      collectionOnly,
+    );
     if (group) usd.checkout_group = group;
     const rate = zwg ? await exchangeRate(db, "share") : null;
     if (zwg && rate.availability !== "available")
@@ -246,6 +287,7 @@ export function confirmPilotCheckout(
   exchangeEnabled,
   studioFulfilment = false,
   premiumEnabled = false,
+  collectionOnly = false,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
     const {
@@ -299,7 +341,7 @@ export function confirmPilotCheckout(
         )
       ).rows[0];
     const cart = await readCheckoutCart(db, customerId, true, checkout_group);
-    const usd = await snapshot(db, details, cart);
+    const usd = await snapshot(db, details, cart, collectionOnly, true);
     if (checkout_group) usd.checkout_group = checkout_group;
     let quote = usd;
     if (persisted) {

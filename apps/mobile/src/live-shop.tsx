@@ -82,6 +82,7 @@ export type CheckoutPreview = {
   currency: "USD";
   subtotal_minor: number;
   pickup_site: { id: string; name: string };
+  collection_only?: boolean;
   items: LiveLine[];
   checkout_group?: string;
 };

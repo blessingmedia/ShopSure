@@ -33,6 +33,7 @@ export function CustomerNavigation({
   const slide = useRef(new Animated.Value(0)).current;
   const lastWidth = useRef(0);
   const cell = width / state.routes.length;
+  const trendsActive = state.routes[state.index]?.name === "trends";
   useEffect(() => {
     if (!width) return;
     const target = state.index * cell;
@@ -54,17 +55,18 @@ export function CustomerNavigation({
     <View
       onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
       style={{
-        paddingTop: 6,
-        paddingHorizontal: 12,
+        paddingTop: trendsActive ? 0 : 6,
+        paddingHorizontal: trendsActive ? 0 : 12,
         paddingBottom: Math.max(insets.bottom, 8),
         backgroundColor: t.background,
       }}
     >
       <View
         style={{
-          borderRadius: 24,
-          padding: 4,
-          borderWidth: 1,
+          borderRadius: trendsActive ? 0 : 24,
+          padding: trendsActive ? 0 : 4,
+          borderWidth: trendsActive ? 0 : 1,
+          borderTopWidth: 1,
           borderColor: t.border,
           backgroundColor: t.card,
         }}
@@ -74,7 +76,7 @@ export function CustomerNavigation({
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
           style={{ flexDirection: "row" }}
         >
-          {width > 0 && (
+          {width > 0 && !trendsActive && (
             <Animated.View
               pointerEvents="none"
               importantForAccessibility="no-hide-descendants"

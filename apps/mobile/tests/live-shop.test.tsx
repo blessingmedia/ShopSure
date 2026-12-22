@@ -46,6 +46,7 @@ jest.mock("expo-router", () => ({
 
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: require("react-native").View,
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
 jest.mock("../src/live-api", () => ({
@@ -149,13 +150,36 @@ it("shows varied in-stock catalogue picks in Trends and opens the selected produ
   });
 
   await render(<LiveCustomerGate><LiveTrends /></LiveCustomerGate>);
-  const buttons = await screen.findAllByRole("button", { name: /^View / });
-  expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual([
-    "View Black blazer", "View Brown handbag", "View Blue jacket",
-  ]);
+  await screen.findByRole("button", { name: "View Black blazer" });
+  expect(within(screen.getByTestId("trends-column-0-0")).getAllByRole("button", { name: /^View / }).map((button) => button.props.accessibilityLabel))
+    .toEqual(["View Black blazer", "View Blue jacket"]);
+  expect(within(screen.getByTestId("trends-column-0-1")).getByRole("button", { name: "View Brown handbag" })).toBeTruthy();
   expect(screen.queryByText("Sold out dress")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "View Brown handbag" }));
   expect(router.push).toHaveBeenLastCalledWith("/product/c");
+});
+
+it("keeps the Trends product identity in quick actions and changes tabs with the server", async () => {
+  const item = { id: "shirt", name: "Ivory oversized shirt", category: "Women", price_minor: 1100,
+    image_key: "shirt", width: 948, height: 1659, variants: [{ id: "shirt-m", size: "M", inStock: true }] };
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path.startsWith("/api/trends/feed?")) return {
+      items: path.includes("tab=deals") ? [] : [item], next: null, outfits: [],
+      interests: [{ id: "minimalist", label: "Minimalist" }],
+    } as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveTrends /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Actions for Ivory oversized shirt" }));
+  expect(screen.getByRole("header", { name: "Ivory oversized shirt" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Find similar" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  await fireEvent.press(screen.getByRole("tab", { name: "Deals" }));
+  expect(await screen.findByText("No deals to show yet")).toBeTruthy();
+  expect(request).toHaveBeenCalledWith("/api/trends/feed?tab=deals", "GET", undefined, expect.objectContaining({ signal: expect.anything() }));
 });
 
 it("shows recovery if startup fails and restores guest shopping after Retry", async () => {
@@ -908,6 +932,41 @@ it("checks the persisted display name before retrying an unconfirmed profile edi
     screen.getByRole("button", { name: "Save display name" }),
   ).toBeDisabled();
   expect(screen.getByText("customer@example.test")).toBeTruthy();
+});
+
+it("uses the saved city and requires an explicit collection centre at checkout", async () => {
+  const item = { variant_id: "tee", name: "Fixture tee", size: "M", quantity: 1, unit_minor: 125 };
+  const destination = { id: "gweru", name: "Gweru Collection", city: "Gweru", shipping_minor: 350, distance_m: 275000 };
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path, _method, body) => {
+    if (path === "/api/me") return { role: "customer", pilot_checkout: true, delivery_preferences: true } as never;
+    if (path === "/api/account/preferences") return { delivery_town: "Gweru" } as never;
+    if (path === "/api/checkout/preview") return { currency: "USD", subtotal_minor: 125,
+      collection_only: true, pickup_site: { id: "hub", name: "Harare Dispatch" }, items: [item] } as never;
+    if (path.startsWith("/api/checkout/pilot/collection-options"))
+      return { cities: ["Norton", "Gweru"], centres: path.includes("city=Gweru") ? [destination] : [] } as never;
+    if (path === "/api/checkout/pilot/quote") return {
+      currency: "USD", subtotal_minor: 125, shipping_minor: 350, total_minor: 475,
+      recipient: body, pickup_site: destination, items: [item], delivery_distance_m: 275000,
+      quote_id: "quote", expires_at: 1, quote_signature: "signature",
+    } as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveCheckout /></LiveCustomerGate>);
+  await fireEvent.changeText(await screen.findByLabelText("Recipient name"), "Fixture customer");
+  await fireEvent.changeText(screen.getByLabelText("Contact phone"), "+263 771 234 567");
+  const choose = await screen.findByRole("button", { name: "Gweru Collection, shipping US$3.50" });
+  expect(screen.queryByRole("button", { name: "Delivery" })).toBeNull();
+  expect(screen.queryByText(/Harare Dispatch/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Review quote" })).toBeDisabled();
+  await fireEvent.press(choose);
+  await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
+  expect(await screen.findByText("Collection at Gweru Collection")).toBeTruthy();
+  expect(screen.getByText("275 km")).toBeTruthy();
+  expect(request).toHaveBeenCalledWith("/api/checkout/pilot/quote", "POST", {
+    method: "pickup", recipient: "Fixture customer", phone: "+263 771 234 567", collection: { id: "gweru", city: "Gweru" },
+  });
 });
 
 it("reviews a server-quoted delivery and retries the same pilot confirmation after a lost response", async () => {

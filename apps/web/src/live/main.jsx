@@ -13,6 +13,10 @@ import { RetailerApplicationReview } from "./RetailerApplicationReview";
 import { PilotListingStatus, PilotProductReview } from "./PilotProductReview";
 import { PilotFulfilment, PilotFulfilmentFilters } from "./PilotFulfilment";
 import { PilotPickupCentres } from "./PilotPickupCentres";
+import {
+  PilotCollectionRates,
+  collectionRatesPath,
+} from "./PilotCollectionRates";
 import { PilotOperatingPolicy } from "./PilotOperatingPolicy";
 import { useRetryAfter } from "./useRetryAfter";
 import { createRoot } from "react-dom/client";
@@ -737,28 +741,57 @@ function Workspace() {
           );
         if (section === "centres" && account.pilot_fulfilment) {
           return (
-            <Region
-              heading={heading}
-              path="/api/pilot/centres"
-              version={version}
-            >
-              {({ centres }, refresh) => (
-                <div className="grid gap-6">
-                  <PilotPickupCentres
-                    centres={centres}
-                    request={api}
-                    refresh={refresh}
-                  />
-                  {account.operations_staff_invitations === true && (
-                    <StaffInvitationIssue
+            <div className="grid gap-6">
+              <section
+                id="operations-pickup-centres"
+                tabIndex={-1}
+                aria-label={heading}
+              >
+                <Region
+                  heading={heading}
+                  path="/api/pilot/centres"
+                  version={version}
+                >
+                  {({ centres }, refresh) => (
+                    <div className="grid gap-6">
+                      <PilotPickupCentres
+                        centres={centres}
+                        request={api}
+                        refresh={refresh}
+                      />
+                      {account.operations_staff_invitations === true && (
+                        <StaffInvitationIssue
+                          request={api}
+                          centres={centres.filter(({ active }) => active)}
+                          fulfilmentOnly
+                        />
+                      )}
+                    </div>
+                  )}
+                </Region>
+              </section>
+              {account.pilot_collection_rates === true && (
+                <Region
+                  heading="Collection shipping"
+                  path={collectionRatesPath}
+                  version={version}
+                >
+                  {(data, refresh, update) => (
+                    <PilotCollectionRates
+                      data={data}
+                      update={update}
                       request={api}
-                      centres={centres.filter(({ active }) => active)}
-                      fulfilmentOnly
+                      refresh={refresh}
+                      openDirectory={() =>
+                        document
+                          .getElementById("operations-pickup-centres")
+                          ?.focus()
+                      }
                     />
                   )}
-                </div>
+                </Region>
               )}
-            </Region>
+            </div>
           );
         }
         const directory = (control ? controlDirectories : operatorDirectories)[

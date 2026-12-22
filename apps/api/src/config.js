@@ -128,6 +128,8 @@ const schema = z.object({
   QA_COURIER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_COLLECTION_ONLY_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_TRENDS_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STUDIO_ORDER_HISTORY_ENABLED: z
     .enum(["true", "false"])
@@ -539,6 +541,17 @@ export function readConfig(env = process.env) {
     !qaOpenCustomerOtpEnabled(config)
   )
     throw new Error("Open customer OTPs require the shared no-money QA API");
+  if (
+    config.QA_COLLECTION_ONLY_ENABLED === "true" &&
+    !qaRetailerHandoffEnabled(config)
+  )
+    throw new Error(
+      "Collection-only checkout requires the shared no-money QA API",
+    );
+  if (config.QA_TRENDS_ENABLED === "true" && !qaMarketplaceEnabled(config))
+    throw new Error(
+      "Trends recommendations require the shared no-money QA marketplace",
+    );
   if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))
     throw new Error(
       "QA checkout requires the isolated no-money HTTPS QA service",
