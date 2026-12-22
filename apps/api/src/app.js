@@ -463,6 +463,10 @@ export function createApp({
           )) ||
         (studioCover &&
           /^\/api\/retailer\/studio\/store\/cover\/[^/]+$/.test(c.req.path)) ||
+        (trendsEditor &&
+          /^\/api\/trends\/editor\/outfits\/[^/]+\/photo\/[^/]+$/.test(
+            c.req.path,
+          )) ||
         (pilotCatalogue &&
           /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)) ||
         (studioDetails &&

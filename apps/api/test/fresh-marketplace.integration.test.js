@@ -4396,11 +4396,23 @@ test(
             body: { id, title: "Editorial fixture look" },
             status,
           });
+        const size = 160;
+        const pixels = Buffer.alloc(size * size * 3);
+        for (let i = 0, state = 205; i < pixels.length; i++) {
+          state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+          pixels[i] = state >>> 24;
+        }
+        const editorialPhoto = await sharp(pixels, {
+          raw: { width: size, height: size, channels: 3 },
+        })
+          .png()
+          .toBuffer();
+        assert.ok(editorialPhoto.length > 16 * 1024);
         const attachPhoto = (outfit, session, status) =>
           callEditor(
             "/outfits/" + outfit.id + "/photo/" + outfit.revision,
             session,
-            { method: "PUT", image: photos[0], status },
+            { method: "PUT", image: editorialPhoto, status },
           );
         const sellerProducts = await callEditor(
           "/products?q=Editorial",
