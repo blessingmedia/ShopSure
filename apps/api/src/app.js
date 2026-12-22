@@ -2,6 +2,7 @@ import { registerRetailerCommissionRead } from "./retailer-commission-read.js";
 import { randomUUID } from "node:crypto";
 import { registerPilotStoreSettings } from "./pilot-store-settings.js";
 import { registerTrends } from "./trends.js";
+import { registerTrendsEditor } from "./trends-editor.js";
 import {
   listPilotCollectionCities,
   listPilotCollectionOptions,
@@ -547,6 +548,10 @@ export function createApp({
           (select outfit_id from shopsure.trends_saved_outfits limit 0),
           (select product_id from shopsure.trends_offers limit 0)`);
       }
+      if (qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true")
+        await pool.query(
+          "select shopsure.trends_editor_can_manage(retailer_id,fixture_only),revision,archived_at from shopsure.trends_outfits limit 0",
+        );
       if (studioOrderHistory)
         await pool.query(
           "select id from shopsure.retailer_studio_order_history limit 0",
@@ -705,6 +710,8 @@ export function createApp({
 
   if (qaMarketplace && config.QA_TRENDS_ENABLED === "true")
     registerTrends(app, { pool, identity, json, validated });
+  if (qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true")
+    registerTrendsEditor(app, { pool, identity, json, validated });
 
   app.get("/api/auth/registration", async (c) => {
     const operatingPolicy = pilotOperatingPolicy

@@ -130,6 +130,7 @@ const schema = z.object({
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_COLLECTION_ONLY_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_TRENDS_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_TRENDS_EDITOR_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STUDIO_ORDER_HISTORY_ENABLED: z
     .enum(["true", "false"])
@@ -553,6 +554,13 @@ export function readConfig(env = process.env) {
   if (config.QA_TRENDS_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error(
       "Trends recommendations require the shared no-money QA marketplace",
+    );
+  if (
+    config.QA_TRENDS_EDITOR_ENABLED === "true" &&
+    config.QA_TRENDS_ENABLED !== "true"
+  )
+    throw new Error(
+      "The Trends editor requires active QA Trends recommendations",
     );
   if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))
     throw new Error(
