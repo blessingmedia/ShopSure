@@ -2347,7 +2347,9 @@ it("offers live guest categories and continues filtered results with the server 
   });
   const categories = await render(<LiveCustomerGate><LiveBrowse mode="categories" /></LiveCustomerGate>);
   await fireEvent.press(await screen.findByRole("button", { name: "Bags" }));
-  expect(router.push).toHaveBeenCalledWith({ pathname: "/search", params: { category: "Bags" } });
+  expect(await screen.findByText("13 styles")).toBeTruthy();
+  expect(request.mock.calls.filter(([path]) => path === "/api/catalogue?limit=12&category=Bags&after=bag-11")).toHaveLength(1);
+  request.mockClear();
   await categories.unmount();
   mockCatalogueCategory = "Bags";
   const screenComponent = jest.spyOn(nativeUi, "Screen");
