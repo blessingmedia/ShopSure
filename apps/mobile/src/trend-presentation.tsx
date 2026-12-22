@@ -286,7 +286,6 @@ export function TrendTile({
           label={"Actions for " + product.name}
           action={() => actions(product)}
           size={19}
-          style={{ minWidth: 40 }}
         />
       </View>
     </View>

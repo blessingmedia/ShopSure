@@ -118,7 +118,9 @@ export function LiveTrends() {
     currency = useMoney();
   const { fontScale } = useWindowDimensions();
   const [tab, setTab] = useState<TrendTab>("for_you");
-  const [interest, setInterest] = useState("");
+  const [interestsByTab, setInterestsByTab] = useState<
+    Partial<Record<TrendTab, string>>
+  >({});
   const [filters, setFilters] = useState(emptyFilters);
   const [draft, setDraft] = useState(emptyFilters);
   const [preferences, setPreferences] =
@@ -146,6 +148,10 @@ export function LiveTrends() {
   const account = shop.guest
     ? "guest"
     : (shop.profile.value?.email ?? "customer");
+  const interest = interestsByTab[tab] ?? "";
+  function setInterest(value: string) {
+    setInterestsByTab((previous) => ({ ...previous, [tab]: value }));
+  }
   const query = trendQuery(
     tab,
     interest,
@@ -477,8 +483,13 @@ export function LiveTrends() {
 
   async function applyFilters() {
     const max = draft.max.trim();
-    if (max && (!/^\d{1,5}(?:\.\d{1,2})?$/.test(max) || Number(max) <= 0)) {
-      setError("Enter a maximum price in US dollars.");
+    if (
+      max &&
+      (!/^\d{1,5}(?:\.\d{1,2})?$/.test(max) ||
+        Number(max) <= 0 ||
+        Number(max) > 20000)
+    ) {
+      setError("Enter a maximum price between US$0.01 and US$20,000.");
       return;
     }
     if (
@@ -654,10 +665,7 @@ export function LiveTrends() {
             key={key}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === key }}
-            onPress={() => {
-              setTab(key);
-              setInterest("");
-            }}
+            onPress={() => setTab(key)}
             style={{
               minHeight: 43,
               paddingHorizontal: fontScale > 1.2 ? 12 : 9,
@@ -784,7 +792,7 @@ export function LiveTrends() {
             >
               {interests.map(({ id, label }) =>
                 chip(label, interest === id, () =>
-                  setInterest((previous) => (previous === id ? "" : id)),
+                  setInterest(interest === id ? "" : id),
                 ),
               )}
             </ScrollView>
