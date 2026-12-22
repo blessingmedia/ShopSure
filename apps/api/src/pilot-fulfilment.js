@@ -107,9 +107,9 @@ export function listPilotFulfilment(
     const showPriority = premiumEnabled && staff.includes(actor.role);
     const orderFields = showPriority ? `${fields}, priority_delivery` : fields;
     const projection = studioStaff
-      ? `${orderFields}, (select s.ready from shopsure.pilot_studio_orders s
+      ? `${orderFields}, (select bool_and(s.ready) from shopsure.pilot_studio_orders s
            where s.id=pilot_pickups.id) as retailer_ready,
-          (select r.display_name from shopsure.pilot_studio_orders s
+          (select string_agg(r.display_name, ', ' order by r.id) from shopsure.pilot_studio_orders s
            join shopsure.retailers r on r.id=s.retailer_id
            where s.id=pilot_pickups.id) as studio_name`
       : orderFields;
@@ -118,7 +118,7 @@ export function listPilotFulfilment(
       ? `case when status='pilot_packed' then 0
               when status='pilot_confirmed' and exists (
                 select 1 from shopsure.pilot_studio_orders s
-                where s.id=pilot_pickups.id and s.ready
+                where s.id=pilot_pickups.id group by s.id having bool_and(s.ready)
               ) then 1 else 2 end,`
       : "";
     const orders = filters
@@ -250,7 +250,7 @@ export function advancePilotFulfilment(
       const {
         rows: [studio],
       } = await db.query(
-        "select ready from shopsure.pilot_studio_orders where id=$1",
+        "select bool_and(ready) as ready from shopsure.pilot_studio_orders where id=$1 group by id",
         [id],
       );
       if (studio && !studio.ready)

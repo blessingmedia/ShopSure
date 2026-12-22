@@ -121,6 +121,7 @@ test(
       "pilot-trends-editor",
       "pilot-product-review",
       "pilot-studio-order-history",
+      "pilot-studio-multi",
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
@@ -3478,19 +3479,12 @@ test(
         }
         const context = { targetApp, session: customer };
         const preview = () => json("/api/checkout/preview", context);
-        const { groups } = await preview();
-        assert.equal(groups.length, 2);
-        const { checkout_group } = groups.find(
-          ({ items }) => items[0].variant_id === first,
-        );
-        assert.equal(checkout_group, first);
-        await owner.query("update shopsure.variants set stock=0 where id=$1", [
-          second,
-        ]);
-        const blocked = (await preview()).groups.find(
-          ({ items }) => items[0].variant_id === second,
-        );
-        assert.equal(blocked.issue, "variant_unavailable");
+        const basket = await preview();
+        assert.equal(basket.items.length, 2);
+        assert.ok(basket.items.every(item => item.image_key));
+        await owner.query("update shopsure.variants set stock=0 where id=$1", [second]);
+        await request("/api/checkout/preview", { ...context, status: 409 });
+        await owner.query("update shopsure.variants set stock=2 where id=$1", [second]);
         const details = {
           method: "pickup",
           recipient: "Mixed order tester",
@@ -3499,11 +3493,10 @@ test(
         const quote = await json("/api/checkout/pilot/quote", {
           ...context,
           method: "POST",
-          body: { details, checkout_group },
+          body: details,
         });
         const body = {
           details,
-          checkout_group,
           quote_id: quote.quote_id,
           expires_at: quote.expires_at,
           quote_signature: quote.quote_signature,
@@ -3522,13 +3515,13 @@ test(
           status: 200,
         });
         assert.equal(replay.id, order.id);
-        await owner.query("update shopsure.variants set stock=2 where id=$1", [
-          second,
-        ]);
-        assert.deepEqual(
-          (await preview()).items.map(({ variant_id }) => variant_id),
-          [second],
+        const picks = await owner.query(
+          "select retailer_id,items from shopsure.pilot_studio_orders where id=$1", [order.id],
         );
+        assert.equal(new Set(picks.rows.map(row => row.retailer_id)).size, 2);
+        assert.ok(picks.rows.every(row => row.items.length === 1));
+        assert.deepEqual(picks.rows.map(row => row.items[0].name).sort(), ["Mixed top A", "Mixed top B"]);
+        assert.deepEqual(await json("/api/cart", context), []);
       },
     );
 

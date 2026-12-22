@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { bodyLimit } from "hono/body-limit";
 import sharp from "sharp";
 import { z } from "zod";
+import { eligible } from "./trends.js";
 import { audit, customerPriceMinorSql } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
@@ -135,7 +136,7 @@ async function checkChoices(db, retailer, items, requireStock = false) {
      join shopsure.products p on p.id=i.product_id
      join shopsure.retailers r on r.id=p.retailer_id and not r.pilot_suspended
      where ($2::uuid is null or p.retailer_id=$2) and ${publishedProduct}
-       and (not $3::boolean or ${inStock})
+       and (not $3::boolean or (${eligible}))
        and (i.photo_key is null or exists (
          select 1 from shopsure.pilot_product_photos ph where ph.key=i.photo_key and ph.product_id=p.id
        )) order by p.id for share of p`,
@@ -150,8 +151,8 @@ function page(rows) {
   return { items, next: rows.length > pageSize ? items.at(-1).id : null };
 }
 
-export function registerTrendsEditor(app, { pool, identity, json, validated }) {
-  const actorFor = (c) => identity(c, roleList);
+export function registerTrendsEditor(app, { pool, identity, json, validated, marketplaceTrends }) {
+  const actorFor = (c) => identity(c, marketplaceTrends ? ["customer","retailer"] : roleList);
   const outfitId = (c) => validated(z.uuid(), c.req.param("id"));
   const photoRevision = (c) => validated(z.uuid(), c.req.param("revision"));
 
@@ -170,11 +171,11 @@ export function registerTrendsEditor(app, { pool, identity, json, validated }) {
           select ph.key from shopsure.pilot_product_photos ph where ph.product_id=p.id order by ph.position
         ) as photo_keys from shopsure.products p
         join shopsure.retailers r on r.id=p.retailer_id and not r.pilot_suspended
-        where ($1::uuid is null or p.retailer_id=$1) and ${publishedProduct}
+        where ($1::uuid is null or p.retailer_id=$1) and ${eligible}
           and ($2::uuid is null or p.id<$2)
           and ($3::text='' or strpos(lower(p.name),lower($3))>0)
         order by p.id desc limit $4`,
-          [retailer, query.after ?? null, query.q, pageSize + 1],
+          [marketplaceTrends ? null : retailer, query.after ?? null, query.q, pageSize + 1],
         );
         return page(rows);
       }),
@@ -242,7 +243,7 @@ export function registerTrendsEditor(app, { pool, identity, json, validated }) {
         const found = await findOutfit(db, scope, id, true);
         requireRevision(found, input.revision);
         requireDraft(found);
-        await checkChoices(db, found.retailer_id, input.items);
+        await checkChoices(db, marketplaceTrends ? null : found.retailer_id, input.items);
         await db.query(
           "delete from shopsure.trends_outfit_items where outfit_id=$1",
           [id],
@@ -353,7 +354,7 @@ export function registerTrendsEditor(app, { pool, identity, json, validated }) {
           );
           if (!found.width || items.length < 2)
             throw new HttpError(409, "trends_outfit_incomplete");
-          await checkChoices(db, found.retailer_id, items, true);
+          await checkChoices(db, marketplaceTrends ? null : found.retailer_id, items, true);
         }
         const {
           rows: [record],

@@ -1,4 +1,19 @@
 import { z } from "zod";
+import { html } from "hono/html";
+
+export function productPage(name, image, url, id, marketplace) {
+  const appLink = (marketplace ? "shopsure" : "shopsure-pilotci") + ":///product/" + id;
+  return html`<!doctype html><html lang="en"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>${name} | ShopSure</title><link rel="canonical" href="${url}">
+    <meta property="og:type" content="website"><meta property="og:site_name" content="ShopSure">
+    <meta property="og:title" content="${name} on ShopSure"><meta property="og:url" content="${url}">
+    <meta property="og:image" content="${image}"><meta property="og:image:alt" content="${name}">
+    <meta name="twitter:card" content="summary_large_image"></head>
+    <body><main><strong>ShopSure</strong><h1>${name}</h1>
+    <a href="${appLink}">View sizes and availability in ShopSure</a>
+    <p><img width="100%" alt="${name}" src="${image}"></p></main></body></html>`;
+}
 import { listingCategories } from "../../../packages/core/studio/domain.js";
 import { customerPriceMinorSql, customerTransaction } from "./commerce.js";
 import { transaction } from "./db.js";
@@ -42,7 +57,12 @@ const filter = z.object({
 const pageSize = 20;
 const availableVariant =
   "v.stock > 0 and (not p.requires_size or nullif(trim(v.size),'') is not null)";
-const eligible = `p.active and p.image_key is not null and exists (
+export const eligible = `p.active and p.image_key is not null and p.pilot_catalogue
+   and not p.pilot_blocked and p.pilot_review_state='published'
+   and exists (select 1 from shopsure.retailers r where r.id=p.retailer_id and not r.pilot_suspended)
+   and exists (select 1 from shopsure.pilot_product_photos ph where ph.product_id=p.id
+     group by ph.product_id having count(distinct ph.digest)>=3 and bool_or(ph.key::text=p.image_key::text))
+   and exists (
    select 1 from shopsure.variants v where v.product_id=p.id and ${availableVariant}
 )`;
 const publicFields = `
@@ -119,7 +139,7 @@ async function readOutfits(db, profile, customerId, { saved = false } = {}) {
       left join shopsure.trends_product_details d on d.product_id=p.id
       where p.id=i.product_id and ${eligible}
     ) listing on true
-    group by o.id,o.title,o.width,o.height having count(*)>=2
+    group by o.id,o.title,o.width,o.height having count(*)>=2 and count(*)=(select count(*) from shopsure.trends_outfit_items all_items where all_items.outfit_id=o.id)
     order by o.id
   `,
     [profile.fixture_enabled, saved, customerId],
@@ -149,6 +169,10 @@ async function readRanked(db, customerId, profile, options) {
       select v.pilot_category as category,
         least(10,sum(v.points)) as points
       from (
+        select p.pilot_category, 4 as points from shopsure.cart_items c
+          join shopsure.variants v on v.id=c.variant_id join shopsure.products p on p.id=v.product_id
+          where c.customer_id=$1 and p.active
+        union all
         select p.pilot_category, 3 as points from shopsure.customer_wishlist w
           join shopsure.products p on p.id=w.product_id where w.customer_id=$1 and p.active
         union all
@@ -170,7 +194,11 @@ async function readRanked(db, customerId, profile, options) {
           when $2='trending' then coalesce(pa.buyers,0)
           when $2='new_in' then coalesce(extract(epoch from published.occurred_at)::bigint,0)
           when $2='deals' then coalesce(f.previous_minor-f.promotional_minor,0)
-          else coalesce(pref.points,0) + case when d.tags && $4::text[] then 12 else 0 end
+          else coalesce(pref.points,0)
+             + case when published.occurred_at > statement_timestamp()-interval '7 days' then 3 else 0 end
+             + case when exists(select 1 from shopsure.cart_items c join shopsure.variants cv on cv.id=c.variant_id
+                      where c.customer_id=$1 and cv.product_id=p.id) then -12 else 0 end
+             + case when d.tags && $4::text[] then 12 else 0 end
              + case when feedback.preference='more' then 9 else 0 end
         end as score
       from shopsure.products p
@@ -180,7 +208,7 @@ async function readRanked(db, customerId, profile, options) {
       left join purchase_activity pa on pa.product_id=p.id
       left join shopsure.trends_offers f on f.product_id=p.id
       left join lateral (
-        select a.occurred_at from shopsure.audit a where a.subject_id=p.id::text and $2='new_in'
+        select a.occurred_at from shopsure.audit a where a.subject_id=p.id::text and $2 in ('new_in','for_you')
           and a.action in ('pilot_product_published','pilot_product_approved')
         order by a.id desc limit 1
       ) published on true
@@ -224,7 +252,19 @@ async function readRanked(db, customerId, profile, options) {
   };
 }
 
-export function registerTrends(app, { pool, identity, json, validated }) {
+export function registerTrends(app, { pool, identity, json, validated, origin, marketplaceTrends }) {
+  app.get("/product/:id", async c => {
+    const id = validated(z.uuid(), c.req.param("id"));
+    const { rows: [product] } = await pool.query(
+      `select p.name,p.image_key from shopsure.products p
+       where p.id=$1 and ${eligible}`, [id]);
+    if (!product) throw new HttpError(404, "not_found");
+    const url = new URL("/product/" + id, origin).href;
+    const image = new URL("/media/" + encodeURIComponent(product.image_key) + "/main", origin).href;
+    c.header("Content-Security-Policy","default-src 'none'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+    c.header("Cache-Control","no-cache");
+    return c.html(productPage(product.name, image, url, id, marketplaceTrends));
+  });
   const path = "/api/trends";
   const interests = z
     .array(interest)
@@ -278,6 +318,7 @@ export function registerTrends(app, { pool, identity, json, validated }) {
         const load = async (db) =>
           timed(db, async () => {
             const profile = await readProfile(db, id);
+            if (marketplaceTrends) profile.fixture_enabled = false;
             const feed = await readRanked(
               db,
               id,
@@ -348,8 +389,8 @@ export function registerTrends(app, { pool, identity, json, validated }) {
       transaction(pool, (db) =>
         timed(db, () =>
           db.query(
-            "select image from shopsure.trends_outfits where id=$1 and published",
-            [outfit],
+            "select image from shopsure.trends_outfits where id=$1 and published and (not $2 or not fixture_only)",
+            [outfit, Boolean(marketplaceTrends)],
           ),
         ),
       ),
@@ -369,6 +410,7 @@ export function registerTrends(app, { pool, identity, json, validated }) {
     return c.json(
       await customerTransaction(pool, id, async (db) => {
         const profile = await readProfile(db, id);
+            if (marketplaceTrends) profile.fixture_enabled = false;
         const { rows } = await db.query(
           "select product_id,preference from shopsure.trends_feedback where customer_id=$1 order by updated_at desc,product_id limit 200",
           [id],
@@ -461,6 +503,7 @@ export function registerTrends(app, { pool, identity, json, validated }) {
         return;
       }
       const profile = await readProfile(db, id);
+            if (marketplaceTrends) profile.fixture_enabled = false;
       const result = await db.query(
         `insert into shopsure.trends_saved_outfits(customer_id,outfit_id)
          select $1,id from shopsure.trends_outfits where id=$2 and published and (not fixture_only or $3)

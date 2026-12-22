@@ -3,10 +3,13 @@ begin;
 -- Keep recipient, contact, delivery address, payment credentials and customer IDs
 -- out of Studio. The owner view reads only this allowlist. The app sets the
 -- retailer scope inside the same role-checked transaction for every read.
-create view shopsure.retailer_studio_order_history with (security_barrier = true) as
+create or replace view shopsure.retailer_studio_order_history with (security_barrier = true) as
 select s.id,s.retailer_id,s.ready,s.closed,o.created_at,p.status,p.method,
-  coalesce((o.snapshot->'canonical_usd'->>'subtotal_minor')::integer,
-    (o.snapshot->>'subtotal_minor')::integer) as subtotal_minor,
+  (select sum((line->>'quantity')::int * (line->>'unit_minor')::bigint)::int
+   from jsonb_array_elements(coalesce(o.snapshot->'canonical_usd'->'items',o.snapshot->'items')) line
+   join shopsure.variants v on v.id=(line->>'variant_id')::uuid
+   join shopsure.products product on product.id=v.product_id and product.retailer_id=s.retailer_id
+  ) as subtotal_minor,
   (select jsonb_agg(jsonb_build_object(
       'name', line.item->>'name','size',line.item->>'size','colour',line.item->>'colour',
       'quantity', (line.item->>'quantity')::integer,
@@ -15,8 +18,8 @@ select s.id,s.retailer_id,s.ready,s.closed,o.created_at,p.status,p.method,
                     where photo.product_id=product.id order by photo.position limit 1))
     order by line.position)
    from jsonb_array_elements(p.items) with ordinality line(item,position)
-   left join shopsure.variants v on v.id=(line.item->>'variant_id')::uuid
-   left join shopsure.products product on product.id=v.product_id and product.retailer_id=s.retailer_id
+   join shopsure.variants v on v.id=(line.item->>'variant_id')::uuid
+   join shopsure.products product on product.id=v.product_id and product.retailer_id=s.retailer_id
   ) as items
 from shopsure.pilot_studio_orders s
 join shopsure.pilot_pickups p on p.id=s.id
