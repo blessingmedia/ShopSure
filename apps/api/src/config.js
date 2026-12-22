@@ -361,14 +361,6 @@ export function readConfig(env = process.env) {
       "Studio fulfilment requires the isolated no-money catalogue pilot",
     );
   if (
-    config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
-    ((config.NODE_ENV !== "test" &&
-      !internalRelease(config) &&
-      !qaMarketplaceEnabled(config)) ||
-      config.PAYNOW_MODE !== "disabled")
-  )
-    throw new Error("Customer state requires the isolated no-money pilot");
-  if (
     config.PILOT_CATALOGUE_DETAILS_ENABLED === "true" &&
     ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
       config.PILOT_RETAILER_ENABLED !== "true" ||
@@ -525,6 +517,14 @@ export function readConfig(env = process.env) {
     );
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");
+  if (
+    config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
+    ((config.NODE_ENV !== "test" &&
+      !internalRelease(config) &&
+      !qaMarketplaceEnabled(config)) ||
+      config.PAYNOW_MODE !== "disabled")
+  )
+    throw new Error("Customer state requires the isolated no-money pilot");
   if (
     config.QA_OPERATING_POLICY_ENABLED === "true" &&
     (!qaRetailerHandoffEnabled(config) ||
