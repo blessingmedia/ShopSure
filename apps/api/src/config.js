@@ -362,7 +362,9 @@ export function readConfig(env = process.env) {
     );
   if (
     config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
-    ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
+    ((config.NODE_ENV !== "test" &&
+      !internalRelease(config) &&
+      !qaMarketplaceEnabled(config)) ||
       config.PAYNOW_MODE !== "disabled")
   )
     throw new Error("Customer state requires the isolated no-money pilot");

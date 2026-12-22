@@ -1621,6 +1621,7 @@ test(
                 QA_MARKETPLACE_ENABLED: "true",
                 QA_RETAILER_HANDOFF_ENABLED: "true",
                 QA_COLLECTION_ONLY_ENABLED: "true",
+                PILOT_CUSTOMER_STATE_ENABLED: "true",
                 STAFF_OPERATOR_ORIGIN: operator,
                 TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
                 TRUSTED_ORIGINS: headers["expo-origin"] + "," + operator,
@@ -1631,6 +1632,24 @@ test(
               targetApp: collectionApp,
               session: customer,
             };
+            assert.deepEqual(await json("/health/ready", collection), {
+              status: "ready",
+            });
+            const preferencesPath = "/api/account/preferences";
+            await json(preferencesPath, {
+              ...collection,
+              method: "PUT",
+              body: { delivery_town: "Norton", expected_town: null },
+            });
+            assert.equal(
+              (await json(preferencesPath, collection)).delivery_town,
+              "Norton",
+            );
+            assert.equal(
+              (await json(preferencesPath, { ...collection, session: other }))
+                .delivery_town,
+              null,
+            );
             const norton = randomUUID();
             const gweru = randomUUID();
             const variantId = bag.variants[0].id;
