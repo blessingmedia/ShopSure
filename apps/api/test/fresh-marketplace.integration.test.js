@@ -4300,7 +4300,26 @@ test(
       "Trends editorial drafts enforce retailer scope and reversible publication",
       async () => {
         const prefix = "/api/trends/editor";
-        const editorStaff = await signIn(administrator, true);
+        const curator = {
+          email: "fresh-trends-curator@example.invalid",
+          password: secureFixtureValue(),
+        };
+        assert.match(
+          execFileSync(process.execPath, nodeArgs("provision"), {
+            encoding: "utf8",
+            timeout: 10_000,
+            env: {
+              ...env,
+              AUTH_ALLOW_SIGNUP: "false",
+              PROVISION_ROLE: "admin",
+              PROVISION_NAME: "Trends fixture curator",
+              PROVISION_EMAIL: curator.email,
+              PROVISION_PASSWORD: curator.password,
+            },
+          }),
+          /account_provisioned/,
+        );
+        const editorStaff = await signIn(curator, true);
         const productA = await createProduct("Editorial fixture tote", "Bags");
         const productB = await createProduct("Editorial fixture pouch", "Bags");
         const otherProduct = await createProduct(

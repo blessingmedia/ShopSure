@@ -373,6 +373,8 @@ export function createApp({
   });
   const catalogueReview = pilotCatalogue && catalogueReviewEnabled(config);
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
+  const trendsEditor =
+    qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true";
   const customerNotifications =
     qaCheckout || (customerState && pilotCheckout && pilotRetailer);
   const studioFulfilment =
@@ -548,7 +550,7 @@ export function createApp({
           (select outfit_id from shopsure.trends_saved_outfits limit 0),
           (select product_id from shopsure.trends_offers limit 0)`);
       }
-      if (qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true")
+      if (trendsEditor)
         await pool.query(
           "select shopsure.trends_editor_can_manage(retailer_id,fixture_only),revision,archived_at from shopsure.trends_outfits limit 0",
         );
@@ -710,7 +712,7 @@ export function createApp({
 
   if (qaMarketplace && config.QA_TRENDS_ENABLED === "true")
     registerTrends(app, { pool, identity, json, validated });
-  if (qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true")
+  if (trendsEditor)
     registerTrendsEditor(app, { pool, identity, json, validated });
 
   app.get("/api/auth/registration", async (c) => {
@@ -1174,6 +1176,8 @@ export function createApp({
         }),
       ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
+      ...(trendsEditor &&
+        admins.includes(actor.role) && { trends_outfit_editor: true }),
       ...(pilotOperatingPolicy &&
         actor.role === "admin" && { pilot_operating_policy: true }),
       ...(collectionOnly &&
@@ -1240,6 +1244,7 @@ export function createApp({
         retailer_id: await requirePilotRetailer(pool, actor),
         ...(pilotCatalogue && { catalogue: true }),
         ...(studioFulfilment && { orders: true }),
+        ...(trendsEditor && { trends_outfit_editor: true }),
       });
     });
     app.get("/api/retailer/studio/sales", async (c) => {
