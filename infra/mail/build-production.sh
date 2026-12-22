@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mail_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-build_dir="$(mktemp -d)"
-trap 'rm -rf -- "$build_dir"' EXIT
+build_dir="$mail_dir/.openinbox-build"
+if [[ "${1:-check}" == publish ]]; then
+  cd "$build_dir"
+  exec ./node_modules/.bin/wrangler deploy --config dist/shopsure_mail/wrangler.json
+fi
+mkdir -- "$build_dir"
 pinned_commit=380a9f8b6656379a07b35f416625ba726b96b597
 git -C "$build_dir" init -q
 git -C "$build_dir" fetch --depth=1 https://github.com/sums001/OpenInbox.git "$pinned_commit"
@@ -45,6 +49,6 @@ npm run typecheck
 CLOUDFLARE_VITE_WRANGLER_CONFIG_PATH=wrangler.shopsure-production.json npm run build
 case "${1:-check}" in
   check) ./node_modules/.bin/wrangler deploy --dry-run --config dist/shopsure_mail/wrangler.json ;;
-  deploy) ./node_modules/.bin/wrangler deploy --config dist/shopsure_mail/wrangler.json ;;
+  build) ;;
   *) exit 2 ;;
 esac
