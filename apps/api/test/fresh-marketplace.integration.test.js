@@ -15,6 +15,7 @@ import { checkStaffSession } from "../src/identity.js";
 import { migrate } from "../src/migrate.js";
 import { deliverRetailerNotices } from "../src/retailer-mail-outbox.js";
 import { registerTrends } from "../src/trends.js";
+import { registerTrendsEditor } from "../src/trends-editor.js";
 import { HttpError } from "../src/identity.js";
 
 const databaseUrl = process.env.TEST_FRESH_MARKETPLACE_DATABASE_URL;
@@ -117,6 +118,7 @@ test(
       "pilot-public-storefronts",
       "pilot-product-details",
       "pilot-trends",
+      "pilot-trends-editor",
       "pilot-product-review",
       "pilot-studio-order-history",
       "pilot-customer-state",
@@ -501,11 +503,11 @@ test(
         ...options,
         body: { action, expected_revision: revision, ...options.body },
       });
-    async function createProduct(name, category) {
+    async function createProduct(name, category, session = seller) {
       const description = `Synthetic ${name} for the isolated catalogue.`;
       const draft = await json(studioPath, {
         method: "POST",
-        session: seller,
+        session,
         status: 201,
         body: {
           name,
@@ -523,25 +525,25 @@ test(
       });
       assert.equal(draft.active, false);
       await request(`${cataloguePath}/${draft.id}`, { status: 404 });
-      await publish(draft.id, true, seller, 409);
+      await publish(draft.id, true, session, 409);
       for (const [index, image] of photos.entries()) {
         await request(`${studioPath}/${draft.id}/photo`, {
           method: "PUT",
-          session: seller,
+          session,
           image,
           status: 201,
         });
-        if (index === 1) await publish(draft.id, true, seller, 409);
+        if (index === 1) await publish(draft.id, true, session, 409);
       }
       return { ...draft, category, description };
     }
-    async function submitProduct(id) {
-      const listings = await json(studioPath, { session: seller });
+    async function submitProduct(id, session = seller) {
+      const listings = await json(studioPath, { session });
       assert.equal(
         listings.find((listing) => listing.id === id).review_required,
         true,
       );
-      const submission = await publish(id, true);
+      const submission = await publish(id, true, session);
       assert.equal(submission.active, false);
       assert.equal(submission.review_state, "pending_review");
       assert.match(submission.review_revision, /^[0-9a-f-]{36}$/i);
@@ -4272,6 +4274,213 @@ test(
           ),
         );
         assert.deepEqual((await run("/feed?tab=deals")).items, []);
+      },
+    );
+
+    await t.test(
+      "Trends editorial drafts enforce retailer scope and reversible publication",
+      async () => {
+        const prefix = "/api/trends/editor";
+        const productA = await createProduct("Editorial fixture tote", "Bags");
+        const productB = await createProduct("Editorial fixture pouch", "Bags");
+        const otherProduct = await createProduct(
+          "Editorial fixture bag",
+          "Bags",
+          otherSeller,
+        );
+        for (const [listing, session] of [
+          [productA, seller],
+          [productB, seller],
+          [otherProduct, otherSeller],
+        ])
+          await approveProduct(
+            listing.id,
+            await submitProduct(listing.id, session),
+          );
+        const targetApp = new Hono();
+        targetApp.onError((error, c) =>
+          c.json({ code: error.code ?? "unexpected" }, error.status ?? 500),
+        );
+        const dependencies = {
+          pool: runtime,
+          identity: async (c, roles) => {
+            const id = c.req.header("x-editor-test-actor");
+            if (!id) throw new HttpError(401, "unauthorized");
+            const role = id === staff.id ? "admin" : "customer";
+            if (!roles.includes(role))
+              throw new HttpError(403, "access_denied");
+            return { userId: id, role };
+          },
+          json: async (c, schema) =>
+            dependencies.validated(schema, await c.req.json()),
+          validated: (schema, value) => {
+            const result = schema.safeParse(value);
+            if (!result.success) throw new HttpError(400, "invalid_input");
+            return result.data;
+          },
+        };
+        registerTrendsEditor(targetApp, dependencies);
+        registerTrends(targetApp, dependencies);
+        const callEditor = (path, session, options) =>
+          json(prefix + path, {
+            targetApp,
+            headers: { "x-editor-test-actor": session?.id },
+            ...options,
+          });
+        const get = (id, session, status) =>
+          callEditor("/outfits/" + id, session, { status });
+        const edit = (outfit, session, body, status) =>
+          callEditor("/outfits/" + outfit.id, session, {
+            method: "PUT",
+            body: { revision: outfit.revision, ...body },
+            status,
+          });
+        const transition = (outfit, action, session, status) =>
+          callEditor("/outfits/" + outfit.id + "/" + action, session, {
+            method: "POST",
+            body: { revision: outfit.revision },
+            status,
+          });
+        const publicOutfits = () =>
+          json("/api/trends/feed?tab=outfits", { targetApp }).then(
+            ({ outfits }) => outfits,
+          );
+        const makeDraft = (session, id = randomUUID(), status) =>
+          callEditor("/outfits", session, {
+            method: "POST",
+            body: { id, title: "Editorial fixture look" },
+            status,
+          });
+        const attachPhoto = (outfit, session, status) =>
+          callEditor(
+            "/outfits/" + outfit.id + "/photo/" + outfit.revision,
+            session,
+            { method: "PUT", image: photos[0], status },
+          );
+        const sellerProducts = await callEditor(
+          "/products?q=Editorial",
+          seller,
+        );
+        assert.deepEqual(
+          new Set(sellerProducts.items.map(({ id }) => id)),
+          new Set([productA.id, productB.id]),
+        );
+        const staffProducts = await callEditor("/products?q=Editorial", staff);
+        assert.equal(staffProducts.items.length, 3);
+        await callEditor("/outfits", buyer, { status: 403 });
+        await callEditor("/outfits", undefined, { headers: {}, status: 401 });
+        let draft = await makeDraft(seller, undefined, 201);
+        assert.equal(draft.state, "draft");
+        assert.equal(draft.photo, null);
+        assert.equal(
+          (await makeDraft(seller, draft.id)).revision,
+          draft.revision,
+        );
+        await makeDraft(otherSeller, draft.id, 409);
+        await get(draft.id, otherSeller, 404);
+        assert.ok(!(await publicOutfits()).some(({ id }) => id === draft.id));
+        await transition(draft, "publish", seller, 409);
+        const entries = staffProducts.items.map((product, index) => ({
+          product_id: product.id,
+          photo_key: product.photo_keys[0],
+          x: index * 0.2,
+          y: 0.8,
+        }));
+        const owned = entries.filter(
+          ({ product_id }) => product_id !== otherProduct.id,
+        );
+        await edit(draft, seller, { title: draft.title, items: entries }, 409);
+        await edit(draft, staff, { title: draft.title, items: entries }, 409);
+        await edit(
+          draft,
+          seller,
+          { title: draft.title, items: [owned[0], owned[0]] },
+          400,
+        );
+        await edit(
+          draft,
+          seller,
+          { title: draft.title, items: [{ ...owned[0], x: -1 }] },
+          400,
+        );
+        await edit(
+          draft,
+          seller,
+          {
+            title: draft.title,
+            items: [{ ...owned[0], photo_key: owned[1].photo_key }, owned[1]],
+          },
+          409,
+        );
+        const beforePhoto = draft;
+        draft = await attachPhoto(draft, seller);
+        await attachPhoto(beforePhoto, seller, 409);
+        const privatePhoto = await request(draft.photo.url, {
+          targetApp,
+          headers: { "x-editor-test-actor": seller.id },
+        });
+        assert.equal(
+          privatePhoto.headers.get("cache-control"),
+          "private, no-store",
+        );
+        await request(draft.photo.url, {
+          targetApp,
+          headers: { "x-editor-test-actor": otherSeller.id },
+          status: 404,
+        });
+        draft = await edit(draft, seller, {
+          title: draft.title,
+          items: owned.reverse(),
+        });
+        assert.deepEqual(
+          draft.items.map(({ product_id }) => product_id),
+          owned.map(({ product_id }) => product_id),
+        );
+        const uncommitted = draft;
+        const published = await transition(draft, "publish", seller);
+        assert.equal(published.state, "published");
+        await transition(uncommitted, "publish", seller, 409);
+        assert.ok((await publicOutfits()).some(({ id }) => id === draft.id));
+        await edit(
+          published,
+          seller,
+          { title: draft.title, items: owned },
+          409,
+        );
+        await publish(productA.id, false, seller);
+        assert.ok(!(await publicOutfits()).some(({ id }) => id === draft.id));
+        draft = await transition(published, "unpublish", seller);
+        assert.equal(draft.state, "draft");
+        assert.equal(
+          (await transition(draft, "archive", staff)).state,
+          "archived",
+        );
+        let curated = await makeDraft(staff, undefined, 201);
+        curated = await attachPhoto(curated, staff);
+        curated = await edit(curated, staff, {
+          title: curated.title,
+          items: entries.filter(({ product_id }) => product_id !== productA.id),
+        });
+        assert.equal(
+          (await transition(curated, "publish", staff)).state,
+          "published",
+        );
+        await get(curated.id, seller, 404);
+        const auditRecords = await owner.query(
+          "select action from shopsure.audit where subject_id=$1 order by id",
+          [draft.id],
+        );
+        assert.deepEqual(
+          auditRecords.rows.map(({ action }) => action),
+          [
+            "trends_outfit_created",
+            "trends_outfit_photo_saved",
+            "trends_outfit_saved",
+            "trends_outfit_published",
+            "trends_outfit_unpublished",
+            "trends_outfit_archived",
+          ],
+        );
       },
     );
 
