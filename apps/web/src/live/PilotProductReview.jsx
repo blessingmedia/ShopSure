@@ -328,8 +328,9 @@ export function PilotProductReview({
                 {!canEdit && (
                   <>
                     <p>
-                      {details.category} � USD base price{" "}
-                      {dollars.format(details.base_minor / 100)}
+                      {details.category}
+                      {details.subcategory && " / " + details.subcategory} � USD
+                      base price {dollars.format(details.base_minor / 100)}
                     </p>
                     <p className="whitespace-pre-wrap break-words">
                       {details.description}

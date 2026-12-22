@@ -372,6 +372,11 @@ export function createApp({
     includeDetails: studioDetails,
   });
   const catalogueReview = pilotCatalogue && catalogueReviewEnabled(config);
+  if (
+    config.PILOT_TAXONOMY_ENABLED === "true" &&
+    (!studioDetails || !catalogueReview)
+  )
+    throw Error("Taxonomy requires catalogue details and review");
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
   const marketplaceTrends =
     config.TRENDS_ENABLED === "true" &&
@@ -725,6 +730,7 @@ export function createApp({
 
   if (trendsEnabled)
     registerTrends(app, {
+      taxonomy: config.PILOT_TAXONOMY_ENABLED === "true",
       pool,
       identity,
       json,
@@ -1052,7 +1058,10 @@ export function createApp({
         limit: z.coerce.number().int().min(1).max(100).optional(),
         after: z.uuid().optional(),
         query: z.string().max(80).trim().optional(),
-        category: z.enum(listingCategories).optional(),
+        category: (config.PILOT_TAXONOMY_ENABLED === "true"
+          ? z.string().min(2).max(48)
+          : z.enum(listingCategories)
+        ).optional(),
       }),
       c.req.query(),
     );
@@ -1076,7 +1085,11 @@ export function createApp({
       throw new HttpError(404, "category_unavailable");
     const rows = await search.readCatalogue({ categoriesOnly: true });
     const active = new Set(rows.map(({ pilot_category }) => pilot_category));
-    return c.json(listingCategories.filter((category) => active.has(category)));
+    return c.json(
+      config.PILOT_TAXONOMY_ENABLED === "true"
+        ? [...active]
+        : listingCategories.filter((category) => active.has(category)),
+    );
   });
   app.get("/api/account/plan", async (c) => {
     c.header("Cache-Control", "private, no-store");
@@ -1202,6 +1215,10 @@ export function createApp({
           ...(studioOrderHistory && { studio_order_history: true }),
         }),
       ...(pilotCatalogue &&
+        studioDetails &&
+        catalogueReview &&
+        config.PILOT_TAXONOMY_ENABLED === "true" && { pilot_taxonomy: true }),
+      ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
       ...(trendsEditor &&
         !marketplaceTrends &&
@@ -1321,6 +1338,10 @@ export function createApp({
   }
   if (pilotCatalogue) {
     registerPilotCatalogue(app, {
+      taxonomy:
+        studioDetails &&
+        catalogueReview &&
+        config.PILOT_TAXONOMY_ENABLED === "true",
       trendsEnabled,
       studioDetails,
       catalogueReview,

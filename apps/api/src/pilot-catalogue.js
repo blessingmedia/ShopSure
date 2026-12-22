@@ -1,3 +1,9 @@
+import {
+  classificationFields,
+  registerClassifications,
+  resolveClassification,
+  term,
+} from "./classification.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import sharp from "sharp";
@@ -176,7 +182,7 @@ function validateSubmission(record, { variants, photo_keys }) {
   if (photo_keys.length < minimumListingPhotos)
     throw new HttpError(409, "product_needs_three_photos");
   if (
-    !details.category.safeParse(record.pilot_category).success ||
+    !term.safeParse(record.pilot_category).success ||
     !details.description.safeParse(record.pilot_description).success
   )
     throw new HttpError(409, "product_needs_details");
@@ -229,6 +235,7 @@ export function registerPilotCatalogue(
     invalidate,
     trendsEnabled = false,
     studioDetails = false,
+    taxonomy = false,
     catalogueReview = false,
     manualReview = false,
     readManualReview = async () => manualReview,
@@ -237,6 +244,14 @@ export function registerPilotCatalogue(
   },
 ) {
   const path = "/api/retailer/products";
+  if (taxonomy)
+    registerClassifications(app, {
+      pool,
+      identity,
+      json,
+      validated,
+      invalidate,
+    });
   async function ensureDraft(db, record) {
     if (record.active) throw new HttpError(409, "product_is_published");
     if (record.review_state !== "pending_review") return;
@@ -281,6 +296,13 @@ export function registerPilotCatalogue(
     ${
       studioDetails
         ? `p.pilot_category as category,p.pilot_description as description,
+        ${
+          taxonomy
+            ? `p.pilot_subcategory as subcategory,
+         (select id from shopsure.classifications where parent=p.pilot_category and child=p.pilot_subcategory) as classification_id,
+         (select json_build_object('parent',q.parent,'child',q.child,'status',q.status,'reason',q.reason) from shopsure.classification_requests q where q.id=p.classification_request) as proposal,`
+            : ""
+        }
       p.pilot_details_revision as details_revision,p.size_guide,${customerPriceMinorSql} as price_minor,`
         : ""
     }
@@ -415,7 +437,17 @@ export function registerPilotCatalogue(
 
   app.post(path, async (c) => {
     const actor = await identity(c, ["customer", "retailer"]);
-    const input = await json(c, studioDetails ? productWithDetails : product);
+    const input = await json(
+      c,
+      taxonomy
+        ? productWithDetails.safeExtend({
+            ...classificationFields,
+            category: term.optional(),
+          })
+        : studioDetails
+          ? productWithDetails
+          : product,
+    );
     if (input.size_guide) verifyGuide(input.size_guide, input.variants);
     return c.json(
       await withPilotRetailer(pool, actor, async (db, retailerId) => {
@@ -441,15 +473,19 @@ export function registerPilotCatalogue(
           ],
         );
         if (studioDetails) {
+          const pair = taxonomy
+            ? await resolveClassification(db, input, actor.userId)
+            : [input.category ?? null];
           await db.query(
             `update shopsure.products set pilot_category=$2, pilot_description=$3,
-             pilot_details_revision=$4,size_guide=$5 where id=$1`,
+             pilot_details_revision=$4,size_guide=$5${taxonomy ? ",pilot_subcategory=$6,classification_request=$7" : ""} where id=$1`,
             [
               id,
-              input.category ?? null,
+              pair[0],
               input.description ?? null,
               randomUUID(),
               input.size_guide ? JSON.stringify(input.size_guide) : null,
+              ...pair.slice(1),
             ],
           );
         }
@@ -484,7 +520,10 @@ export function registerPilotCatalogue(
 
   if (studioDetails) {
     app.put(path + "/:id/details", async (c) => {
-      const input = await json(c, detailsUpdate);
+      const input = await json(
+        c,
+        taxonomy ? detailsUpdate.extend(classificationFields) : detailsUpdate,
+      );
       return c.json(
         await scoped(c, async (db, id, actor, record) => {
           await ensureDraft(db, record);
@@ -500,22 +539,26 @@ export function registerPilotCatalogue(
             );
             verifyGuide(input.size_guide, rows);
           }
+          const pair = taxonomy
+            ? await resolveClassification(db, input, actor.userId)
+            : [input.category];
           const {
             rows: [updated],
           } = await db.query(
             `update shopsure.products p set name=$2, base_minor=$3, pilot_category=$4,
            pilot_description=$5, pilot_details_revision=$6,
-           size_guide=coalesce($7::jsonb,size_guide) where id=$1
+           size_guide=coalesce($7::jsonb,size_guide)${taxonomy ? ",pilot_subcategory=$8,classification_request=$9" : ""} where id=$1
            returning id,name,base_minor,pilot_category as category,pilot_description as description,
              pilot_details_revision as details_revision,${customerPriceMinorSql} as price_minor`,
             [
               id,
               input.name,
               input.base_minor,
-              input.category,
+              pair[0],
               input.description,
               randomUUID(),
               input.size_guide ? JSON.stringify(input.size_guide) : null,
+              ...pair.slice(1),
             ],
           );
           await audit(db, actor.userId, "pilot_product_details_updated", id);
@@ -670,6 +713,17 @@ export function registerPilotCatalogue(
           return current;
         if (!active && !record.active && record.review_state === "withdrawn")
           return current;
+        if (
+          active &&
+          taxonomy &&
+          !(
+            await db.query(
+              "select 1 from shopsure.products p join shopsure.classifications c on c.parent=p.pilot_category and c.child=p.pilot_subcategory and c.active where p.id=$1",
+              [record.id],
+            )
+          ).rowCount
+        )
+          throw new HttpError(409, "classification_required");
         if (active) validateSubmission(record, evidence);
         const review_state = active ? "pending_review" : "withdrawn";
         const review_revision = active ? randomUUID() : null;
@@ -781,6 +835,7 @@ export function registerPilotCatalogue(
           rows: [record],
         } = await db.query(
           `select p.id,p.name,p.active,p.base_minor,p.pilot_blocked,p.pilot_category,p.pilot_description,p.pilot_details_revision,
+          ${taxonomy ? "p.pilot_subcategory," : ""}
            ${customerPriceMinorSql} as price_minor, ${reviewFields}
            from shopsure.products p where p.id=$1 for ${mutate ? "update" : "share"}`,
           [id],
@@ -809,6 +864,7 @@ export function registerPilotCatalogue(
           name: record.name,
           active: record.active,
           category: record.pilot_category,
+          ...(taxonomy && { subcategory: record.pilot_subcategory }),
           description: record.pilot_description,
           base_minor: record.base_minor,
           price_minor: record.price_minor,
@@ -857,6 +913,17 @@ export function registerPilotCatalogue(
             ? "rejected"
             : "changes_requested";
         const evidence = await listingEvidence(db, record);
+        if (
+          active &&
+          taxonomy &&
+          !(
+            await db.query(
+              "select 1 from shopsure.products p join shopsure.classifications c on c.parent=p.pilot_category and c.child=p.pilot_subcategory and c.active where p.id=$1",
+              [record.id],
+            )
+          ).rowCount
+        )
+          throw new HttpError(409, "classification_required");
         if (active) validateSubmission(record, evidence);
         const review_reason = input.reason ?? null;
         await db.query(
@@ -900,6 +967,12 @@ export function registerPilotCatalogue(
           async (db, record, actor) => {
             if (await readManualReview(db, true))
               throw new HttpError(404, "not_found");
+            if (
+              taxonomy &&
+              (!record.pilot_subcategory ||
+                input.category !== record.pilot_category)
+            )
+              throw new HttpError(409, "classification_required");
             if (
               !record.active ||
               record.pilot_blocked ||

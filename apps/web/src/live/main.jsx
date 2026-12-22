@@ -672,6 +672,25 @@ function Workspace() {
         if (section === "catalogue")
           return (
             <div className="grid gap-6">
+              {account.pilot_catalogue && account.pilot_taxonomy && (
+                <Region
+                  heading="Category requests"
+                  path="/api/admin/classifications"
+                  version={version}
+                >
+                  {(rows, refresh) => (
+                    <div className="grid gap-3">
+                      {rows.map((r) => (
+                        <ClassificationReview
+                          key={r.id}
+                          request={r}
+                          refresh={refresh}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </Region>
+              )}
               {account.pilot_catalogue && <PilotListings version={version} />}
               {account.isolated_staff_fixtures === true && (
                 <SampleCatalogue version={version} />
@@ -908,6 +927,139 @@ const pilotListingColumns = [
   },
 ];
 
+import {
+  Dialog as ReviewDialog,
+  DialogContent as ReviewContent,
+  DialogTitle as ReviewTitle,
+  DialogDescription as ReviewDescription,
+} from "@/components/ui/dialog";
+
+function ClassificationReview({ request, refresh }) {
+  const [terms, setTerms] = useState(null),
+    [reason, setReason] = useState(""),
+    [target, setTarget] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [open, setOpen] = useState(false);
+  async function review() {
+    setOpen(true);
+    setError("");
+    setTerms(null);
+    try {
+      setTerms(await api("/api/classifications"));
+    } catch {
+      setError("Could not load approved categories.");
+    }
+  }
+  async function decide(action) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/admin/classifications/" + request.id, {
+        action,
+        ...(action === "merge"
+          ? { target }
+          : action === "decline"
+            ? { reason }
+            : {}),
+      });
+      setOpen(false);
+      refresh();
+    } catch {
+      setError(
+        "Could not confirm this decision. Refresh the queue before retrying.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-sm">
+        {request.parent} / {request.child}
+      </span>
+      <Button size="sm" variant="outline" onClick={review}>
+        Review category
+      </Button>
+      <ReviewDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!busy) setOpen(next);
+        }}
+      >
+        <ReviewContent>
+          <ReviewTitle>
+            {request.parent} / {request.child}
+          </ReviewTitle>
+          <ReviewDescription>
+            Approval makes this category available to all retailers. Linked
+            products remain drafts until reviewed separately.
+          </ReviewDescription>
+          {error && (
+            <div role="alert" className="grid gap-2 text-sm">
+              <p>{error}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={terms ? refresh : review}
+              >
+                {terms ? "Refresh queue" : "Retry"}
+              </Button>
+            </div>
+          )}
+          {!terms && !error && <Skeleton />}
+          {terms && (
+            <>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => decide("approve")}
+              >
+                Approve new classification
+              </Button>
+              <Select value={target} onValueChange={setTarget}>
+                <SelectTrigger size="sm" aria-label="Merge destination">
+                  <SelectValue placeholder="Choose an existing classification" />
+                </SelectTrigger>
+                <SelectContent>
+                  {terms.map((t) => (
+                    <SelectItem value={t.id} key={t.id}>
+                      {t.parent} / {t.child}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !target}
+                onClick={() => decide("merge")}
+              >
+                Merge into selection
+              </Button>
+              <Input
+                aria-label="Reason for declining"
+                placeholder="Explain what the retailer should change"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={400}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !reason.trim()}
+                onClick={() => decide("decline")}
+              >
+                Decline with reason
+              </Button>
+            </>
+          )}
+        </ReviewContent>
+      </ReviewDialog>
+    </div>
+  );
+}
 function PilotListings({ version }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");

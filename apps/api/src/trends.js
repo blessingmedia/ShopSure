@@ -193,20 +193,20 @@ async function readRanked(db, customerId, profile, options) {
   const { rows } = await db.query(
     `
     with preference as materialized (
-      select v.pilot_category as category,
+      select v.pilot_category as category,v.child,
         least(10,sum(v.points)) as points
       from (
-        select p.pilot_category, 4 as points from shopsure.cart_items c
+        select p.pilot_category,to_jsonb(p)->>'pilot_subcategory' as child, 4 as points from shopsure.cart_items c
           join shopsure.variants v on v.id=c.variant_id join shopsure.products p on p.id=v.product_id
           where c.customer_id=$1 and p.active
         union all
-        select p.pilot_category, 3 as points from shopsure.customer_wishlist w
+        select p.pilot_category,to_jsonb(p)->>'pilot_subcategory' as child, 3 as points from shopsure.customer_wishlist w
           join shopsure.products p on p.id=w.product_id where w.customer_id=$1 and p.active
         union all
-        select p.pilot_category, 5 as points from shopsure.trends_feedback w
+        select p.pilot_category,to_jsonb(p)->>'pilot_subcategory' as child, 5 as points from shopsure.trends_feedback w
           join shopsure.products p on p.id=w.product_id where w.customer_id=$1 and p.active
             and w.preference='more' and w.updated_at > statement_timestamp()-interval '60 days'
-      ) v group by v.pilot_category
+      ) v group by grouping sets ((v.pilot_category),(v.pilot_category,v.child)) having grouping(v.child)=1 or v.child is not null
     ), purchase_activity as materialized (
       select v.product_id, count(distinct o.customer_id)::int as buyers
       from shopsure.orders o join shopsure.order_items i on i.order_id=o.id
@@ -221,7 +221,7 @@ async function readRanked(db, customerId, profile, options) {
           when $2='trending' then coalesce(pa.buyers,0)
           when $2='new_in' then coalesce(extract(epoch from published.occurred_at)::bigint,0)
           when $2='deals' then coalesce(f.previous_minor-f.promotional_minor,0)
-          else coalesce(pref.points,0)
+          else coalesce(pref.points,0) + 2*coalesce(specific.points,0)
              + case when published.occurred_at > statement_timestamp()-interval '7 days' then 3 else 0 end
              + case when exists(select 1 from shopsure.cart_items c join shopsure.variants cv on cv.id=c.variant_id
                       where c.customer_id=$1 and cv.product_id=p.id) then -12 else 0 end
@@ -232,7 +232,8 @@ async function readRanked(db, customerId, profile, options) {
       left join shopsure.trends_media media on media.photo_key::text=p.image_key
       left join shopsure.trends_product_details d on d.product_id=p.id
       left join shopsure.trends_feedback feedback on feedback.product_id=p.id and feedback.customer_id=$1
-      left join preference pref on pref.category=p.pilot_category
+      left join preference pref on pref.category=p.pilot_category and pref.child is null
+      left join preference specific on specific.category=p.pilot_category and specific.child=(to_jsonb(p)->>'pilot_subcategory')
       left join purchase_activity pa on pa.product_id=p.id
       left join shopsure.trends_offers f on f.product_id=p.id
       left join lateral (
@@ -282,7 +283,16 @@ async function readRanked(db, customerId, profile, options) {
 
 export function registerTrends(
   app,
-  { pool, identity, json, validated, origin, marketplaceTrends, qaMarketplace },
+  {
+    pool,
+    identity,
+    json,
+    validated,
+    origin,
+    marketplaceTrends,
+    qaMarketplace,
+    taxonomy = false,
+  },
 ) {
   app.get("/product-preview.css", (c) => {
     c.header("Content-Type", "text/css; charset=utf-8");
@@ -376,7 +386,14 @@ export function registerTrends(
 
   app.get(path + "/feed", async (c) => {
     privateResponse(c);
-    const query = validated(filter, c.req.query());
+    const query = validated(
+      taxonomy
+        ? filter.extend({
+            category: z.string().trim().min(2).max(48).optional(),
+          })
+        : filter,
+      c.req.query(),
+    );
     return c.json(
       await read(async () => {
         const id = await optionalCustomer(c);
