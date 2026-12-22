@@ -90,6 +90,21 @@ test("HTTPS QA checkout is opt-in and does not open the staff pilot", () => {
   const marketplace = { ...enabled, QA_MARKETPLACE_ENABLED: "true" };
   const studio = readConfig(marketplace);
   assert.equal(qaMarketplaceEnabled(studio), true);
+  assert.equal(studio.QA_TRENDS_EDITOR_ENABLED, "false");
+  const editorial = {
+    ...marketplace,
+    QA_TRENDS_ENABLED: "true",
+    QA_TRENDS_EDITOR_ENABLED: "true",
+  };
+  assert.equal(readConfig(editorial).QA_TRENDS_EDITOR_ENABLED, "true");
+  assert.throws(
+    () => readConfig({ ...editorial, QA_TRENDS_ENABLED: "false" }),
+    /requires active QA Trends/,
+  );
+  assert.throws(
+    () => readConfig({ ...editorial, QA_MARKETPLACE_ENABLED: "false" }),
+    /no-money QA marketplace/,
+  );
   assert.equal(catalogueManualReviewRequired(studio), true);
   const autoPublishQa = readConfig({
     ...marketplace,

@@ -342,7 +342,8 @@ export function registerTrendsEditor(app, { pool, identity, json, validated }) {
         requireRevision(found, input.revision);
         if (
           found.archived_at ||
-          (action === "unpublish" ? !found.published : found.published)
+          (action === "unpublish" && !found.published) ||
+          (action === "publish" && found.published)
         )
           throw new HttpError(409, "trends_outfit_state_changed");
         if (action === "publish") {

@@ -4300,6 +4300,7 @@ test(
       "Trends editorial drafts enforce retailer scope and reversible publication",
       async () => {
         const prefix = "/api/trends/editor";
+        const editorStaff = await signIn(administrator, true);
         const productA = await createProduct("Editorial fixture tote", "Bags");
         const productB = await createProduct("Editorial fixture pouch", "Bags");
         const otherProduct = await createProduct(
@@ -4311,21 +4312,27 @@ test(
           [productA, seller],
           [productB, seller],
           [otherProduct, otherSeller],
-        ])
-          await approveProduct(
+        ]) {
+          const submission = await submitProduct(listing.id, session);
+          const decisionResponse = await decision(
             listing.id,
-            await submitProduct(listing.id, session),
+            submission.review_revision,
+            "approve",
+            { session: editorStaff },
           );
+          assert.equal((await decisionResponse.json()).active, true);
+        }
         const targetApp = new Hono();
-        targetApp.onError((error, c) =>
-          c.json({ code: error.code ?? "unexpected" }, error.status ?? 500),
-        );
+        targetApp.onError((error, c) => {
+          if (!(error instanceof HttpError)) throw error;
+          return c.json({ code: error.code }, error.status);
+        });
         const dependencies = {
           pool: runtime,
           identity: async (c, roles) => {
             const id = c.req.header("x-editor-test-actor");
             if (!id) throw new HttpError(401, "unauthorized");
-            const role = id === staff.id ? "admin" : "customer";
+            const role = id === editorStaff.id ? "admin" : "customer";
             if (!roles.includes(role))
               throw new HttpError(403, "access_denied");
             return { userId: id, role };
@@ -4384,7 +4391,10 @@ test(
           new Set(sellerProducts.items.map(({ id }) => id)),
           new Set([productA.id, productB.id]),
         );
-        const staffProducts = await callEditor("/products?q=Editorial", staff);
+        const staffProducts = await callEditor(
+          "/products?q=Editorial",
+          editorStaff,
+        );
         assert.equal(staffProducts.items.length, 3);
         await callEditor("/outfits", buyer, { status: 403 });
         await callEditor("/outfits", undefined, { headers: {}, status: 401 });
@@ -4409,7 +4419,12 @@ test(
           ({ product_id }) => product_id !== otherProduct.id,
         );
         await edit(draft, seller, { title: draft.title, items: entries }, 409);
-        await edit(draft, staff, { title: draft.title, items: entries }, 409);
+        await edit(
+          draft,
+          editorStaff,
+          { title: draft.title, items: entries },
+          409,
+        );
         await edit(
           draft,
           seller,
@@ -4471,20 +4486,23 @@ test(
         draft = await transition(published, "unpublish", seller);
         assert.equal(draft.state, "draft");
         assert.equal(
-          (await transition(draft, "archive", staff)).state,
+          (await transition(draft, "archive", editorStaff)).state,
           "archived",
         );
-        let curated = await makeDraft(staff, undefined, 201);
-        curated = await attachPhoto(curated, staff);
-        curated = await edit(curated, staff, {
+        let curated = await makeDraft(editorStaff, undefined, 201);
+        curated = await attachPhoto(curated, editorStaff);
+        curated = await edit(curated, editorStaff, {
           title: curated.title,
           items: entries.filter(({ product_id }) => product_id !== productA.id),
         });
-        assert.equal(
-          (await transition(curated, "publish", staff)).state,
-          "published",
-        );
+        curated = await transition(curated, "publish", editorStaff);
+        assert.equal(curated.state, "published");
         await get(curated.id, seller, 404);
+        assert.equal(
+          (await transition(curated, "archive", editorStaff)).state,
+          "archived",
+        );
+        assert.ok(!(await publicOutfits()).some(({ id }) => id === curated.id));
         const auditRecords = await owner.query(
           "select action from shopsure.audit where subject_id=$1 order by id",
           [draft.id],
