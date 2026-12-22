@@ -662,8 +662,12 @@ function Workspace() {
               <RetailerDirectory version={version} />
             </div>
           );
-        if (section === "outfit-editor" && !control &&
-          account.role === "admin" && account.trends_outfit_editor === true)
+        if (
+          section === "outfit-editor" &&
+          !control &&
+          account.role === "admin" &&
+          account.trends_outfit_editor === true
+        )
           return <TrendsOutfitEditor origin={apiOrigin} version={version} />;
         if (section === "catalogue")
           return (

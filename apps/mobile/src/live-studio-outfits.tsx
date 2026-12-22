@@ -6,6 +6,7 @@ import {
   PanResponder,
   Pressable,
   StyleSheet,
+  Text,
   View,
 } from "react-native";
 import { Image } from "expo-image";
@@ -471,9 +472,14 @@ function Hotspot({
           backgroundColor: active ? t.primary : t.foreground,
         }}
       >
-        <Label strong style={{ color: active ? t.onPrimary : t.background }}>
+        <Text
+          style={{
+            color: active ? t.onPrimary : t.background,
+            fontFamily: "Inter-SemiBold",
+          }}
+        >
           {index + 1}
-        </Label>
+        </Text>
       </Pressable>
     </Animated.View>
   );
@@ -525,7 +531,7 @@ function EditorialPhoto({
             key={attempt}
             source={{ uri: localUrl, headers: { Cookie: cookie } }}
             cachePolicy="none"
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             contentFit="contain"
             accessibilityLabel="Outfit editorial photo"
             onLoad={() => setStatus("loaded")}
@@ -543,7 +549,7 @@ function EditorialPhoto({
             {!!onMove && !!selected && (
               <Pressable
                 accessible={false}
-                style={StyleSheet.absoluteFillObject}
+                style={StyleSheet.absoluteFill}
                 onPress={({ nativeEvent }) =>
                   onMove(
                     selected,
