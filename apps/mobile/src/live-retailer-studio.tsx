@@ -383,7 +383,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       title="Retailer Studio"
       header={<StudioHeader />}
       density="compact"
-      contentKey={tab}
+      contentKey={queue[0]?.uri ?? tab}
       list={listingList ? {
         data: inventory ? (pageKey === pageQuery ? page?.items ?? [] : []) : (results ?? []),
         columns: 1,
@@ -567,6 +567,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             {!!queue.length&&<>
               <Label meta>{queue.length+" remaining - "+product.photo_keys.length+" saved"}</Label>
               <StudioGallery key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
+              {!photoBackground&&<Button title={queue.length>1?"Save and review next":"Save photo"} disabled={busy||!prepared} onPress={()=>void adjustPhoto(true)}/>}
               {queue.length>1&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");setQueue([...queue.slice(1),queue[0]])}}/>}
               {busy&&<Label>Processing this photo...</Label>}
             </>}
@@ -579,7 +580,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             </Row>
             {photoPreview && <Photo name={photoPreview} label="Product photo preview" fit="contain" />}
             {(!queue.length||!!photoBackground)&&<Button title="Preview photo" disabled={busy||!!queue.length&&!prepared} onPress={() => void adjustPhoto(false)} />}
-            <Button title={queue.length>1?"Save and review next":"Save photo"} disabled={busy || !!queue.length&&!prepared || (!!photoBackground && !photoPreview)} onPress={() => void adjustPhoto(true)} />
+            {(!queue.length||!!photoBackground)&&<Button title={queue.length>1?"Save and review next":"Save photo"} disabled={busy || !!queue.length&&!prepared || (!!photoBackground && !photoPreview)} onPress={() => void adjustPhoto(true)} />}
             <Button title="Cancel" variant="secondary" disabled={busy}
               onPress={() => { setQueue([]);setPrepared(undefined);setPhotoDraft(undefined); setPhotoPreview(""); setError(""); }} />
           </Card>
@@ -1222,6 +1223,7 @@ function ManageProduct({
         {photo && apiOrigin && cookie && (
           <Photo
             key={photo}
+            fit="contain" aspectRatio={1}
             name={
               new URL(
                 cataloguePath + "/" + product.id + "/photo/" + photo,
@@ -1291,6 +1293,7 @@ function ManageProduct({
           </>
         )}
         {product.proposal&&<Label meta>{product.proposal.parent+" / "+product.proposal.child+" - "+product.proposal.status+" "+(product.proposal.reason??"")}</Label>}
+        {editable&&taxonomy&&!productStock(product)&&<Label meta>Enter available stock before submitting this product.</Label>}
         {missingDetails && editable && <Label meta>Complete the classification and description in Edit product details.</Label>}
         {editable && product.review_required && (
           <Label meta>Your listing goes live after ShopSure approves it.</Label>
@@ -1299,7 +1302,7 @@ function ManageProduct({
           title={pendingReview ? "Withdraw submission" : product.active
             ? product.review_required ? "Withdraw listing" : "Unpublish"
             : product.review_required ? "Submit for review" : "Publish product"}
-          disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || editing))}
+          disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || (taxonomy&&!productStock(product)) || editing))}
           onPress={() => write("publication", { active: editable })}
         />
       </Card>

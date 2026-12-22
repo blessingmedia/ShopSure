@@ -25,9 +25,10 @@ const aliases: Record<string, Record<string, RegExp>> = {
   },
   Bags: {
     Totes: /\b(totes?|shopper)\b/i,
-    "Top handle": /\btop handle\b/i,
+    "Top handle": /\btop[- ]handle\b/i,
     "Mini bags": /\bmini\b/i,
     Travel: /\btravel\b/i,
+    Crossbody: /\bcrossbody\b/i,
     Shoulder: /\bshoulder\b/i,
   },
   Accessories: {
