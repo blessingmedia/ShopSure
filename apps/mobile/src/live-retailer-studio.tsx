@@ -12,7 +12,7 @@ import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { listingCategories, lowStockVariants, minimumListingPhotos } from "@shopsure/core/studio/domain.js";
-import {StudioGallery,pickStudioPhotos} from "./studio-gallery";
+import {ArrangePhotos,StudioGallery,pickStudioPhotos} from "./studio-gallery";
 import type {ImagePickerAsset} from "expo-image-picker";
 import { chooseImageUpload } from "./customer-photo";
 import { IconAction } from "./catalog";
@@ -176,6 +176,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [photoDraft, setPhotoDraft] = useState<{
     productId: string; key?: string; upload?: { mime: string; bytes: ArrayBuffer };
   }>();
+  const [arranging,setArranging]=useState(false);
   const [reviewing,setReviewing]=useState(false);
   const [photoBackground, setPhotoBackground] = useState("");
   const [photoPreview, setPhotoPreview] = useState("");
@@ -184,6 +185,21 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     ? selectedProduct
     : products?.find(({ id }) => id === selected);
   const productPage = tab === "Products";
+  useEffect(()=>{
+    if(!photoDraft&&!product)return;
+    const sub=BackHandler.addEventListener("hardwareBackPress",()=>{
+      if(busy)return true;
+      if(photoDraft){
+        Alert.alert("Leave photo editing?","Unsaved photo edits will be lost.",[
+          {text:"Keep editing",style:"cancel"},
+          {text:"Discard edits",style:"destructive",onPress:()=>{setPhotoDraft(undefined);setQueue([]);setPrepared(undefined);setError("");setPhotoBackground("");setPhotoPreview("")}},
+        ]);
+      }else if(reviewing)setReviewing(false);
+      else setSelected("");
+      return true;
+    });
+    return ()=>sub.remove();
+  },[photoDraft,product,busy,reviewing]);
   async function adjustPhoto(publish: boolean) {
     if (!photoDraft) return;
     const { productId, key } = photoDraft;
@@ -386,15 +402,15 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       </Screen>
     );
   if(shop?.taxonomy && creating && !checkingEditor && (!outfitsEnabled || productChosen)){
-    const account=shop.profile.value?.email;
+    const account=shop.profile.value?.id || shop.profile.value?.email;
     if(!account)return <Screen title="Add product" header={<StudioHeader/>}><Notice message="Loading retailer account…" retry={()=>setCreating(false)} retryLabel="Back to products"/></Screen>;
     const scope="studio.v2."+account;
-    return <ListingWizard key={scope} scope={scope} busy={busy} error={error} cancel={()=>{setError("");setCreating(false)}} save={input=>void run(async()=>{
+    return <ListingWizard ProductFields={ProductFields} key={scope} scope={scope} busy={busy} error={error} cancel={()=>{setError("");setCreating(false)}} save={input=>void run(async()=>{
       const created=await shop.requestWithSession<Product>(cataloguePath,"POST",input);
       setReviewing(false);
       setSelected(created.id);
       setCreating(false);
-      Storage.removeItemSync(scope);
+      try{Storage.removeItemSync(scope)}catch{setError("Listing saved. Device cleanup failed. Open the existing listing instead of creating it again.")}
       await read(created.id);
     })}/>;
   }
@@ -409,7 +425,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       title="Retailer Studio"
       header={<StudioHeader />}
       density="compact"
-      contentKey={queue[0]?.uri ?? (product?product.id+String(reviewing):tab)}
+      contentKey={arranging&&queue.length?"arrange":queue[0]?.uri ?? (product?product.id+String(reviewing):tab)}
       list={listingList ? {
         data: inventory ? (pageKey === pageQuery ? page?.items ?? [] : []) : (results ?? []),
         columns: 1,
@@ -421,7 +437,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           busy={busy} onManage={() => manage(item)} onPreview={setPreview} />,
       } : undefined}
       footerVariant="navigation"
-      footer={queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
+      footer={queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" onPress={()=>setArranging(false)}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
     >
       {tab === "Overview" && (
         <>
@@ -590,8 +606,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {product && !creating && (
         photoDraft?.productId === product.id ? (
           <Card>
-            <Heading>{queue.length?"Review gallery":"Photo background"}</Heading>
-            {!!queue.length&&<>
+            <Heading>{queue.length?(arranging?"Product photos":"Edit photo"):"Photo background"}</Heading>
+            {!!queue.length&&arranging&&<ArrangePhotos assets={queue} change={setQueue} cover={!product.photo_keys.length}/>}
+            {!!queue.length&&!arranging&&<>
               <Label meta>{queue.length+" remaining - "+product.photo_keys.length+" saved"}</Label>
               <StudioGallery key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
 
@@ -630,7 +647,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 const assets=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(key?1:6-product.photo_keys.length);
                 if(new Set(assets.map(a=>a.assetId??a.uri)).size!==assets.length)throw Error("Choose different photos for each view.");
                 if(!assets.length)return;
-                setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");setQueue(assets);setPhotoDraft({productId:product.id,key});
+                setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");setArranging(assets.length>1);setQueue(assets);setPhotoDraft({productId:product.id,key});
                 return;
               }
               const upload = await chooseImageUpload();

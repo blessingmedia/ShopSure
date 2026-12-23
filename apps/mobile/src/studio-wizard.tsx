@@ -5,12 +5,17 @@ import { StudioHeader } from "./studio-overview";
 import { Screen, Row, Heading, Label, Button, Notice, useTokens } from "./ui";
 import { Stock, group, readyGroup, type Group } from "./studio-variant-groups";
 import { minorUnits } from "./studio-colour";
-import { ProductFields, type ProductForm } from "./live-retailer-studio";
+import type { ProductForm } from "./live-retailer-studio";
 
 type Draft = { form: ProductForm; groups: Group[]; step: number };
 function initial(scope: string): Draft {
   const existing = Storage.getItemSync(scope);
-  if (existing) return JSON.parse(existing);
+  if (existing) {
+    const saved = JSON.parse(existing) as Draft;
+    if (!saved.form || !saved.groups?.length || ![0, 1, 2].includes(saved.step))
+      throw Error("Invalid local draft");
+    return saved;
+  }
   return {
     form: { name: "", category: "", description: "", price: "" },
     groups: [group("")],
@@ -42,18 +47,53 @@ export function Progress({ step }: { step: number }) {
 }
 export function ListingWizard({
   scope,
+  ProductFields,
   busy,
   error,
   cancel,
   save,
 }: {
   scope: string;
+  ProductFields: typeof import("./live-retailer-studio").ProductFields;
   busy: boolean;
   error: string;
   cancel: () => void;
   save: (input: object) => void;
 }) {
-  const [draft, setDraft] = useState(() => initial(scope)),
+  const [retry, setRetry] = useState(0);
+  const restored = React.useMemo(() => {
+    try {
+      return initial(scope);
+    } catch {
+      return null;
+    }
+  }, [scope, retry]);
+  if (!restored)
+    return (
+      <Screen title="Add product" header={<StudioHeader />}>
+        <Notice
+          message="Your local draft could not be read. Try again before creating a listing."
+          retry={() => setRetry((n) => n + 1)}
+        />
+        <Button title="Back to products" onPress={cancel} />
+      </Screen>
+    );
+  return (
+    <DraftSteps
+      {...{ scope, busy, error, cancel, save, ProductFields, restored }}
+    />
+  );
+}
+function DraftSteps({
+  scope,
+  busy,
+  error,
+  cancel,
+  save,
+  ProductFields,
+  restored,
+}: React.ComponentProps<typeof ListingWizard> & { restored: Draft }) {
+  const [draft, setDraft] = useState(restored),
     [saved, setSaved] = useState(true);
   const { form, groups, step } = draft;
   function persist(value: Draft) {

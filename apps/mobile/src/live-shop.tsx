@@ -279,7 +279,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
       return null;
     }
     const { name, email } = data.user;
-    return { name, email };
+    return { id:data.user.id, name, email };
   }, revoke);
 
   async function requestWithSession<T>(

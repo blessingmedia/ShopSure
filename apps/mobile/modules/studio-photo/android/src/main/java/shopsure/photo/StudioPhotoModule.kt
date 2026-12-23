@@ -65,7 +65,14 @@ class StudioPhotoModule : Module() {
         else -> intArrayOf(Color.parseColor(background),Color.parseColor(background))
       }
       paint.shader = LinearGradient(0f,0f,w*.35f,h.toFloat(),shades,null,Shader.TileMode.CLAMP)
-      canvas.drawPaint(paint)
+      if (background == "stone") {
+        val context = requireNotNull(appContext.reactContext)
+        val backdrop = context.assets.open("studio-stone.webp").use { requireNotNull(BitmapFactory.decodeStream(it)) }
+        canvas.drawBitmap(backdrop,null,Rect(0,0,w,h),Paint(Paint.FILTER_BITMAP_FLAG))
+        backdrop.recycle()
+      } else {
+        canvas.drawPaint(paint)
+      }
       if (shadow) {
         val shade = Paint()
         shade.color = 0x38000000

@@ -37,6 +37,7 @@ const engine = requireOptionalNativeModule<{
 type Edit = {
   rotation: number;
   zoom: number;
+  frame?: number;
   background?: string;
   shadow?: boolean;
   strokes?: number[][];
@@ -82,9 +83,14 @@ export function StudioGallery({
     setUri("");
     async function render() {
       const actions: Action[] = [];
-      const w = Math.floor(asset.width / edit.zoom),
-        h = Math.floor(asset.height / edit.zoom);
-      if (edit.zoom > 1)
+      const frame = edit.frame ?? asset.width / asset.height;
+      const w = Math.floor(
+        Math.min(asset.width, asset.height * frame) / edit.zoom,
+      );
+      const h = Math.floor(
+        Math.min(asset.height, asset.width / frame) / edit.zoom,
+      );
+      if (edit.zoom > 1 || edit.frame)
         actions.push({
           crop: {
             originX: Math.floor((asset.width - w) / 2),
@@ -278,6 +284,24 @@ export function StudioGallery({
         {tool === "Crop" && (
           <>
             <Button
+              title="Square"
+              variant="outline"
+              disabled={disabled}
+              onPress={() => push({ ...edit, frame: 1, strokes: [] })}
+            />
+            <Button
+              title="Portrait"
+              variant="outline"
+              disabled={disabled}
+              onPress={() =>
+                push({
+                  ...edit,
+                  frame: edit.rotation % 180 ? 1.25 : 0.8,
+                  strokes: [],
+                })
+              }
+            />
+            <Button
               title="Rotate"
               disabled={disabled}
               variant="secondary"
@@ -322,6 +346,123 @@ export function StudioGallery({
           variant="outline"
           onPress={() => push(original)}
         />
+      </Row>
+    </>
+  );
+}
+
+export function ArrangePhotos({
+  assets,
+  change,
+  cover,
+}: {
+  assets: Picker.ImagePickerAsset[];
+  change: (items: Picker.ImagePickerAsset[]) => void;
+  cover: boolean;
+}) {
+  const [selected, select] = useState(assets[0].uri);
+  const [cell, setCell] = useState(72);
+  const [previous, setPrevious] = useState<Picker.ImagePickerAsset[]>();
+  const index = Math.max(
+    0,
+    assets.findIndex((item) => item.uri === selected),
+  );
+  const current = assets[index];
+  function reorder(from: number, to: number) {
+    if (to < 0 || to >= assets.length || from === to) return;
+    const next = [...assets];
+    next.splice(to, 0, ...next.splice(from, 1));
+    setPrevious(assets);
+    change(next);
+  }
+  return (
+    <>
+      <Image
+        source={{ uri: current.uri }}
+        contentFit="contain"
+        style={{ width: "100%", aspectRatio: 1, borderRadius: 12 }}
+      />
+      <Label strong>
+        {cover && index === 0 ? "Cover · " : ""}
+        {index + 1} of {assets.length}
+      </Label>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {assets.map((asset, i) => (
+          <View
+            key={asset.uri}
+            style={{ flex: 1 }}
+            onLayout={(e) => setCell(e.nativeEvent.layout.width + 6)}
+            onStartShouldSetResponder={() => true}
+            onResponderGrant={() => select(asset.uri)}
+            onResponderRelease={(e) => {
+              const width = e.nativeEvent.locationX;
+              if (width < 0 || width > cell)
+                reorder(
+                  i,
+                  Math.max(
+                    0,
+                    Math.min(assets.length - 1, i + Math.floor(width / cell)),
+                  ),
+                );
+            }}
+            accessibilityRole="button"
+            accessible
+            accessibilityLabel={"Select image " + (i + 1)}
+            onAccessibilityTap={() => select(asset.uri)}
+          >
+            <Image
+              pointerEvents="none"
+              source={{ uri: asset.uri }}
+              style={{
+                height: 72,
+                width: "100%",
+                borderWidth: i === index ? 2 : 0,
+                borderColor: "#115CEB",
+                borderRadius: 10,
+              }}
+            />
+          </View>
+        ))}
+      </View>
+      <Row>
+        <Button
+          title="Move earlier"
+          disabled={index === 0}
+          variant="secondary"
+          onPress={() => reorder(index, index - 1)}
+        />
+        <Button
+          title="Move later"
+          disabled={index === assets.length - 1}
+          variant="secondary"
+          onPress={() => reorder(index, index + 1)}
+        />
+        {cover && index > 0 && (
+          <Button
+            title="Make cover"
+            variant="outline"
+            onPress={() => reorder(index, 0)}
+          />
+        )}
+        {assets.length > 1 && (
+          <Button
+            title="Remove"
+            variant="outline"
+            onPress={() => {
+              setPrevious(assets);
+              change(assets.filter((item) => item.uri !== selected));
+            }}
+          />
+        )}
+        {previous && (
+          <Button
+            title="Undo"
+            onPress={() => {
+              change(previous);
+              setPrevious(undefined);
+            }}
+          />
+        )}
       </Row>
     </>
   );

@@ -37,6 +37,17 @@ import { CurrencyProvider } from "../src/display-currency";
 let mockGoogleEnabled = false;
 let mockQuery: string[] | undefined;
 let mockCatalogueCategory: string | undefined;
+jest.mock("expo-sqlite/kv-store", () => {
+  const entries = new Map<string,string>();
+  return {
+    getItemSync: (key:string) => entries.get(key) ?? null,
+    setItemSync: (key:string,value:string) => entries.set(key,value),
+    removeItemSync: (key:string) => entries.delete(key),
+    getItem: async (key:string) => entries.get(key) ?? null,
+    setItem: async (key:string,value:string) => entries.set(key,value),
+    removeItem: async (key:string) => entries.delete(key),
+  };
+});
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory, query: mockQuery }),
@@ -1443,6 +1454,43 @@ it("edits Studio details and photos before submitting a listing for review", asy
   expect(await screen.findByRole("button", { name: "Withdraw submission" })).toBeTruthy();
   expect(screen.getByText("Pending review")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit product details" })).toBeNull();
+});
+
+it("selects XL once and submits the five independent stock amounts through Studio V2", async () => {
+  const session=jest.mocked(liveAuth!.getSession);
+  session.mockResolvedValueOnce({data:{user:{name:"Retailer",email:"studio@example.test"}}} as never);
+  const request=jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async(path,method)=>{
+    if(path==="/api/me") return {role:"customer",pilot_retailer:true,pilot_catalogue_details:true,pilot_taxonomy:true} as never;
+    if(path==="/api/classifications") return [{id:"tops",parent:"Men",child:"Tops"}] as never;
+    if(path==="/api/retailer/products"&&method==="POST")return {id:"v2"} as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio/></LiveCustomerGate>);
+  const press=async(name:string)=>fireEvent.press(await screen.findByRole("button",{name}));
+  await press("Create product draft");
+  await fireEvent.changeText(await screen.findByLabelText("Product name"),"Classic cotton tee");
+  await fireEvent.changeText(screen.getByLabelText("Base price (USD)"),"25.50");
+  await fireEvent.changeText(screen.getByLabelText("Product description"),"QA tee");
+  await press("Choose category");
+  await press("Men");
+  await press("Tops");
+  await press("Use Tops");
+  await press("Continue to stock");
+  await press("XL");
+  const shades=["Brown","Black","Beige","Cream","Red"];
+  for(const shade of shades)await press(shade);
+  await press("Set stock");
+  for(const [i,shade] of shades.entries()){
+    await fireEvent.changeText(screen.getByLabelText("Stock for XL "+shade),String((i+1)*5));
+  }
+  expect(screen.getByText(/5 colours.*75 units/)).toBeTruthy();
+  await press("Continue to photos");
+  expect(request).toHaveBeenCalledWith("/api/retailer/products","POST",expect.objectContaining({
+    base_minor:2550,classification_id:"tops",
+    variants:shades.map((colour,i)=>({colour,size:"XL",stock:(i+1)*5})),
+  }));
 });
 
 it("explains blocked Studio saves and saves five stocked variants of the same size", async () => {

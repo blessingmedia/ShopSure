@@ -5,7 +5,14 @@ import { Eyedropper } from "./studio-eyedropper";
 import { shadeFill, stockUnits } from "./studio-colour";
 
 export type Option = { id: number; colour: string; stock: string };
-export type Group = { size: string; rows: Option[]; measurements: string };
+export type Group = {
+  size: string;
+  rows: Option[];
+  measurements: string;
+  chest?: string;
+  length?: string;
+  unit?: "cm" | "in";
+};
 export const group = (size: string): Group => ({
   size,
   rows: [{ id: 0, colour: "", stock: "" }],
@@ -114,6 +121,15 @@ export function Stock({
           stock: "",
         },
       ]);
+  }
+  function measure(patch: Partial<Group>) {
+    const next = { ...current, ...patch };
+    const unit = next.unit ?? "cm";
+    const entries = [
+      next.chest && "Chest " + next.chest + " " + unit,
+      next.length && "Length " + next.length + " " + unit,
+    ];
+    update({ ...next, measurements: entries.filter(Boolean).join(", ") });
   }
   function quantity(row: Option, stock: string) {
     rows(
@@ -446,13 +462,54 @@ export function Stock({
             variant="outline"
             onPress={() => setGuide(!guide)}
           />
+          {guide && (category === "Men" || category === "Women") && (
+            <>
+              <Row>
+                {(["cm", "in"] as const).map((unit) => (
+                  <Button
+                    key={unit}
+                    title={unit}
+                    variant={
+                      (current.unit ?? "cm") === unit ? "studio" : "outline"
+                    }
+                    onPress={() => measure({ unit })}
+                  />
+                ))}
+              </Row>
+              <Row>
+                {(["chest", "length"] as const).map((key) => (
+                  <View key={key} style={{ flex: 1 }}>
+                    <Field
+                      label={
+                        (key === "chest" ? "Chest" : "Length") +
+                        " (" +
+                        (current.unit ?? "cm") +
+                        ")"
+                      }
+                      value={current[key] ?? ""}
+                      keyboardType="decimal-pad"
+                      onChangeText={(value) => {
+                        if (/^[0-9]{0,3}([.][0-9]{0,2})?$/.test(value))
+                          measure({ [key]: value });
+                      }}
+                    />
+                  </View>
+                ))}
+              </Row>
+            </>
+          )}
           {guide && (
             <Field
               label={"Measurements for " + label}
               maxLength={120}
               value={current.measurements}
               onChangeText={(measurements) =>
-                update({ ...current, measurements })
+                update({
+                  ...current,
+                  measurements,
+                  chest: undefined,
+                  length: undefined,
+                })
               }
               placeholder="Include units for each measurement"
             />

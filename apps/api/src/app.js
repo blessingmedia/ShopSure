@@ -490,7 +490,11 @@ export function createApp({
           /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)) ||
         (studioDetails &&
           /^\/api\/retailer\/products\/[^/]+\/photo\/[^/]+$/.test(c.req.path)));
-    if (pilotCatalogue && c.req.method === "POST" && c.req.path === "/api/retailer/products")
+    if (
+      pilotCatalogue &&
+      c.req.method === "POST" &&
+      c.req.path === "/api/retailer/products"
+    )
       return listingBody(c, next);
     return (upload ? imageBody : smallBody)(c, next);
   });
