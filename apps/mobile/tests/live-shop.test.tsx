@@ -2811,3 +2811,41 @@ it.each([
     }],
   ]);
 });
+
+it("clears the previous email address from the sign-in form after sign-out", async () => {
+  let signedIn = false;
+  jest.mocked(liveAuth!.signIn.email).mockImplementation(async () => {
+    signedIn = true;
+    return { data: {}, error: null } as never;
+  });
+  jest.mocked(signOutLiveSession).mockImplementation(async () => {
+    signedIn = false;
+  });
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") {
+      if (!signedIn) throw new ApiFailure({ status: 401 } as never);
+      return { role: "customer" } as never;
+    }
+    return [] as never;
+  });
+  function Probe() {
+    const shop = useLiveShop()!;
+    return shop.guest ? (
+      <Button title="Open sign in" onPress={() => shop.openSignIn()} />
+    ) : (
+      <Button title="Sign out" onPress={() => void shop.signOut()} />
+    );
+  }
+  await render(
+    <LiveCustomerGate>
+      <Probe />
+    </LiveCustomerGate>,
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "Open sign in" }));
+  await fireEvent.changeText(screen.getByLabelText("Email"), "first@example.invalid");
+  await fireEvent.changeText(screen.getByLabelText("Password"), "fixture-password-only");
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Sign out" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Open sign in" }));
+  expect(screen.getByLabelText("Email").props.value).toBe("");
+});
