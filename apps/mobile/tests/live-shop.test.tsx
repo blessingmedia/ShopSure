@@ -1456,6 +1456,34 @@ it("edits Studio details and photos before submitting a listing for review", asy
   expect(screen.queryByRole("button", { name: "Edit product details" })).toBeNull();
 });
 
+it("blocks review and gallery changes while a stock draft or variant edit is pending", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role:"customer", pilot_retailer:true, pilot_catalogue_details:true, pilot_taxonomy:true } as never;
+    if (path === "/api/retailer/products") return [{
+      id:"draft", name:"Blazer", base_minor:2500, active:false, review_state:"draft",
+      category:"Men", classification_id:"tops", description:"QA",
+      variants:[{ id:"medium", size:"M", stock:6 }],
+      photo_keys:["front","back","side"],
+    }] as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name:"Manage Blazer" }));
+  const button = (name:string) => screen.getByRole("button", { name });
+  const field = screen.getByLabelText("Stock \u00b7 M");
+  expect(button("Review product")).toBeEnabled();
+  for (const value of ["", "8"]) {
+    await fireEvent.changeText(field, value);
+    expect(button("Gallery")).toBeDisabled();
+    expect(button("Review product")).toBeDisabled();
+  }
+  await fireEvent.changeText(field, "6");
+  expect(button("Review product")).toBeEnabled();
+  await fireEvent.press(button("Add variant option"));
+  expect(button("Review product")).toBeDisabled();
+  expect(button("Camera")).toBeDisabled();
+});
+
 it("selects XL once and submits the five independent stock amounts through Studio V2", async () => {
   const session=jest.mocked(liveAuth!.getSession);
   session.mockResolvedValueOnce({data:{user:{name:"Retailer",email:"studio@example.test"}}} as never);
