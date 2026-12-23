@@ -37,7 +37,8 @@ jobs:
             -e POSTGRES_DB=shopsure_test -e POSTGRES_PASSWORD=fixture-only postgres:18.7
           dump="$RUNNER_TEMP/shopsure-fixture.pgdump"
           clean_dump="$RUNNER_TEMP/shopsure-clean.pgdump"
-          trap 'rm -f "$dump" "$clean_dump"; docker rm -f shopsure-db shopsure-marketplace-db >/dev/null 2>&1 || true' EXIT
+          bootstrap_dump="$RUNNER_TEMP/shopsure-bootstrap.pgdump"
+          trap 'rm -f "$dump" "$clean_dump" "$bootstrap_dump"; docker rm -f shopsure-db shopsure-marketplace-db >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
             if docker exec shopsure-db pg_isready -h 127.0.0.1 -U postgres -d shopsure_test; then
               break
@@ -98,6 +99,26 @@ jobs:
           docker exec shopsure-db createdb -U postgres --template=template0 shopsure_bootstrap_test
           run_api TEST_OWNER_BOOTSTRAP_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_bootstrap_test \
             node --test apps/api/test/staff-owner-bootstrap.integration.test.js
+          docker exec shopsure-db createdb -U postgres --template=template0 shopsure_bootstrap_restore
+          docker exec shopsure-db pg_dump -U postgres -Fc shopsure_bootstrap_test > "$bootstrap_dump"
+          docker exec -i shopsure-db pg_restore --exit-on-error --single-transaction \
+            -U postgres -d shopsure_bootstrap_restore < "$bootstrap_dump"
+          test "$(schema_dump shopsure_bootstrap_test)" = "$(schema_dump shopsure_bootstrap_restore)"
+          clean_psql shopsure_bootstrap_restore <<'SQL'
+          do $recovered_owner$
+          begin
+            if (select count(*) from shopsure.memberships where role='superadmin') <> 1
+              or (select count(*) from shopsure.audit where action='owner_bootstrap_activated') <> 1
+              or not exists (select 1 from shopsure.staff_owner_bootstrap
+                where activated_at is not null and email is null and code_digest is null and expires_at is null)
+              or has_table_privilege('shopsure_bootstrap_probe','shopsure.staff_owner_bootstrap','SELECT')
+              or has_table_privilege('shopsure_bootstrap_probe','shopsure.staff_owner_bootstrap','UPDATE') then
+              raise exception 'Restored owner activation or restricted privileges differ';
+            end if;
+          end;
+          $recovered_owner$;
+          SQL
+          echo 'Owner restore preserved one activated owner, the consumed invitation and restricted privileges.'
 
           docker exec shopsure-db createdb -U postgres shopsure_fixture
           run_api NODE_ENV=test SHOPSURE_DEMO_SEED=true \
