@@ -26,10 +26,10 @@ import {
   Skeleton,
   useTokens,
 } from "./ui";
-import { apiOrigin, liveRequest } from "./live-api";
+import { apiOrigin } from "./live-api";
 import { writeDeliveryTown } from "./delivery-preference";
-import { towns } from "@shopsure/core/data/config.js";
-import type { SignupLocation } from "./live-email-access";
+import { countryName } from "./shop-location";
+import { useShopLocation } from "./shop-location";
 export { rankPicks } from "./first-visit-state";
 
 const prefix = "shopsure.visit.v1." + apiOrigin;
@@ -47,16 +47,19 @@ export function takeShoppingRequest() {
   pendingSettings = false;
   return pending;
 }
-export function visitMode() {
+function modeKey(account?: string) {
+  return account ? prefix + ".user." + account + ".mode" : prefix;
+}
+export function visitMode(account?: string) {
   try {
-    return Storage.getItemSync(prefix);
+    return Storage.getItemSync(modeKey(account));
   } catch {
     return null;
   }
 }
-export function rememberVisit(mode: "shop" | "retailer") {
+export function rememberVisit(mode: "shop" | "retailer", account?: string) {
   try {
-    Storage.setItemSync(prefix, mode);
+    Storage.setItemSync(modeKey(account), mode);
     return true;
   } catch {
     return false;
@@ -296,37 +299,20 @@ export function ShoppingSettings({ close }: { close: () => void }) {
   const t = useTokens(),
     money = useDisplayCurrency(),
     shop = useLiveShop();
-  const [currency, setCurrency] = useState(money.currency),
+  const [choice, setCurrency] = useState<typeof money.currency>(),
+    currency = choice ?? money.preference,
+    noRate = !money.available || money.stale,
+    expiredChoice = choice === "ZWG" && noRate,
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [location, setLocation] = useState<SignupLocation>(),
-    [failed, setFailed] = useState(false),
-    [retry, setRetry] = useState(0);
+  const { location, failed, retry } = useShopLocation();
   const [city, setCity] = useState(""),
     [query, setQuery] = useState(""),
     [search, setSearch] = useState(false);
-  useEffect(() => {
-    const abort = new AbortController();
-    setFailed(false);
-    void liveRequest<{ signupLocation?: SignupLocation }>(
-      "/api/auth/registration",
-      "GET",
-      undefined,
-      { signal: abort.signal },
-    )
-      .then((result) => {
-        if (!abort.signal.aborted)
-          setLocation(
-            result?.signupLocation ?? { country: "ZW", cities: towns },
-          );
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setFailed(true);
-      });
-    return () => abort.abort();
-  }, [retry]);
+  const rateBlocked = React.useRef(false);
+  rateBlocked.current = noRate;
   async function commit() {
-    if (busy) return;
+    if (busy || expiredChoice) return;
     setBusy(true);
     setError("");
     try {
@@ -336,7 +322,8 @@ export function ShoppingSettings({ close }: { close: () => void }) {
             throw Error("City not saved");
         } else await writeDeliveryTown(city);
       }
-      await money.select(currency);
+      if (choice === "ZWG" && rateBlocked.current) return;
+      if (choice) await money.select(choice);
       close();
     } catch {
       setError("Could not save your choices. Try again or skip for now.");
@@ -359,7 +346,7 @@ export function ShoppingSettings({ close }: { close: () => void }) {
         <>
           <Button
             title={busy ? "Saving…" : "Start shopping"}
-            disabled={busy}
+            disabled={busy || expiredChoice}
             onPress={() => void commit()}
           />
           <Pressable
@@ -387,7 +374,7 @@ export function ShoppingSettings({ close }: { close: () => void }) {
       {failed ? (
         <Notice
           message="City choices could not be loaded."
-          retry={() => setRetry((n) => n + 1)}
+          retry={retry}
         />
       ) : !location ? (
         <Skeleton />
@@ -407,7 +394,7 @@ export function ShoppingSettings({ close }: { close: () => void }) {
           >
             <Ionicons name="earth-outline" size={20} color={t.foreground} />
             <Label strong>
-              {location.country === "ZW" ? "Zimbabwe" : location.country}
+              {countryName(location.country)}
             </Label>
           </View>
           <Button
@@ -462,17 +449,18 @@ export function ShoppingSettings({ close }: { close: () => void }) {
               icon={code === currency ? "checkmark" : undefined}
               variant={code === currency ? "primary" : "outline"}
               disabled={
-                busy || (code === "ZWG" && (!money.available || money.stale))
+                busy || (code === "ZWG" && noRate)
               }
               onPress={() => setCurrency(code)}
             />
           </View>
         ))}
       </Row>
-      {(!money.available || money.stale) && (
-        <Label meta>
-          ZiG needs a current exchange rate. You can shop in USD.
-        </Label>
+      {noRate && (money.loading ? <Skeleton /> :
+        <Notice
+          message="ZiG needs a current exchange rate. Choose USD or retry."
+          retry={() => void money.refresh(true)}
+        />
       )}
       {!!error && <Notice message={error} retry={() => void commit()} />}
     </Sheet>

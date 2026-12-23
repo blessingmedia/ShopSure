@@ -52,7 +52,14 @@ export function beginSession(
   assets: ImagePickerAsset[],
   key?: string,
   previous?: Session,
+  replaceFirst = false,
 ) {
+  const identities = [
+    ...(previous?.assets.slice(replaceFirst ? 1 : 0) ?? []),
+    ...assets,
+  ].map((a) => a.assetId || a.uri);
+  if (new Set(identities).size !== identities.length)
+    throw Error("Choose a different photo for each view.");
   const dir = new Directory(Paths.document, "studio-pending");
   dir.create({ intermediates: true, idempotent: true });
   const saved: ImagePickerAsset[] = [];
@@ -64,10 +71,18 @@ export function beginSession(
         "original-" + randomUUID() + source.extension,
       );
       source.copy(target);
-      saved.push({ uri: target.uri, width: asset.width, height: asset.height });
+      saved.push({
+        assetId: asset.assetId,
+        uri: target.uri,
+        width: asset.width,
+        height: asset.height,
+      });
     }
     const session: Session = {
-      assets: [...(previous?.assets ?? []), ...saved],
+      assets:
+        replaceFirst && previous
+          ? [...saved, ...previous.assets.slice(1)]
+          : [...(previous?.assets ?? []), ...saved],
       all: [...(previous?.all ?? []), ...saved.map((a) => a.uri)],
       key,
       arranging: !!previous || saved.length > 1,

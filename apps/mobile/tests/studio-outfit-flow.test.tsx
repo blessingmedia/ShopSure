@@ -14,7 +14,10 @@ jest.mock("expo-sqlite/kv-store", () => {
     removeItemSync: (k: string) => entries.delete(k),
   };
 });
-jest.mock("expo-crypto", () => ({ randomUUID: () => "stable" }));
+jest.mock("expo-crypto", () => {
+  let id = 0;
+  return { randomUUID: () => "local-" + ++id };
+});
 jest.mock("../src/live-api", () => ({
   apiOrigin: "https://qa.example",
   liveAuth: { getCookie: () => "" },
@@ -54,7 +57,7 @@ const request = jest.fn(async (path: string, method: string, input: any) => {
     };
   if (method === "PUT")
     return {
-      id: "stable",
+      id: path.split("/").pop(),
       title: input.title,
       items: input.items.map((v: any) => ({
         ...v,
@@ -92,6 +95,10 @@ it("restores only this account's selection, enforces six pieces, replaces one an
   expect(screen.getByText(/Six pieces selected/)).toBeTruthy();
   await press("Add 6 pieces");
   expect(screen.getByText(/US\$75 total/)).toBeTruthy();
+  for (let i = 0; i < 6; i++)
+    await fireEvent(screen.getByTestId("piece-row-" + i), "layout", {
+      nativeEvent: { layout: { y: i * 64, height: 58 } },
+    });
   await act(() =>
     fireGestureHandler(getByGestureTestId("piece-pan-0"), [
       { state: State.BEGAN, translationY: 0 },
@@ -102,7 +109,14 @@ it("restores only this account's selection, enforces six pieces, replaces one an
   expect(
     screen.getAllByLabelText(/^Reorder Piece/)[0].props.accessibilityLabel,
   ).toBe("Reorder Piece 1");
+  await fireEvent.changeText(
+    screen.getByLabelText("Outfit name"),
+    "Keep my title",
+  );
   await press("Undo last change");
+  expect(screen.getByLabelText("Outfit name").props.value).toBe(
+    "Keep my title",
+  );
   await press("Options for Piece 1");
   await press("Replace piece");
   await press("Piece 6");
@@ -127,4 +141,50 @@ it("restores only this account's selection, enforces six pieces, replaces one an
     "4",
     "5",
   ]);
+});
+
+it("resets an editor when a different account uses the same mounted route", async () => {
+  const view = await mount("session-one");
+  await press("Piece 1");
+  await view.rerender(
+    <LiveStudioOutfits
+      scope="session-two"
+      onBack={jest.fn()}
+      request={request as never}
+    />,
+  );
+  expect(
+    await screen.findByRole("button", { name: "Add 0 pieces" }),
+  ).toBeDisabled();
+  await view.rerender(
+    <LiveStudioOutfits
+      scope="session-one"
+      onBack={jest.fn()}
+      request={request as never}
+    />,
+  );
+  expect(
+    await screen.findByRole("button", { name: "Add 1 piece" }),
+  ).toBeDisabled();
+});
+
+it("keeps an older unsent outfit reachable after a new one and a restart", async () => {
+  const view = await mount("multiple");
+  await press("Piece 3");
+  await press("Back");
+  await press("New outfit");
+  await press("Piece 4");
+  await view.unmount();
+  await render(
+    <LiveStudioOutfits
+      library
+      scope="multiple"
+      onBack={jest.fn()}
+      request={request as never}
+    />,
+  );
+  await press("Resume Piece 3");
+  expect(await screen.findByText("Build your outfit")).toBeTruthy();
+  expect(screen.getByText("Piece 3")).toBeTruthy();
+  expect(screen.queryByText("Piece 4")).toBeNull();
 });

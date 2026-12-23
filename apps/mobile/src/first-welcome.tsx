@@ -97,9 +97,11 @@ function Choice({
 }
 const titleStyle = { fontFamily: "Inter-Bold", fontSize: 28, lineHeight: 34 };
 function Seller({
+  resume,
   shopping,
   back,
 }: {
+  resume: boolean;
   shopping: () => void;
   back: () => void;
 }) {
@@ -111,7 +113,7 @@ function Seller({
     [registrationError, setRegistrationError] = useState(false);
   const access = useRef(shop.requestWithSession);
   access.current = shop.requestWithSession;
-  const [continueSeller, setContinueSeller] = useState(shop.guest);
+  const [continueSeller, setContinueSeller] = useState(shop.guest || resume);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       back();
@@ -140,7 +142,7 @@ function Seller({
         .then((data) => {
           if (active)
             router.replace(
-              data.catalogue ? "/pilot-studio" : "/pilot-retailer",
+              data.catalogue === true ? "/pilot-studio" : "/pilot-retailer",
             );
         })
         .catch((err) => {
@@ -302,12 +304,12 @@ function Seller({
     </SafeAreaView>
   );
 }
-export function Welcome({ review = false }: { review?: boolean }) {
+export function Welcome({ review = false, resume = false }: { review?: boolean; resume?: boolean }) {
   const shop = useLiveShop()!,
     t = useTokens(),
     { width, height } = useWindowDimensions();
   const [role, setRole] = useState(() =>
-    review ? "chooser" : firstRoute(shop.guest, visitMode()),
+    resume ? "seller" : review ? "chooser" : firstRoute(shop.guest, visitMode()),
   );
   const [generic, setGeneric] = useState(false);
   function shopping() {
@@ -319,7 +321,7 @@ export function Welcome({ review = false }: { review?: boolean }) {
   if (role === "seller")
     return (
       <StudioTheme>
-        <Seller shopping={shopping} back={() => setRole("chooser")} />
+        <Seller resume={resume} shopping={shopping} back={() => setRole("chooser")} />
       </StudioTheme>
     );
   return (
@@ -359,7 +361,7 @@ export function Welcome({ review = false }: { review?: boolean }) {
         </View>
         <Choice onPress={shopping} />
         <StudioTheme>
-          <Choice seller onPress={() => setRole("seller")} />
+          <Choice seller onPress={() => {setGeneric(false); setRole("seller");}} />
         </StudioTheme>
         {shop.guest ? (
           <Pressable

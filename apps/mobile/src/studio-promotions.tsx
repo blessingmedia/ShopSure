@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Modal, ScrollView, View, Pressable } from "react-native";
+import { Alert, Modal, FlatList, View, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Button,
@@ -43,18 +43,41 @@ export function StudioPromotions({
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState(""),
     [query, setQuery] = useState("");
+  const [revision, setRevision] = useState("");
+  const [maxSelection, setMaxSelection] = useState(0);
+  const readId = useRef(0);
   const lock = useRef(false);
   async function read() {
+    const serial = ++readId.current;
     setError("");
     setRows(undefined);
+    setRevision("");
+    setAll(false);
+    setIds([]);
+    setQuery("");
     try {
-      const data = await shop.requestWithSession<{ products: Item[] }>(path);
+      const data = await shop.requestWithSession<{
+        products: Item[];
+        revision: string;
+        max_selection: number;
+      }>(path);
+      if (serial !== readId.current) return;
       if (!Array.isArray(data.products)) throw Error();
+      if (
+        !/^[a-f0-9]{64}$/.test(data.revision) ||
+        !Number.isInteger(data.max_selection) ||
+        data.max_selection < 1
+      ) {
+        setError(
+          "Promotions need an updated shop service. Refresh to check availability.",
+        );
+        return;
+      }
+      setRevision(data.revision);
+      setMaxSelection(data.max_selection);
       setRows(data.products);
-      setIds((prev) =>
-        prev.filter((id) => data.products.some((row) => row.id === id)),
-      );
     } catch {
+      if (serial !== readId.current) return;
       setError(
         "Could not load your published products. Check the connection and retry.",
       );
@@ -62,8 +85,12 @@ export function StudioPromotions({
   }
   useEffect(() => {
     void read();
+    return () => {
+      readId.current++;
+    };
   }, []);
-  const targets = (rows ?? []).filter((row) => all || ids.includes(row.id));
+  const selectedIds = new Set(ids);
+  const targets = (rows ?? []).filter((row) => all || selectedIds.has(row.id));
   const percent = Number(value),
     valid = /^[1-9][0-9]?$/.test(value) && percent <= 90;
   const filtered = rows?.filter((row) =>
@@ -72,8 +99,15 @@ export function StudioPromotions({
   const active = targets.filter(
     (row) => row.previous_minor && row.previous_minor > row.price_minor,
   );
+  const tooSmall =
+    valid &&
+    targets.find((row) => {
+      const regular = row.previous_minor ?? row.price_minor;
+      const next = Math.floor((regular * (100 - percent) + 50) / 100);
+      return next < 1 || next >= regular;
+    });
   async function submit(rate: number) {
-    if (lock.current || !targets.length) return;
+    if (!revision || lock.current || !targets.length) return;
     lock.current = true;
     setBusy(true);
     setStatus("");
@@ -86,10 +120,10 @@ export function StudioPromotions({
         path,
         "PUT",
         all
-          ? { scope: "all", percent: rate }
-          : { scope: "selected", product_ids: ids, percent: rate },
+          ? { scope: "all", percent: rate, revision }
+          : { scope: "selected", product_ids: ids, percent: rate, revision },
       );
-      if (!Number.isInteger(result.updated) || result.percent !== rate)
+      if (result.updated !== targets.length || result.percent !== rate)
         throw Error();
       setStatus(
         (rate ? rate + "% off applied" : "Promotion ended") +
@@ -104,9 +138,15 @@ export function StudioPromotions({
       changed();
       void shop.catalogue.refresh();
       await read();
-    } catch {
+    } catch (failure) {
+      setRevision("");
+      setRows(undefined);
+      const code = (failure as { code?: string })?.code;
       setError(
-        "Could not confirm the change. Refresh prices before trying again. Check that the discount changes each price by at least a cent.",
+        code === "promotion_products_changed" ||
+          code === "promotion_refresh_required"
+          ? "Published products or prices changed. Refresh and review your selection."
+          : "Change unconfirmed. Refresh prices and check which discounts are active before applying again.",
       );
     } finally {
       lock.current = false;
@@ -117,7 +157,9 @@ export function StudioPromotions({
     Alert.alert(
       rate ? "Apply " + rate + "% off?" : "End promotion?",
       (all
-        ? "All currently published products"
+        ? "All " +
+          targets.length +
+          " published products, including those outside this search"
         : targets.length + " selected") +
         ". " +
         (rate
@@ -156,7 +198,13 @@ export function StudioPromotions({
             <Label strong>{status}</Label>
           </View>
         )}
-        {!!error && <Notice message={error} retry={() => void read()} />}
+        {!!error && (
+          <Notice
+            message={error}
+            retryLabel="Refresh prices"
+            retry={() => void read()}
+          />
+        )}
         {!rows && !error && <Skeleton />}
         {rows?.length === 0 && (
           <Empty
@@ -210,9 +258,13 @@ export function StudioPromotions({
               </View>
             </Row>
             <Label meta>
-              {valid
-                ? "Regular price → promotional price"
-                : "Choose between 1% and 90%."}
+              {tooSmall
+                ? "Choose another discount for " +
+                  tooSmall.name +
+                  ". The price must change and stay above zero."
+                : valid
+                  ? "Regular price → promotional price"
+                  : "Choose between 1% and 90%."}
             </Label>
             <Field
               label="Find product"
@@ -221,26 +273,34 @@ export function StudioPromotions({
               value={query}
               onChangeText={setQuery}
             />
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ gap: 12 }}
-            >
-              {!filtered?.length && (
+            {!all && ids.length >= maxSelection && (
+              <Label meta>
+                Selection limit reached. Remove a product or choose All
+                published.
+              </Label>
+            )}
+            <FlatList
+              data={filtered}
+              keyExtractor={(row) => row.id}
+              ListEmptyComponent={
                 <Empty
                   title="No matching products"
                   action="Clear search"
                   onPress={() => setQuery("")}
                 />
-              )}
-              {filtered?.map((row) => {
-                const selected = all || ids.includes(row.id),
+              }
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item: row }) => {
+                const selected = all || selectedIds.has(row.id),
                   regular = row.previous_minor ?? row.price_minor;
                 return (
                   <Pressable
                     key={row.id}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: selected }}
-                    disabled={busy || all}
+                    disabled={
+                      busy || all || (!selected && ids.length >= maxSelection)
+                    }
                     style={{
                       minHeight: 54,
                       flexDirection: "row",
@@ -282,8 +342,8 @@ export function StudioPromotions({
                     </Label>
                   </Pressable>
                 );
-              })}
-            </ScrollView>
+              }}
+            />
             {!!active.length && (
               <Button
                 variant="outline"
@@ -306,7 +366,9 @@ export function StudioPromotions({
                         (targets.length === 1 ? " product" : " products")
                       : "Enter a percentage"
               }
-              disabled={!valid || !targets.length || busy || !!error}
+              disabled={
+                !valid || !!tooSmall || !targets.length || busy || !!error
+              }
               onPress={() => confirm(percent)}
             />
           </>

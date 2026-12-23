@@ -1,3 +1,4 @@
+import {galleryCapacity} from "./studio-photo-picker";
 import {carryCover,beginSession,loadSession,clearSession,saveSession,sessionId,type Session} from "./studio-session";
 import * as StudioPicker from "expo-image-picker";
 import {ListingWizard,Progress} from "./studio-wizard";
@@ -678,9 +679,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {product && !creating && (
         photoDraft?.productId === product.id ? (
           <View style={{gap:12}}>
-            {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>{photosMissing?String(queue.length+product.photo_keys.length)+" of 3 required · Front, back & side":"Step 3 of 4 · Ready to edit"}</Label></View></Row>}
-            {!!queue.length&&arranging&&<ArrangePhotos disabled={busy} add={queue.length+product.photo_keys.length<6?(camera)=>void run(async()=>{
-                const limit=6-product.photo_keys.length-queue.length;
+            {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>{photosMissing?String(queue.length+product.photo_keys.length)+" of "+minimumListingPhotos+" required · Front, back & side":"Step 3 of 4 · Ready to edit"}</Label></View></Row>}
+            {!!queue.length&&arranging&&<ArrangePhotos disabled={busy} add={queue.length+product.photo_keys.length<galleryCapacity?(camera)=>void run(async()=>{
+                const limit=galleryCapacity-product.photo_keys.length-queue.length;
                 const photos=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(limit);
                 if(!photos.length||!session.current||!sessionScope)return;
                 if(new Set(photos.map(a=>a.assetId??a.uri)).size!==photos.length)throw Error("Choose different photos for each view.");
@@ -724,7 +725,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           uploadPhoto={(key,camera) =>
             void run(async () => {
               if(shop?.taxonomy){
-                const assets=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(key?1:6-product.photo_keys.length);
+                const assets=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(key?1:galleryCapacity-product.photo_keys.length);
                 if(new Set(assets.map(a=>a.assetId??a.uri)).size!==assets.length)throw Error("Choose different photos for each view.");
                 if(!assets.length)return;
                 if(!sessionScope)throw Error("Open your account and try again to save photos securely.");
@@ -1414,7 +1415,7 @@ function ManageProduct({
           </View>
         </View>}
         {v2&&!finalStep&&editable&&keys.length<minimumListingPhotos&&<View style={{gap:8,backgroundColor:t.accent,padding:12,borderRadius:12}}>
-          <Label strong>{keys.length+" of 3 photos saved"}</Label>
+          <Label strong>{keys.length+" of "+minimumListingPhotos+" photos saved"}</Label>
           <Label>Show the front, back and side. You can select several at once.</Label>
           <Row><Button title="Gallery" icon="images-outline" disabled={busy||pendingEdits} onPress={()=>uploadPhoto()}/><Button title="Camera" variant="outline" icon="camera-outline" disabled={busy||pendingEdits} onPress={()=>uploadPhoto(undefined,true)}/></Row>
           {!!galleryError&&<Notice message={galleryError} retry={refreshGallery}/>}
@@ -1491,10 +1492,10 @@ function ManageProduct({
               <Button
                 title={v2?"Gallery":"Add photo"} icon="images-outline"
                 variant="secondary"
-                disabled={pendingEdits||busy || keys.length >= 6}
+                disabled={pendingEdits||busy || keys.length >= galleryCapacity}
                 onPress={() => uploadPhoto()}
               />
-              {v2&&<Button title="Camera" icon="camera-outline" variant="outline" disabled={pendingEdits||busy||keys.length>=6} onPress={()=>uploadPhoto(undefined,true)}/>}
+              {v2&&<Button title="Camera" icon="camera-outline" variant="outline" disabled={pendingEdits||busy||keys.length>=galleryCapacity} onPress={()=>uploadPhoto(undefined,true)}/>}
             </Row></>}
             <Row>
               {photo && photo !== keys[0] && (

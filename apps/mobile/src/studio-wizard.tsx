@@ -3,7 +3,8 @@ import { AppState, Alert, BackHandler, View } from "react-native";
 import Storage from "expo-sqlite/kv-store";
 import { Image } from "expo-image";
 import { IconAction } from "./catalog";
-import { pickStudioPhotos } from "./studio-photo-picker";
+import { minimumListingPhotos } from "@shopsure/core/studio/domain.js";
+import { galleryCapacity, pickStudioPhotos } from "./studio-photo-picker";
 import {
   beginSession,
   clearSession,
@@ -124,32 +125,61 @@ function DraftSteps({
       return undefined;
     }
   });
+  const [duplicate, setDuplicate] = useState(false);
   const [picking, setPicking] = useState(false);
-  async function pickCover() {
+  const count = cover?.assets.length ?? 0;
+  const missingViews = Math.max(0, minimumListingPhotos - count);
+  const hint = !count
+    ? "Choose " +
+      minimumListingPhotos +
+      " photos together or later. Front, back and side."
+    : missingViews
+      ? count +
+        " selected. Add " +
+        missingViews +
+        " more " +
+        (missingViews === 1 ? "view" : "views") +
+        " now or in Photos."
+      : count + " selected. Review and edit in Photos.";
+  async function pickCover(replacing = false) {
+    setDuplicate(false);
     setPicking(true);
     try {
-      const photos = await pickStudioPhotos(1);
+      const photos = await pickStudioPhotos(
+        replacing ? 1 : galleryCapacity - count,
+      );
       if (!photos.length) return;
       const old = cover ?? removed;
       const next = beginSession(
         coverKey,
         photos,
         undefined,
-        old && { ...old, assets: [] },
+        old && { ...old, assets: cover?.assets ?? [] },
+        replacing,
       );
       Storage.removeItemSync(coverKey + ".removed");
       setCover(next);
       setRemoved(undefined);
       setCoverError(false);
-    } catch {
-      setCoverError(true);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("different photo"))
+        setDuplicate(true);
+      else setCoverError(true);
     } finally {
       setPicking(false);
     }
   }
-  function toggleCover() {
+  function toggleCover(restore = false) {
     try {
-      if (cover) {
+      if (cover && !restore) {
+        if (cover.assets.length > 1) {
+          saveSession(coverKey + ".removed", cover);
+          setRemoved(cover);
+          const next = { ...cover, assets: cover.assets.slice(1) };
+          saveSession(coverKey, next);
+          setCover(next);
+          return;
+        }
         saveSession(coverKey + ".removed", cover);
         Storage.removeItemSync(coverKey);
         setRemoved(cover);
@@ -174,13 +204,13 @@ function DraftSteps({
     }
   }
   function edit(change: Partial<Draft>) {
-    if (busy||picking) return;
+    if (busy || picking) return;
     const next = { ...draft, ...change };
     setDraft(next);
     persist(next);
   }
   function back() {
-    if (busy||picking) return;
+    if (busy || picking) return;
     if (step) edit({ step: step - 1 });
     else if (saved) cancel();
     else persist(draft);
@@ -257,7 +287,7 @@ function DraftSteps({
         <>
           {!!error && <Notice message={error} />}
           {!!issue && <Label>{issue}</Label>}
-          {(step===2||step===0)&&<Label meta>{cover?"Cover ready · Add two other views in Photos":"You’ll need 3 photos · Front, back and side"}</Label>}
+          {(step === 2 || step === 0) && <Label meta>{hint}</Label>}
           <Button
             title={
               busy
@@ -304,13 +334,13 @@ function DraftSteps({
             <View style={{ flex: 1 }}>
               <Heading>Product details</Heading>
             </View>
-            {!cover && (
+            {count < galleryCapacity && (
               <Button
-                title="Add cover"
+                title={count ? "Add more" : "Add photos"}
                 icon="image-outline"
                 variant="secondary"
                 disabled={picking || busy}
-                onPress={pickCover}
+                onPress={() => pickCover()}
               />
             )}
             {removed && (
@@ -318,7 +348,7 @@ function DraftSteps({
                 name="arrow-undo-outline"
                 label="Restore cover"
                 disabled={picking || busy}
-                onPress={toggleCover}
+                onPress={() => toggleCover(true)}
               />
             )}
           </Row>
@@ -343,21 +373,40 @@ function DraftSteps({
                   name="swap-horizontal-outline"
                   label="Replace cover"
                   disabled={picking || busy}
-                  onPress={pickCover}
+                  onPress={() => pickCover(true)}
                 />
                 <IconAction
                   name="trash-outline"
                   label="Remove cover"
                   disabled={picking || busy}
-                  onPress={toggleCover}
+                  onPress={() => toggleCover()}
                 />
               </View>
             </View>
           )}
+          {cover && count > 1 && (
+            <Row>
+              {cover.assets.map((a, i) => (
+                <Image
+                  key={a.uri}
+                  accessibilityLabel={i ? "View " + (i + 1) : "Cover"}
+                  source={{ uri: a.uri }}
+                  contentFit="contain"
+                  style={{ flex: 1, height: 46 }}
+                />
+              ))}
+            </Row>
+          )}
+          {duplicate && (
+            <Notice
+              message="Choose a different photo for each view."
+              retry={() => pickCover(count === galleryCapacity)}
+            />
+          )}
           {coverError && (
             <Notice
               message="Could not open the cover. Choose it again or continue without it."
-              retry={pickCover}
+              retry={() => pickCover(count === galleryCapacity)}
             />
           )}
           <ProductFields
@@ -367,7 +416,8 @@ function DraftSteps({
             busy={busy}
           />
           <Button
-            title="Discard draft" disabled={busy||picking}
+            title="Discard draft"
+            disabled={busy || picking}
             variant="outline"
             onPress={() =>
               Alert.alert(

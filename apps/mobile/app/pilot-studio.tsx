@@ -3,7 +3,9 @@ import { LiveProtected } from "../src/live-shop";
 import { LiveRetailerStudio } from "../src/live-retailer-studio";
 import { StudioTheme } from "../src/ui";
 
+import { useWorkspace } from "../src/workspace-mode";
 export default function Page() {
+  useWorkspace("retailer");
   return (
     <StudioTheme>
       <LiveProtected

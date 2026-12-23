@@ -510,6 +510,9 @@ it("keeps the last confirmed delivery town until a conflicted save is reconciled
     if (url === "/api/me") {
       return { role: "customer", delivery_preferences: true } as never;
     }
+    if (url === "/api/auth/registration") {
+      return { signupLocation: { country: "ZW", cities: ["Harare", "Norton", "Gweru"] } } as never;
+    }
     if (url !== path) return [] as never;
     if (method === "PUT") {
       conflicted = true;

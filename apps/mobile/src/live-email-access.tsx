@@ -7,11 +7,7 @@ import { Button, Field, Heading, Label, Notice, Row } from "./ui";
 
 export type SignupLocation = { country: string; cities: string[] };
 
-function countryName(country: string) {
-  return typeof Intl.DisplayNames === "function"
-    ? new Intl.DisplayNames(["en"], { type: "region" }).of(country) ?? country
-    : country;
-}
+import { countryName } from "./shop-location";
 
 export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSignup = false, location }: {
   mode: "signup" | "recovery";

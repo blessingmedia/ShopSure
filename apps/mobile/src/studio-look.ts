@@ -59,3 +59,26 @@ export function eligibleToPublish(items: Item[]) {
   );
 }
 export const staleDraft = (base: string, current: string) => base !== current;
+
+export type RowLayout = { y: number; height: number };
+// Change places when the dragged centre is closer to the next row's centre.
+export function reorderDelta(
+  rows: (RowLayout | undefined)[],
+  start: number,
+  dy: number,
+) {
+  const row = rows[start];
+  if (!row || !Number.isFinite(dy)) return 0;
+  const target = row.y + row.height / 2 + dy;
+  let nearest = start,
+    distance = Math.abs(dy);
+  rows.forEach((other, i) => {
+    if (!other) return;
+    const d = Math.abs(other.y + other.height / 2 - target);
+    if (d < distance) {
+      nearest = i;
+      distance = d;
+    }
+  });
+  return nearest - start;
+}

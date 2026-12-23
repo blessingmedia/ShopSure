@@ -14,6 +14,8 @@ import Storage from "expo-sqlite/kv-store";
 import { Modal, ScrollView, Share } from "react-native";
 import { router } from "expo-router";
 import {
+  type RowLayout,
+  reorderDelta,
   type Item,
   type Point,
   type Product,
@@ -587,6 +589,7 @@ function Library({
   cookie,
   refresh,
   resume,
+  localDrafts,
 }: {
   request: Request;
   open: (id: string) => void;
@@ -594,6 +597,7 @@ function Library({
   cookie: string;
   refresh: number;
   resume?: () => void;
+  localDrafts: React.ReactNode;
 }) {
   const [filter, setFilter] = useState("All");
   const { page, busy, problem, load } = usePages<Outfit>(request, outfitsPath);
@@ -615,6 +619,7 @@ function Library({
           disabled={busy}
         />
       </Row>
+      {localDrafts}
       {!!resume && (
         <Button
           title="Resume local outfit"
@@ -1004,7 +1009,12 @@ function mergeServer(data: Detail, previous: Work): Work {
     }),
   };
 }
-export function LiveStudioOutfits({
+export function LiveStudioOutfits(
+  props: React.ComponentProps<typeof OutfitEditor>,
+) {
+  return <OutfitEditor key={props.scope} {...props} />;
+}
+function OutfitEditor({
   request,
   onBack,
   library = false,
@@ -1025,6 +1035,19 @@ export function LiveStudioOutfits({
       return "";
     }
   });
+  const rowLayouts = useRef(new Map<string, RowLayout>());
+  const localKey = base + "unsent";
+  const [unsent, setUnsent] = useState<string[]>(() => {
+    try {
+      const ids = JSON.parse(Storage.getItemSync(localKey) ?? "[]");
+      const previous = savedId && restore(base + savedId);
+      if (previous && !previous.revision && !ids.includes(savedId))
+        ids.unshift(savedId);
+      return Array.isArray(ids) ? ids.filter((v) => typeof v === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [stage, stageTo] = useState<Stage>(library ? "library" : "choose");
   const [look, setLook] = useState<Work>(() => {
     try {
@@ -1043,7 +1066,7 @@ export function LiveStudioOutfits({
   const [undo, setUndo] = useState<Work>();
   const [selected, select] = useState<string>();
   const [notice, setNotice] = useState("");
-  const [local, setLocal] = useState(false);
+  const [local, setLocal] = useState(!!savedId && !library);
   const [failed, setFailed] = useState(false);
   const [viewport, setViewport] = useState(620);
   const [dragging, setDragging] = useState(false);
@@ -1075,6 +1098,10 @@ export function LiveStudioOutfits({
       active.current?.abort();
     };
   }, []);
+  useEffect(() => {
+    if (library || !savedId || look.id !== savedId) return;
+    if (look.revision) resume(look, true);
+  }, []);
   function persist(next: Work) {
     setLook(next);
     try {
@@ -1089,6 +1116,12 @@ export function LiveStudioOutfits({
           setSavedId("");
         }
       }
+      const pending = unsent.filter((id) => id !== next.id);
+      if (next.state === "draft" && !next.revision) pending.unshift(next.id);
+      if (pending.length !== unsent.length || pending[0] !== unsent[0]) {
+        Storage.setItemSync(localKey, JSON.stringify(pending));
+        setUnsent(pending);
+      }
       setFailed(false);
     } catch {
       setFailed(true);
@@ -1097,6 +1130,7 @@ export function LiveStudioOutfits({
   function change(patch: Partial<Work>) {
     if (busy || !isDraft) return;
     setNotice("");
+    setProblem(undefined);
     setLocal(true);
     persist({ ...look, ...patch });
   }
@@ -1773,6 +1807,36 @@ export function LiveStudioOutfits({
           open={open}
           cookie={cookie}
           start={() => resume(fresh(), false)}
+          localDrafts={unsent
+            .filter((id) => id !== savedId)
+            .map((id) => {
+              try {
+                const cached = restore(base + id);
+                return (
+                  cached && (
+                    <Button
+                      key={id}
+                      title={
+                        "Resume " +
+                        (cached.title.trim() ||
+                          cached.items[0]?.product.name ||
+                          "local draft")
+                      }
+                      variant="outline"
+                      onPress={() => resume(cached, true)}
+                    />
+                  )
+                );
+              } catch {
+                return (
+                  <Notice
+                    key={id}
+                    message="Could not read a local draft."
+                    retry={() => setRefresh((v) => v + 1)}
+                  />
+                );
+              }
+            })}
           resume={
             savedId
               ? () => {
@@ -1911,7 +1975,11 @@ export function LiveStudioOutfits({
                     label="Undo last change"
                     disabled={disabled}
                     onPress={() => {
-                      persist(undo);
+                      persist({
+                        ...look,
+                        items: undo.items,
+                        correctCover: undo.correctCover,
+                      });
                       setLocal(true);
                       setUndo(undefined);
                     }}
@@ -2018,6 +2086,13 @@ export function LiveStudioOutfits({
                 {items.map((item, i) => (
                   <View
                     key={item.product_id}
+                    testID={"piece-row-" + item.product_id}
+                    onLayout={(e) =>
+                      rowLayouts.current.set(
+                        item.product_id,
+                        e.nativeEvent.layout,
+                      )
+                    }
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
@@ -2034,6 +2109,15 @@ export function LiveStudioOutfits({
                         item={item}
                         busy={!!busy}
                         drag={setDragging}
+                        delta={(dy) =>
+                          reorderDelta(
+                            items.map((i) =>
+                              rowLayouts.current.get(i.product_id),
+                            ),
+                            i,
+                            dy,
+                          )
+                        }
                         move={reorder}
                       />
                     )}
@@ -2202,11 +2286,13 @@ function ReorderHandle({
   item,
   busy,
   drag,
+  delta,
   move,
 }: {
   item: Item;
   busy: boolean;
   drag: (active: boolean) => void;
+  delta: (dy: number) => number;
   move: (id: string, delta: number) => void;
 }) {
   const t = useTokens();
@@ -2218,9 +2304,9 @@ function ReorderHandle({
     maxPointers: 1,
     disableReanimated: true,
     onBegin: () => drag(true),
-    onUpdate: ({ translationY }) => setSteps(Math.round(translationY / 66)),
+    onUpdate: ({ translationY }) => setSteps(delta(translationY)),
     onDeactivate: ({ translationY, canceled }) => {
-      if (!canceled) move(item.product_id, Math.round(translationY / 66));
+      if (!canceled) move(item.product_id, delta(translationY));
     },
     onFinalize: () => {
       setSteps(0);

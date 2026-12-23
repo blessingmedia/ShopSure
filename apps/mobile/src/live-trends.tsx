@@ -261,10 +261,13 @@ export function LiveTrends() {
       [...savedOutfits, ...outfits].map((look) => [look.id, look]),
     ).values(),
   ].filter(({ id }) => preferences.saved_looks.includes(id));
-  const rows = useMemo(
-    () => feedRows(freshPage(visible,turn),freshPage(outfits,turn), tab, feed.data?.outfit_after),
-    [visible, outfits, tab, feed.data?.outfit_after,turn],
-  );
+  const hasSearch=!!interest||Object.values(filters).some(Boolean);
+  const suggestInstead=tab==="deals"&&!hasSearch&&!feed.loading&&!feed.error&&
+    !visible.length&&!!(feed.data||feed.fallback)&&fallback.length>0;
+  const rows = useMemo(()=>{
+    const picks=suggestInstead?fallback.filter(item=>preferences.feedback[item.id]!=="hide"&&!discounted(item)):visible;
+    return feedRows(freshPage(picks,turn,cataloguePageSize),freshPage(outfits,turn),tab,feed.data?.outfit_after)
+  },[visible,outfits,tab,feed.data?.outfit_after,turn,suggestInstead,fallback,preferences.feedback]);
   const interests = feed.data?.interests ?? trendInterests(catalogue);
   const hasFilters =
     Object.values(filters).some(Boolean) || preferences.interests.length > 0;
@@ -699,7 +702,12 @@ export function LiveTrends() {
         onEndReached={loadMore}
         onEndReachedThreshold={0.4}
         ListHeaderComponent={
-          tab !== "outfits" && interests.length > 0 ? (
+          suggestInstead && rows.length ? (
+            <View style={{gap:6,padding:10}}>
+              <Label strong>No deals to show yet</Label>
+              <Label>Explore other picks at regular prices</Label>
+            </View>
+          ) : tab !== "outfits" && interests.length > 0 ? (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -773,15 +781,15 @@ export function LiveTrends() {
                     : "No matching styles"
               }
               description={
-                interest || hasFilters
+                hasSearch
                   ? "Try a different interest or change your filters."
                   : "Check again for newly available styles."
               }
               action={
-                interest || hasFilters ? "Clear filters" : tab==="deals"||tab==="outfits"?"Explore For You":"Refresh Trends"
+                hasSearch ? "Clear filters" : tab==="deals"||tab==="outfits"?"Explore For You":"Refresh Trends"
               }
               onPress={() => {
-                if (interest || hasFilters) {
+                if (hasSearch) {
                   setInterest("");
                   setFilters(emptyFilters);
                 } else if(tab==="deals"||tab==="outfits")setTab("for_you"); else void refresh();

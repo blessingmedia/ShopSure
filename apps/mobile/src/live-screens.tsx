@@ -94,13 +94,19 @@ function PreviousPrice({product}:{product:LiveProduct}){
 }
 function HotDeals({ catalogue,turn }: { catalogue: LiveProduct[];turn:number }) {
   const [offers,setOffers]=useState<LiveProduct[]>([]);
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
   useFocusEffect(useCallback(()=>{
     const ctrl=new AbortController();
-    setOffers([]);
+    setFailed(false);
     void liveRequest<TrendFeed>("/api/trends/feed?tab=deals","GET",undefined,{signal:ctrl.signal})
-      .then(validFeed).then(data=>{if(!ctrl.signal.aborted)setOffers(data.items.filter(discounted))}).catch(()=>{});
+      .then(validFeed).then(data=>{if(!ctrl.signal.aborted)setOffers(data.items.filter(discounted))}).catch(error=>{
+        if(ctrl.signal.aborted)return;
+        setOffers([]);
+        setFailed(!(error instanceof ApiFailure && error.status===404));
+      });
     return ()=>ctrl.abort();
-  },[turn]));
+  },[turn,attempt]));
   const [index, setIndex] = useState(0);
   const [autoAdvance, setAutoAdvance] = useState(false);
   useFocusEffect(useCallback(() => {
@@ -150,6 +156,7 @@ function HotDeals({ catalogue,turn }: { catalogue: LiveProduct[];turn:number }) 
   if (!product) return null;
   return (
     <View style={{ gap: 8 }}>
+      {failed&&<Notice message="Could not refresh deals." retry={()=>setAttempt(v=>v+1)}/>}
       <Pressable accessibilityRole="button"
         accessibilityLabel={`${title}. Shop ${product.name} for ${money(product.price_minor)}`}
         onPress={() => router.push("/product/" + product.id)}
@@ -172,7 +179,7 @@ export const CatalogueTile = React.memo(function CatalogueTile({
   compact=false, product,
 }: {compact?:boolean; product:LiveProduct}) {
   const tokens=useTokens();
-  const name=compact?product.name.replace(/^QA sample \| /,""):product.name;
+  const name=product.name;
   const shop = useLiveShop()!;
   const { money } = useMoney();
   const price = money(product.price_minor);
@@ -231,7 +238,7 @@ export function LiveWishlist() {
     {!shop.wishlist.value && !shop.wishlist.error && <Skeleton />}
     {shop.wishlist.value?.length === 0 && <Empty title="Your wishlist is empty" />}
     {shop.wishlist.value?.map((product) => <Card key={product.id} spacing="compact">
-      <Heading>{product.name.replace(/^QA sample \| /,"")}</Heading>
+      <Heading>{product.name}</Heading>
       {product.price_minor !== null && <Label>{display.money(product.price_minor)}</Label>}
       <Row>
         {product.active && <Button title="View product" variant="secondary" onPress={() => router.push("/product/" + product.id)} />}
@@ -618,7 +625,7 @@ export function LiveProductDetail() {
         <>
           <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} onZoom={setZoom} />
           {zoom && <ProductPhotoZoom photo={zoom} onClose={() => setZoom(undefined)} />}
-          <Heading>{product.name.replace(/^QA sample \| /,"")}</Heading>
+          <Heading>{product.name}</Heading>
           <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text><PreviousPrice product={product}/>
           <View style={{ gap: 12 }}>
             {colours.length > 0 && (

@@ -1,5 +1,8 @@
 import * as Picker from "expo-image-picker";
+// Listing gallery capacity is distinct from the minimum required to publish.
+export const galleryCapacity = 6;
 export async function pickStudioPhotos(limit: number) {
+  if (limit < 1) return [];
   const picked = await Picker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsMultipleSelection: limit > 1,

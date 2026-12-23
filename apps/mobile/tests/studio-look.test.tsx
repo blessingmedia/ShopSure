@@ -1,5 +1,6 @@
 import {
   summary,
+  reorderDelta,
   swapPiece,
   pinAt,
   eligibleToPublish,
@@ -46,4 +47,18 @@ it("prevents invalid publication, stale overwrites and out of bounds pins", () =
   ).toBe(false);
   expect(staleDraft("v1", "v2")).toBe(true);
   expect(staleDraft("v1", "v1")).toBe(false);
+});
+
+it("uses measured row centres including wraps and gaps in either direction", () => {
+  const rows = [
+    { y: 0, height: 60 },
+    { y: 66, height: 200 },
+    { y: 272, height: 52 },
+  ];
+  expect(reorderDelta(rows, 0, 65)).toBe(0);
+  expect(reorderDelta(rows, 0, 72)).toBe(1);
+  expect(reorderDelta(rows, 0, 205)).toBe(2);
+  expect(reorderDelta(rows, 2, -95)).toBe(-1);
+  expect(reorderDelta(rows, 1, -200)).toBe(-1);
+  expect(reorderDelta([undefined], 0, 100)).toBe(0);
 });

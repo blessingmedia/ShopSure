@@ -101,3 +101,39 @@ it("carries a local cover into Photos and appends new views without losing their
   expect(loadSession(key)?.all).toHaveLength(3);
   clearSession(key);
 });
+
+it("keeps the remaining gallery on cover replacement and rejects repeated assets before saving", () => {
+  const image = (assetId: string) => ({
+    uri: assetId,
+    assetId,
+    width: 240,
+    height: 320,
+  });
+  const session = beginSession(
+    "draft-views",
+    ["front", "side", "back"].map(image),
+  );
+  expect(() =>
+    beginSession("draft-views", [image("side")], undefined, session),
+  ).toThrow(/different photo/);
+  expect(loadSession("draft-views")).toEqual(session);
+  const changed = beginSession(
+    "draft-views",
+    [image("model")],
+    undefined,
+    session,
+    true,
+  );
+  expect(changed.assets.map((a) => a.assetId)).toEqual([
+    "model",
+    "side",
+    "back",
+  ]);
+  carryCover("draft-views", "product-views");
+  expect(loadSession("product-views")?.assets.map((a) => a.assetId)).toEqual([
+    "model",
+    "side",
+    "back",
+  ]);
+  clearSession("product-views");
+});
