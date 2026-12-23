@@ -2239,7 +2239,61 @@ test(
             ).on_shift,
             true,
           );
-          await change(false, start.revision);
+          if (role === "deliverer") {
+            const { user } = await login.json();
+            try {
+              for (const status of ["pilot_assigned", "pilot_in_transit"]) {
+                const assigned = await owner.query(
+                  "update shopsure.pilot_pickups set status=$2,courier_id=$3 where id=$1",
+                  [order.id, status, user.id],
+                );
+                assert.equal(assigned.rowCount, 1);
+                const denied = await change(false, start.revision, 409);
+                assert.equal(denied.code, "staff_courier_in_use");
+                const current = await queue(session);
+                assert.equal(current.shift.on_shift, true);
+                assert.equal(current.shift.revision, start.revision);
+                assert.ok(
+                  current.orders.some((entry) => entry.id === order.id),
+                );
+              }
+            } finally {
+              await owner.query(
+                "update shopsure.pilot_pickups set status='pilot_confirmed',courier_id=null where id=$1",
+                [order.id],
+              );
+            }
+          }
+          if (role === "pickup_operator") {
+            const { user: deliveringCourier } = await courierLogin.json();
+            await owner.query(
+              "update shopsure.pilot_pickups set status='pilot_ready_for_pickup',courier_id=$2 where id=$1",
+              [order.id, deliveringCourier.id],
+            );
+            try {
+              assert.ok(
+                (await queue(session)).orders.some(
+                  (entry) => entry.id === order.id,
+                ),
+              );
+              assert.equal(
+                (await change(false, start.revision)).on_shift,
+                false,
+              );
+              const { rows } = await owner.query(
+                "select status from shopsure.pilot_pickups where id=$1",
+                [order.id],
+              );
+              assert.equal(rows[0].status, "pilot_ready_for_pickup");
+            } finally {
+              await owner.query(
+                "update shopsure.pilot_pickups set status='pilot_confirmed',courier_id=null where id=$1",
+                [order.id],
+              );
+            }
+          } else {
+            await change(false, start.revision);
+          }
           await change(true, null, 409);
           const denied = await json("/api/pilot/fulfilment/" + order.id, {
             ...writes,

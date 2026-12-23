@@ -4,9 +4,9 @@ import { nextShift } from "./shift-state.js";
 
 export const workers = ["deliverer", "pickup_operator"];
 
-export async function readShift(db, userId) {
+export async function readShift(db, userId, exclusive = false) {
   const { rows } = await db.query(
-    "select on_shift,revision,changed_at from shopsure.staff_shifts where user_id=$1 for share",
+    `select on_shift,revision,changed_at from shopsure.staff_shifts where user_id=$1 for ${exclusive ? "update" : "share"}`,
     [userId],
   );
   return rows[0] ?? { on_shift: false, revision: null, changed_at: null };
@@ -16,10 +16,19 @@ export async function setShift(db, actor, input) {
   await db.query("select pg_advisory_xact_lock(hashtextextended($1, 218))", [
     actor.userId,
   ]);
-  const current = await readShift(db, actor.userId);
+  const current = await readShift(db, actor.userId, true);
   const next = nextShift(current, input);
   if (!next) return current;
   if (next === "conflict") throw new HttpError(409, "shift_changed");
+  if (actor.role === "deliverer" && !next.on_shift) {
+    // Assignment holds a shared lock on this shift until the order commits.
+    const { rowCount } = await db.query(
+      `select 1 from shopsure.pilot_pickups where courier_id=$1
+         and status in ('pilot_assigned','pilot_in_transit') limit 1`,
+      [actor.userId],
+    );
+    if (rowCount) throw new HttpError(409, "staff_courier_in_use");
+  }
   const { rows } = await db.query(
     `insert into shopsure.staff_shifts(user_id,on_shift,revision) values($1,$2,$3)
      on conflict(user_id) do update set on_shift=excluded.on_shift,

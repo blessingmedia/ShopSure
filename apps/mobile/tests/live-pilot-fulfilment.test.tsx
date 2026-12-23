@@ -10,6 +10,23 @@ const request = jest.mocked(liveRequest);
 
 beforeEach(() => request.mockReset());
 
+it("keeps the courier on shift when an assigned handoff blocks shift close", async () => {
+  const shift = { on_shift: true, revision: "fixture-revision" };
+  request.mockResolvedValueOnce({ orders: [], shift });
+  request.mockRejectedValueOnce(new ApiFailure({ status: 409, code: "staff_courier_in_use" }));
+  request.mockResolvedValueOnce({ orders: [], shift });
+  await render(<LivePilotStaffWorkspace role="deliverer" signOut={async () => {}} onExpired={jest.fn()} />);
+  await fireEvent.press(await screen.findByRole("button", { name: "Profile" }));
+  await fireEvent.press(screen.getByRole("button", { name: "End shift" }));
+  expect(request).toHaveBeenLastCalledWith("/api/pilot/shift", "POST", {
+    on_shift: false,
+    revision: shift.revision,
+  });
+  await screen.findByText("Complete your assigned handoffs before ending your shift.");
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh orders" }));
+  await screen.findByText("On shift");
+});
+
 it("shows the assigned courier the next action and withdraws order data on session loss", async () => {
   const order = {
     id: "8b0d49aa-44ce-43d9-aadd-6b33ea52785d",

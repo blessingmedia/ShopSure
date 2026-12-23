@@ -151,7 +151,11 @@ export function LivePilotStaffWorkspace({
     } catch (failure) {
       if (!sessionExpired(failure)) {
         setShift(undefined);
-        setError("Refresh to check your current shift before trying again.");
+        setError(
+          failure instanceof ApiFailure && failure.code === "staff_courier_in_use"
+            ? "Complete your assigned handoffs before ending your shift."
+            : "Refresh to check your current shift before trying again.",
+        );
       }
     } finally {
       writing.current = false;
