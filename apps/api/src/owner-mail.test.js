@@ -99,3 +99,29 @@ test("branded mail keeps codes out of subjects and uses the configured sender fo
   assert.match(approval.subject, /approved/);
   assert.doesNotMatch(approval.html, />\d{6}</);
 });
+
+test("allowlist matching is case-insensitive and validates invitation code length and templates", async () => {
+  const sent = [];
+  const send = qaMailer(
+    { ...config, recipients: ["Test@Example.Invalid"] },
+    async (_url, options) => {
+      sent.push(JSON.parse(options.body));
+      return Response.json({ id: "accepted" });
+    },
+  );
+  await send({ ...ctx, email: "test@example.invalid", code: "001234" });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].to, ["test@example.invalid"]);
+  // Short/invalid invitation code is rejected without invoking transport.
+  await assert.rejects(
+    send({ ...ctx, id: randomUUID(), purpose: "invite-deliverer", code: "short" }),
+    /^Error: invalid_notice$/,
+  );
+  // Valid 43-char base64url invitation code states 24-hour expiry and uses exact recipient.
+  const inviteCode = "A".repeat(43);
+  await send({ ...ctx, id: randomUUID(), purpose: "invite-deliverer", code: inviteCode });
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].text, /24 hours/);
+  assert.match(sent[1].text, new RegExp(inviteCode));
+  assert.doesNotMatch(sent[1].subject, new RegExp(inviteCode));
+});
