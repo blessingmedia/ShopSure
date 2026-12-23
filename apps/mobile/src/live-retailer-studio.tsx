@@ -1004,7 +1004,7 @@ function useStudioStoreProfile() {
 function StudioOverviewIdentity({ outfits, addProduct, disabled }: { outfits:boolean; addProduct: () => void; disabled: boolean }) {
   const identity = useStudioStoreProfile();
   return <StudioStoreIdentity {...identity} action={
-    <Button title={outfits?"Create":"Add product"} icon="add-outline" onPress={addProduct} disabled={disabled} />
+    <Button title={outfits?"Create product or outfit":"Add product"} icon="add-outline" onPress={addProduct} disabled={disabled} />
   } />;
 }
 

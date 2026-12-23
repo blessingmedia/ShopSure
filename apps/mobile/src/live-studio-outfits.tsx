@@ -1,3 +1,8 @@
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+  usePanGesture,
+} from "react-native-gesture-handler";
 import { IconAction } from "./catalog";
 import { StudioHeader } from "./studio-overview";
 import { Screen } from "./ui";
@@ -2025,32 +2030,12 @@ export function LiveStudioOutfits({
                     }}
                   >
                     {stage === "build" && (
-                      <View
-                        accessible
-                        accessibilityLabel={"Reorder " + item.product.name}
-                        onStartShouldSetResponder={() => !disabled}
-                        onResponderGrant={() => setDragging(true)}
-                        onResponderTerminationRequest={() => false}
-                        onResponderTerminate={() => setDragging(false)}
-                        onResponderRelease={(e) => {
-                          setDragging(false);
-                          reorder(
-                            item.product_id,
-                            Math.round((e.nativeEvent.locationY - 24) / 70),
-                          );
-                        }}
-                        style={{
-                          width: 26,
-                          minHeight: 48,
-                          justifyContent: "center",
-                        }}
-                      >
-                        <Ionicons
-                          name="reorder-three"
-                          color={t.muted}
-                          size={25}
-                        />
-                      </View>
+                      <ReorderHandle
+                        item={item}
+                        busy={!!busy}
+                        drag={setDragging}
+                        move={reorder}
+                      />
                     )}
                     <View style={{ width: 48 }}>
                       <Thumbnail item={item} />
@@ -2210,5 +2195,75 @@ export function LiveStudioOutfits({
         </Sheet>
       )}
     </Screen>
+  );
+}
+
+function ReorderHandle({
+  item,
+  busy,
+  drag,
+  move,
+}: {
+  item: Item;
+  busy: boolean;
+  drag: (active: boolean) => void;
+  move: (id: string, delta: number) => void;
+}) {
+  const t = useTokens();
+  const [steps, setSteps] = useState(0);
+  const pan = usePanGesture({
+    testID: "piece-pan-" + item.product_id,
+    enabled: !busy,
+    minDistance: 4,
+    maxPointers: 1,
+    disableReanimated: true,
+    onBegin: () => drag(true),
+    onUpdate: ({ translationY }) => setSteps(Math.round(translationY / 66)),
+    onDeactivate: ({ translationY, canceled }) => {
+      if (!canceled) move(item.product_id, Math.round(translationY / 66));
+    },
+    onFinalize: () => {
+      setSteps(0);
+      drag(false);
+    },
+  });
+  return (
+    <GestureHandlerRootView unstable_forceActive style={{ width: 40 }}>
+      <GestureDetector gesture={pan}>
+        <View
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={"Reorder " + item.product.name}
+          accessibilityActions={[
+            { name: "increment", label: "Move down" },
+            { name: "decrement", label: "Move up" },
+          ]}
+          onAccessibilityAction={(e) => {
+            if (!busy)
+              move(
+                item.product_id,
+                e.nativeEvent.actionName === "increment" ? 1 : -1,
+              );
+          }}
+          style={{
+            minHeight: 48,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Ionicons
+            name={
+              steps < 0
+                ? "arrow-up"
+                : steps > 0
+                  ? "arrow-down"
+                  : "reorder-three"
+            }
+            color={steps ? t.primary : t.muted}
+            size={25}
+          />
+        </View>
+      </GestureDetector>
+    </GestureHandlerRootView>
   );
 }

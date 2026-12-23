@@ -97,6 +97,10 @@ export function StudioPromotions({
           result.updated +
           " updated",
       );
+      if (!rate) {
+        setAll(false);
+        setIds([]);
+      }
       changed();
       void shop.catalogue.refresh();
       await read();

@@ -158,7 +158,7 @@ function HotDeals({ catalogue,turn }: { catalogue: LiveProduct[];turn:number }) 
           <Label strong>{title}</Label>
           <Heading>{money(product.price_minor)}</Heading><PreviousPrice product={product}/>
           <Label meta>{product.name}</Label>
-          <Label strong>Shop this pick →</Label>
+          <Label strong>{real?"Shop this deal":"Shop this pick"} →</Label>
         </View>
         <View style={{ width: "42%", justifyContent: "center" }}>
           <ProductPhoto product={product} />

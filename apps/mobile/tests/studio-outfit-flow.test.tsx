@@ -1,5 +1,10 @@
+import { State } from "react-native-gesture-handler";
+import {
+  fireGestureHandler,
+  getByGestureTestId,
+} from "react-native-gesture-handler/jest-utils";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { LiveStudioOutfits } from "../src/live-studio-outfits";
 jest.mock("expo-sqlite/kv-store", () => {
   const entries = new Map<string, string>();
@@ -87,6 +92,17 @@ it("restores only this account's selection, enforces six pieces, replaces one an
   expect(screen.getByText(/Six pieces selected/)).toBeTruthy();
   await press("Add 6 pieces");
   expect(screen.getByText(/US\$75 total/)).toBeTruthy();
+  await act(() =>
+    fireGestureHandler(getByGestureTestId("piece-pan-0"), [
+      { state: State.BEGAN, translationY: 0 },
+      { state: State.ACTIVE, translationY: 40 },
+      { state: State.END, translationY: 70 },
+    ]),
+  );
+  expect(
+    screen.getAllByLabelText(/^Reorder Piece/)[0].props.accessibilityLabel,
+  ).toBe("Reorder Piece 1");
+  await press("Undo last change");
   await press("Options for Piece 1");
   await press("Replace piece");
   await press("Piece 6");
