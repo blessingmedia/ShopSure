@@ -50,6 +50,8 @@ Read the [courier contract](../../apps/web/docs/COURIER_SMARTHANDOFF_CONTRACT.md
 
 Before promoting a migration, prove that PostgreSQL rejects cross-retailer parcel lines and duplicate parcel numbers. Race two allocations against one remaining quantity and two deliveries of the same parcel to different sites. Verify reconciliation after a response is lost, including receipt counts, unchanged sellable stock after custody transfer, parcel ownership, and which customer, retailer, worker and Ops projections can see each record. Include historical orders and the build 106 read path in the compatibility test.
 
+The isolated `pilot-parcel-allocation.sql` candidate follows `pilot-studio-multi.sql`. Composite foreign keys bind parcels and variants to one retailer fulfilment. An atomic update to the line’s allocation counter serializes competing claims. An ignored duplicate insert adds no quantity, and removing a draft allocation returns only the packing capacity. Checkout’s sellable stock stays unchanged in these actions. Keep the runtime tables private until the packing transaction can enforce the confirmed checkout quantities, a sealed manifest revision, and scoped access. [PostgreSQL constraint and race rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/51443124217)
+
 ## C1–C2 | Pricing and accounting
 
 - Store rule versions for eligible shops, SKU or category, quantity basis, thresholds, qualifying completed orders in a defined window, cancellations and returns, funding party, caps, rounding, effective time and stacking. Require owner sign-off on whether bulk crosses lines and whether loyalty combines with promotions. Preview affected products and margin impact before publishing. No hardcoded 5%, tier or customer entitlement.

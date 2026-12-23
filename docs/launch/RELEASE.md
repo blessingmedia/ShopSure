@@ -49,6 +49,14 @@ Record build digests and apply the following checks against the actual rollout c
 4. Rehearse owner invitation then Ops, employee and retailer lifecycle with isolated identities. Prove different scopes on the same records. Start a second pristine environment for actual cutover. Keep rehearsal records out of it.
 5. Prove encrypted off-host backup and restricted restore into a separate target. Record recovery time, restore point, dependency versions, row and constraint reconciliation, media retrieval, who can recover and how keys are recovered privately. Agree loss and downtime limits. Missing proof blocks release.
 
+### First-owner bootstrap rehearsal
+
+The isolated candidate adds `apps/api/tools/staff-owner-bootstrap.sql` after the numbered migrations. It uses a provisioning identity and a private owner console. The API runtime receives no bootstrap grants. With the candidate table present, the regular provisioning CLI refuses direct staff creation. Keep the owner, Ops and worker invitation lifecycle separate from fixture provisioning.
+
+On a target approved for this action, first verify the owner’s identity and address out of band. With public signup closed, the operator supplies `PROVISION_EMAIL` through protected input and runs `node apps/api/src/bootstrap-owner.js issue` in the private terminal. The operator hands the 15-minute code to the verified owner over the approved channel. The owner supplies `PROVISION_EMAIL`, `PROVISION_NAME`, `PROVISION_PASSWORD` and `PROVISION_BOOTSTRAP_CODE` through protected input and runs `node apps/api/src/bootstrap-owner.js redeem`. Use `node apps/api/src/bootstrap-owner.js revoke` for a pending invitation that must be withdrawn. Keep codes and passwords out of histories, transcripts and deployment settings.
+
+Activation commits the Better Auth credential, Superadmin membership, audit event and consumed marker together. Verify exactly one activated owner, a single audit event and no bootstrap session. Verify the owner can enter Control and invite a scoped Ops identity before enabling other access. For a rollback rehearsal, restore a copy into a separate target and confirm the same membership, audit event and consumed bootstrap marker. Retain the marker across rollback to prevent another first-owner activation. The isolated archive rehearsal passed. An independently stored production recovery copy and the connected owner and Ops acceptance remain open. [PG18.7 owner restore](https://github.com/blessingmedia/ShopSure/actions/runs/51443579058)
+
 ## Q2 | Same-release acceptance
 
 Capture CAT and UTC time, test ID, role and scope, expected and actual state, build and signer, API version, redacted request ID, DB assertion, screenshot, cleanup and reviewer. Use real routes and controlled inboxes only under approval. Compare reference and observed screenshots at matching scale. Keep private identifiers off Git and Linear.
