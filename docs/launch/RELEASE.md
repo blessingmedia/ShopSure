@@ -26,6 +26,23 @@ Build 100 retained original 50-unit listing. Separate private listings showed 15
 
 ## R1 | Clean-room rehearsal
 
+The baseline rehearsal on PostgreSQL 18.7 rebuilt two databases from `template0`, replayed numbered migrations without ledger changes, restored an archive into a third database and compared schema and migration checksums. It checked that application tables were empty except for the existing exchange-rate settings singleton, which had no active rate or sync history. The separate seeded runtime-role and fresh marketplace exercises also passed. QA schema and grant parity, actual deployed IDs and media, and off-host recovery still need independent evidence. [GitHub run 51437059692](https://github.com/blessingmedia/ShopSure/actions/runs/51437059692)
+
+### Source inventory for backend readiness review
+
+`9f8349e3cbe02c90e8da30c6e36c6b286e361e18` contains the clean rehearsal and invitation revocation API. The canonical candidate `3d66262f432dd5ba4a6ba453ba640df059d517eb` was an ancestor at comparison. Obtain the source object IDs with `git rev-parse <commit>:<path>`.
+
+| Component | Source path | Git object |
+|---|---|---|
+| API, numbered migrations and candidate SQL | `apps/api` | `9bb8c2a91d16f540d7449957f972ba8f476ae281` |
+| Shared contracts | `packages/core` | `131a2ff170aff311093b27765a506a6b0d8eee2f` |
+| Android and iOS | `apps/mobile` | `1c88b116ed354797cc96162ac3d559af9f62bdc0` |
+| Operations and Control | `apps/web` | `4e1764ebb5b509590e0e619809b95b94e5c498ff` |
+| Landing | `landing_page` | `5cf62923ac81f84801a9f1804fa81d133bc3d563` |
+| Dependencies | `package-lock.json` | `083e23559d59aa3e56dec2ff9d49c7b04ef72d47` |
+
+Record build digests and apply the following checks against the actual rollout candidate separately. Keep 106 on the owner device pending same-release acceptance.
+
 1. Compare authorised schema-only inventories with apps/api/tools, migrations and role tests. Include extensions, functions, views, policies, indexes, constraints, triggers, storage access, jobs, outbox and grants. Review scripts for demo inserts, grants or destructive statements before use. Document dependency order and checksums. Do not replay all SQL files alphabetically.
 2. Provision an empty disposable target with separate migration and least-privilege runtime identities. Rebuild from reviewed versioned scripts. Rehearse upgrades separately. Test repeatability, runtime reads and writes, forbidden access and rollback. Compare effective privileges and row visibility, not only table names.
 3. Allowlist only reviewed reference definitions such as currency metadata and taxonomy. Owner must approve actual rates, fees, centres, service areas, operator identity and rules. No QA accounts, sessions, staff, orders, products, pictures, samples, invitations, secrets, notification history or business transactions. Use fresh private storage and keys. Seed no default passwords. Check zero counts before bootstrap. Validate helpful empty states without generating fake offers.

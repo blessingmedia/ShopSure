@@ -20,15 +20,18 @@ Read [start](../../HANDOFF.md) first. This is the local source of truth. No prod
 | B103–105 | DONE scoped promotion reversal, discovery refresh, outfits, archive and Bag | b5cac7fe, ef62df4d, build 105 run in continuation |
 | B106 | DONE installed upgrade, workspace retention, counts and promotion quote reversal | 036d5fdb, DR-218, [evidence](RELEASE.md) |
 | D1 | DONE local launch bridge and first policy drafts, Linear QA milestone | 23 Dec documentation only. See [mapping](LINEAR.md). Legal approval remains L1 |
+| R1 rehearsal | DONE for unseeded numbered migrations, replay, archive restore and source inventory | `eb33bf8b`, [PG18.7 run](https://github.com/blessingmedia/ShopSure/actions/runs/51437059692), [source IDs](RELEASE.md#source-inventory-for-backend-readiness-review) |
+| A1 cancellation | VERIFIED for the isolated API and restricted database | `9f8349e3`, [PG18.7 run](https://github.com/blessingmedia/ShopSure/actions/runs/51438086405). Independent review and connected staff acceptance remain in A1 |
+| S1 mapping | DONE for current order, stock, fulfilment and prototype contract review | [Mapping and database acceptance cases](OPERATIONS.md#s1-source-mapping-for-schema-review). Schema and transaction tests remain open |
 
 ## Remaining work only
 
 | ID | State | Lane and dependency | Exit test or next deliverable | DR |
 |---|---|---|---|---|
-| R1 | OPEN P0 | Integrator first | Freeze manifest per component. Compare live QA schema, grants, media, API and dashboard migrations to clean PG18.7. Rehearse twice and restore. No fixture data | 195,206 |
-| A1 | OPEN P0 | Identity in parallel | Bootstrap first Superadmin securely on clean DB. Invite Ops, test expiry, recovery, revocation, last admin and forbidden self-escalation | 189,193 |
+| R1 | OPEN P0 | Integrator first | Compare authorized QA schema, effective grants, media, API and dashboard deployment IDs to the clean baseline. Rehearse off-host recovery | 195,206 |
+| A1 | OPEN P0 | Identity in parallel | Review and verify pending invite cancellation on the connected staff environment. Bootstrap first Superadmin securely on clean DB and verify Ops recovery, last admin and staff permission lifecycle | 189,193 |
 | A2 | OPEN P0 | Identity after A1 | Invite-only deliverer and centre employee, location assignment, shift start/end, revoke during pending work, no shared sign-ins | 188,219 |
-| S1 | OPEN P0 | Fulfilment schema with R1 | Map prototype to current order lines, parcel numbers, custody ledger, point-in-time route policy, retry keys and exception states. Constraint and race tests | 184,219 |
+| S1 | OPEN P0 | Fulfilment schema with R1 | Implement normalized fulfilment and parcel allocation, route snapshot, custody receipt and scoped replay from the source mapping. Prove database constraints and races | 184,219 |
 | S2 | OPEN P0 | Fulfilment after S1,A2 | Retailer packing, inspection and acknowledgment, stock once, courier manifest, partial offload and audit on Ops | 186,219 |
 | S3 | OPEN P0 | Release after S2 | All shops ready and one-use customer QR, alternate recipient, direct delivery mode, two concurrent scanners and failed final scan | 183 historical,219 |
 | S4 | OPEN P0 | Reliability with S2,S3 | Kill and restart on every handoff, loss before and after commit, stale shift, reconciliation queue, no duplicate transfer | 198,203,219 |
@@ -61,3 +64,6 @@ Read [start](../../HANDOFF.md) first. This is the local source of truth. No prod
 | Date CAT | ID | Result | Next |
 |---|---|---|---|
 | 23 Dec 2026 | D1 | Codex on feat/studio-looks-discovery verified the downloaded 106 APK SHA-256 against the continuation, 55 changed paths, 44 connector issues and relative links. No new application tests or runtime changes. Find this commit with git log -1 --diff-filter=A -- HANDOFF.md | Integrator claims R1. C1 must settle a disabled-by-default contract for M4 even if tiers are deferred. |
+| 23 Dec 2026 | R1 rehearsal | Codex on `feat/backend-launch-readiness` at `eb33bf8b` added the runtime workflow check and `.github/scripts/assert-clean-migration.sql`. Two pristine PG18.7 databases and one restore matched their schema and ledger. Branch rollback is a revert of the workflow and assertion. | R1 needs authorized QA schema and grants comparison, deployed artifact IDs and off-host recovery evidence. DR-195 receipt `4a6eff7b-e9f2-4eb0-a8d3-e73bfed368f6`. |
+| 23 Dec 2026 | A1 cancellation | Codex claimed the API and integration test slice at 23:01 CAT. Control may cancel a pending invite. Operations may cancel its own pending worker invite. `d945324e` and `9f8349e3` update `app.js`, `staff-invitations.js` and `commerce.integration.test.js`. Restricted PG18.7 passed 29 commerce and 25 marketplace tests, including cancellation versus redemption. Revert the two API commits to remove the endpoint. | Independent access review and connected staff acceptance are pending. Bootstrap, recovery and active staff revocation remain in A1/A2. DR-189 receipt `561fec13-6e8e-4ddf-b610-0acc8f5c14ed`. |
+| 23 Dec 2026 | S1 mapping | Codex claimed the contract mapping at 23:04 CAT. Compared checkout, fulfilment and Studio sources with courier and centre prototype contracts. The installed APK hash matched the preserved build 106 artifact. The mapping in `OPERATIONS.md` can be reverted independently. | Implement parcel allocation and custody receipt on isolated PostgreSQL first. Keep role onboarding in A2 and Ops management in O1. DR-219 receipt `c50f1450-71a4-4c92-b55d-24b722c03244`. |
