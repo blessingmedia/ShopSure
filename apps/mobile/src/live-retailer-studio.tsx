@@ -171,6 +171,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [galleryRequest, setGalleryRequest] = useState(false);
+  const [uncertain,setUncertain]=useState(false);
   const [queue,setQueue]=useState<ImagePickerAsset[]>([]);
   const [prepared,setPrepared]=useState<{mime:string;bytes:ArrayBuffer}>();
   const [photoDraft, setPhotoDraft] = useState<{
@@ -213,7 +214,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       const response = await shop!.requestWithSession<{ preview?: string }>(url, "PUT", undefined, { upload,...(queue.length&&{timeoutMs:90000}) })
         .catch((failure) => {
           if(!publish)throw Error("Preview failed. Your listing is unchanged. Retry or choose Original.");
-          if (publish && failure instanceof ApiFailure && failure.outcomeUnknown) {setPhotoDraft(undefined);setQueue([]);setPrepared(undefined);}
+          if (failure instanceof ApiFailure && failure.outcomeUnknown) { if(queue.length)setUncertain(true);else setPhotoDraft(undefined); }
           throw failure;
         });
       if (!publish && response.preview) setPhotoPreview(response.preview);
@@ -404,7 +405,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   if(shop?.taxonomy && creating && !checkingEditor && (!outfitsEnabled || productChosen)){
     const account=shop.profile.value?.id || shop.profile.value?.email;
     if(!account)return <Screen title="Add product" header={<StudioHeader/>}><Notice message="Loading retailer account…" retry={()=>setCreating(false)} retryLabel="Back to products"/></Screen>;
-    const scope="studio.v2."+account;
+    const scope="studio.v2."+apiOrigin+"."+account;
     return <ListingWizard ProductFields={ProductFields} key={scope} scope={scope} busy={busy} error={error} cancel={()=>{setError("");setCreating(false)}} save={input=>void run(async()=>{
       const created=await shop.requestWithSession<Product>(cataloguePath,"POST",input);
       setReviewing(false);
@@ -437,7 +438,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           busy={busy} onManage={() => manage(item)} onPreview={setPreview} />,
       } : undefined}
       footerVariant="navigation"
-      footer={queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" onPress={()=>setArranging(false)}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
+      footer={queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" onPress={()=>setArranging(false)}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||uncertain||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
     >
       {tab === "Overview" && (
         <>
@@ -612,7 +613,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
               <Label meta>{queue.length+" remaining - "+product.photo_keys.length+" saved"}</Label>
               <StudioGallery key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
 
-              {queue.length>1&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");setQueue([...queue.slice(1),queue[0]])}}/>}
+              {uncertain&&<Notice message="Check whether the photo was saved before continuing." retryLabel="Check gallery" retry={()=>void run(async()=>{await read(product.id);setUncertain(false)},true)}/>}
+              {queue.length>1&&!uncertain&&<Button title="Skip this photo" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setQueue(queue.slice(1))}}/>}
+              {queue.length>1&&!uncertain&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");setQueue([...queue.slice(1),queue[0]])}}/>}
               {busy&&<Label>Processing this photo...</Label>}
             </>}
             {!!queue.length&&!!error&&<Notice message={error}/>}
@@ -647,7 +650,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 const assets=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(key?1:6-product.photo_keys.length);
                 if(new Set(assets.map(a=>a.assetId??a.uri)).size!==assets.length)throw Error("Choose different photos for each view.");
                 if(!assets.length)return;
-                setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");setArranging(assets.length>1);setQueue(assets);setPhotoDraft({productId:product.id,key});
+                setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");setUncertain(false);setArranging(assets.length>1);setQueue(assets);setPhotoDraft({productId:product.id,key});
                 return;
               }
               const upload = await chooseImageUpload();
@@ -1302,7 +1305,8 @@ function ManageProduct({
   const [customer,setCustomer]=useState(false);
   const v2=taxonomy&&editable;
   useEffect(()=>{if(!v2||!review)setCustomer(false)},[v2,review]);
-  const finalStep=v2&&review;
+  const pendingEdits=!!(v2&&(editing||optionEditor||product.variants.some(v=>stock[v.id]!==undefined && (!stockCount(stock[v.id]) || Number(stock[v.id])!==v.stock))));
+  const finalStep=v2&&review&&!pendingEdits;
   const changeGallery = (next: string[]) =>
     write("gallery", { keys: next, expected_keys: keys });
   function movePhoto(offset: number) {
@@ -1336,7 +1340,7 @@ function ManageProduct({
         {studioDetails && editable && !editing && !customer && (
           <Button title="Edit product details" variant="secondary" disabled={busy} onPress={() => setEditing(true)} />
         )}
-        {studioDetails && editable && editing && (
+        {studioDetails && editable && editing && !customer && (
           <EditProductDetails key={product.details_revision ?? "legacy"} product={product} busy={busy}
             cancel={() => setEditing(false)} save={(body) => write("details", body, () => setEditing(false))} />
         )}
@@ -1384,15 +1388,15 @@ function ManageProduct({
               <Button
                 title={v2?"Gallery":"Add photo"}
                 variant="secondary"
-                disabled={busy || keys.length >= 6}
+                disabled={pendingEdits||busy || keys.length >= 6}
                 onPress={() => uploadPhoto()}
               />
-              {v2&&<Button title="Camera" icon="camera-outline" variant="outline" disabled={busy||keys.length>=6} onPress={()=>uploadPhoto(undefined,true)}/>}
+              {v2&&<Button title="Camera" icon="camera-outline" variant="outline" disabled={pendingEdits||busy||keys.length>=6} onPress={()=>uploadPhoto(undefined,true)}/>}
               {photo && photo !== keys[0] && (
                 <Button
                   title="Make cover"
                   variant="secondary"
-                  disabled={busy}
+                  disabled={pendingEdits||busy}
                   onPress={() =>
                     changeGallery([
                       photo,
@@ -1405,7 +1409,7 @@ function ManageProduct({
                 <Button
                   title="Remove photo"
                   variant="secondary"
-                  disabled={busy}
+                  disabled={pendingEdits||busy}
                   onPress={() =>
                     changeGallery(keys.filter((key) => key !== photo))
                   }
@@ -1413,19 +1417,20 @@ function ManageProduct({
               )}
             </Row>
             {studioDetails && photo && <Row>
-              <Button title="Replace photo" variant="secondary" disabled={busy} onPress={() => uploadPhoto(photo)} />
-              <Button title="Move earlier" variant="secondary" disabled={busy || position <= 0} onPress={() => movePhoto(-1)} />
-              <Button title="Move later" variant="secondary" disabled={busy || position >= keys.length - 1} onPress={() => movePhoto(1)} />
+              <Button title="Replace photo" variant="secondary" disabled={pendingEdits||busy} onPress={() => uploadPhoto(photo)} />
+              <Button title="Move earlier" variant="secondary" disabled={pendingEdits||busy || position <= 0} onPress={() => movePhoto(-1)} />
+              <Button title="Move later" variant="secondary" disabled={pendingEdits||busy || position >= keys.length - 1} onPress={() => movePhoto(1)} />
             </Row>}
           </>
         )}
-        {product.proposal&&<Label meta>{product.proposal.parent+" / "+product.proposal.child+" - "+product.proposal.status+" "+(product.proposal.reason??"")}</Label>}
+        {!customer&&product.proposal&&<Label meta>{product.proposal.parent+" / "+product.proposal.child+" - "+product.proposal.status+" "+(product.proposal.reason??"")}</Label>}
         {editable&&taxonomy&&!productStock(product)&&<Label meta>Enter available stock before submitting this product.</Label>}
         {missingDetails && editable && <Label meta>Complete the classification and description in Edit product details.</Label>}
-        {editable && product.review_required && (
+        {!customer && editable && product.review_required && (
           <Label meta>Your listing goes live after ShopSure approves it.</Label>
         )}
-        {v2&&!finalStep?<Button title="Review product" disabled={busy||editing} onPress={()=>setReview(true)}/>:!customer&&<Button
+        {pendingEdits&&<Label>Save or undo your changes below before editing photos or reviewing.</Label>}
+        {v2&&!finalStep?<Button title="Review product" disabled={busy||pendingEdits} onPress={()=>setReview(true)}/>:!customer&&<Button
           title={pendingReview ? "Withdraw submission" : product.active
             ? product.review_required ? "Withdraw listing" : "Unpublish"
             : product.review_required ? "Submit for review" : "Publish product"}

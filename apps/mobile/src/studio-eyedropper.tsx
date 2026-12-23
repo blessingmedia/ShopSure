@@ -93,12 +93,14 @@ export function Eyedropper({
   camera,
   close,
   choose,
+  initialName,
   initial,
 }: {
   scope: string;
   camera: boolean;
   close: () => void;
   choose: (v: string) => void;
+  initialName?: string;
   initial?: string;
 }) {
   const t = useTokens(),
@@ -115,8 +117,8 @@ export function Eyedropper({
     }>(),
     [point, setPoint] = useState([0.5, 0.5]);
   const [hex, setHex] = useState(initial ?? "#FF0000"),
-    [name, setName] = useState(suggestion(hex)),
-    [custom, setCustom] = useState(false);
+    [name, setName] = useState(initialName || suggestion(hex)),
+    [custom, setCustom] = useState(!!initialName);
   const [hsv, setHsv] = useState(fromHex(hex)),
     [busy, setBusy] = useState(false);
   const [recent] = useState<string[]>(() => {
@@ -168,6 +170,7 @@ export function Eyedropper({
     }
   }
   async function capture() {
+    let captured: string | undefined;
     setBusy(true);
     setError("");
     try {
@@ -179,6 +182,7 @@ export function Eyedropper({
               shutterSound: false,
             });
       if (!image) return;
+      if (mode === "Camera") captured = image.uri;
       const normalized = await manipulateAsync(
         image.uri,
         [
@@ -194,6 +198,10 @@ export function Eyedropper({
     } catch {
       setError("Could not open the image. Try again or use Spectrum.");
     } finally {
+      if (captured)
+        try {
+          new File(captured).delete();
+        } catch {}
       setBusy(false);
     }
   }

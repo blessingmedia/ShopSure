@@ -1,5 +1,12 @@
 import React, { useState } from "react";
-import { View, Pressable, Text, TextInput, ScrollView } from "react-native";
+import {
+  Alert,
+  View,
+  Pressable,
+  Text,
+  TextInput,
+  ScrollView,
+} from "react-native";
 import { Button, Field, Heading, Label, Notice, Row, useTokens } from "./ui";
 import { Eyedropper } from "./studio-eyedropper";
 import { shadeFill, stockUnits } from "./studio-colour";
@@ -84,7 +91,24 @@ export function Stock({
   function rows(list: Option[], remember = true) {
     update({ ...current, rows: list.length ? list : group("").rows }, remember);
   }
-  function selectSize(size: string) {
+  function selectSize(size: string, confirmed = false) {
+    if (!size && groups.length > 1 && !confirmed) {
+      Alert.alert(
+        "Switch to one size?",
+        "Keep the colours and quantities for " +
+          label +
+          " and remove all other sizes?",
+        [
+          { text: "Keep sizes", style: "cancel" },
+          {
+            text: "Switch to one size",
+            style: "destructive",
+            onPress: () => selectSize("", true),
+          },
+        ],
+      );
+      return;
+    }
     const match = groups.find(
       (g) => g.size.toLowerCase() === size.toLowerCase(),
     );
@@ -523,6 +547,9 @@ export function Stock({
         <Eyedropper
           scope={scope}
           camera={picker.camera}
+          initialName={picker.row?.colour
+            .replace(/\s*#[a-f0-9]{6}$/i, "")
+            .trim()}
           initial={shadeFill(picker.row?.colour ?? "")}
           close={() => setPicker(undefined)}
           choose={(v) => {

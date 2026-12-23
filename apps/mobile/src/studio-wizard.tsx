@@ -105,6 +105,7 @@ function DraftSteps({
     }
   }
   function edit(change: Partial<Draft>) {
+    if (busy) return;
     const next = { ...draft, ...change };
     setDraft(next);
     persist(next);
@@ -260,14 +261,21 @@ function DraftSteps({
       ) : (
         <>
           <Label strong>{form.name}</Label>
-          <Stock
-            scope={scope}
-            groups={groups}
-            change={(groups) => edit({ groups })}
-            category={form.category}
-            child={form.child ?? ""}
-            quantities={step === 2}
-          />
+          <View
+            pointerEvents={busy ? "none" : "auto"}
+            accessibilityElementsHidden={busy}
+            importantForAccessibility={busy ? "no-hide-descendants" : "auto"}
+            style={{ gap: 12 }}
+          >
+            <Stock
+              scope={scope}
+              groups={groups}
+              change={(groups) => edit({ groups })}
+              category={form.category}
+              child={form.child ?? ""}
+              quantities={step === 2}
+            />
+          </View>
         </>
       )}
     </Screen>
