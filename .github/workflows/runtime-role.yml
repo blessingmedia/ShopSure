@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.dockerignore'
+      - '.github/scripts/assert-clean-migration.sql'
       - '.github/workflows/runtime-role.yml'
       - 'apps/api/**'
       - 'packages/core/package.json'
@@ -35,7 +36,8 @@ jobs:
             --tmpfs /tmp:size=8m \
             -e POSTGRES_DB=shopsure_test -e POSTGRES_PASSWORD=fixture-only postgres:18.7
           dump="$RUNNER_TEMP/shopsure-fixture.pgdump"
-          trap 'rm -f "$dump"; docker rm -f shopsure-db shopsure-marketplace-db >/dev/null 2>&1 || true' EXIT
+          clean_dump="$RUNNER_TEMP/shopsure-clean.pgdump"
+          trap 'rm -f "$dump" "$clean_dump"; docker rm -f shopsure-db shopsure-marketplace-db >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
             if docker exec shopsure-db pg_isready -h 127.0.0.1 -U postgres -d shopsure_test; then
               break
@@ -52,6 +54,47 @@ jobs:
               --entrypoint /usr/bin/env shopsure-runtime-test \
               -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/scratch TMPDIR=/scratch "$@"
           }
+          run_clean_migration() {
+            run_api NODE_ENV=test SHOPSURE_DEMO_SEED=false \
+              DATABASE_URL="postgres://postgres:fixture-only@127.0.0.1/$1" \
+              BETTER_AUTH_URL=http://127.0.0.1:3000 BETTER_AUTH_SECRET="$(openssl rand -hex 48)" \
+              node apps/api/src/migrate.js
+          }
+          clean_psql() {
+            docker exec -i shopsure-db psql -XAt -v ON_ERROR_STOP=1 -U postgres -d "$@"
+          }
+          schema_dump() {
+            docker exec shopsure-db pg_dump -U postgres --schema-only \
+              --restrict-key=ShopSureCleanRehearsal "$1"
+          }
+          test "$(clean_psql shopsure_test -c 'show server_version_num')" = 180007
+          ledger='select name, checksum from shopsure_migrations.applied order by name'
+          dated_ledger='select name, checksum, applied_at from shopsure_migrations.applied order by name'
+          for database in shopsure_clean_a shopsure_clean_b; do
+            docker exec shopsure-db createdb -U postgres --template=template0 "$database"
+            run_clean_migration "$database"
+            before_replay="$(clean_psql "$database" -c "$dated_ledger")"
+            test -n "$before_replay"
+            run_clean_migration "$database"
+            test "$before_replay" = "$(clean_psql "$database" -c "$dated_ledger")"
+          done
+          docker exec shopsure-db createdb -U postgres --template=template0 shopsure_clean_restore
+          umask 077
+          docker exec shopsure-db pg_dump -U postgres -Fc shopsure_clean_a > "$clean_dump"
+          docker exec -i shopsure-db pg_restore --exit-on-error --single-transaction \
+            -U postgres -d shopsure_clean_restore < "$clean_dump"
+          test "$(clean_psql shopsure_clean_a -c "$dated_ledger")" = \
+            "$(clean_psql shopsure_clean_restore -c "$dated_ledger")"
+          baseline_schema="$(schema_dump shopsure_clean_a)"
+          baseline_ledger="$(clean_psql shopsure_clean_a -c "$ledger")"
+          for database in shopsure_clean_a shopsure_clean_b shopsure_clean_restore; do
+            test "$baseline_schema" = "$(schema_dump "$database")"
+            test "$baseline_ledger" = "$(clean_psql "$database" -c "$ledger")"
+            clean_psql "$database" < .github/scripts/assert-clean-migration.sql
+          done
+          printf '%s\n' "$baseline_ledger"
+          echo 'Clean PostgreSQL 18.7 baseline rebuilt twice, replayed and restored without business fixtures.'
+
           docker exec shopsure-db createdb -U postgres shopsure_fixture
           run_api NODE_ENV=test SHOPSURE_DEMO_SEED=true \
             DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_fixture \
@@ -62,7 +105,6 @@ jobs:
           sha256sum "$dump"
           docker exec -i shopsure-db pg_restore --exit-on-error --single-transaction \
             --no-owner --no-privileges -U postgres -d shopsure_test < "$dump"
-          ledger='select name, checksum from shopsure_migrations.applied order by name'
           fixture_ledger="$(docker exec shopsure-db psql -XAt -U postgres -d shopsure_fixture -c "$ledger")"
           restored_ledger="$(docker exec shopsure-db psql -XAt -U postgres -d shopsure_test -c "$ledger")"
           test -n "$fixture_ledger"
