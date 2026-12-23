@@ -2,7 +2,7 @@ import { z } from "zod";
 import { html } from "hono/html";
 
 import { listingCategories } from "../../../packages/core/studio/domain.js";
-import { customerPriceMinorSql, customerTransaction } from "./commerce.js";
+import { customerPriceMinorSql, customerTransaction, promotionPercentSql, regularPriceSql } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 import { visualModel } from "./visual-search.js";
@@ -92,6 +92,9 @@ export const eligible = `p.active and p.image_key is not null and p.pilot_catalo
 )`;
 const publicFields = `
   p.id,p.name,p.requires_size,p.image_key,
+  (select r.display_name from shopsure.retailers r where r.id=p.retailer_id) as seller_name,
+  ${promotionPercentSql} as discount_percent,
+  case when ${promotionPercentSql} is not null then ${regularPriceSql} end as previous_minor,
   ${customerPriceMinorSql} as price_minor,p.pilot_category as category,
   coalesce(media.width,d.width) as width,coalesce(media.height,d.height) as height,media.blurhash
 `;
@@ -102,7 +105,7 @@ const variants = `(
   from shopsure.variants v where v.product_id=p.id
 )`;
 const currentOffer = `
-  f.promotional_minor=${customerPriceMinorSql}
+  ${promotionPercentSql} is not null or f.promotional_minor=${customerPriceMinorSql}
   and f.starts_at<=statement_timestamp() and f.ends_at>statement_timestamp()
 `;
 
@@ -117,7 +120,7 @@ function publicProduct(row, photo = row.image_key) {
     variants,
     width,
     height,
-    previous_minor,
+    previous_minor,legacy_previous,discount_percent,seller_name,
   } = row;
   return {
     id,
@@ -132,7 +135,9 @@ function publicProduct(row, photo = row.image_key) {
     ...(photo && {
       image_url: `/media/${encodeURIComponent(photo)}/${width ? "main" : "thumb"}`,
     }),
-    ...(previous_minor && { previous_minor }),
+    ...(seller_name && { seller_name }),
+    ...(discount_percent && {discount_percent}),
+    ...((previous_minor || legacy_previous) && { previous_minor:previous_minor??legacy_previous }),
   };
 }
 
@@ -147,15 +152,17 @@ async function readProfile(db, customerId) {
   return profile ?? { interests: [], fixture_enabled: false };
 }
 
-async function readOutfits(db, profile, customerId, { saved = false } = {}) {
+async function readOutfits(db, profile, customerId, { saved = false, outfitId = null } = {}) {
   const { rows } = await db.query(
     `
-    select o.id,o.title,o.width,o.height,o.revision,jsonb_agg(jsonb_build_object(
+    select o.id,o.title,o.width,o.height,o.revision,o.curator_name,jsonb_agg(jsonb_build_object(
       'product',to_jsonb(listing), 'photo_key', i.photo_key,'x', i.x,'y',i.y
     ) order by i.position) as items
     from (
-      select id,title,width,height,revision from shopsure.trends_outfits o
-      where published and (not fixture_only or $1::boolean)
+      select id,title,width,height,revision,
+        (select r.display_name from shopsure.retailers r where r.id=(to_jsonb(o)->>'retailer_id')::uuid) as curator_name
+        from shopsure.trends_outfits o
+      where published and (not fixture_only or $1::boolean) and ($4::uuid is null or o.id=$4)
         and (not $2::boolean or exists(select 1 from shopsure.trends_saved_outfits s where s.customer_id=$3 and s.outfit_id=o.id))
       order by id limit 20
     ) o join shopsure.trends_outfit_items i on i.outfit_id=o.id
@@ -166,13 +173,13 @@ async function readOutfits(db, profile, customerId, { saved = false } = {}) {
       left join shopsure.trends_product_details d on d.product_id=p.id
       where p.id=i.product_id and ${eligible}
     ) listing on true
-    group by o.id,o.title,o.width,o.height,o.revision having count(*)>=2 and count(*)=(select count(*) from shopsure.trends_outfit_items all_items where all_items.outfit_id=o.id)
+    group by o.id,o.title,o.width,o.height,o.revision,o.curator_name having count(*)>=2 and count(*)=(select count(*) from shopsure.trends_outfit_items all_items where all_items.outfit_id=o.id)
     order by o.id
   `,
-    [profile.fixture_enabled, saved, customerId],
+    [profile.fixture_enabled, saved, customerId, outfitId],
   );
-  return rows.map(({ id, title, width, height, revision, items }) => ({
-    id,
+  return rows.map(({ id, title, width, height, revision, items, curator_name }) => ({
+    id,curator_name,
     title,
     width,
     height,
@@ -215,12 +222,12 @@ async function readRanked(db, customerId, profile, options) {
         and o.status in ('paid','packed','ready_for_pickup','released')
       group by v.product_id
     ), ranked as materialized (
-      select ${publicFields}, case when ${currentOffer} then f.previous_minor end as previous_minor,
+      select ${publicFields}, case when ${currentOffer} then f.previous_minor end as legacy_previous,
         case
           when $3 and $2='for_you' and d.fixture_rank is not null then 100000-d.fixture_rank
           when $2='trending' then coalesce(pa.buyers,0)
           when $2='new_in' then coalesce(extract(epoch from published.occurred_at)::bigint,0)
-          when $2='deals' then coalesce(f.previous_minor-f.promotional_minor,0)
+          when $2='deals' then case when ${promotionPercentSql} is not null then ${regularPriceSql} - ${customerPriceMinorSql} else coalesce(f.previous_minor-f.promotional_minor,0) end
           else coalesce(pref.points,0) + 2*coalesce(specific.points,0)
              + case when published.occurred_at > statement_timestamp()-interval '7 days' then 3 else 0 end
              + case when exists(select 1 from shopsure.cart_items c join shopsure.variants cv on cv.id=c.variant_id
@@ -384,6 +391,15 @@ export function registerTrends(
     c.header("Cache-Control", "private, no-store");
   }
 
+  app.get(path + "/outfits/:id", async (c) => {
+    privateResponse(c);
+    const outfitId = validated(z.uuid(), c.req.param("id"));
+    const [look] = await read(() => transaction(pool, db =>
+      timed(db,()=>readOutfits(db, {fixture_enabled:false}, null, {outfitId}))));
+    if (!look) throw new HttpError(404, "outfit_not_found");
+    return c.json(look);
+  });
+
   app.get(path + "/feed", async (c) => {
     privateResponse(c);
     const query = validated(
@@ -482,7 +498,7 @@ export function registerTrends(
     if (!image) throw new HttpError(404, "not_found");
     return c.body(image, 200, {
       "Content-Type": "image/webp",
-      "Cache-Control": "public, max-age=60",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     });
   });

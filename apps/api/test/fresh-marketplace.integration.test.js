@@ -4513,6 +4513,13 @@ test(
           },
         });
         assert.equal(linked.items.length, 3);
+        assert.equal(new Set(linked.items.map(i=>i.product.retailer_id)).size,2);
+        assert.ok(linked.items.every(i=>i.product.seller_name && Array.isArray(i.product.photo_keys)));
+        const myPieces=await studio("/products?own=true&q=Editorial", seller);
+        assert.equal(myPieces.items.length,2);
+        assert.ok(myPieces.items.every(p=>p.own));
+        const bySeller=await studio("/products?q="+encodeURIComponent(myPieces.items[0].seller_name),seller);
+        assert.ok(bySeller.items.some(p=>p.seller_name===myPieces.items[0].seller_name));
         await studio("/outfits/" + mixed.id, otherSeller, { status: 404 });
         const owned = entries.filter(
           ({ product_id }) => product_id !== otherProduct.id,

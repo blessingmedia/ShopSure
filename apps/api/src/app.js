@@ -753,6 +753,7 @@ export function createApp({
     });
   if (trendsEditor)
     registerTrendsEditor(app, {
+      qaMarketplace,
       pool,
       identity,
       json,

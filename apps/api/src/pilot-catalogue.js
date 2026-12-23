@@ -11,7 +11,8 @@ import {
   listingCategories,
   minimumListingPhotos,
 } from "../../../packages/core/studio/domain.js";
-import { audit, customerPriceMinorSql } from "./commerce.js";
+import { registerPromotions } from "./promotions.js";
+import { audit, customerPriceMinorSql, promotionFields } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 import { requirePilotRetailer, withPilotRetailer } from "./pilot-retailer.js";
@@ -245,6 +246,7 @@ export function registerPilotCatalogue(
   },
 ) {
   const path = "/api/retailer/products";
+  if (trendsEnabled && catalogueReview) registerPromotions(app, {pool,identity,json,invalidate});
   if (taxonomy)
     registerClassifications(app, {
       pool,
@@ -304,7 +306,7 @@ export function registerPilotCatalogue(
          (select json_build_object('parent',q.parent,'child',q.child,'status',q.status,'reason',q.reason) from shopsure.classification_requests q where q.id=p.classification_request) as proposal,`
             : ""
         }
-      p.pilot_details_revision as details_revision,p.size_guide,${customerPriceMinorSql} as price_minor,`
+      p.pilot_details_revision as details_revision,p.size_guide,${customerPriceMinorSql} as price_minor,${promotionFields},`
         : ""
     }
     array(select key from shopsure.pilot_product_photos where product_id=p.id order by position) as photo_keys,

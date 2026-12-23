@@ -39,7 +39,10 @@ const edit = revision.extend({
 });
 const actions = z.enum(["publish", "unpublish", "archive"]);
 const paging = z.object({ after: z.uuid().optional() });
-const search = paging.extend({ q: z.string().trim().max(100).default("") });
+const search = paging.extend({
+  own: z.enum(["true", "false"]).optional(),
+  q: z.string().trim().max(100).default(""),
+});
 const pageSize = 24;
 const scopeSql = "not fixture_only and ($2::boolean or retailer_id=$3::uuid)";
 const columns =
@@ -48,7 +51,7 @@ const publishedProduct =
   "p.pilot_catalogue and p.active and not p.pilot_blocked and p.pilot_review_state='published' and p.image_key is not null";
 const inStock =
   "exists(select 1 from shopsure.variants v where v.product_id=p.id and v.stock>0 and (not p.requires_size or nullif(trim(v.size),'') is not null))";
-const productFields = `p.id,p.name,p.image_key,${customerPriceMinorSql} as price_minor,(${publishedProduct} and ${inStock}) as available`;
+const productFields = `p.id,p.name,p.image_key,p.retailer_id,p.pilot_category as category,(select display_name from shopsure.retailers where id=p.retailer_id) as seller_name,${customerPriceMinorSql} as price_minor,(${publishedProduct} and ${inStock}) as available`;
 const eventForAction = {
   publish: "trends_outfit_published",
   unpublish: "trends_outfit_unpublished",
@@ -105,18 +108,30 @@ function appearance(record) {
       ? { url: `${outfits}/${id}/photo/${revision}`, width, height }
       : null,
     updated_at,
+    ...(published && !archived_at && { public_path: "/outfit/" + id }),
+    ...(record.thumbnails && { thumbnails: record.thumbnails }),
   };
 }
 
 async function detail(db, record) {
   const { rows } = await db.query(
-    `select i.product_id,i.photo_key,i.x::float,i.y::float,to_jsonb(presentation) as product
+    `select i.product_id,case when presentation.id is not null then i.photo_key end as photo_key,
+      i.x::float,i.y::float,(i.x<>0 or i.y<>0) as tagged,
+      coalesce(to_jsonb(presentation),jsonb_build_object('id',i.product_id,'name','Unavailable item','available',false,'photo_keys','[]'::jsonb,'image_key',null)) as product
      from shopsure.trends_outfit_items i
-     join lateral (select ${productFields} from shopsure.products p where p.id=i.product_id) presentation on true
+     left join lateral (select ${productFields},array(select ph.key from shopsure.pilot_product_photos ph where ph.product_id=p.id order by ph.position) as photo_keys from shopsure.products p where p.id=i.product_id and ${publishedProduct} and exists(select 1 from shopsure.retailers r where r.id=p.retailer_id and not r.pilot_suspended)) presentation on true
      where i.outfit_id=$1 order by i.position`,
     [record.id],
   );
-  return { ...appearance(record), items: rows };
+  const curator = await db.query(
+    "select display_name from shopsure.retailers where id=$1",
+    [record.retailer_id],
+  );
+  return {
+    ...appearance(record),
+    curator_name: curator.rows[0]?.display_name,
+    items: rows,
+  };
 }
 
 function requireRevision(record, expected) {
@@ -153,7 +168,7 @@ function page(rows) {
 
 export function registerTrendsEditor(
   app,
-  { pool, identity, json, validated, marketplaceTrends },
+  { pool, identity, json, validated, marketplaceTrends, qaMarketplace },
 ) {
   const actorFor = (c) =>
     identity(c, marketplaceTrends ? ["customer", "retailer"] : roleList);
@@ -165,25 +180,50 @@ export function registerTrendsEditor(
     await next();
   });
 
+  app.get("/outfit/:id", async (c) => {
+    const id = outfitId(c);
+    c.header("Cache-Control", "private, no-store");
+    const { rows } = await pool.query(
+      `select o.id from shopsure.trends_outfits o
+      where o.id=$1 and o.published and o.archived_at is null and not o.fixture_only
+      and o.image is not null and exists(select 1 from shopsure.retailers r where r.id=o.retailer_id and not r.pilot_suspended)
+      and (select count(*) from shopsure.trends_outfit_items i where i.outfit_id=o.id)>=2
+      and not exists(select 1 from shopsure.trends_outfit_items i where i.outfit_id=o.id and not exists(
+        select 1 from shopsure.products p where p.id=i.product_id and ${eligible}))`,
+      [id],
+    );
+    if (!rows.length) throw new HttpError(404, "not_found");
+    c.header(
+      "Content-Security-Policy",
+      "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+    );
+    const url =
+      (qaMarketplace ? "shopsure-pilotci" : "shopsure") + ":///outfit/" + id;
+    return c.html(
+      `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ShopSure outfit</title><link rel="stylesheet" href="/product-preview.css"><main><h1>ShopSure</h1><a href="${url}">Open outfit on ShopSure</a></main></html>`,
+    );
+  });
+
   app.get(prefix + "/products", async (c) => {
     const actor = await actorFor(c);
     const query = validated(search, c.req.query());
     return c.json(
       await withEditor(pool, actor, async (db, [, retailer]) => {
         const { rows } = await db.query(
-          `select ${productFields}, array(
+          `select ${productFields},p.retailer_id=$5::uuid as own, array(
           select ph.key from shopsure.pilot_product_photos ph where ph.product_id=p.id order by ph.position
         ) as photo_keys from shopsure.products p
         join shopsure.retailers r on r.id=p.retailer_id and not r.pilot_suspended
         where ($1::uuid is null or p.retailer_id=$1) and ${eligible}
           and ($2::uuid is null or p.id<$2)
-          and ($3::text='' or strpos(lower(p.name),lower($3))>0)
+          and ($3::text='' or strpos(lower(p.name),lower($3))>0 or strpos(lower(r.display_name),lower($3))>0)
         order by p.id desc limit $4`,
           [
-            marketplaceTrends ? null : retailer,
+            marketplaceTrends && query.own !== "true" ? null : retailer,
             query.after ?? null,
             query.q,
             pageSize + 1,
+            retailer,
           ],
         );
         return page(rows);
@@ -197,7 +237,7 @@ export function registerTrendsEditor(
     return c.json(
       await withEditor(pool, actor, async (db, scope) => {
         const { rows } = await db.query(
-          `select ${columns} from shopsure.trends_outfits
+          `select ${columns},array(select coalesce(i.photo_key::text,p.image_key::text) from shopsure.trends_outfit_items i join shopsure.products p on p.id=i.product_id where i.outfit_id=o.id and ${eligible} order by i.position) as thumbnails from shopsure.trends_outfits o
          where ($1::uuid is null or id<$1) and ${scopeSql} order by id desc limit $4`,
           [after ?? null, ...scope, pageSize + 1],
         );
@@ -338,6 +378,17 @@ export function registerTrendsEditor(
          where id=$1 returning ${columns}`,
             [id, main, width, height, randomUUID()],
           );
+          // (0,0) denotes a missing pin in drafts. The runtime can only insert/delete item rows.
+          const links = await db.query(
+            "delete from shopsure.trends_outfit_items where outfit_id=$1 returning position,product_id,photo_key",
+            [id],
+          );
+          if (links.rows.length)
+            await db.query(
+              `insert into shopsure.trends_outfit_items(outfit_id,position,product_id,photo_key,x,y)
+            select $1,position,product_id,photo_key,0,0 from jsonb_to_recordset($2::jsonb) as saved(position int,product_id uuid,photo_key uuid)`,
+              [id, JSON.stringify(links.rows)],
+            );
           await audit(db, actor.userId, "trends_outfit_photo_saved", id);
           return detail(db, record);
         }),
@@ -362,10 +413,10 @@ export function registerTrendsEditor(
           throw new HttpError(409, "trends_outfit_state_changed");
         if (action === "publish") {
           const { rows: items } = await db.query(
-            "select product_id,photo_key from shopsure.trends_outfit_items where outfit_id=$1 order by position",
+            "select product_id,photo_key,(x<>0 or y<>0) as tagged from shopsure.trends_outfit_items where outfit_id=$1 order by position",
             [id],
           );
-          if (!found.width || items.length < 2)
+          if (!found.width || items.length < 2 || items.some((i) => !i.tagged))
             throw new HttpError(409, "trends_outfit_incomplete");
           await checkChoices(
             db,

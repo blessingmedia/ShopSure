@@ -3,7 +3,14 @@ import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 
 export const openStatuses = ["paid", "packed", "ready_for_pickup", "released"];
-export const customerPriceMinorSql = "p.base_minor + p.markup_minor";
+// Legacy deployments do not yet have the optional Studio promotion column.
+export const promotionPercentSql = "(to_jsonb(p)->>'pilot_discount_percent')::int";
+export const regularPriceSql = "(p.base_minor + p.markup_minor)";
+// Round the final unit price once to the nearest cent, half up.
+export const discountedPriceSql = percent => `((${regularPriceSql} * (100 - ${percent}) + 50) / 100)`;
+export const customerPriceMinorSql = `coalesce(${discountedPriceSql(promotionPercentSql)},${regularPriceSql})`;
+export const promotionFields = `${promotionPercentSql} as discount_percent,
+  case when ${promotionPercentSql} is not null then ${regularPriceSql} end as previous_minor`;
 const publicOrder = "id, status, total_minor, created_at";
 
 export async function catalogue(
@@ -22,7 +29,7 @@ export async function catalogue(
   const { rows } = await pool.query(
     `
     with page as materialized (
-      select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor
+      select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor, ${promotionFields}
         ${includeDetails || includeCategory || category ? ", p.pilot_category as category, to_jsonb(p)->>'pilot_subcategory' as subcategory" : ""}
         ${includeDetails ? ", p.pilot_description as description" : ""}
         ${id ? ", p.size_guide" : ""}
@@ -56,7 +63,7 @@ export async function catalogue(
     order by p.id`,
     [after, query, id, limit, variantLimit, ...(category ? [category] : [])],
   );
-  return rows;
+  return rows.map(({previous_minor,discount_percent,...row})=>previous_minor?{...row,previous_minor,discount_percent}:row);
 }
 
 export async function lockCart(db, customerId) {
