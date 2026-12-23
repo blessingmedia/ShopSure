@@ -74,6 +74,8 @@ function requestMessage(error) {
     return "The exchange-rate settings changed. Reload the current values before editing.";
   if (error.code === "exchange_source_unavailable")
     return "Refresh the RBZ source before using automatic mode.";
+  if (error.code === "exchange_publication_stale")
+    return "This RBZ publication is too old to approve. Refresh for the latest publication.";
   if (error.status === 429)
     return "Another refresh was recently started. Try again in one minute.";
   if (error.code === "invalid_input")
@@ -145,7 +147,8 @@ export function ExchangeRateSettings({ api }) {
     const uncertain = mutation && (!failure.status || failure.status >= 500);
     if (
       uncertain ||
-      failure.status === 409 ||
+      (failure.status === 409 &&
+        failure.code !== "exchange_publication_stale") ||
       [401, 403].includes(failure.status)
     )
       setNeedsReload(true);
