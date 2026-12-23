@@ -1,5 +1,11 @@
 # ShopSure — current engineering continuation
 
+## 23 December - Explain blocked Studio draft saves
+
+- The owner reported a disabled Save draft button while entering five stocked options on Samsung build 93. The form validated every option silently. A blank stock value, mixed use of size or colour, or a duplicate combination could block it. The supplied screenshots do not establish which earlier row caused the failure. The optional size guide does not control the button.
+- The handset later showed a saved draft at Photos and publication with zero photos and Add photo enabled. The owner reached that step through the app. Read-only device inspection confirmed it.
+- The feature branch now shows the issue next to each affected option and lists the affected option numbers above Save. Existing variant and stock rules are preserved. The regression exercises five XL options with individual stock, missing inputs and a duplicate combination. The handset still runs build 93.
+
 ## 22 December - Samsung Categories and Studio follow-up
 
 - QA only. After build 89, installed signed 90 (908c2bfd), 91 (6738254e) and [93](https://github.com/blessingmedia/ShopSure/actions/runs/51168551647) (2b0d2e80) in place. The build 93 artifact and pulled Samsung base APK match SHA-256 c1c2b3f9ef41901b1056836700457d72f1c5165f69b234a41afbc26e7a00dad5. Same QA signer, package, data directory and first install. Version 92 was superseded before installation. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/51168452753) passed.

@@ -1494,8 +1494,11 @@ it("explains blocked Studio saves and saves five stocked variants of the same si
       expect(screen.getByText(/Option 2.*already appears in option 1/)).toBeTruthy();
       expect(saveDraft()).toBeDisabled();
       await fireEvent.changeText(screen.getByLabelText("Custom colour"), colour);
+      await fireEvent.press(screen.getByRole("button", {
+        name: `Colour for option ${option} (optional): ${colour}`,
+      }));
     } else {
-      await fireEvent.press(screen.getByRole("button", { name: colour }));
+      await fireEvent.press(screen.getByRole("button", { name: colour, exact: true }));
     }
     await fireEvent.changeText(
       screen.getByLabelText(`Stock for option ${option}`),
