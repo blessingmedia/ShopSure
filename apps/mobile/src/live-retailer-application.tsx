@@ -402,6 +402,17 @@ export function LiveRetailerApplication() {
     if (enabled) void refresh();
   }, [enabled]);
 
+  // Refresh status without replacing unfinished form edits on foreground.
+  const refreshStatus = useRef(refresh);
+  refreshStatus.current=refresh;
+  useEffect(()=>{
+    if(!enabled||!record||!["submitted","approved","suspended","rejected"].includes(record.status))return;
+    const subscription=AppState.addEventListener("change",state=>{
+      if(state==="active")void refreshStatus.current()
+    });
+    return ()=>subscription.remove()
+  },[enabled,record?.status]);
+
   function updateField<K extends keyof IdentityDetails>(
     field: K,
     value: IdentityDetails[K],

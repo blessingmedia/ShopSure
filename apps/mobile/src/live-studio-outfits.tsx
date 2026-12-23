@@ -1,4 +1,26 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import { IconAction } from "./catalog";
+import { StudioHeader } from "./studio-overview";
+import { Screen } from "./ui";
+import { StudioGallery, pickStudioPhotos } from "./studio-gallery";
+import { beginSession, clearSession, loadSession } from "./studio-session";
+import * as Picker from "expo-image-picker";
+import * as Clipboard from "expo-clipboard";
+import Storage from "expo-sqlite/kv-store";
+import { Modal, ScrollView, Share } from "react-native";
+import { router } from "expo-router";
+import {
+  type Item,
+  type Point,
+  type Product,
+  piece,
+  summary,
+  swapPiece,
+  pinAt as normalizedPoint,
+  staleDraft,
+  eligibleToPublish,
+} from "./studio-look";
+
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -13,12 +35,11 @@ import { Image } from "expo-image";
 import * as Crypto from "expo-crypto";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
-import { chooseImageUpload } from "./customer-photo";
+
 import { apiOrigin, liveAuth } from "./live-api";
 import { useLiveShop } from "./live-shop";
 import {
   Button,
-  Card,
   Empty,
   Field,
   Heading,
@@ -39,20 +60,10 @@ type Request = NonNullable<
 >["requestWithSession"];
 type OutfitState = "draft" | "published" | "archived";
 type OutfitAction = "publish" | "unpublish" | "archive";
-type Point = { x: number; y: number };
-type Product = {
-  id: string;
-  name: string;
-  image_key: string | null;
-  photo_keys: string[];
-  available: boolean;
-};
-type Item = Point & {
-  product_id: string;
-  photo_key: string | null;
-  product: Product;
-};
 type Outfit = {
+  thumbnails?: string[];
+  curator_name?: string;
+  public_path?: string;
   id: string;
   title: string;
   revision: string;
@@ -60,7 +71,7 @@ type Outfit = {
   photo: { url: string; width: number; height: number } | null;
 };
 type Detail = Outfit & { items: Item[] };
-type Draft = Pick<Detail, "title" | "items">;
+
 type Page<T> = { items: T[]; next: string | null };
 type Problem = { message: string; retry?: () => void; reload?: boolean };
 
@@ -93,24 +104,12 @@ function mergePage<T extends { id: string }>(
 }
 
 function itemInputs(items: Item[]) {
-  return items.map(({ product_id, photo_key, x, y }) => ({
+  return items.map(({ product_id, photo_key, x, y, tagged }) => ({
     product_id,
     photo_key,
-    x,
-    y,
+    x: tagged === false ? 0 : x,
+    y: tagged === false ? 0 : x === 0 && y === 0 ? 0.0001 : y,
   }));
-}
-
-function normalizedPoint(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-): Point {
-  return {
-    x: Math.max(0, Math.min(1, x / width)),
-    y: Math.max(0, Math.min(1, y / height)),
-  };
 }
 
 function thumb(key: string | null) {
@@ -186,190 +185,6 @@ function ProblemNotice({
       retry={problem.reload ? reload : problem.retry}
       retryLabel={problem.reload ? "Load current outfit" : undefined}
     />
-  );
-}
-
-function DraftList({
-  request,
-  busy,
-  onCreate,
-  onOpen,
-}: {
-  request: Request;
-  busy: boolean;
-  onCreate: (title: string) => void;
-  onOpen: (id: string) => void;
-}) {
-  const {
-    page,
-    busy: loading,
-    problem,
-    load,
-  } = usePages<Outfit>(request, outfitsPath);
-  const [title, setTitle] = useState("");
-  const [adding, setAdding] = useState(false);
-  return (
-    <>
-      {adding ? (
-        <Card spacing="compact">
-          <Heading>New outfit</Heading>
-          <Field
-            label="Outfit title"
-            value={title}
-            maxLength={100}
-            onChangeText={setTitle}
-            editable={!busy}
-          />
-          <Row>
-            <Button
-              title="Create draft"
-              disabled={busy || !title.trim()}
-              onPress={() => onCreate(title.trim())}
-            />
-            <Button
-              title="Cancel"
-              variant="outline"
-              disabled={busy}
-              onPress={() => setAdding(false)}
-            />
-          </Row>
-        </Card>
-      ) : (
-        <Row>
-          <Button
-            title="New outfit"
-            icon="add-outline"
-            onPress={() => setAdding(true)}
-            disabled={busy}
-          />
-          <Button
-            title="Refresh outfits"
-            variant="outline"
-            onPress={() => void load()}
-            disabled={loading || busy}
-          />
-        </Row>
-      )}
-      <ProblemNotice problem={problem} />
-      {!page && loading && <Skeleton />}
-      {page?.items.length === 0 && !adding && (
-        <Empty
-          title="No outfits yet"
-          action="Create an outfit"
-          onPress={() => setAdding(true)}
-        />
-      )}
-      {page?.items.map((outfit) => (
-        <Card key={outfit.id} spacing="compact">
-          <Heading>{outfit.title}</Heading>
-          <WorkspaceStatus
-            label={statusLabels[outfit.state]}
-            tone={outfit.state === "published" ? "active" : "neutral"}
-          />
-          <Button
-            title="Open outfit"
-            variant="outline"
-            accessibilityLabel={"Open outfit " + outfit.title}
-            disabled={busy}
-            onPress={() => onOpen(outfit.id)}
-          />
-        </Card>
-      ))}
-      {!!page?.next && (
-        <Button
-          title="Load more outfits"
-          variant="outline"
-          disabled={loading || busy}
-          onPress={() => void load(page.next ?? undefined)}
-        />
-      )}
-    </>
-  );
-}
-
-function ProductPicker({
-  request,
-  items,
-  onAdd,
-  onClose,
-}: {
-  request: Request;
-  items: Item[];
-  onAdd: (item: Product) => void;
-  onClose: () => void;
-}) {
-  const [text, setText] = useState("");
-  const [query, setQuery] = useState("");
-  const { page, busy, problem, load } = usePages<Product>(
-    request,
-    prefix + "/products?q=" + encodeURIComponent(query),
-  );
-  return (
-    <Card spacing="compact">
-      <Heading>Published products</Heading>
-      <Field
-        label="Product name"
-        value={text}
-        maxLength={100}
-        onChangeText={setText}
-        onSubmitEditing={() => setQuery(text.trim())}
-        returnKeyType="search"
-      />
-      <Row>
-        <Button
-          title="Search"
-          icon="search-outline"
-          onPress={() => setQuery(text.trim())}
-        />
-        <Button title="Close search" variant="outline" onPress={onClose} />
-      </Row>
-      <ProblemNotice problem={problem} />
-      {!page && busy && <Skeleton />}
-      {page?.items.length === 0 && (
-        <Label>
-          {query
-            ? "No products match this search."
-            : "Publish a product in Studio to add it here."}
-        </Label>
-      )}
-      {page?.items.length === 0 && !!query && (
-        <Button
-          title="Clear search"
-          variant="outline"
-          onPress={() => {
-            setText("");
-            setQuery("");
-          }}
-        />
-      )}
-      {page?.items.map((product) => {
-        const added = items.some(({ product_id }) => product_id === product.id);
-        return (
-          <Row key={product.id}>
-            {!!thumb(product.image_key)&&<View style={{width:58}}><Photo key={product.id} name={thumb(product.image_key)!} aspectRatio={1} fit="contain" label={product.name}/></View>}
-            <View style={{ flex: 1 }}>
-              <Label strong>{product.name}</Label>
-              {!product.available && <Label meta>Out of stock</Label>}
-            </View>
-            <Button
-              title={added ? "Added" : "Add"}
-              variant="outline"
-              disabled={added || items.length >= maxItems}
-              accessibilityLabel={"Add " + product.name}
-              onPress={() => onAdd(product)}
-            />
-          </Row>
-        );
-      })}
-      {!!page?.next && (
-        <Button
-          title="Load more products"
-          variant="outline"
-          disabled={busy}
-          onPress={() => void load(page.next ?? undefined)}
-        />
-      )}
-    </Card>
   );
 }
 
@@ -564,18 +379,23 @@ function EditorialPhoto({
                 }
               />
             )}
-            {items.map((item, index) => (
-              <Hotspot
-                key={item.product_id}
-                item={item}
-                index={index}
-                active={selected === item.product_id}
-                width={size.width}
-                height={size.height}
-                onSelect={() => onSelect(item.product_id)}
-                onMove={onMove && ((point) => onMove(item.product_id, point))}
-              />
-            ))}
+            {items.map(
+              (item, index) =>
+                item.tagged !== false && (
+                  <Hotspot
+                    key={item.product_id}
+                    item={item}
+                    index={index}
+                    active={selected === item.product_id}
+                    width={size.width}
+                    height={size.height}
+                    onSelect={() => onSelect(item.product_id)}
+                    onMove={
+                      onMove && ((point) => onMove(item.product_id, point))
+                    }
+                  />
+                ),
+            )}
           </>
         )}
       </View>
@@ -608,160 +428,711 @@ function Thumbnail({ item, preview }: { item: Item; preview?: boolean }) {
   );
 }
 
-function OutfitItem({
-  item,
-  index,
-  total,
-  selected,
-  editable,
-  onSelect,
-  onMove,
-  onRemove,
-  onPhoto,
+function Sheet({
+  title,
+  close,
+  children,
 }: {
-  item: Item;
-  index: number;
-  total: number;
-  selected: boolean;
-  editable: boolean;
-  onSelect: () => void;
-  onMove: (step: number) => void;
-  onRemove: () => void;
-  onPhoto: (key: string | null) => void;
+  title: string;
+  close: () => void;
+  children: React.ReactNode;
 }) {
-  const [photosOpen, setPhotosOpen] = useState(false);
+  const t = useTokens();
   return (
-    <Card spacing="compact">
+    <Modal transparent onRequestClose={close}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "flex-end",
+          backgroundColor: t.overlay,
+        }}
+      >
+        <Pressable
+          accessibilityLabel="Close sheet"
+          onPress={close}
+          style={{ flex: 1 }}
+        />
+        <View
+          style={{
+            maxHeight: "88%",
+            backgroundColor: t.card,
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
+            padding: 16,
+            paddingBottom: 36,
+            gap: 12,
+          }}
+        >
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Heading>{title}</Heading>
+            </View>
+            <IconAction label="Close" name="close" onPress={close} />
+          </Row>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+export function StudioCreateSheet({
+  cancel,
+  product,
+  outfit,
+}: {
+  cancel: () => void;
+  product: () => void;
+  outfit: (library: boolean) => void;
+}) {
+  const t = useTokens();
+  return (
+    <Sheet title="Create" close={cancel}>
+      {(["Add product", "Add outfit", "My outfits"] as const).map((name, i) => (
+        <Pressable
+          key={name}
+          accessibilityRole="button"
+          accessibilityLabel={name}
+          onPress={() => (i === 0 ? product() : outfit(i === 2))}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            minHeight: 52,
+            padding: 8,
+            backgroundColor: i === 1 ? t.accent : t.card,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: t.border,
+          }}
+        >
+          {i === 2 ? (
+            <Ionicons name="layers-outline" size={25} color={t.foreground} />
+          ) : (
+            <Image
+              source={
+                i
+                  ? require("../assets/studio/create-outfit.webp")
+                  : require("../assets/categories/bags-mini-bags.webp")
+              }
+              contentFit="contain"
+              style={{ width: "40%", height: 106, borderRadius: 8 }}
+            />
+          )}
+          <View style={{ flex: 1, gap: 4 }}>
+            <Label strong>{name}</Label>
+            {i !== 2 && (
+              <Label meta>
+                {i
+                  ? "Style a look from one or more shops."
+                  : "List a single item for sale."}
+              </Label>
+            )}
+          </View>
+          <Ionicons name="chevron-forward" size={22} color={t.foreground} />
+        </Pressable>
+      ))}
+    </Sheet>
+  );
+}
+const money = (n?: number) =>
+  n === undefined
+    ? "Price unavailable"
+    : "US$" + (n / 100).toFixed(2).replace(/\.00$/, "");
+function Collage({ keys }: { keys: (string | null)[] }) {
+  const t = useTokens();
+  return (
+    <View
+      style={{
+        flex: 1,
+        flexDirection: "row",
+        flexWrap: "wrap",
+        backgroundColor: t.accent,
+        overflow: "hidden",
+        borderRadius: 12,
+        justifyContent: "center",
+        alignItems: "center",
+      }}
+    >
+      {!keys.length && (
+        <Ionicons name="shirt-outline" color={t.muted} size={36} />
+      )}
+      {keys.slice(0, 4).map((key, i) => (
+        <Image
+          key={i}
+          source={thumb(key)}
+          contentFit="cover"
+          style={{
+            width: keys.length > 1 ? "50%" : "100%",
+            height: keys.length > 2 ? "50%" : "100%",
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+function Library({
+  request,
+  open,
+  start,
+  cookie,
+  refresh,
+  resume,
+}: {
+  request: Request;
+  open: (id: string) => void;
+  start: () => void;
+  cookie: string;
+  refresh: number;
+  resume?: () => void;
+}) {
+  const [filter, setFilter] = useState("All");
+  const { page, busy, problem, load } = usePages<Outfit>(request, outfitsPath);
+  const t = useTokens();
+  const rows = page?.items.filter(
+    (o) =>
+      filter === "All" ||
+      statusLabels[o.state] === filter ||
+      (filter === "Drafts" && o.state === "draft"),
+  );
+  return (
+    <>
       <Row>
-        <View style={{ width: 56 }}>
-          <Thumbnail item={item} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Label strong>
-            {index + 1}. {item.product.name}
-          </Label>
-          {!item.product.available && (
-            <Label meta>Unavailable to customers</Label>
-          )}
-        </View>
+        <Button title="New outfit" icon="add" onPress={start} />
+        <IconAction
+          label="Refresh outfits"
+          name="refresh-outline"
+          onPress={() => void load()}
+          disabled={busy}
+        />
       </Row>
-      {editable && (
-        <>
-          <Button
-            title={selected ? "Hotspot selected" : "Select hotspot"}
-            selected={selected}
-            variant="secondary"
-            accessibilityLabel={"Select hotspot for " + item.product.name}
-            onPress={onSelect}
-          />
-          <Button
-            title={photosOpen ? "Hide thumbnail choices" : "Choose thumbnail"}
-            variant="outline"
-            onPress={() => setPhotosOpen(!photosOpen)}
-          />
-          {photosOpen && (
-            <>
-              <Button
-                title="Use primary product photo"
-                variant="outline"
-                selected={!item.photo_key}
-                onPress={() => onPhoto(null)}
-              />
-              {(item.product.photo_keys ?? []).map((key, photoIndex) => (
-                <Row key={key}>
-                  <View style={{ width: 56 }}>
-                    <Thumbnail item={{ ...item, photo_key: key }} />
-                  </View>
-                  <Button
-                    title={"Photo " + (photoIndex + 1)}
-                    variant="outline"
-                    selected={item.photo_key === key}
-                    accessibilityLabel={
-                      "Choose photo " +
-                      (photoIndex + 1) +
-                      " for " +
-                      item.product.name
-                    }
-                    onPress={() => onPhoto(key)}
+      {!!resume && (
+        <Button
+          title="Resume local outfit"
+          variant="secondary"
+          onPress={resume}
+        />
+      )}
+      <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
+        {["All", "Drafts", "Published", "Archived"].map((f) => (
+          <Pressable
+            key={f}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === f }}
+            style={{
+              minHeight: 48,
+              paddingHorizontal: 12,
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: t.border,
+              borderRadius: 10,
+              backgroundColor: f === filter ? t.accent : t.card,
+            }}
+            onPress={() => setFilter(f)}
+          >
+            <Label strong={f === filter}>{f}</Label>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: 10,
+        }}
+      >
+        {rows?.map((o) => {
+          const url =
+            o.photo && apiOrigin ? new URL(o.photo.url, apiOrigin) : null;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={"Open " + o.title}
+              key={o.id}
+              onPress={() => open(o.id)}
+              style={{ width: "48%", gap: 4 }}
+            >
+              <View style={{ width: "100%", aspectRatio: 0.9 }}>
+                {url &&
+                cookie &&
+                url.origin === apiOriginOrigin &&
+                url.pathname.startsWith(outfitsPath + "/") ? (
+                  <Image
+                    source={{ uri: url.href, headers: { Cookie: cookie } }}
+                    cachePolicy="none"
+                    style={{ flex: 1, borderRadius: 12 }}
                   />
-                </Row>
-              ))}
-            </>
-          )}
+                ) : (
+                  <Collage keys={o.thumbnails ?? []} />
+                )}
+                <View
+                  style={{
+                    position: "absolute",
+                    left: 6,
+                    top: 6,
+                    backgroundColor: t.card,
+                    padding: 5,
+                    borderRadius: 10,
+                  }}
+                >
+                  <Label meta>{statusLabels[o.state]}</Label>
+                </View>
+              </View>
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <Label strong>{o.title}</Label>
+                  {o.thumbnails && (
+                    <Label meta>{o.thumbnails.length} pieces</Label>
+                  )}
+                </View>
+                <Ionicons
+                  name="ellipsis-horizontal"
+                  color={t.foreground}
+                  size={18}
+                />
+              </Row>
+            </Pressable>
+          );
+        })}
+      </View>
+      {!!busy && <Skeleton />}
+      <ProblemNotice problem={problem} />
+      {!busy && !problem && rows?.length === 0 && (
+        <Empty
+          title={
+            page?.items.length ? "No matches on this page" : "No outfits yet"
+          }
+          action={page?.items.length ? "Clear filter" : "Choose pieces"}
+          onPress={() => (page?.items.length ? setFilter("All") : start())}
+        />
+      )}
+      {!!page?.next && (
+        <Button
+          title="Load more outfits"
+          disabled={busy}
+          onPress={() => void load(page.next!)}
+        />
+      )}
+    </>
+  );
+}
+function Pieces({
+  request,
+  items,
+  toggle,
+  replacing,
+  choice,
+}: {
+  request: Request;
+  items: Item[];
+  toggle: (p: Product) => void;
+  replacing?: Item;
+  choice?: Product;
+}) {
+  const t = useTokens();
+  const [text, setText] = useState(""),
+    [query, setQuery] = useState(""),
+    [own, setOwn] = useState(false),
+    [filters, setFilters] = useState(false),
+    [category, setCategory] = useState(""),
+    [limit, setLimit] = useState(""),
+    [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setQuery(text.trim()), 300);
+    return () => clearTimeout(id);
+  }, [text]);
+  const { page, busy, problem, load } = usePages<Product>(
+    request,
+    prefix +
+      "/products?q=" +
+      encodeURIComponent(query) +
+      (own ? "&own=true" : ""),
+  );
+  const matches = page?.items.filter(
+    (p) =>
+      (!own || p.own) &&
+      (!replacing || !items.some((i) => i.product_id === p.id)) &&
+      (!available || p.available) &&
+      (!limit || p.price_minor <= Number(limit) * 100) &&
+      (!category || category === p.category),
+  );
+  function clear() {
+    setText("");
+    setOwn(false);
+    setCategory("");
+    setLimit("");
+    setAvailable(false);
+  }
+  return (
+    <>
+      {replacing ? (
+        <View
+          style={{ backgroundColor: t.accent, borderRadius: 12, padding: 8 }}
+        >
+          <Row>
+            <View style={{ width: 70 }}>
+              <Thumbnail item={replacing} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Label strong>
+                {replacing.product.name}
+                {replacing.product.available ? "" : " · Sold out"}
+              </Label>
+              <Label meta>Your other pieces stay in place.</Label>
+            </View>
+          </Row>
+        </View>
+      ) : (
+        <Label meta>Pick 2–6 items from one or more shops.</Label>
+      )}
+      <Row>
+        <View style={{ flex: 1 }}>
+          <Field
+            label="Search products or shops"
+            hideLabel
+            placeholder="Search products or shops"
+            value={text}
+            onChangeText={setText}
+            maxLength={100}
+          />
+        </View>
+        <IconAction
+          label="Filters"
+          name="options-outline"
+          onPress={() => setFilters(!filters)}
+        />
+      </Row>
+      <Row>
+        <Button
+          title="All shops"
+          icon={!own ? "checkmark-circle" : "globe-outline"}
+          variant={own ? "outline" : "secondary"}
+          onPress={() => setOwn(false)}
+        />
+        <Button
+          title="My shop"
+          icon="storefront-outline"
+          variant={own ? "secondary" : "outline"}
+          onPress={() => setOwn(true)}
+        />
+      </Row>
+      {filters && (
+        <>
+          <Field
+            label="Maximum price (USD)"
+            keyboardType="decimal-pad"
+            value={limit}
+            onChangeText={(v) => {
+              if (/^\d{0,6}(\.\d{0,2})?$/.test(v)) setLimit(v);
+            }}
+          />
+          <Row>
+            {[...new Set(page?.items.map((p) => p.category))].map(
+              (c) =>
+                c && (
+                  <Button
+                    key={c}
+                    title={c}
+                    variant={category === c ? "primary" : "outline"}
+                    onPress={() => setCategory(category === c ? "" : c)}
+                  />
+                ),
+            )}
+          </Row>
           <Row>
             <Button
-              title="Move up"
-              variant="outline"
-              disabled={index === 0}
-              accessibilityLabel={"Move " + item.product.name + " up"}
-              onPress={() => onMove(-1)}
+              title="In stock"
+              variant={available ? "primary" : "outline"}
+              onPress={() => setAvailable(!available)}
             />
-            <Button
-              title="Move down"
-              variant="outline"
-              disabled={index === total - 1}
-              accessibilityLabel={"Move " + item.product.name + " down"}
-              onPress={() => onMove(1)}
-            />
+            <Button title="Clear filters" variant="secondary" onPress={clear} />
           </Row>
-          <Button
-            title="Remove product"
-            variant="outline"
-            accessibilityLabel={"Remove " + item.product.name}
-            onPress={onRemove}
-          />
         </>
       )}
-    </Card>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: 10,
+        }}
+      >
+        {matches?.map((product) => {
+          const n = items.findIndex((i) => i.product_id === product.id);
+          const selected = choice?.id === product.id || n >= 0;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={product.name}
+              accessibilityState={{ selected }}
+              disabled={!product.available && !selected}
+              key={product.id}
+              onPress={() => toggle(product)}
+              style={{
+                width: replacing ? "100%" : "48%",
+                flexDirection: replacing ? "row" : "column",
+                alignItems: replacing ? "center" : "stretch",
+                borderWidth: selected ? 2 : 1,
+                borderColor: selected ? t.primary : t.border,
+                borderRadius: 12,
+                overflow: "hidden",
+                backgroundColor: selected ? t.accent : t.card,
+              }}
+            >
+              <View
+                style={{ width: replacing ? "40%" : "100%", aspectRatio: 1 }}
+              >
+                <Image
+                  source={thumb(product.image_key)}
+                  contentFit="cover"
+                  style={{ flex: 1 }}
+                />
+                <View
+                  style={{
+                    position: "absolute",
+                    top: 6,
+                    left: 6,
+                    padding: 4,
+                    borderRadius: 16,
+                    minWidth: 26,
+                    alignItems: "center",
+                    backgroundColor: selected ? t.primary : t.card,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: selected ? t.onPrimary : t.foreground,
+                      fontSize: 14,
+                    }}
+                  >
+                    {selected ? (n >= 0 ? "✓ " + (n + 1) : "✓") : "○"}
+                  </Text>
+                </View>
+              </View>
+              <View style={{ padding: 8, flex: replacing ? 1 : undefined }}>
+                <Label strong>{product.name}</Label>
+                {!!product.seller_name && (
+                  <Label meta>{product.seller_name}</Label>
+                )}
+                <Label strong>{money(product.price_minor)}</Label>
+                <Label meta>
+                  {product.available ? "In stock" : "Sold out"}
+                </Label>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      {!!busy && <Skeleton />}
+      <ProblemNotice problem={problem} />
+      {!busy && !problem && matches?.length === 0 && (
+        <Empty
+          title={
+            own && page?.items.some((p) => p.own === undefined)
+              ? "Shop filtering unavailable on this server"
+              : "No matching pieces"
+          }
+          action="Clear filters"
+          onPress={clear}
+        />
+      )}
+      {!!page?.next && (
+        <Button
+          title="Load more products"
+          disabled={busy}
+          onPress={() => void load(page.next!)}
+        />
+      )}
+    </>
   );
 }
 
+type Stage =
+  | "library"
+  | "choose"
+  | "build"
+  | "replace"
+  | "cover"
+  | "edit"
+  | "tag"
+  | "review"
+  | "manage";
+type Work = Detail & { correctCover?: boolean };
+const fresh = (): Work => ({
+  id: Crypto.randomUUID(),
+  revision: "",
+  state: "draft",
+  title: "",
+  photo: null,
+  items: [],
+});
+function restore(key: string): Work | undefined {
+  const raw = Storage.getItemSync(key);
+  if (!raw) return;
+  const saved = JSON.parse(raw);
+  if (
+    saved.state !== "draft" ||
+    !Array.isArray(saved.items) ||
+    typeof saved.id !== "string"
+  )
+    throw Error("Invalid saved outfit");
+  return saved;
+}
+function mergeServer(data: Detail, previous: Work): Work {
+  return {
+    ...data,
+    correctCover: previous.correctCover,
+    items: data.items.map((i) => {
+      const saved = previous.items.find((p) => p.product_id === i.product_id);
+      return {
+        ...i,
+        tagged: i.tagged ?? saved?.tagged,
+        product: i.product.available
+          ? { ...saved?.product, ...i.product }
+          : i.product,
+      };
+    }),
+  };
+}
 export function LiveStudioOutfits({
   request,
   onBack,
+  library = false,
+  scope,
 }: {
   request: Request;
   onBack: () => void;
+  library?: boolean;
+  scope: string;
 }) {
-  const [outfit, setOutfit] = useState<Detail>();
-  const [draft, setDraft] = useState<Draft>();
-  const [cookie, setCookie] = useState("");
+  const t = useTokens();
+  const base = "studio.look.v2." + scope + ".";
+  const index = base + "pending";
+  const [savedId, setSavedId] = useState(() => {
+    try {
+      return Storage.getItemSync(index) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [stage, stageTo] = useState<Stage>(library ? "library" : "choose");
+  const [look, setLook] = useState<Work>(() => {
+    try {
+      return (!library && savedId && restore(base + savedId)) || fresh();
+    } catch {
+      return fresh();
+    }
+  });
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState("");
-  const [selected, setSelected] = useState<string>();
-  const [picking, setPicking] = useState(false);
-  const [preview, setPreview] = useState(false);
+  const [cookie, setCookie] = useState("");
+  const [menu, setMenu] = useState<Item>();
+  const [gallery, setGallery] = useState(false);
+  const [choice, setChoice] = useState<Product>();
+  const [replacing, setReplacing] = useState<Item>();
+  const [undo, setUndo] = useState<Work>();
+  const [selected, select] = useState<string>();
   const [notice, setNotice] = useState("");
-  const createId = useRef<string | null>(null);
+  const [local, setLocal] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [viewport, setViewport] = useState(620);
+  const [dragging, setDragging] = useState(false);
+  const [asset, setAsset] = useState<Picker.ImagePickerAsset>();
+  const [upload, setUpload] = useState<{ mime: string; bytes: ArrayBuffer }>();
   const active = useRef<AbortController | null>(null);
-  const editable =
-    outfit?.state === "draft" && !preview && !busy && !problem?.reload;
-  const dirty =
-    !!outfit &&
-    !!draft &&
-    (outfit.title !== draft.title ||
-      JSON.stringify(itemInputs(outfit.items)) !==
-        JSON.stringify(itemInputs(draft.items)));
-
-  useEffect(
-    () => () => {
+  const photoScope = base + look.id + ".cover";
+  const { items, title, photo, state } = look;
+  const { shops, total } = summary(items);
+  const current = items.find((i) => i.product_id === selected);
+  const tagMissing = items.filter((i) => i.tagged === false);
+  const unavailable = items.find((i) => !i.product.available);
+  const isDraft = state === "draft";
+  const url =
+    state === "published" &&
+    apiOrigin?.startsWith("https://") &&
+    look.public_path === "/outfit/" + look.id
+      ? new URL(look.public_path, apiOrigin).href
+      : undefined;
+  useEffect(() => {
+    let mounted = true;
+    Promise.resolve(liveAuth?.getCookie())
+      .then((v) => {
+        if (mounted) setCookie(v ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
       active.current?.abort();
-      active.current = null;
-    },
-    [],
-  );
-
-  function resetDetail(value: Detail) {
-    setOutfit(value);
-    setDraft({ title: value.title, items: value.items });
-    setSelected(undefined);
-    setPicking(false);
+    };
+  }, []);
+  function persist(next: Work) {
+    setLook(next);
+    try {
+      if (next.state === "draft") {
+        Storage.setItemSync(base + next.id, JSON.stringify(next));
+        Storage.setItemSync(index, next.id);
+        setSavedId(next.id);
+      } else {
+        Storage.removeItemSync(base + next.id);
+        if (savedId === next.id) {
+          Storage.removeItemSync(index);
+          setSavedId("");
+        }
+      }
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
   }
-
+  function change(patch: Partial<Work>) {
+    if (busy || !isDraft) return;
+    setNotice("");
+    setLocal(true);
+    persist({ ...look, ...patch });
+  }
+  function step(next: Stage) {
+    setNotice("");
+    stageTo(next);
+    setProblem(undefined);
+  }
+  function resume(data: Work, localDraft: boolean) {
+    setLook(data);
+    setUndo(undefined);
+    setLocal(localDraft);
+    setMenu(undefined);
+    select(undefined);
+    setAsset(undefined);
+    setUpload(undefined);
+    step(
+      data.state !== "draft"
+        ? "manage"
+        : data.items.length
+          ? "build"
+          : "choose",
+    );
+    try {
+      const pending =
+        data.state === "draft" && loadSession(base + data.id + ".cover");
+      if (pending) {
+        setAsset(pending.assets[0]);
+        stageTo("edit");
+      }
+    } catch {
+      setProblem({
+        message: "The local cover is unavailable. Choose it again.",
+        retry: () => step("cover"),
+      });
+    }
+  }
   async function run(
     label: string,
     work: (signal: AbortSignal) => Promise<void>,
-    retry?: () => void,
+    retry: () => void,
   ) {
     if (active.current) return;
     const controller = new AbortController();
@@ -771,30 +1142,28 @@ export function LiveStudioOutfits({
     setNotice("");
     try {
       await work(controller.signal);
-    } catch (failure) {
+    } catch (error) {
       if (controller.signal.aborted) return;
-      const code = failure instanceof ApiFailure ? failure.code : undefined;
+      const code = error instanceof ApiFailure ? error.code : undefined;
       const reload =
-        !!outfit &&
-        failure instanceof ApiFailure &&
-        (failure.outcomeUnknown ||
+        error instanceof ApiFailure &&
+        (error.outcomeUnknown ||
           [
             "trends_outfit_changed",
-            "trends_outfit_not_editable",
             "trends_outfit_state_changed",
+            "trends_outfit_not_editable",
           ].includes(code ?? ""));
       setProblem({
         message:
           (code && failureCopy[code]) ||
           (reload
-            ? "The outcome could not be confirmed. Load the current outfit before continuing."
-            : failure instanceof ApiFailure
-              ? "This action could not be completed."
-              : failure instanceof Error
-                ? failure.message
-                : "The outfit could not be updated."),
-        reload,
-        retry: reload ? undefined : retry,
+            ? "Check the current outfit before retrying."
+            : error instanceof ApiFailure
+              ? "Could not connect or complete this action. Retry when online."
+              : error instanceof Error
+                ? error.message
+                : "Try again."),
+        retry: reload ? () => open(look.id) : retry,
       });
     } finally {
       if (active.current === controller) {
@@ -803,474 +1172,1029 @@ export function LiveStudioOutfits({
       }
     }
   }
-
   function open(id: string) {
     void run(
       "Loading outfit",
       async (signal) => {
-        const [data, session] = await Promise.all([
-          request<Detail>(outfitsPath + "/" + id, "GET", undefined, { signal }),
-          liveAuth?.getCookie(),
-        ]);
+        const data = await request<Detail>(
+          outfitsPath + "/" + id,
+          "GET",
+          undefined,
+          { signal },
+        );
         if (signal.aborted) return;
-        resetDetail(data);
-        setCookie(session ?? "");
-        setPreview(false);
+        const cached = restore(base + id);
+        if (
+          cached &&
+          data.state === "draft" &&
+          staleDraft(cached.revision, data.revision)
+        ) {
+          Alert.alert(
+            "A newer version exists",
+            "Keep a separate local copy of your changes or load the latest server version.",
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Keep copy",
+                onPress: () => {
+                  const copy = {
+                    ...fresh(),
+                    items: cached.items.map((i) => ({ ...i, tagged: false })),
+                    title: cached.title,
+                  };
+                  persist(copy);
+                  resume(copy, true);
+                },
+              },
+              {
+                text: "Load latest",
+                onPress: () => {
+                  persist(data);
+                  resume(data, false);
+                },
+              },
+            ],
+          );
+          return;
+        }
+        resume(
+          cached && data.state === "draft"
+            ? {
+                ...cached,
+                items: cached.items.map((i) => ({
+                  ...i,
+                  product:
+                    data.items.find((d) => d.product_id === i.product_id)
+                      ?.product ?? i.product,
+                })),
+              }
+            : data,
+          !!cached,
+        );
       },
       () => open(id),
     );
   }
-
-  function create(title: string) {
-    const id = (createId.current ??= Crypto.randomUUID());
-    void run(
-      "Creating draft",
-      async (signal) => {
-        const data = await request<Detail>(
-          outfitsPath,
-          "POST",
-          { id, title },
-          { signal },
-        );
-        if (signal.aborted) return;
-        createId.current = null;
-        resetDetail(data);
-        setNotice("Draft created.");
-      },
-      () => create(title),
-    );
-  }
-
-  function replacePhoto() {
-    if (!outfit) return;
-    void run(
-      "Updating outfit photo",
-      async (signal) => {
-        const photo = await chooseImageUpload();
-        if (!photo || signal.aborted) return;
-        const [updated, session] = await Promise.all([
-          request<Detail>(
-            outfitsPath + "/" + outfit.id + "/photo/" + outfit.revision,
-            "PUT",
-            undefined,
-            { upload: photo, signal },
-          ),
-          liveAuth?.getCookie(),
-        ]);
-        if (signal.aborted) return;
-        setOutfit(updated);
-        setCookie(session ?? "");
-        setNotice("Outfit photo saved.");
-      },
-      replacePhoto,
-    );
-  }
-
-  function save() {
-    if (!draft || !outfit || !draft.title.trim()) return;
+  function save(to: Stage) {
+    if (!title.trim()) {
+      setProblem({ message: "Give your outfit a name." });
+      return;
+    }
     void run(
       "Saving draft",
       async (signal) => {
+        let start = look;
+        if (!look.revision) {
+          const created = await request<Detail>(
+            outfitsPath,
+            "POST",
+            { id: look.id, title: title.trim() },
+            { signal },
+          );
+          if (signal.aborted) return;
+          if (
+            created.state !== "draft" ||
+            created.items.length ||
+            created.photo
+          )
+            throw Error("Already saved. Open this look from My outfits.");
+          start = { ...look, revision: created.revision };
+          persist(start);
+        }
         const data = await request<Detail>(
-          outfitsPath + "/" + outfit.id,
+          outfitsPath + "/" + start.id,
           "PUT",
           {
-            revision: outfit.revision,
-            title: draft.title.trim(),
-            items: itemInputs(draft.items),
+            revision: start.revision,
+            title: title.trim(),
+            items: itemInputs(items),
           },
           { signal },
         );
         if (signal.aborted) return;
-        resetDetail(data);
-        setNotice("Draft saved.");
+        const next = mergeServer(data, start);
+        persist(next);
+        setLocal(false);
+        setUndo(undefined);
+        step(to);
+        if (to === "tag") select(items[0]?.product_id);
+        if (total !== summary(next.items).total)
+          setNotice("A price changed. Check the updated total.");
+        else setNotice("Draft saved");
       },
-      save,
+      () => save(to),
     );
   }
-
-  function action(name: OutfitAction) {
-    if (!outfit) return;
-    const copy = {
-      publish: {
-        title: "Publish outfit?",
-        text: "Customers can see this outfit in Trends.",
-        verb: "Publish",
-        result: "Outfit published.",
+  function pick(camera: boolean) {
+    void run(
+      "Opening photos",
+      async (signal) => {
+        const photos = camera
+          ? ((
+              await Picker.launchCameraAsync({
+                mediaTypes: ["images"],
+                quality: 1,
+              })
+            ).assets ?? [])
+          : await pickStudioPhotos(1);
+        if (signal.aborted || !photos.length) return;
+        const saved = beginSession(photoScope, photos);
+        setAsset(saved.assets[0]);
+        setUpload(undefined);
+        step("edit");
       },
-      unpublish: {
-        title: "Unpublish outfit?",
-        text: "Customers will stop seeing this outfit. You can keep editing its draft.",
-        verb: "Unpublish",
-        result: "Outfit unpublished.",
-      },
-      archive: {
-        title: "Archive outfit?",
-        text: "This removes it from Trends and prevents future editing.",
-        verb: "Archive",
-        result: "Outfit archived.",
-      },
-    }[name];
-    Alert.alert(copy.title, copy.text, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: copy.verb,
-        style: name === "publish" ? "default" : "destructive",
-        onPress: () => {
-          void run(
-            copy.verb + " outfit",
-            async (signal) => {
-              const data = await request<Detail>(
-                outfitsPath + "/" + outfit.id + "/" + name,
-                "POST",
-                { revision: outfit.revision },
-                { signal },
-              );
-              if (signal.aborted) return;
-              resetDetail(data);
-              setNotice(copy.result);
-            },
-            () => action(name),
-          );
-        },
-      },
-    ]);
+      () => pick(camera),
+    );
   }
-
-  function discard(title: string, next: () => void) {
-    if (!dirty) {
-      next();
-      return;
-    }
+  function savePhoto() {
+    if (!upload || !look.revision) return;
+    void run(
+      "Uploading cover",
+      async (signal) => {
+        const data = await request<Detail>(
+          outfitsPath + "/" + look.id + "/photo/" + look.revision,
+          "PUT",
+          undefined,
+          { upload, signal },
+        );
+        if (signal.aborted) return;
+        const next = mergeServer(data, look);
+        persist({
+          ...next,
+          correctCover: false,
+          items: next.items.map((i) => ({ ...i, tagged: false })),
+        });
+        setAsset(undefined);
+        setUpload(undefined);
+        select(items[0]?.product_id);
+        step("tag");
+        try {
+          clearSession(photoScope);
+        } catch {
+          setNotice("Cover saved. Local cleanup failed.");
+        }
+      },
+      savePhoto,
+    );
+  }
+  function action(name: OutfitAction) {
+    const verb = {
+      publish: "Publish",
+      unpublish: "Unpublish",
+      archive: "Archive",
+    }[name];
     Alert.alert(
-      title,
-      "Your unsaved title and product changes will be lost. The saved photo and draft will stay.",
+      verb + " outfit?",
+      name === "publish"
+        ? "Share " + title + " on Trends for " + money(total) + "?"
+        : name === "archive"
+          ? "Removes this outfit from Trends and permanently prevents further edits."
+          : "Remove this look from Trends to edit its draft.",
       [
-        { text: "Keep editing", style: "cancel" },
-        { text: "Discard changes", style: "destructive", onPress: next },
+        { text: "Cancel", style: "cancel" },
+        {
+          text: verb,
+          style: name === "publish" ? "default" : "destructive",
+          onPress: () => {
+            void run(
+              verb + " outfit",
+              async (signal) => {
+                if (name === "publish") {
+                  const latest = await request<Detail>(
+                    outfitsPath + "/" + look.id,
+                    "GET",
+                    undefined,
+                    { signal },
+                  );
+                  if (signal.aborted) return;
+                  if (
+                    latest.state !== "draft" ||
+                    latest.revision !== look.revision
+                  ) {
+                    setProblem({
+                      message: "Outfit changed. Load the current version.",
+                      retry: () => open(look.id),
+                    });
+                    return;
+                  }
+                  if (
+                    latest.items.some(
+                      (i, n) =>
+                        i.product.price_minor !==
+                          items[n]?.product.price_minor || !i.product.available,
+                    )
+                  ) {
+                    persist(mergeServer(latest, look));
+                    setNotice(
+                      "A price or stock level changed. Review before publishing.",
+                    );
+                    return;
+                  }
+                }
+                const data = await request<Detail>(
+                  outfitsPath + "/" + look.id + "/" + name,
+                  "POST",
+                  { revision: look.revision },
+                  { signal },
+                );
+                if (signal.aborted) return;
+                persist(data);
+                resume(data, false);
+              },
+              () => action(name),
+            );
+          },
+        },
       ],
     );
   }
-
-  function goBack() {
-    if (active.current) return true;
-    if (preview) setPreview(false);
-    else if (picking) setPicking(false);
-    else if (outfit)
-      discard("Leave this outfit?", () => {
-        setOutfit(undefined);
-        setDraft(undefined);
-        setProblem(undefined);
-        setNotice("");
+  function back() {
+    if (busy || dragging) return;
+    if (menu) {
+      setMenu(undefined);
+      return;
+    }
+    if (stage === "edit") {
+      Alert.alert(
+        "Leave cover editing?",
+        "Your previous cover stays unchanged.",
+        [
+          { text: "Keep editing", style: "cancel" },
+          {
+            text: "Discard cover edits",
+            style: "destructive",
+            onPress: () => {
+              try {
+                clearSession(photoScope);
+                setAsset(undefined);
+                setUpload(undefined);
+                step("cover");
+              } catch {
+                setProblem({ message: "Could not clear local edits." });
+              }
+            },
+          },
+        ],
+      );
+      return;
+    }
+    if (stage === "library") {
+      onBack();
+      return;
+    }
+    if (stage === "review") {
+      step("tag");
+      return;
+    }
+    if (stage === "tag") {
+      step("cover");
+      return;
+    }
+    if (
+      stage === "cover" ||
+      stage === "replace" ||
+      (stage === "choose" && items.length >= 2)
+    ) {
+      step("build");
+      return;
+    }
+    if (failed) {
+      setProblem({
+        message: "Retry local save before leaving.",
+        retry: () => persist(look),
       });
-    else onBack();
-    return true;
+      return;
+    }
+    step("library");
   }
   useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      goBack,
-    );
-    return () => subscription.remove();
+    const handler = BackHandler.addEventListener("hardwareBackPress", () => {
+      back();
+      return true;
+    });
+    return () => handler.remove();
   });
-
-  function editItems(update: (items: Item[]) => Item[]) {
-    setDraft((value) => value && { ...value, items: update(value.items) });
-    setProblem(undefined);
-    setNotice("");
+  function reorder(id: string, delta: number) {
+    const start = items.findIndex((i) => i.product_id === id),
+      end = Math.min(items.length - 1, Math.max(0, start + delta));
+    if (start === end) return;
+    const next = [...items];
+    next.splice(end, 0, ...next.splice(start, 1));
+    setUndo(look);
+    change({ items: next });
+    setMenu(undefined);
   }
-
-  function add(product: Product) {
-    editItems((items) =>
-      items.length < maxItems &&
-      !items.some(({ product_id }) => product_id === product.id)
-        ? [
-            ...items,
-            {
-              product_id: product.id,
-              product,
-              photo_key: null,
-              x: 0.45 + 0.05 * items.length,
-              y: 0.5,
-            },
-          ]
-        : items,
+  function toggle(product: Product) {
+    if (stage === "replace") {
+      setChoice(product);
+      return;
+    }
+    const exists = items.some((i) => i.product_id === product.id);
+    if (!exists && items.length >= maxItems) {
+      setNotice("Six pieces selected. Remove one to add another.");
+      return;
+    }
+    setUndo(look);
+    change({
+      items: exists
+        ? items.filter((i) => i.product_id !== product.id)
+        : [...items, piece(product, items.length)],
+      correctCover: !!photo || look.correctCover,
+    });
+  }
+  function tag(id: string, p: Point) {
+    if (
+      items.some(
+        (i) =>
+          i.product_id !== id &&
+          i.tagged !== false &&
+          Math.hypot(
+            (i.x - p.x) * (photo ? photo.width / photo.height : 1),
+            i.y - p.y,
+          ) < 0.085,
+      )
+    ) {
+      setNotice(
+        "Tags are too close. Move this tag away from the other number.",
+      );
+      return;
+    }
+    change({
+      items: items.map((i) =>
+        i.product_id === id ? { ...i, ...p, tagged: true } : i,
+      ),
+    });
+    select(
+      items.find((i) => i.product_id !== id && i.tagged === false)
+        ?.product_id ?? id,
     );
-    setSelected(product.id);
   }
-
-  const currentItem = draft?.items.find(
-    ({ product_id }) => product_id === selected,
-  );
-  const publishable =
-    !!outfit?.photo &&
-    !!draft &&
-    draft.items.length >= 2 &&
-    draft.items.every(({ product }) => product.available);
-  return (
-    <>
-      <Row>
-        <Button
-          title={
-            preview
-              ? "Back to editor"
-              : outfit
-                ? "All outfits"
-                : "Back to creation"
-          }
-          icon="arrow-back-outline"
-          variant="outline"
-          disabled={!!busy}
-          onPress={goBack}
-        />
-        <View style={{ flex: 1 }}>
-          <Heading>{preview ? "Mobile preview" : "Outfits"}</Heading>
-        </View>
-      </Row>
-      <ProblemNotice
-        problem={problem}
-        reload={
-          outfit
-            ? () => discard("Load the current outfit?", () => open(outfit.id))
-            : undefined
+  const heading = {
+    choose: "Choose pieces",
+    build: "Build your outfit",
+    cover: "Cover photo",
+    edit: "Edit cover",
+    tag: "Tag pieces",
+    review: "Review outfit",
+    replace: "Replace piece",
+    manage:
+      state === "published"
+        ? "Outfit published"
+        : state === "archived"
+          ? "Archived outfit"
+          : "Manage draft",
+    library: "My outfits",
+  }[stage];
+  const count =
+    items.length +
+    " pieces" +
+    (shops ? " from " + shops + (shops === 1 ? " shop" : " shops") : "");
+  const disabled = !!busy || dragging;
+  const canTag = photo && !look.correctCover;
+  const primary =
+    stage === "choose" ? (
+      <Button
+        title={
+          "Add " + items.length + (items.length === 1 ? " piece" : " pieces")
+        }
+        disabled={items.length < 2 || disabled}
+        onPress={() => step("build")}
+      />
+    ) : stage === "replace" ? (
+      <Button
+        title={choice ? "Use " + choice.name : "Choose a replacement"}
+        disabled={!choice || disabled}
+        onPress={() => {
+          if (!choice || !replacing) return;
+          setUndo(look);
+          change({
+            items: swapPiece(items, replacing.product_id, choice),
+            correctCover: !!photo,
+          });
+          step("build");
+          setNotice("Check the replacement and update your cover.");
+        }}
+      />
+    ) : stage === "build" ? (
+      <Button
+        title={
+          items.length < 2
+            ? "Choose at least two pieces"
+            : unavailable
+              ? "Replace unavailable piece"
+              : !title.trim()
+                ? "Enter an outfit name"
+                : canTag
+                  ? "Review cover"
+                  : "Choose cover photo"
+        }
+        disabled={
+          disabled || (!title.trim() && items.length >= 2 && !unavailable)
+        }
+        onPress={() => {
+          if (items.length < 2) step("choose");
+          else if (unavailable) {
+            setChoice(undefined);
+            setReplacing(unavailable);
+            step("replace");
+          } else save("cover");
+        }}
+      />
+    ) : stage === "cover" ? (
+      <Button
+        title={canTag ? "Tag pieces" : "Choose from gallery"}
+        disabled={disabled}
+        onPress={() => (canTag ? save("tag") : pick(false))}
+      />
+    ) : stage === "edit" ? (
+      <Button
+        title={busy || "Save cover and tag pieces"}
+        disabled={disabled || !upload}
+        onPress={savePhoto}
+      />
+    ) : stage === "tag" ? (
+      <Button
+        title={
+          tagMissing.length
+            ? "Tag " + tagMissing.length + " more"
+            : "Review outfit"
+        }
+        disabled={disabled || !!tagMissing.length}
+        onPress={() => save("review")}
+      />
+    ) : stage === "review" ? (
+      <Button
+        title={
+          eligibleToPublish(items) ? "Publish outfit" : "Fix unavailable pieces"
+        }
+        disabled={disabled || !photo || !title.trim()}
+        onPress={() =>
+          eligibleToPublish(items) ? action("publish") : step("build")
         }
       />
-      {!!busy && (
-        <View accessibilityRole="progressbar" accessibilityLabel={busy}>
-          <Label meta>{busy}…</Label>
-        </View>
+    ) : null;
+
+  const [refresh, setRefresh] = useState(0);
+  const share = async (copy: boolean) => {
+    if (!url) return;
+    try {
+      if (copy) {
+        await Clipboard.setStringAsync(url);
+        setNotice("Link copied");
+      } else
+        await Share.share({
+          title,
+          message: title + " on ShopSure\n" + url,
+          url,
+        });
+    } catch {
+      setProblem({
+        message: "Could not share outfit.",
+        retry: () => void share(copy),
+      });
+    }
+  };
+  return (
+    <Screen
+      title={heading}
+      header={<StudioHeader />}
+      density="compact"
+      contentKey={stage}
+      scrollEnabled={!dragging}
+      onViewportHeight={setViewport}
+      onReload={
+        stage === "library" ? async () => setRefresh((r) => r + 1) : undefined
+      }
+      footer={
+        primary ? (
+          <>
+            {!!busy && stage !== "edit" && <Label meta>{busy}…</Label>}
+            {!!notice && <Label>{notice}</Label>}
+            {problem && <ProblemNotice problem={problem} />}
+            {primary}
+          </>
+        ) : undefined
+      }
+    >
+      {stage !== "edit" && (
+        <Row>
+          <IconAction
+            name="arrow-back"
+            label="Back"
+            onPress={back}
+            disabled={disabled}
+          />
+          <View style={{ flex: 1 }}>
+            <Heading>{heading}</Heading>
+            {stage !== "library" && stage !== "manage" && (
+              <Label meta>
+                {busy ||
+                  (failed
+                    ? "Device save failed"
+                    : local
+                      ? "Saved on device"
+                      : look.revision
+                        ? "Draft saved"
+                        : "Private draft")}
+              </Label>
+            )}
+          </View>
+          {stage === "review" && (
+            <Button
+              title="Edit"
+              icon="pencil-outline"
+              variant="outline"
+              disabled={disabled}
+              onPress={() => step("build")}
+            />
+          )}
+          {stage === "build" && (
+            <IconAction
+              name="cloud-upload-outline"
+              label="Save draft"
+              disabled={disabled || !title.trim()}
+              onPress={() => save("build")}
+            />
+          )}
+        </Row>
       )}
-      {!!notice && (
-        <View accessibilityLiveRegion="polite">
-          <Label strong>{notice}</Label>
-        </View>
-      )}
-      {!outfit || !draft ? (
-        <DraftList
-          request={request}
-          busy={!!busy}
-          onCreate={create}
-          onOpen={open}
+      {failed && (
+        <Notice
+          message="Could not save to this device."
+          retry={() => persist(look)}
         />
+      )}
+      {!primary && (
+        <>
+          {!!busy && <Skeleton />}
+          <ProblemNotice problem={problem} />
+          {!!notice && <Label>{notice}</Label>}
+        </>
+      )}
+      {stage === "library" ? (
+        <Library
+          key={refresh}
+          refresh={refresh}
+          request={request}
+          open={open}
+          cookie={cookie}
+          start={() => resume(fresh(), false)}
+          resume={
+            savedId
+              ? () => {
+                  try {
+                    const cached = restore(base + savedId);
+                    if (cached) resume(cached, true);
+                  } catch {
+                    setProblem({ message: "Could not open your local draft." });
+                  }
+                }
+              : undefined
+          }
+        />
+      ) : stage === "choose" || stage === "replace" ? (
+        <Pieces
+          request={request}
+          items={items}
+          toggle={toggle}
+          replacing={stage === "replace" ? replacing : undefined}
+          choice={stage === "replace" ? choice : undefined}
+        />
+      ) : stage === "edit" && asset ? (
+        <View style={{ gap: 12 }}>
+          <StudioGallery
+            viewport={viewport}
+            actions={null}
+            storageFailed={setFailed}
+            step="Outfit cover"
+            back={back}
+            scope={photoScope}
+            dragging={setDragging}
+            asset={asset}
+            disabled={!!busy}
+            ready={setUpload}
+          />
+        </View>
       ) : (
         <>
-          <Card spacing="compact">
-            {editable ? (
-              <Field
-                label="Outfit title"
-                value={draft.title}
-                maxLength={100}
-                onChangeText={(title) => {
-                  setDraft({ ...draft, title });
-                  setNotice("");
-                }}
+          {stage === "tag" && (
+            <Label meta>
+              Choose a piece, then tap the photo or drag its number.
+            </Label>
+          )}
+          {photo ? (
+            <EditorialPhoto
+              key={photo.url}
+              photo={photo}
+              cookie={cookie}
+              items={
+                stage === "tag" || stage === "review" || stage === "manage"
+                  ? items
+                  : []
+              }
+              selected={selected}
+              onSelect={select}
+              onMove={stage === "tag" && !disabled ? tag : undefined}
+            />
+          ) : (
+            <View style={{ height: 195 }}>
+              <Collage
+                keys={items.map((i) => i.photo_key ?? i.product.image_key)}
               />
-            ) : (
-              <Heading>{draft.title}</Heading>
-            )}
-            {!preview && (
-              <WorkspaceStatus
-                label={statusLabels[outfit.state]}
-                tone={outfit.state === "published" ? "active" : "neutral"}
-              />
-            )}
-            {outfit.photo && (
-              <EditorialPhoto
-                key={outfit.photo.url}
-                photo={outfit.photo}
-                cookie={cookie}
-                items={draft.items}
-                selected={selected}
-                onSelect={setSelected}
-                onMove={
-                  editable
-                    ? (id, point) => {
-                        editItems((items) =>
-                          items.map((item) =>
-                            item.product_id === id
-                              ? { ...item, ...point }
-                              : item,
-                          ),
-                        );
-                      }
-                    : undefined
-                }
-              />
-            )}
-            {editable && (
-              <>
+            </View>
+          )}
+          {stage === "cover" && (
+            <>
+              {look.correctCover && (
+                <Notice
+                  message="Your pieces changed. Choose a matching cover and retag them."
+                  retryLabel="Replace"
+                  retry={() => pick(false)}
+                />
+              )}
+              <Row>
                 <Button
-                  title={
-                    outfit.photo
-                      ? "Replace editorial photo"
-                      : "Upload editorial photo"
-                  }
+                  title="Camera"
                   icon="camera-outline"
                   variant="outline"
-                  onPress={replacePhoto}
+                  disabled={disabled}
+                  onPress={() => pick(true)}
                 />
-                {outfit.photo && (
-                  <Label meta>
-                    {currentItem
-                      ? "Tap the photo to place " +
-                        currentItem.product.name +
-                        ", or drag its numbered hotspot."
-                      : "Select a product to place its hotspot. Drag a numbered hotspot to reposition it."}
-                  </Label>
-                )}
-              </>
-            )}
-            {!preview && outfit.photo && (
-              <Button
-                title="Preview on mobile"
-                icon="eye-outline"
-                variant="outline"
-                disabled={!!busy}
-                onPress={() => {
-                  setPreview(true);
-                  setSelected(undefined);
-                }}
-              />
-            )}
-          </Card>
-          {preview && draft.items.length > 0 && (
-            <Card spacing="compact">
-              <Heading>Complete the look</Heading>
-              {currentItem && <Label strong>{currentItem.product.name}</Label>}
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {draft.items.map((item) => (
-                  <Pressable
-                    key={item.product_id}
-                    accessibilityRole="button"
-                    accessibilityLabel={item.product.name}
-                    onPress={() => setSelected(item.product_id)}
-                    style={{ width: "30%", gap: 4 }}
-                  >
-                    <Thumbnail item={item} preview />
-                    <Label>{item.product.name}</Label>
-                  </Pressable>
-                ))}
-              </View>
-            </Card>
-          )}
-          {!preview && (
-            <>
-              <Row>
-                <View style={{ flex: 1 }}>
-                  <Heading>Outfit products</Heading>
-                  <Label meta>{draft.items.length+" of "+maxItems+" selected"}</Label>
-                </View>
-                {editable && (
+                {canTag && (
                   <Button
-                    title="Add product"
-                    icon="add-outline"
-                    onPress={() => setPicking(true)}
-                    disabled={draft.items.length >= maxItems || picking}
+                    title="Replace"
+                    icon="images-outline"
+                    variant="outline"
+                    disabled={disabled}
+                    onPress={() => pick(false)}
                   />
                 )}
               </Row>
-              {draft.items.length === 0 && (
-                <Label meta>
-                  Add two to six published products to build the look.
-                </Label>
-              )}
-              {editable && picking && (
-                <ProductPicker
-                  request={request}
-                  items={draft.items}
-                  onAdd={add}
-                  onClose={() => setPicking(false)}
+              <Label meta>
+                Use a photo that shows the selected pieces. You can crop, rotate
+                and adjust it before tagging.
+              </Label>
+            </>
+          )}
+          {stage === "build" && (
+            <>
+              <Field
+                label="Outfit name"
+                value={title}
+                onChangeText={(title) => change({ title })}
+                maxLength={100}
+                editable={!disabled}
+                placeholder="Name this look"
+              />
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <Label strong>{items.length} of 6 pieces</Label>
+                </View>
+                {undo && (
+                  <IconAction
+                    name="arrow-undo-outline"
+                    label="Undo last change"
+                    disabled={disabled}
+                    onPress={() => {
+                      persist(undo);
+                      setLocal(true);
+                      setUndo(undefined);
+                    }}
+                  />
+                )}
+                <Button
+                  title="Add more"
+                  variant="secondary"
+                  icon="add"
+                  disabled={disabled || items.length >= 6}
+                  onPress={() => step("choose")}
                 />
+              </Row>
+            </>
+          )}
+          {(stage === "review" || stage === "manage") && (
+            <>
+              <Heading>{title}</Heading>
+              {!!look.curator_name && <Label>By {look.curator_name}</Label>}
+              <Label meta>
+                {stage === "review"
+                  ? "Public on Trends after publication"
+                  : statusLabels[state]}{" "}
+                · {count}
+              </Label>
+            </>
+          )}
+          {(stage === "tag" || stage === "manage") && (
+            <>
+              <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+                {items.map((i, n) => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: i.product_id === selected }}
+                    key={i.product_id}
+                    onPress={() => select(i.product_id)}
+                    style={{
+                      width: 108,
+                      gap: 4,
+                      borderRadius: 12,
+                      padding: 4,
+                      borderWidth: 2,
+                      borderColor:
+                        i.product_id === selected ? t.primary : t.border,
+                    }}
+                  >
+                    <Thumbnail item={i} />
+                    <Label strong>
+                      {n + 1}. {i.product.name}
+                    </Label>
+                    <Label meta>
+                      {i.tagged === false
+                        ? "Tap to tag"
+                        : i.product.seller_name}
+                    </Label>
+                    <Label strong>{money(i.product.price_minor)}</Label>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {stage === "tag" && current && current.tagged !== false && (
+                <Row>
+                  {(
+                    [
+                      ["arrow-back", "Left", -0.01, 0],
+                      ["arrow-forward", "Right", 0.01, 0],
+                      ["arrow-up", "Up", 0, -0.01],
+                      ["arrow-down", "Down", 0, 0.01],
+                    ] as const
+                  ).map(([name, label, x, y]) => (
+                    <IconAction
+                      key={name}
+                      name={name}
+                      label={"Move tag " + label}
+                      disabled={disabled}
+                      onPress={() =>
+                        tag(
+                          current.product_id,
+                          normalizedPoint(current.x + x, current.y + y, 1, 1),
+                        )
+                      }
+                    />
+                  ))}
+                  <IconAction
+                    name="trash-outline"
+                    label="Remove tag"
+                    disabled={disabled}
+                    onPress={() =>
+                      change({
+                        items: items.map((i) =>
+                          i === current ? { ...i, tagged: false } : i,
+                        ),
+                      })
+                    }
+                  />
+                </Row>
               )}
-              {draft.items.map((item, index) => (
-                <OutfitItem
-                  key={item.product_id}
-                  item={item}
-                  index={index}
-                  total={draft.items.length}
-                  editable={editable}
-                  selected={selected === item.product_id}
-                  onSelect={() => setSelected(item.product_id)}
-                  onMove={(step) =>
-                    editItems((items) => {
-                      const next = [...items];
-                      [next[index], next[index + step]] = [
-                        next[index + step],
-                        next[index],
-                      ];
-                      return next;
-                    })
-                  }
-                  onRemove={() => {
-                    if (selected === item.product_id) setSelected(undefined);
-                    editItems((items) =>
-                      items.filter(
-                        ({ product_id }) => product_id !== item.product_id,
-                      ),
-                    );
-                  }}
-                  onPhoto={(key) =>
-                    editItems((items) =>
-                      items.map((entry) =>
-                        entry.product_id === item.product_id
-                          ? { ...entry, photo_key: key }
-                          : entry,
-                      ),
-                    )
-                  }
-                />
-              ))}
-              {outfit.state !== "archived" && (
-                <Card spacing="compact">
-                  <Heading>Publication</Heading>
-                  {outfit.state === "draft" ? (
-                    <>
-                      <Button
-                        title="Save draft"
-                        disabled={
-                          !!busy ||
-                          !!problem?.reload ||
-                          !dirty ||
-                          !draft.title.trim()
-                        }
-                        onPress={save}
-                      />
-                      <Button
-                        title="Publish outfit"
-                        variant="outline"
-                        disabled={
-                          !!busy || !!problem?.reload || dirty || !publishable
-                        }
-                        onPress={() => action("publish")}
-                      />
-                      {(!publishable || dirty) && (
+            </>
+          )}
+          {(stage === "build" || stage === "review") && (
+            <>
+              <View style={{ gap: 6 }}>
+                {items.map((item, i) => (
+                  <View
+                    key={item.product_id}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                      borderWidth: 1,
+                      borderColor: t.border,
+                      borderRadius: 10,
+                      backgroundColor: t.card,
+                      padding: 5,
+                    }}
+                  >
+                    {stage === "build" && (
+                      <View
+                        accessible
+                        accessibilityLabel={"Reorder " + item.product.name}
+                        onStartShouldSetResponder={() => !disabled}
+                        onResponderGrant={() => setDragging(true)}
+                        onResponderTerminationRequest={() => false}
+                        onResponderTerminate={() => setDragging(false)}
+                        onResponderRelease={(e) => {
+                          setDragging(false);
+                          reorder(
+                            item.product_id,
+                            Math.round((e.nativeEvent.locationY - 24) / 70),
+                          );
+                        }}
+                        style={{
+                          width: 26,
+                          minHeight: 48,
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Ionicons
+                          name="reorder-three"
+                          color={t.muted}
+                          size={25}
+                        />
+                      </View>
+                    )}
+                    <View style={{ width: 48 }}>
+                      <Thumbnail item={item} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Label strong>{item.product.name}</Label>
+                      {!!item.product.seller_name && (
+                        <Label meta>{item.product.seller_name}</Label>
+                      )}
+                      {(!item.product.available || stage === "review") && (
                         <Label meta>
-                          {dirty
-                            ? "Save changes before publishing."
-                            : "An editorial photo and at least two in-stock products are required to publish."}
+                          {item.product.available ? "In stock" : "Unavailable"}
                         </Label>
                       )}
-                    </>
-                  ) : (
+                    </View>
+                    <Label strong>{money(item.product.price_minor)}</Label>
+                    {stage === "build" && (
+                      <IconAction
+                        name="ellipsis-horizontal"
+                        label={"Options for " + item.product.name}
+                        disabled={disabled}
+                        onPress={() => {
+                          setGallery(false);
+                          setMenu(item);
+                        }}
+                      />
+                    )}
+                  </View>
+                ))}
+              </View>
+              <View
+                style={{
+                  backgroundColor: t.accent,
+                  padding: 12,
+                  borderRadius: 10,
+                }}
+              >
+                <Row>
+                  <View style={{ flex: 1 }}>
+                    <Label strong>{count}</Label>
+                  </View>
+                  <Label strong>{money(total)} total</Label>
+                </Row>
+              </View>
+              {stage === "build" && (
+                <>
+                  <Label meta>
+                    Drag the handle to reorder. Open the menu to replace or
+                    remove a piece.
+                  </Label>
+                  {!!look.revision && (
                     <Button
-                      title="Unpublish outfit"
+                      title="Manage draft"
                       variant="outline"
-                      disabled={!!busy || !!problem?.reload}
-                      onPress={() => action("unpublish")}
+                      onPress={() => stageTo("manage")}
                     />
                   )}
+                </>
+              )}
+            </>
+          )}
+          {stage === "manage" && (
+            <>
+              {state === "published" && (
+                <>
+                  {url && (
+                    <>
+                      <Row>
+                        <Button
+                          title="Share outfit"
+                          icon="share-social-outline"
+                          onPress={() => void share(false)}
+                        />
+                        <Button
+                          title="Copy link"
+                          icon="copy-outline"
+                          variant="outline"
+                          onPress={() => void share(true)}
+                        />
+                      </Row>
+                      <Button
+                        title="View on Trends"
+                        variant="secondary"
+                        onPress={() =>
+                          router.push(("/outfit/" + look.id) as never)
+                        }
+                      />
+                    </>
+                  )}
                   <Button
-                    title="Archive outfit"
+                    title="Unpublish outfit"
                     variant="outline"
-                    disabled={!!busy || !!problem?.reload || dirty}
-                    onPress={() => action("archive")}
+                    disabled={disabled}
+                    onPress={() => action("unpublish")}
                   />
-                </Card>
+                </>
+              )}
+              {state === "draft" && (
+                <Button
+                  title="Continue editing"
+                  disabled={disabled}
+                  onPress={() => step("build")}
+                />
+              )}
+              {state !== "archived" && (
+                <Button
+                  title="Archive outfit"
+                  disabled={disabled}
+                  onPress={() => action("archive")}
+                  variant="outline"
+                />
               )}
             </>
           )}
         </>
       )}
-    </>
+      {menu && (
+        <Sheet title={menu.product.name} close={() => setMenu(undefined)}>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ width: "32%" }}>
+              <Thumbnail item={menu} />
+            </View>
+            <View style={{ flex: 1, gap: 6 }}>
+              {gallery ? (
+                <>
+                  {[null, ...(menu.product.photo_keys ?? [])].map((key, i) => (
+                    <Pressable
+                      accessibilityRole="button"
+                      key={key ?? "main"}
+                      onPress={() => {
+                        change({
+                          items: items.map((it) =>
+                            it === menu ? { ...it, photo_key: key } : it,
+                          ),
+                        });
+                        setMenu(undefined);
+                      }}
+                    >
+                      <Row>
+                        <Image
+                          source={thumb(key ?? menu.product.image_key)}
+                          style={{ width: 52, height: 52 }}
+                        />
+                        <Label>{i ? "Photo " + i : "Main photo"}</Label>
+                      </Row>
+                    </Pressable>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <Button
+                    title="Change thumbnail"
+                    icon="image-outline"
+                    variant="outline"
+                    onPress={() => setGallery(true)}
+                  />
+                  <Button
+                    title="Move up"
+                    icon="arrow-up"
+                    variant="outline"
+                    disabled={menu === items[0]}
+                    onPress={() => reorder(menu.product_id, -1)}
+                  />
+                  <Button
+                    title="Move down"
+                    icon="arrow-down"
+                    variant="outline"
+                    disabled={menu === items[items.length - 1]}
+                    onPress={() => reorder(menu.product_id, 1)}
+                  />
+                  <Button
+                    title="Replace piece"
+                    icon="swap-horizontal"
+                    variant="outline"
+                    onPress={() => {
+                      setReplacing(menu);
+                      setChoice(undefined);
+                      setMenu(undefined);
+                      step("replace");
+                    }}
+                  />
+                  <Button
+                    title="Remove from outfit"
+                    icon="trash-outline"
+                    variant="outline"
+                    onPress={() => {
+                      toggle(menu.product);
+                      setMenu(undefined);
+                    }}
+                  />
+                </>
+              )}
+            </View>
+          </View>
+        </Sheet>
+      )}
+    </Screen>
   );
 }

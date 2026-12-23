@@ -446,6 +446,7 @@ export function Skeleton() {
   );
 }
 export function Screen({
+  onReload,
   onViewportHeight,
   scrollEnabled = true,
   title,
@@ -465,6 +466,7 @@ export function Screen({
   footer?: React.ReactNode;
   header?: React.ReactNode;
   footerVariant?: "default" | "navigation";
+  onReload?:()=>Promise<unknown>;
   onViewportHeight?: (height:number)=>void;
   scrollEnabled?: boolean;
   contentKey?: string;
@@ -482,7 +484,7 @@ export function Screen({
   const t = useTokens();
   const tabHeight = React.useContext(BottomTabBarHeightContext) ?? 0;
   const demo = useOptionalDemo();
-  const reload = demo?.reload;
+  const reload = onReload ?? demo?.reload;
   const storageError = demo?.error;
   const [refreshing, setRefreshing] = useState(false);
   return (
@@ -550,8 +552,7 @@ export function Screen({
             onEndReachedThreshold={0.35}
             onRefresh={reload && Platform.OS !== "web" ? async () => {
               setRefreshing(true);
-              await reload();
-              setRefreshing(false);
+              try { await reload(); } finally { setRefreshing(false); }
             } : undefined}
             refreshing={Platform.OS !== "web" && reload ? refreshing : undefined}
           />

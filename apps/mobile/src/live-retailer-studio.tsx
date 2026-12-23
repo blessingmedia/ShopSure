@@ -21,7 +21,8 @@ import { apiOrigin, liveAuth, liveRequest } from "./live-api";
 import { CurrencyNote, CurrencySwitch } from "./currency";
 import { useLiveShop, type LiveProduct, type LiveSizeMeasurement } from "./live-shop";
 import { LiveStudioOrders } from "./live-studio-orders";
-import { LiveStudioOutfits } from "./live-studio-outfits";
+import {StudioPromotions} from "./studio-promotions";
+import { StudioCreateSheet,LiveStudioOutfits } from "./live-studio-outfits";
 import { LiveStudioStoreSettings } from "./live-studio-store-settings";
 import { LiveStudioCover } from "./live-studio-cover";
 import { LiveStudioSales, StudioTodaySales } from "./live-studio-sales";
@@ -266,7 +267,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       if (publish) {
         setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");
         if(queue.length>1){updateSession({assets:queue.slice(1),pending:false});setQueue(queue.slice(1))}
-        else {if(session.current)clearSession(sessionScope);setReviewing(queue.length===1);closeEditor()}
+        else {if(session.current)clearSession(sessionScope);setReviewing(queue.length===1&&(response?.photo_keys?.length??((product?.photo_keys.length??0)+(key?0:1)))>=minimumListingPhotos);closeEditor()}
         if(queue.length&&product&&response?.photo_keys){
           const refreshed={...product,photo_keys:response.photo_keys};
           setSelectedProduct(refreshed);
@@ -430,6 +431,8 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [productChosen, setProductChosen] = useState(false);
   const [checkingEditor, setCheckingEditor] = useState(false);
   const [outfitsEnabled, setOutfitsEnabled] = useState(false);
+  const [library,setLibrary]=useState(false);
+  const [promotions,setPromotions]=useState(false);
   const [outfitsOpen, setOutfitsOpen] = useState(false);
   const checkAccess = useRef(shop?.requestWithSession);
   checkAccess.current = shop?.requestWithSession;
@@ -446,7 +449,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     return () => controller.abort();
   }, [enabled, creating]);
   if (enabled && creating && outfitsOpen && outfitsEnabled)
-    return <Screen title="Outfits" header={<View/>} density="compact"><LiveStudioOutfits request={shop!.requestWithSession} onBack={() => setOutfitsOpen(false)} /></Screen>;
+    return account?<LiveStudioOutfits library={library} scope={JSON.stringify([apiOrigin,account])} request={shop!.requestWithSession} onBack={()=>setOutfitsOpen(false)}/>:<Screen title="Outfits"><Notice message="Open your retailer account to continue." retry={()=>void shop!.profile.refresh()}/><Button title="Back" onPress={()=>setOutfitsOpen(false)}/></Screen>;
   if (!enabled)
     return (
       <Screen title="Studio">
@@ -482,6 +485,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     });
   const reviewItem = reviewing && shop.taxonomy && product && !product.active &&
     product.review_state!=="pending_review" && !customer && !creating && !photoDraft && !sessionError ? product : undefined;
+  const photosMissing=product?Math.max(0,minimumListingPhotos-product.photo_keys.length-queue.length):0;
   const submitTitle=reviewItem?.review_required?"Submit for review":"Publish product";
   const reviewAction = reviewItem && <View style={{padding:10}}><Button
     title={submitTitle}
@@ -510,7 +514,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           busy={busy} onManage={() => manage(item)} onPreview={setPreview} />,
       } : undefined}
       footerVariant="navigation"
-      footer={reviewAction || (queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" disabled={busy} onPress={()=>{try{updateSession({arranging:false});setArranging(false)}catch{setError("Could not save photo order. Check device storage.")}}}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||uncertain||dragging||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />)}
+      footer={reviewAction || (queue.length&&arranging?<View style={{padding:12}}><Button title={photosMissing?"Add "+photosMissing+" more "+(photosMissing===1?"photo":"photos")+" to continue":"Review photos"} disabled={busy||!!photosMissing} onPress={()=>{try{updateSession({arranging:false});setArranging(false)}catch{setError("Could not save photo order. Check device storage.")}}}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":photosMissing?"Save and add more photos":"Save and review product"} disabled={busy||uncertain||dragging||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />)}
     >
       {tab === "Overview" && (
         <>
@@ -566,6 +570,8 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           </View>
           <Button title="Add product" icon="add-outline" disabled={busy || !!error} onPress={addProduct} />
         </Row>
+        {shop.taxonomy&&<Button title="Promotions" icon="pricetags-outline" variant="secondary" onPress={()=>setPromotions(true)}/>}
+        {promotions&&<StudioPromotions close={()=>setPromotions(false)} changed={()=>setRefreshVersion(v=>v+1)}/>}
         <Row><Label>Display currency</Label><CurrencySwitch /></Row>
         <CurrencyNote />
       </>}
@@ -648,14 +654,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         </>
       )}
       {creating && checkingEditor && <Skeleton />}
-      {creating && !checkingEditor && outfitsEnabled && !productChosen && <Card>
-        <Heading>What would you like to create?</Heading>
-        <Button title="Product" icon="cube-outline" onPress={() => setProductChosen(true)} />
-        <Label>List a new item with its photos, price and stock.</Label>
-        <Button title="Outfit" icon="shirt-outline" variant="outline" onPress={() => setOutfitsOpen(true)} />
-        <Label>Style a look with published products from across ShopSure.</Label>
-        <Button title="Cancel" variant="secondary" onPress={() => setCreating(false)} />
-      </Card>}
+      {creating && !checkingEditor && outfitsEnabled && !productChosen && <StudioCreateSheet cancel={()=>setCreating(false)} product={()=>setProductChosen(true)} outfit={library=>{setLibrary(library);setOutfitsOpen(true)}}/>}
       {creating && !checkingEditor && (!outfitsEnabled || productChosen) && (
         <NewProduct
           studioDetails={shop.studioDetails}
@@ -679,7 +678,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {product && !creating && (
         photoDraft?.productId === product.id ? (
           <View style={{gap:12}}>
-            {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>Step 3 of 4</Label></View></Row>}
+            {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>{photosMissing?String(queue.length+product.photo_keys.length)+" of 3 required · Front, back & side":"Step 3 of 4 · Ready to edit"}</Label></View></Row>}
             {!!queue.length&&arranging&&<ArrangePhotos disabled={busy} add={queue.length+product.photo_keys.length<6?(camera)=>void run(async()=>{
                 const limit=6-product.photo_keys.length-queue.length;
                 const photos=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(limit);
@@ -730,7 +729,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 if(!assets.length)return;
                 if(!sessionScope)throw Error("Open your account and try again to save photos securely.");
                 setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");
-                restoreSession(beginSession(sessionScope,assets,key),product.id);
+                const session=beginSession(sessionScope,assets,key);
+                if(!key && product.photo_keys.length+assets.length<minimumListingPhotos){session.arranging=true;saveSession(sessionScope,session)}
+                restoreSession(session,product.id);
                 return;
               }
               const upload = await chooseImageUpload();
@@ -1358,6 +1359,7 @@ function ManageProduct({
   studioDetails: boolean;
 }) {
   const [selected, setSelected] = useState("");
+  const t=useTokens();
   const [stock, setStock] = useState<Record<string, string>>({});
   const [cookie, setCookie] = useState("");
   const [editing, setEditing] = useState(false);
@@ -1410,6 +1412,12 @@ function ManageProduct({
               <Image source={{uri:new URL(cataloguePath+"/"+product.id+"/photo/"+k,apiOrigin!).href,headers:{Cookie:cookie}}} cachePolicy="none" contentFit="contain" style={{width:"100%",height:"100%",borderRadius:10}}/>
             </Pressable>)}
           </View>
+        </View>}
+        {v2&&!finalStep&&editable&&keys.length<minimumListingPhotos&&<View style={{gap:8,backgroundColor:t.accent,padding:12,borderRadius:12}}>
+          <Label strong>{keys.length+" of 3 photos saved"}</Label>
+          <Label>Show the front, back and side. You can select several at once.</Label>
+          <Row><Button title="Gallery" icon="images-outline" disabled={busy||pendingEdits} onPress={()=>uploadPhoto()}/><Button title="Camera" variant="outline" icon="camera-outline" disabled={busy||pendingEdits} onPress={()=>uploadPhoto(undefined,true)}/></Row>
+          {!!galleryError&&<Notice message={galleryError} retry={refreshGallery}/>}
         </View>}
         <View style={{flexDirection:"row",gap:8,alignItems:"center"}}>
           <View style={{flex:1}}><Heading>{product.name}</Heading></View>
@@ -1469,6 +1477,7 @@ function ManageProduct({
         )}
         {editable && !finalStep && (
           <>
+            {(!v2||keys.length>=minimumListingPhotos)&&<>
             <Label>
               {keys.length} {keys.length === 1 ? "photo" : "photos"}
               {keys.length < minimumListingPhotos
@@ -1486,6 +1495,8 @@ function ManageProduct({
                 onPress={() => uploadPhoto()}
               />
               {v2&&<Button title="Camera" icon="camera-outline" variant="outline" disabled={pendingEdits||busy||keys.length>=6} onPress={()=>uploadPhoto(undefined,true)}/>}
+            </Row></>}
+            <Row>
               {photo && photo !== keys[0] && (
                 <Button
                   title="Make cover"
@@ -1533,7 +1544,7 @@ function ManageProduct({
           <Button title={customer?"Back to review":"Preview as customer"} icon={customer?"arrow-back":"eye-outline"} variant="secondary" onPress={()=>setCustomer(!customer)}/>
         </>}
         {pendingEdits&&<Label>Save or undo your changes below before editing photos or reviewing.</Label>}
-        {v2&&!finalStep?<Button title="Review product" disabled={busy||pendingEdits} onPress={()=>setReview(true)}/>:!v2&&!customer&&<Button
+        {v2&&!finalStep?<Button title={keys.length<minimumListingPhotos?"Add "+(minimumListingPhotos-keys.length)+" more to review":"Review product"} disabled={busy||pendingEdits||keys.length<minimumListingPhotos} onPress={()=>setReview(true)}/>:!v2&&!customer&&<Button
           title={pendingReview ? "Withdraw submission" : product.active
             ? product.review_required ? "Withdraw listing" : "Unpublish"
             : product.review_required ? "Submit for review" : "Publish product"}

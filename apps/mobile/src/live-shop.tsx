@@ -15,12 +15,13 @@ import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { beginGoogleSignIn, googleSignInEnabled, liveAuth, liveRequest, signOutLiveSession } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
-import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
+import { StudioTheme, Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
 export const cataloguePageSize = 12;
 export type LiveSizeMeasurement = { size: string; measurements: string };
 
 export type LiveProduct = {
+  previous_minor?:number; discount_percent?:number; seller_name?:string;
   id: string;
   name: string;
   price_minor: number;
@@ -155,7 +156,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
     if (moreLock.current) return;
     setEndOfCatalogue(false);
     setMoreError("");
-    await catalogue.refresh();
+    return catalogue.refresh();
   }
 
   async function loadMoreCatalogue() {
@@ -209,6 +210,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
         delivery_town: town, expected_town: deliveryPreferences.value.delivery_town,
       });
       deliveryPreferences.setValue(result);
+      return result.delivery_town === town;
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.status === 401) revoke(failure);
       else if (failure instanceof ApiFailure && (failure.outcomeUnknown || failure.status === 409)) {
@@ -464,7 +466,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
 const LiveStore = createContext<
   | (ReturnType<typeof useLiveStore> & {
       guest: boolean;
-      openSignIn: (reason?: string) => void;
+      openSignIn: (reason?: string,kind?:"signup"|"seller") => void;
       signOut: () => Promise<void>;
       pilotCheckout: boolean;
       pilotFulfilment: boolean;
@@ -501,7 +503,7 @@ function CustomerStore({
 }: {
   children: React.ReactNode;
   guest: boolean;
-  openSignIn: (reason?: string) => void;
+  openSignIn: (reason?: string,kind?:"signup"|"seller") => void;
   onExpired: () => void;
   signOut: () => Promise<void>;
   pilotCheckout: boolean;
@@ -665,7 +667,10 @@ export function LiveCustomerGate({
   const [staffAvailable, setStaffAvailable] = useState(false);
   const [invited, setInvited] = useState(false);
 
-  async function checkRegistration() {
+  const authAttempt=useRef(0);
+  const [sellerAuth,setSellerAuth]=useState(false);
+  async function checkRegistration(signup=false) {
+    const attempt=++authAttempt.current;
     setStaffAvailable(false);
     setRegistrationAvailable(false);
     setEmailCodeAvailable(false);
@@ -673,15 +678,22 @@ export function LiveCustomerGate({
     setCheckingRegistration(true);
     try {
       const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; staffInvitations?: boolean; contactDetails?: boolean; signupLocation?: SignupLocation }>("/api/auth/registration");
+      if(attempt!==authAttempt.current)return;
+      if(signup){
+        if(capability?.emailCode)setEmailAccessMode("signup");
+        else if(capability?.enabled)setRegistrationMode(true);
+        else setError("Registration is currently unavailable.");
+      }
       setStaffAvailable(capability?.staffInvitations === true);
       setRegistrationAvailable(capability?.enabled === true);
       setEmailCodeAvailable(capability?.emailCode === true);
       setDetailedSignup(capability?.contactDetails === true);
       setSignupLocation(capability?.signupLocation);
     } catch (failure) {
+      if(attempt!==authAttempt.current)return;
       setRegistrationCheckFailed(!(failure instanceof ApiFailure && failure.status === 404));
     } finally {
-      setCheckingRegistration(false);
+      if(attempt===authAttempt.current)setCheckingRegistration(false);
     }
   }
 
@@ -796,10 +808,12 @@ export function LiveCustomerGate({
     const guest = phase === "signed-out";
     const closeSignIn = () => {
       if (busy) return;
+      ++authAttempt.current;
       setSignInReason(null);
       setEmailAccessMode(null);
       setRegistrationMode(false);
     };
+    const AuthTheme=sellerAuth?StudioTheme:React.Fragment;
     const title = invited ? "Accept staff invitation" : registering ? "Create account" : "Sign in";
     const canSubmit = Boolean(email.trim() && password &&
       (!registering || (name.trim() && enrollmentCode.trim() && (!invited || /^[A-Za-z0-9_-]{43}$/.test(enrollmentCode.trim())) && password.length >= 12 && password.length <= 128)));
@@ -808,10 +822,11 @@ export function LiveCustomerGate({
         <CustomerStore
           key={storeEpoch}
           guest={guest}
-          openSignIn={(reason = "Sign in to save your style and follow your orders.") => {
+          openSignIn={(reason = "Sign in to save your style and follow your orders.",kind) => {
             setError("");
+            setSellerAuth(!!kind);
             setSignInReason(reason);
-            void checkRegistration();
+            void checkRegistration(kind==="signup");
           }}
           onExpired={() => {
             setSignInReason(null);
@@ -836,7 +851,7 @@ export function LiveCustomerGate({
         </CustomerStore>
         {guest && (
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
-            <Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
+            <AuthTheme><Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
               <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
                 {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email} detailedSignup={detailedSignup} location={emailAccessMode === "signup" ? signupLocation : undefined}
                   onBack={() => setEmailAccessMode(null)} onDone={(address) => {
@@ -877,7 +892,7 @@ export function LiveCustomerGate({
                 <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
                 </>}
               </View>
-            </Screen>
+            </Screen></AuthTheme>
           </Modal>
         )}
       </>

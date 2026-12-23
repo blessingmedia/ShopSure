@@ -42,14 +42,17 @@ export function useDeliveryTown() {
   return { town, error, choose, busy: false, blocked: false };
 }
 
+import {useUnreadNotifications} from "./live-notifications";
+import {PersonalisePicks} from "./first-visit";
 export function LiveDeliveryHeader() {
+  const unread=useUnreadNotifications();
   const t = useTokens();
   return <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8, backgroundColor: t.background }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
       <BrandLogo style={{ width: 124, height: 44 }} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <CurrencySwitch />
-        <IconAction name="notifications-outline" label="Notifications" onPress={() => router.push("/notifications")} />
+        <IconAction badgeCount={unread} name="notifications-outline" label="Notifications" onPress={() => router.push("/notifications")} />
       </View>
     </View>
     <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
@@ -69,6 +72,8 @@ export function LiveDeliveryPreferences() {
   const [otherTown, setOtherTown] = useState("");
   const appearance = useAppAppearance();
   return <Screen title="Preferences" density="compact">
+    <Button title="How to use ShopSure" variant="outline" icon="help-circle-outline" onPress={()=>router.push("/welcome")}/>
+    <PersonalisePicks edit/>
     <Heading>Appearance</Heading>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {(["light", "dark"] as const).map((mode) => (

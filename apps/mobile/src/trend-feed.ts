@@ -5,7 +5,6 @@ import type { TrendLook, TrendProduct } from "./trend-presentation";
 
 export const trendTabs = [
   ["for_you", "For You"],
-  ["trending", "Trending"],
   ["new_in", "New In"],
   ["outfits", "Outfits"],
   ["deals", "Deals"],
@@ -199,7 +198,7 @@ export function useTrendFeed(query: string) {
     const signal = new AbortController();
     if (disabled.current)
       setState({ key: query, loading: false, fallback: true });
-    else if (cache.current.has(query)) setState({ key: query, loading: false });
+    else if (cache.current.has(query) && !query.startsWith("tab=deals")) setState({ key: query, loading: false });
     else void read(false, signal);
     return () => {
       signal.abort();

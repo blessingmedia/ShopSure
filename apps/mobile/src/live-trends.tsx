@@ -1,3 +1,5 @@
+import {LookShopping} from "./look-shopping";
+import {freshPage,discounted} from "./discovery-order";
 import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import { FlashList } from "@shopify/flash-list";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -132,6 +134,7 @@ export function LiveTrends() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<string>();
+  const [turn,setTurn]=useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [working, setWorking] = useState(false);
 
@@ -224,7 +227,7 @@ export function LiveTrends() {
         const haystack = [product.name, product.category, product.description]
           .join(" ")
           .toLowerCase();
-        if (tab === "outfits" || tab === "deals") return false;
+        if (tab === "outfits" || (tab==="deals"&&!discounted(product))) return false;
         if (filters.category && product.category !== filters.category)
           return false;
         if (
@@ -259,8 +262,8 @@ export function LiveTrends() {
     ).values(),
   ].filter(({ id }) => preferences.saved_looks.includes(id));
   const rows = useMemo(
-    () => feedRows(visible, outfits, tab, feed.data?.outfit_after),
-    [visible, outfits, tab, feed.data?.outfit_after],
+    () => feedRows(freshPage(visible,turn),freshPage(outfits,turn), tab, feed.data?.outfit_after),
+    [visible, outfits, tab, feed.data?.outfit_after,turn],
   );
   const interests = feed.data?.interests ?? trendInterests(catalogue);
   const hasFilters =
@@ -280,10 +283,11 @@ export function LiveTrends() {
   async function refresh() {
     setRefreshing(true);
     try {
-      await Promise.all([
+      const [loaded]=await Promise.all([
         feed.fallback ? shop.catalogue.refresh() : feed.refresh(),
         currency.refresh(),
       ]);
+      if(loaded)setTurn(v=>v+1);
     } finally {
       setRefreshing(false);
     }
@@ -582,7 +586,7 @@ export function LiveTrends() {
             key={key}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === key }}
-            onPress={() => setTab(key)}
+            onPress={() => { if(key===tab)void refresh();else setTab(key) }}
             style={{
               minHeight: 36,
               paddingHorizontal: fontScale > 1.2 ? 12 : 9,
@@ -774,13 +778,13 @@ export function LiveTrends() {
                   : "Check again for newly available styles."
               }
               action={
-                interest || hasFilters ? "Clear filters" : "Refresh Trends"
+                interest || hasFilters ? "Clear filters" : tab==="deals"||tab==="outfits"?"Explore For You":"Refresh Trends"
               }
               onPress={() => {
                 if (interest || hasFilters) {
                   setInterest("");
                   setFilters(emptyFilters);
-                } else void refresh();
+                } else if(tab==="deals"||tab==="outfits")setTab("for_you"); else void refresh();
               }}
             />
           ) : undefined
@@ -957,23 +961,7 @@ export function LiveTrends() {
               ))}
             </>
           )}
-          {panel === "look" && look && (
-            <>
-              {look.items.map(({ product }) => (
-                <TrendSheetAction
-                  key={product.id}
-                  label={
-                    product.name + " - " + currency.money(product.price_minor)
-                  }
-                  icon="arrow-forward-outline"
-                  action={() => open(product)}
-                />
-              ))}
-              <Label meta>
-                Choose a piece to see its colours, sizes and availability.
-              </Label>
-            </>
-          )}
+          {panel === "look" && look && <LookShopping key={look.id} look={look} open={open}/>}
           {panel === "filters" && (
             <>
               {galleryFilters(

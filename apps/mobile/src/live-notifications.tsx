@@ -36,6 +36,22 @@ type Entry = {
 };
 const path = "/api/account/notifications";
 
+export function useUnreadNotifications() {
+  const shop=useLiveShop();
+  const [count,setCount]=useState(0);
+  const request=useRef(shop?.requestWithSession);
+  request.current=shop?.requestWithSession;
+  useFocusEffect(useCallback(()=>{
+    if(!shop?.notificationsEnabled||shop.guest){setCount(0);return;}
+    const controller=new AbortController();
+    void request.current?.<Entry[]>(path,"GET",undefined,{signal:controller.signal})
+      .then(rows=>{if(!controller.signal.aborted && Array.isArray(rows))setCount(rows.filter(r=>!r.read&&titles[r.action]).length)})
+      .catch(()=>{});
+    return ()=>controller.abort();
+  },[shop?.notificationsEnabled,shop?.guest,shop?.profile.value?.id]));
+  return count;
+}
+
 export function LiveNotifications() {
   const shop = useLiveShop()!;
   const request = useRef(shop.requestWithSession);
@@ -100,7 +116,7 @@ export function LiveNotifications() {
       </Screen>
     );
   return (
-    <Screen title="Notifications">
+    <Screen title="Notifications" onReload={refresh}>
       {!!error && (
         <Notice
           message={error}
@@ -109,14 +125,15 @@ export function LiveNotifications() {
         />
       )}
       {!records && !error && <Skeleton />}
-      {records?.length === 0 && <Empty title="No notifications yet" />}
+      {records?.length === 0 && <Empty title="No notifications yet" action="Refresh notifications" onPress={()=>void refresh()} />}
       {records
         ?.filter(({ action }) => titles[action])
         .map((record) => (
           <Card key={record.id} spacing="compact">
+            {!record.read&&<Label strong>● Unread</Label>}
             <Heading>{titles[record.action]}</Heading>
             <Label meta>
-              {new Date(record.occurred_at).toLocaleDateString()}
+              {new Date(record.occurred_at).toLocaleString()}
             </Label>
             <Row>
               <Button

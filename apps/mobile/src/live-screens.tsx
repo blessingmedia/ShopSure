@@ -1,3 +1,6 @@
+import {useShopPreferences,rankPicks,PersonalisePicks} from "./first-visit";
+import {discounted,discountLabel,freshPage} from "./discovery-order";
+import {validFeed,type TrendFeed} from "./trend-feed";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, AppState, Pressable, Text, View, ScrollView } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -83,7 +86,21 @@ function ProductGallery({ product, available, onZoom }: {
   return <DetailGallery photos={photos} name={product.name} available={available} onZoom={(photo) => onZoom(photo.replace(/\/thumb$/, "/main"))} />;
 }
 
-function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
+function PreviousPrice({product}:{product:LiveProduct}){
+ const t=useTokens(),{money}=useMoney();
+ if(!discounted(product))return null;
+ return <Row><Text accessibilityLabel={"Previous price "+money(product.previous_minor!)} style={{fontSize:14,color:t.muted,textDecorationLine:"line-through"}}>{money(product.previous_minor!)}</Text>
+ <Label strong>{discountLabel(product)}</Label></Row>
+}
+function HotDeals({ catalogue,turn }: { catalogue: LiveProduct[];turn:number }) {
+  const [offers,setOffers]=useState<LiveProduct[]>([]);
+  useFocusEffect(useCallback(()=>{
+    const ctrl=new AbortController();
+    setOffers([]);
+    void liveRequest<TrendFeed>("/api/trends/feed?tab=deals","GET",undefined,{signal:ctrl.signal})
+      .then(validFeed).then(data=>{if(!ctrl.signal.aborted)setOffers(data.items.filter(discounted))}).catch(()=>{});
+    return ()=>ctrl.abort();
+  },[turn]));
   const [index, setIndex] = useState(0);
   const [autoAdvance, setAutoAdvance] = useState(false);
   useFocusEffect(useCallback(() => {
@@ -115,10 +132,12 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
       setAutoAdvance(false);
     };
   }, []));
-  const products = catalogue
-    .filter(product => product.image_key && product.variants.some(option => option.inStock))
-    .sort((first, second) => first.price_minor - second.price_minor || first.id.localeCompare(second.id))
-    .slice(0, 3);
+  const available=(p:LiveProduct)=>p.image_key&&p.variants.some(v=>v.inStock);
+  const deals=offers.filter(available);
+  const real=deals.length>0;
+  const products = real ? freshPage(deals,turn,deals.length).slice(0,3)
+    : freshPage(catalogue.filter(available).sort((a,b)=>a.price_minor-b.price_minor||a.id.localeCompare(b.id)),turn).slice(0,3);
+  const title=real?"Hot deals":"Shop picks";
   const count = products.length;
   useEffect(() => {
     if (!autoAdvance || count < 2) return;
@@ -132,12 +151,12 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
   return (
     <View style={{ gap: 8 }}>
       <Pressable accessibilityRole="button"
-        accessibilityLabel={`Hot deals. Shop ${product.name} for ${money(product.price_minor)}`}
+        accessibilityLabel={`${title}. Shop ${product.name} for ${money(product.price_minor)}`}
         onPress={() => router.push("/product/" + product.id)}
         style={{ flexDirection: "row", backgroundColor: tokens.accent, borderRadius: 12, overflow: "hidden" }}>
         <View style={{ flex: 1, justifyContent: "center", padding: 16, gap: 8 }}>
-          <Label strong>Hot deals</Label>
-          <Heading>{money(product.price_minor)}</Heading>
+          <Label strong>{title}</Label>
+          <Heading>{money(product.price_minor)}</Heading><PreviousPrice product={product}/>
           <Label meta>{product.name}</Label>
           <Label strong>Shop this pick →</Label>
         </View>
@@ -171,6 +190,7 @@ export const CatalogueTile = React.memo(function CatalogueTile({
       <ProductPhoto product={compact?{...product,name}:product} square={compact}/>
       {compact?<Text numberOfLines={2} style={{fontFamily:"Inter-Regular",color:tokens.foreground,fontSize:14,lineHeight:17,minHeight:34}}>{name}</Text>:<Label>{name}</Label>}
       <Label strong>{compact?price.replace(/\.00$/,""):price}</Label>
+      <PreviousPrice product={product}/>
       {(!compact||availability!=="In stock")&&<Label meta>{availability}</Label>}
     </Pressable>
     {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, ...(compact?{bottom:70}:{top:6}) }}>
@@ -357,7 +377,13 @@ export function LiveBrowse({ mode }: { mode: string }) {
     }
   }
   const catalogue = shop.catalogue.value ?? [];
-  const matches = filtered ? (search?.products ?? []) : catalogue;
+  const picks=useShopPreferences();
+  const [turn,setTurn]=useState(0);
+  const matches = filtered ? (search?.products ?? []) : mode==="home"?freshPage(rankPicks(catalogue,picks),turn):catalogue;
+  async function reloadHome(){
+    const [loaded]=await Promise.all([shop.catalogue.refresh(),refreshCurrency()]);
+    if(loaded){setTurn(v=>v+1);setShown(cataloguePageSize)}
+  }
   const retryCatalogue = () => void Promise.all([shop.catalogue.refresh(), refreshCurrency()]);
   const retrySearch = () => {
     if (retryAt.current > new Date().getTime()) return;
@@ -388,7 +414,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
   return (
     <Screen
       title={mode === "search" ? "Search" : mode === "categories" ? "Categories" : "Shop"}
-      back={mode === "search"}
+      back={mode === "search"} onReload={mode==="home"?reloadHome:undefined}
       header={mode !== "search" ? <LiveDeliveryHeader /> : <SearchHeader label="Search products" query={query} onChange={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
       density="compact"
       list={mode === "categories" ? undefined : {
@@ -424,9 +450,9 @@ export function LiveBrowse({ mode }: { mode: string }) {
     >
       {mode !== "search" && <View style={{ gap: 10 }}>
         {mode === "categories" && <Heading>Shop by style</Heading>}
-        {mode === "home" && <HotDeals catalogue={catalogue} />}
+        {mode === "home" && <HotDeals catalogue={catalogue} turn={turn} />}
         {mode === "categories" && <LiveCategoryDiscovery onSelect={setDestination}/>}
-        {mode === "home" && <Heading>Discover your style</Heading>}
+        {mode === "home" && <><Heading>Discover your style</Heading><PersonalisePicks/></>}
       </View>}
       {mode === "search" && !!category && <Label strong>{category}</Label>}
       <WishlistNotice />
@@ -593,7 +619,7 @@ export function LiveProductDetail() {
           <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} onZoom={setZoom} />
           {zoom && <ProductPhotoZoom photo={zoom} onClose={() => setZoom(undefined)} />}
           <Heading>{product.name.replace(/^QA sample \| /,"")}</Heading>
-          <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
+          <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text><PreviousPrice product={product}/>
           <View style={{ gap: 12 }}>
             {colours.length > 0 && (
               <ColourSwatches

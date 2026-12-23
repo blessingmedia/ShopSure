@@ -1,3 +1,4 @@
+import {discountLabel} from "./discovery-order";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -28,6 +29,7 @@ export type TrendProduct = LiveProduct & {
   previous_minor?: number;
 };
 export type TrendLook = {
+  curator_name?:string;
   id: string;
   title: string;
   image_url: string;
@@ -181,7 +183,7 @@ export function TrendPhoto({
       placeholder={blurhash ? { blurhash } : undefined}
       recyclingKey={uri}
       priority={priority}
-      cachePolicy="memory-disk"
+      cachePolicy={uri.includes("/trends/outfits/")?"none":"memory-disk"}
       contentFit={contain ? "contain" : "cover"}
       contentPosition={position}
       style={trendStyles.image}
@@ -301,6 +303,7 @@ export function TrendTile({
             hitSlop={10}
           />
         </View>
+        {!!discountLabel(product)&&<Text style={[trendStyles.strong,{color:t.primary}]}>{discountLabel(product)}</Text>}
         {!!product.previous_minor &&
           product.previous_minor > product.price_minor && (
             <Text
@@ -361,7 +364,7 @@ export function TrendOutfit({
             accessibilityRole="header"
             style={[trendStyles.heading, { color: t.foreground }]}
           >
-            Complete the look
+            {look.title}
           </Text>
         </Pressable>
         <Pressable
@@ -428,6 +431,8 @@ export function TrendOutfit({
           </Pressable>
         ))}
       </View>
+      {!!look.curator_name&&<Text style={[trendStyles.body,{color:t.muted}]}>Curated by {look.curator_name}</Text>}
+      <Pressable accessibilityRole="button" onPress={shopLook} style={{minHeight:48,alignItems:"center",justifyContent:"center",backgroundColor:t.accent,borderRadius:10}}><Text style={[trendStyles.strong,{color:t.primary}]}>Shop the look · {money(look.items.reduce((n,i)=>n+i.product.price_minor,0))}</Text></Pressable>
       <View style={{ flexDirection: "row", gap: 6 }}>
         {look.items.map(({ product }) => (
           <View key={product.id} style={{ flex: 1, minWidth: 0 }}>

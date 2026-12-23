@@ -2465,7 +2465,7 @@ it("features an in-stock listing at its current catalogue price in Shop", async 
     return [] as never;
   });
   await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
-  await fireEvent.press(await screen.findByRole("button", { name: /Hot deals.*Market tote.*7\.25/i }));
+  await fireEvent.press(await screen.findByRole("button", { name: /Shop picks.*Market tote.*7\.25/i }));
   expect(router.push).toHaveBeenCalledWith("/product/available");
   expect(screen.queryByRole("button", { name: "Bags" })).toBeNull();
 });

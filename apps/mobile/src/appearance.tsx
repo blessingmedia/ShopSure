@@ -15,7 +15,7 @@ const defaultPreference: Preference = { mode: "light", pending: false, error: ""
 const AppearanceContext = createContext(defaultPreference);
 
 export function AppAppearance({ children }: { children: React.ReactNode }) {
-  const [mode, setMode] = useState<Theme>("light");
+  const [mode, setMode] = useState<Theme>(()=>Appearance?.getColorScheme?.()==="dark"?"dark":"light");
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
   const saving = useRef(false);
@@ -23,7 +23,7 @@ export function AppAppearance({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     void readPreference(preferenceKey)
-      .then((saved) => { if (active && saved === "dark") setMode(saved); })
+      .then((saved) => { if (active && (saved === "dark" || saved==="light")) setMode(saved); })
       .catch(() => { if (active) setError("Couldn’t load your appearance setting."); })
       .finally(() => { if (active) setPending(false); });
     return () => { active = false; };

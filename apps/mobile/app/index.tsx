@@ -1,3 +1,4 @@
+import {Welcome} from "../src/first-welcome";
 import { apiOrigin } from "../src/live-api";
 import { BrandLogo } from "../src/ui";
 import React, { useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { useDemo } from "../src/state";
 import { Screen, Heading, Label, Button, Notice } from "../src/ui";
 import { assets } from "../src/assets";
 export default function Page() {
-  return apiOrigin ? <Redirect href="/(tabs)" /> : <Onboarding />;
+  return apiOrigin ? <Welcome /> : <Onboarding />;
 }
 function Onboarding() {
   const { review } = useLocalSearchParams<{ review?: string }>();
