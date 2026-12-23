@@ -20,3 +20,45 @@ it("bounds drag and magnification without changing the original", () => {
   expect(tiny.y).toBeCloseTo(0.475);
   expect(centre).toEqual({ x: 0, y: 0, scale: 1 });
 });
+
+import { transformPhoto, cropOrigin } from "../src/studio-placement";
+const touch = { x: 150, y: 200, span: 100, count: 2 };
+it("anchors an off-centre pinch while panning and snaps within four points", () => {
+  expect(
+    transformPhoto(
+      centre,
+      { ...touch, x: 100 },
+      { ...touch, x: 120, span: 150 },
+      300,
+      400,
+    ),
+  ).toEqual({ x: 0.15, y: 0, scale: 1.5 });
+  expect(
+    transformPhoto(centre, touch, { ...touch, x: 154, y: 196 }, 300, 400),
+  ).toEqual(centre);
+  expect(transformPhoto(centre, touch, { ...touch, count: 1 }, 300, 400)).toBe(
+    centre,
+  );
+});
+it("prevents blank crop edges and maps rotated swipes to source pixels", () => {
+  const p = transformPhoto(
+    centre,
+    touch,
+    { ...touch, x: 900, span: 150 },
+    300,
+    400,
+    true,
+  );
+  expect(p).toEqual({ x: 0.25, y: 0, scale: 1.5 });
+  expect(cropOrigin(1200, 900, 800, 600, p, 90)).toEqual({
+    originX: 200,
+    originY: 300,
+  });
+  expect(cropOrigin(1200, 900, 800, 600, p, 180)).toEqual({
+    originX: 400,
+    originY: 150,
+  });
+  expect(
+    transformPhoto(centre, touch, { ...touch, span: 20 }, 300, 400, true),
+  ).toEqual(centre);
+});

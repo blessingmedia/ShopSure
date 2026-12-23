@@ -176,6 +176,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [uncertain,setUncertain]=useState(false);
   const [dragging,setDragging]=useState(false);
   const [queue,setQueue]=useState<ImagePickerAsset[]>([]);
+  const [viewport,setViewport]=useState(0);
   const [prepared,setPrepared]=useState<{mime:string;bytes:ArrayBuffer}>();
   const [photoDraft, setPhotoDraft] = useState<{
     productId: string; key?: string; upload?: { mime: string; bytes: ArrayBuffer };
@@ -489,6 +490,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   return (
     <Screen
       title="Retailer Studio"
+      onViewportHeight={queue.length ? setViewport : undefined}
       scrollEnabled={!dragging}
       header={<StudioHeader />}
       density="compact"
@@ -674,16 +676,15 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         photoDraft?.productId === product.id ? (
           <View style={{gap:12}}>
             {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>Step 3 of 4</Label></View></Row>}
-            {!!queue.length&&arranging&&<ArrangePhotos assets={queue} change={changeQueue} cover={!product.photo_keys.length}/>}
+            {!!queue.length&&arranging&&<ArrangePhotos viewport={viewport} assets={queue} change={changeQueue} cover={!product.photo_keys.length}/>}
             {!!queue.length&&!arranging&&<>
-              <StudioGallery storageFailed={setStorageFailed} back={leaveEditor} step={photoDraft.key?"Replace photo":busy?"Saving…":(product.photo_keys.length+1)+" of "+(product.photo_keys.length+queue.length)} scope={sessionScope} dragging={setDragging} key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
+              <StudioGallery actions={<>{queue.length>1&&<IconAction name="play-skip-forward-outline" label="Skip this photo" disabled={busy} onPress={()=>{try{const assets=queue.slice(1);updateSession({pending:false,assets});setUncertain(false);setPrepared(undefined);setQueue(assets);setError("")}catch{setError("Check device storage and retry.")}}}/>}
+              {queue.length>1&&!uncertain&&!storageFailed&&<IconAction name="return-down-forward-outline" label="Move to end" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");changeQueue([...queue.slice(1),queue[0]])}}/>}</>} viewport={viewport} storageFailed={setStorageFailed} back={leaveEditor} step={photoDraft.key?"Replace photo":busy?"Saving…":(product.photo_keys.length+1)+" of "+(product.photo_keys.length+queue.length)} scope={sessionScope} dragging={setDragging} key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
 
               {uncertain&&apiOrigin&&catalogueCookie&&<ScrollView horizontal contentContainerStyle={{gap:8}}>{product.photo_keys.map((key,i)=><Image key={key} accessibilityLabel={"Saved photo "+(i+1)} source={{uri:new URL(cataloguePath+"/"+product.id+"/photo/"+key,apiOrigin!).href,headers:{Cookie:catalogueCookie}}} cachePolicy="none" contentFit="contain" style={{width:74,height:74}}/>)}</ScrollView>}
               {uncertain&&<Notice message="Upload interrupted. Compare the saved gallery before retrying. If already saved, skip this photo." retryLabel="Refresh gallery" retry={()=>void run(async()=>{await read(product.id)},true)}/>}
               {uncertain&&<Button title="Missing from gallery · Enable retry" variant="outline" disabled={busy} onPress={()=>{try{updateSession({pending:false});setUncertain(false);setError("")}catch{setError("Check device storage and retry.")}}}/>}
               {queue.length===1&&uncertain&&<Button title="Already saved · Review" disabled={busy} onPress={()=>void run(async()=>{await read(product.id);discardSession();setReviewing(true)},true)}/>}
-              {queue.length>1&&<Button title="Skip this photo" variant="outline" disabled={busy} onPress={()=>{try{const assets=queue.slice(1);updateSession({pending:false,assets});setUncertain(false);setPrepared(undefined);setQueue(assets);setError("")}catch{setError("Check device storage and retry.")}}}/>}
-              {queue.length>1&&!uncertain&&!storageFailed&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");changeQueue([...queue.slice(1),queue[0]])}}/>}
               {busy&&<Label>Processing this photo...</Label>}
             </>}
             {!!queue.length&&!!error&&<Notice message={error}/>}

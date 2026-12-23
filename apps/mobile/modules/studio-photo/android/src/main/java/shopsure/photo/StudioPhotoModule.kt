@@ -71,6 +71,11 @@ class StudioPhotoModule : Module() {
       val paint = Paint(Paint.ANTI_ALIAS_FLAG)
       val shades = when (background) {
         "stone" -> intArrayOf(0xffede2d3.toInt(),0xffcbbbaf.toInt(),0xfff9efe5.toInt())
+        "sand" -> intArrayOf(0xffbe9876.toInt(),0xffecd4b9.toInt(),0xfffff5df.toInt())
+        "blush" -> intArrayOf(0xffe598ac.toInt(),0xfff4cbd2.toInt(),0xfffff2ec.toInt())
+        "sage" -> intArrayOf(0xff8dae99.toInt(),0xffd1e5d5.toInt(),0xfff7f6eb.toInt())
+        "dusk" -> intArrayOf(0xff7662ae.toInt(),0xffcfabe8.toInt(),0xffffd7ba.toInt())
+        "slate" -> intArrayOf(0xff303a49.toInt(),0xff68788c.toInt(),0xffb7c3cc.toInt())
         "sky" -> intArrayOf(0xff96c7eb.toInt(),0xffdaeaff.toInt(),0xfff0f7ff.toInt())
         else -> intArrayOf(Color.parseColor(background),Color.parseColor(background))
       }

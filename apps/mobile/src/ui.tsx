@@ -446,6 +446,7 @@ export function Skeleton() {
   );
 }
 export function Screen({
+  onViewportHeight,
   scrollEnabled = true,
   title,
   children,
@@ -464,6 +465,7 @@ export function Screen({
   footer?: React.ReactNode;
   header?: React.ReactNode;
   footerVariant?: "default" | "navigation";
+  onViewportHeight?: (height:number)=>void;
   scrollEnabled?: boolean;
   contentKey?: string;
   overlay?: React.ReactNode;
@@ -555,6 +557,7 @@ export function Screen({
           />
         ) : (
           <ScrollView
+            onLayout={onViewportHeight && (e=>onViewportHeight(e.nativeEvent.layout.height))}
             scrollEnabled={scrollEnabled}
             key={contentKey}
             keyboardShouldPersistTaps="handled"

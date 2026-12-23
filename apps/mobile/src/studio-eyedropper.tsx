@@ -17,7 +17,7 @@ import { File } from "expo-file-system";
 import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { Button, Field, Heading, Label, Notice, Row, useTokens } from "./ui";
 import { fromHex, hsvHex, suggestion, validHex } from "./studio-colour";
-import { pickStudioPhotos } from "./studio-gallery";
+import { pickStudioPhotos } from "./studio-photo-picker";
 import Storage from "expo-sqlite/kv-store";
 
 const sampler = requireOptionalNativeModule<{
@@ -94,6 +94,7 @@ export function Eyedropper({
   camera,
   close,
   choose,
+  background = false,
   initialName,
   initial,
 }: {
@@ -101,6 +102,7 @@ export function Eyedropper({
   camera: boolean;
   close: () => void;
   choose: (v: string) => void;
+  background?: boolean;
   initialName?: string;
   initial?: string;
 }) {
@@ -215,7 +217,11 @@ export function Eyedropper({
         <Row>
           <IconAction name="close" label="Close" onPress={close} />
           <Heading>
-            {mode === "Spectrum" ? "Add colour" : "Sample colour"}
+            {background
+              ? "Background colour"
+              : mode === "Spectrum"
+                ? "Add colour"
+                : "Sample colour"}
           </Heading>
         </Row>
         <Row>
@@ -413,18 +419,20 @@ export function Eyedropper({
                 backgroundColor: validHex(hex) ? hex : t.border,
               }}
             />
-            <View style={{ flex: 1 }}>
-              <Field
-                label="Colour name"
-                maxLength={32}
-                value={name}
-                onChangeText={(v) => {
-                  setName(v);
-                  setCustom(!!v);
-                }}
-              />
-            </View>
-            <View style={{ width: 116 }}>
+            {!background && (
+              <View style={{ flex: 1 }}>
+                <Field
+                  label="Colour name"
+                  maxLength={32}
+                  value={name}
+                  onChangeText={(v) => {
+                    setName(v);
+                    setCustom(!!v);
+                  }}
+                />
+              </View>
+            )}
+            <View style={background ? { flex: 1 } : { width: 116 }}>
               <Field
                 label="Hex"
                 value={hex}
@@ -466,7 +474,7 @@ export function Eyedropper({
           disabled={
             busy ||
             !validHex(hex) ||
-            !name.trim() ||
+            (!background && !name.trim()) ||
             !!error ||
             (mode !== "Spectrum" && !photo)
           }
@@ -479,7 +487,7 @@ export function Eyedropper({
                 ),
               );
             } catch {}
-            choose(name.trim() + " " + hex);
+            choose(background ? hex : name.trim() + " " + hex);
           }}
         />
       </SafeAreaView>

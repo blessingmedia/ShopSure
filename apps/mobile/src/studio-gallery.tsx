@@ -1,7 +1,15 @@
 import { IconAction } from "./catalog";
 import Storage from "expo-sqlite/kv-store";
 import React, { useEffect, useState } from "react";
-import { centre, place, toSource, type Placement } from "./studio-placement";
+import {
+  centre,
+  place,
+  contact,
+  cropOrigin,
+  transformPhoto,
+  toSource,
+  type Placement,
+} from "./studio-placement";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, View, ScrollView } from "react-native";
 import { requireOptionalNativeModule } from "expo-modules-core";
@@ -13,32 +21,11 @@ import {
   SaveFormat,
   type Action,
 } from "expo-image-manipulator";
-import {
-  useTokens,
-  Heading,
-  Field,
-  Button,
-  Label,
-  Notice,
-  Row,
-  Skeleton,
-} from "./ui";
+import { useTokens, Heading, Button, Label, Notice, Row, Skeleton } from "./ui";
 import { discardCustomerPhoto } from "./customer-photo";
 
-export async function pickStudioPhotos(limit: number) {
-  const picked = await Picker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsMultipleSelection: limit > 1,
-    selectionLimit: limit,
-    orderedSelection: true,
-    exif: false,
-    quality: 1,
-  });
-  if (picked.canceled) return [];
-  if (picked.assets.length > limit)
-    throw Error("Select up to " + limit + " photos.");
-  return picked.assets;
-}
+export { pickStudioPhotos } from "./studio-photo-picker";
+import { Eyedropper } from "./studio-eyedropper";
 const engine = requireOptionalNativeModule<{
   isolate: (uri: string) => Promise<string>;
   place: (
@@ -59,6 +46,7 @@ const engine = requireOptionalNativeModule<{
 type Edit = {
   rotation: number;
   zoom: number;
+  crop?: Placement;
   frame?: number;
   background?: string;
   placement?: Placement;
@@ -67,6 +55,8 @@ type Edit = {
 };
 const original: Edit = { rotation: 0, zoom: 1 };
 export function StudioGallery({
+  viewport,
+  actions,
   storageFailed,
   step,
   back,
@@ -76,6 +66,8 @@ export function StudioGallery({
   dragging,
   disabled,
 }: {
+  viewport: number;
+  actions: React.ReactNode;
   storageFailed: (failed: boolean) => void;
   back: () => void;
   step: string;
@@ -124,7 +116,7 @@ export function StudioGallery({
   const [ratio, setRatio] = useState(asset.width / asset.height);
   const [width, setWidth] = useState(1);
   const [showCustom, setShowCustom] = useState(false);
-  const [custom, setCustom] = useState("#F4E9DB");
+  const [bounds, setBounds] = useState(320);
   function backdrop(background?: string) {
     push({ ...edit, background });
   }
@@ -138,14 +130,38 @@ export function StudioGallery({
   const colors = useTokens();
   const [layers, setLayers] = useState<[string, string]>();
   const [drag, setDrag] = useState<Placement>();
-  const start = React.useRef([0, 0]);
+  const gesture = React.useRef<{
+    start: ReturnType<typeof contact>;
+    base: Placement;
+    last: Placement;
+  } | null>(null);
+  const crop = edit.crop ?? { ...centre, scale: edit.zoom };
+  const cropping = !edit.background;
+  const base = cropping ? crop : (edit.placement ?? centre);
+  const preview = drag ?? base;
+  const canvasWidth = Math.min(bounds, Math.max(120, viewport - 286) * ratio);
+  function finish(cancel = false) {
+    const last = gesture.current?.last;
+    gesture.current = null;
+    dragging(false);
+    setDrag(undefined);
+    if (
+      !cancel &&
+      last &&
+      (last.x !== base.x || last.y !== base.y || last.scale !== base.scale)
+    ) {
+      if (cropping)
+        push({ ...edit, crop: last, zoom: last.scale, strokes: [] });
+      else move(last);
+    }
+  }
   const position = drag ?? edit.placement ?? centre;
   const movable =
-    !!layers &&
+    (cropping || !!layers) &&
     !!uri &&
     !disabled &&
     !compare &&
-    ["Move", "Background", "Remove BG", "Shadow"].includes(tool);
+    tool !== "Edit edges";
   const cache = React.useRef<
     | {
         key: string;
@@ -183,6 +199,7 @@ export function StudioGallery({
         asset.uri,
         edit.frame,
         edit.zoom,
+        edit.crop,
         edit.rotation,
       ]);
       if (cache.current?.key !== key) {
@@ -199,8 +216,14 @@ export function StudioGallery({
         if (edit.zoom > 1 || edit.frame)
           actions.push({
             crop: {
-              originX: Math.floor((asset.width - w) / 2),
-              originY: Math.floor((asset.height - h) / 2),
+              ...cropOrigin(
+                asset.width,
+                asset.height,
+                w,
+                h,
+                crop,
+                edit.rotation,
+              ),
               width: w,
               height: h,
             },
@@ -296,6 +319,23 @@ export function StudioGallery({
   function shift(dx: number, dy: number, ds = 0) {
     move(place(position.x + dx, position.y + dy, position.scale + ds));
   }
+  const backgrounds = [
+    ["Original", ""],
+    ["Colour", "custom"],
+    ["White", "#FFFFFF"],
+    ["Stone", "stone"],
+    ["Sky", "sky"],
+    ["Sand", "sand"],
+    ["Blush", "blush"],
+    ["Sage", "sage"],
+    ["Dusk", "dusk"],
+    ["Slate", "slate"],
+    ["Cream", "#F8EED9"],
+    ["Mint", "#C8EDE1"],
+    ["Lilac", "#E4DDF9"],
+    ["Ink", "#182237"],
+    ["Black", "#000000"],
+  ];
   const tools = [
     ["Crop", "crop-outline"],
     ["Remove BG", "cut-outline"],
@@ -337,146 +377,235 @@ export function StudioGallery({
         />
       </Row>
       <View
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        onLayout={(e) => setBounds(e.nativeEvent.layout.width)}
         style={{
-          width: "100%",
-          aspectRatio: ratio,
-          overflow: "hidden",
-          borderRadius: 12,
+          alignItems: "center",
+          justifyContent: "center",
+          height: Math.max(120, viewport - 286),
         }}
       >
-        {layers && !compare && edit.background ? (
-          <View pointerEvents="none" style={{ flex: 1 }}>
+        <View
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          style={{
+            width: canvasWidth,
+            height: canvasWidth / ratio,
+            overflow: "hidden",
+            borderRadius: 12,
+          }}
+        >
+          {layers && !compare && edit.background ? (
+            <View pointerEvents="none" style={{ flex: 1 }}>
+              <Image
+                source={{ uri: layers[0] }}
+                cachePolicy="none"
+                contentFit="fill"
+                style={{ width: "100%", height: "100%" }}
+              />
+              <Image
+                source={{ uri: layers[1] }}
+                cachePolicy="none"
+                contentFit="fill"
+                style={{
+                  position: "absolute",
+                  width: "100%",
+                  height: "100%",
+                  transform: [
+                    { translateX: position.x * width },
+                    { translateY: (position.y * width) / ratio },
+                    { scale: position.scale },
+                  ],
+                }}
+              />
+            </View>
+          ) : (
             <Image
-              source={{ uri: layers[0] }}
+              source={{ uri: compare || !uri ? asset.uri : uri }}
               cachePolicy="none"
-              contentFit="fill"
-              style={{ width: "100%", height: "100%" }}
-            />
-            <Image
-              source={{ uri: layers[1] }}
-              cachePolicy="none"
-              contentFit="fill"
+              contentFit="contain"
+              accessibilityLabel={compare ? "Original photo" : "Edited photo"}
               style={{
-                position: "absolute",
                 width: "100%",
                 height: "100%",
-                transform: [
-                  { translateX: position.x * width },
-                  { translateY: (position.y * width) / ratio },
-                  { scale: position.scale },
-                ],
+                transform:
+                  drag && cropping
+                    ? [
+                        {
+                          translateX:
+                            (drag.x - (crop.x * drag.scale) / crop.scale) *
+                            width,
+                        },
+                        {
+                          translateY:
+                            ((drag.y - (crop.y * drag.scale) / crop.scale) *
+                              width) /
+                            ratio,
+                        },
+                        { scale: drag.scale / crop.scale },
+                      ]
+                    : [],
               }}
             />
+          )}
+          {movable && (
+            <View
+              accessibilityLabel="Drag to move, pinch to resize"
+              style={{ position: "absolute", inset: 0 }}
+              onStartShouldSetResponder={() => true}
+              onResponderGrant={(e) => {
+                dragging(true);
+                gesture.current = {
+                  start: contact(e.nativeEvent.touches),
+                  base,
+                  last: base,
+                };
+              }}
+              onResponderStart={(e) => {
+                const g = gesture.current;
+                if (g && e.nativeEvent.touches.length > 1) {
+                  g.start = contact(e.nativeEvent.touches);
+                  g.base = g.last;
+                }
+              }}
+              onResponderTerminationRequest={() => false}
+              onResponderTerminate={() => finish(true)}
+              onResponderMove={(e) => {
+                const g = gesture.current;
+                if (!g || !e.nativeEvent.touches.length) return;
+                const end = contact(e.nativeEvent.touches);
+                if (g.start.count !== end.count) {
+                  g.start = end;
+                  g.base = g.last;
+                  return;
+                }
+                g.last = transformPhoto(
+                  g.base,
+                  g.start,
+                  end,
+                  width,
+                  width / ratio,
+                  cropping,
+                );
+                setDrag(g.last);
+              }}
+              onResponderRelease={() => finish()}
+            />
+          )}
+          {!!drag && (
+            <View
+              pointerEvents="none"
+              style={{ position: "absolute", inset: 0 }}
+            >
+              <View
+                style={{
+                  position: "absolute",
+                  left: "50%",
+                  top: 0,
+                  bottom: 0,
+                  width: drag.x === 0 ? 2 : 1,
+                  backgroundColor: "#AAFF00",
+                  opacity: drag.x === 0 ? 1 : 0.55,
+                }}
+              />
+              <View
+                style={{
+                  position: "absolute",
+                  top: "50%",
+                  left: 0,
+                  right: 0,
+                  height: drag.y === 0 ? 2 : 1,
+                  backgroundColor: "#AAFF00",
+                  opacity: drag.y === 0 ? 1 : 0.55,
+                }}
+              />
+            </View>
+          )}
+          {tool === "Edit edges" && !compare && !!edit.background && !!uri && (
+            <Pressable
+              style={{ position: "absolute", inset: 0 }}
+              disabled={disabled}
+              accessibilityLabel="Adjust mask here"
+              onPress={(e) => {
+                const [x, y] = toSource(
+                  e.nativeEvent.locationX / width,
+                  (e.nativeEvent.locationY * ratio) / width,
+                  position,
+                );
+                if (x >= 0 && x <= 1 && y >= 0 && y <= 1)
+                  push({
+                    ...edit,
+                    strokes: [
+                      ...(edit.strokes ?? []),
+                      [x, y, brush / position.scale, restore ? 1 : 0],
+                    ],
+                  });
+              }}
+            />
+          )}
+          <View style={{ position: "absolute", bottom: 8, left: 8 }}>
+            <IconAction
+              name={compare ? "eye-off-outline" : "eye-outline"}
+              label={compare ? "Show edit" : "Compare"}
+              disabled={disabled}
+              onPress={() => setCompare(!compare)}
+            />
           </View>
-        ) : (
-          <Image
-            source={{ uri: compare || !uri ? asset.uri : uri }}
-            cachePolicy="none"
-            contentFit="contain"
-            accessibilityLabel={compare ? "Original photo" : "Edited photo"}
-            style={{ width: "100%", height: "100%" }}
-          />
-        )}
-        {movable && (
           <View
-            accessibilityLabel="Drag the product to position it"
-            style={{ position: "absolute", inset: 0 }}
-            onStartShouldSetResponder={() => true}
-            onResponderGrant={(e) => {
-              dragging(true);
-              start.current = [e.nativeEvent.pageX, e.nativeEvent.pageY];
+            style={{
+              position: "absolute",
+              right: 8,
+              bottom: 8,
+              flexDirection: "row",
+              gap: 4,
             }}
-            onResponderTerminationRequest={() => false}
-            onResponderTerminate={() => {
-              dragging(false);
-              setDrag(undefined);
-            }}
-            onResponderMove={(e) => {
-              const p = edit.placement ?? centre;
-              setDrag(
-                place(
-                  p.x + (e.nativeEvent.pageX - start.current[0]) / width,
-                  p.y +
-                    ((e.nativeEvent.pageY - start.current[1]) * ratio) / width,
-                  p.scale,
-                ),
-              );
-            }}
-            onResponderRelease={() => {
-              dragging(false);
-              if (drag) move(drag);
-              setDrag(undefined);
-            }}
-          />
-        )}
-        {tool === "Edit edges" && !compare && !!edit.background && !!uri && (
-          <Pressable
-            style={{ position: "absolute", inset: 0 }}
-            disabled={disabled}
-            accessibilityLabel="Adjust mask here"
-            onPress={(e) => {
-              const [x, y] = toSource(
-                e.nativeEvent.locationX / width,
-                (e.nativeEvent.locationY * ratio) / width,
-                position,
-              );
-              if (x >= 0 && x <= 1 && y >= 0 && y <= 1)
-                push({
-                  ...edit,
-                  strokes: [
-                    ...(edit.strokes ?? []),
-                    [x, y, brush / position.scale, restore ? 1 : 0],
-                  ],
-                });
-            }}
-          />
-        )}
-        <View style={{ position: "absolute", bottom: 8, left: 8 }}>
-          <Button
-            title={compare ? "Show edit" : "Compare"}
-            variant="outline"
-            onPress={() => setCompare(!compare)}
-          />
+          >
+            {actions}
+          </View>
+          {!uri && !layers && !error && !isolationFailed && (
+            <View style={{ position: "absolute", top: 8, left: 8, right: 8 }}>
+              <Skeleton />
+            </View>
+          )}
         </View>
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6 }}
-      >
-        {tools.map(([name, icon]) => (
+      <View style={{ flexDirection: "row", gap: 2 }}>
+        {tools.map(([name, icon], i) => (
           <Pressable
             key={name}
             accessibilityRole="button"
+            accessibilityLabel={name}
             accessibilityState={{ selected: tool === name }}
             disabled={disabled}
             onPress={() => {
               setTool(name);
               setCompare(false);
-              if ((name === "Remove BG" || name === "Move") && !edit.background)
+              if (
+                ["Remove BG", "Move", "Edit edges"].includes(name) &&
+                !edit.background
+              )
                 backdrop("#FFFFFF");
+              if (name === "Remove BG" && edit.background) setTool("Move");
             }}
             style={{
+              flex: 1,
               alignItems: "center",
               justifyContent: "center",
               gap: 4,
-              minWidth: 62,
-              minHeight: 60,
-              paddingHorizontal: 5,
+              minHeight: 58,
               borderRadius: 10,
               backgroundColor: tool === name ? colors.accent : colors.card,
             }}
           >
             <Ionicons
               name={icon}
-              size={22}
+              size={23}
               color={tool === name ? colors.primary : colors.foreground}
             />
-            <Label meta>{name}</Label>
+            <Label meta>
+              {["Crop", "Cutout", "BG", "Move", "Shade", "Edges"][i]}
+            </Label>
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
       {offscreen && (
         <Notice
           message="Too little of the product is visible. Centre it or undo the last edit."
@@ -505,245 +634,288 @@ export function StudioGallery({
           message="Could not prepare this view. The original is unchanged."
           retry={() => setRetry((n) => n + 1)}
         />
-      ) : !uri && !layers ? (
-        <Skeleton />
-      ) : null}
-      {movable && (
-        <Label meta>
-          Drag the product to position it · {Math.round(position.scale * 100)}%
-        </Label>
-      )}
-      {tool === "Move" && (
-        <>
-          <Row>
-            {(
-              [
-                ["Left", -0.025, 0],
-                ["Right", 0.025, 0],
-                ["Up", 0, -0.025],
-                ["Down", 0, 0.025],
-              ] as const
-            ).map(([title, x, y]) => (
-              <Button
-                key={title}
-                title={title}
-                variant="secondary"
-                disabled={!movable}
-                onPress={() => shift(x, y)}
-              />
-            ))}
-          </Row>
-        </>
-      )}
-      {tool === "Move" && !!edit.background && (
-        <Row>
-          <Button
-            title="Smaller"
-            variant="outline"
-            disabled={!movable || position.scale <= 0.35}
-            onPress={() => shift(0, 0, -0.1)}
-          />
-          <Button
-            title="Larger"
-            variant="outline"
-            disabled={!movable || position.scale >= 2}
-            onPress={() => shift(0, 0, 0.1)}
-          />
-          <Button
-            title="Centre"
-            variant="outline"
-            disabled={!movable}
-            onPress={() => move(centre)}
-          />
-        </Row>
-      )}
-      {tool === "Background" && (
-        <>
-          <Heading>Background</Heading>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {[
-              ["Original", ""],
-              ["White", "#FFFFFF"],
-              ["Stone", "stone"],
-              ["Sky", "sky"],
-              ["Custom", "custom"],
-            ].map(([name, value]) => {
-              const selected = (edit.background ?? "") === value;
-              return (
-                <Pressable
-                  key={name}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  disabled={disabled}
-                  style={{ flex: 1, gap: 5, alignItems: "center" }}
-                  onPress={() => {
-                    setShowCustom(value === "custom");
-                    if (value !== "custom") backdrop(value || undefined);
-                  }}
-                >
-                  <View
-                    style={{
-                      width: "100%",
-                      aspectRatio: 1,
-                      borderRadius: 10,
-                      overflow: "hidden",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      borderWidth: selected ? 2 : 1,
-                      borderColor: selected ? colors.primary : colors.border,
-                      backgroundColor:
-                        value === "sky"
-                          ? "#B8D9F4"
-                          : value === "#FFFFFF"
-                            ? value
-                            : colors.card,
-                    }}
+      ) : !offscreen && !saveFailed ? (
+        <View style={{ gap: 6 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Label meta>
+              {compare
+                ? "Original photo"
+                : tool === "Edit edges"
+                  ? "Tap to " + (restore ? "restore" : "erase")
+                  : tool === "Background"
+                    ? "Background"
+                    : cropping && edit.zoom === 1
+                      ? "Pinch to zoom"
+                      : "Drag or pinch"}
+            </Label>
+            <Label strong>{Math.round(preview.scale * 100)}%</Label>
+            <IconAction
+              name="refresh-outline"
+              label="Reset edits"
+              disabled={disabled}
+              onPress={() => push(original)}
+            />
+          </View>
+          {tool === "Background" ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {backgrounds.map(([name, value]) => {
+                const custom = value === "custom";
+                const selected = custom
+                  ? !!edit.background?.startsWith("#") &&
+                    !backgrounds.some(([, v]) => v === edit.background)
+                  : (edit.background ?? "") === value;
+                const fills: Record<string, string> = {
+                  sky: "#B8D9F4",
+                  sand: "#DFC2A0",
+                  blush: "#EEB7BF",
+                  sage: "#B3CAB8",
+                  dusk: "#9D86C5",
+                  slate: "#657287",
+                };
+                return (
+                  <Pressable
+                    key={name}
+                    accessibilityLabel={name}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    disabled={disabled}
+                    onPress={() =>
+                      custom
+                        ? setShowCustom(true)
+                        : backdrop(value || undefined)
+                    }
+                    style={{ alignItems: "center", gap: 3 }}
                   >
-                    {value === "custom" ? (
-                      <Ionicons name="add" size={24} color={colors.primary} />
-                    ) : (
-                      (!value || value === "stone") && (
-                        <Image
-                          style={{ width: "100%", height: "100%" }}
-                          source={
-                            value
-                              ? require("../assets/studio/stone-thumb.webp")
-                              : { uri: asset.uri }
-                          }
-                        />
-                      )
-                    )}
-                    {selected && (
-                      <View
-                        style={{
-                          position: "absolute",
-                          right: 1,
-                          top: 1,
-                          backgroundColor: colors.card,
-                          borderRadius: 10,
-                        }}
-                      >
+                    <View
+                      style={{
+                        width: 52,
+                        height: 48,
+                        borderRadius: 10,
+                        overflow: "hidden",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderWidth: selected ? 2 : 1,
+                        borderColor: selected ? colors.primary : colors.border,
+                        backgroundColor:
+                          fills[value] ??
+                          (value.startsWith("#")
+                            ? value
+                            : custom && selected
+                              ? edit.background
+                              : colors.card),
+                      }}
+                    >
+                      {custom ? (
                         <Ionicons
+                          name="color-palette-outline"
+                          size={25}
+                          color={colors.primary}
+                        />
+                      ) : (
+                        (!value || value === "stone") && (
+                          <Image
+                            style={{ width: "100%", height: "100%" }}
+                            source={
+                              value
+                                ? require("../assets/studio/stone-thumb.webp")
+                                : { uri: asset.uri }
+                            }
+                          />
+                        )
+                      )}
+                      {selected && (
+                        <Ionicons
+                          style={{
+                            position: "absolute",
+                            right: 0,
+                            top: 0,
+                            backgroundColor: colors.card,
+                            borderRadius: 12,
+                          }}
                           name="checkmark-circle"
                           size={18}
                           color={colors.primary}
                         />
-                      </View>
-                    )}
-                  </View>
-                  <Label meta>{name}</Label>
-                </Pressable>
-              );
-            })}
-          </View>
-          {showCustom && (
-            <>
-              <Field
-                label="Custom background"
-                value={custom}
-                onChangeText={setCustom}
-                maxLength={7}
+                      )}
+                    </View>
+                    <Label meta>{name}</Label>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : tool === "Crop" ? (
+            <Row>
+              <IconAction
+                name="square-outline"
+                label="Square"
+                disabled={disabled}
+                onPress={() => push({ ...edit, frame: 1, strokes: [] })}
+              />
+              <IconAction
+                name="phone-portrait-outline"
+                label="Portrait"
+                disabled={disabled}
+                onPress={() =>
+                  push({
+                    ...edit,
+                    frame: edit.rotation % 180 ? 1.25 : 0.8,
+                    strokes: [],
+                  })
+                }
+              />
+              <IconAction
+                name="sync-outline"
+                label="Rotate"
+                disabled={disabled}
+                onPress={() =>
+                  push({
+                    ...edit,
+                    crop: crop && { ...crop, x: -crop.y, y: crop.x },
+                    rotation: (edit.rotation + 90) % 360,
+                    strokes: [],
+                  })
+                }
+              />
+              {[-1, 1].map((d) => (
+                <IconAction
+                  key={d}
+                  name={d < 0 ? "remove-circle-outline" : "add-circle-outline"}
+                  label={d < 0 ? "Crop wider" : "Crop closer"}
+                  disabled={
+                    disabled || (d < 0 ? edit.zoom <= 1 : edit.zoom >= 2)
+                  }
+                  onPress={() =>
+                    push({
+                      ...edit,
+                      crop: undefined,
+                      zoom: Math.max(1, Math.min(2, edit.zoom + d * 0.25)),
+                      strokes: [],
+                    })
+                  }
+                />
+              ))}
+              <IconAction
+                name="expand-outline"
+                label="Original frame"
+                disabled={disabled}
+                onPress={() =>
+                  push({
+                    ...edit,
+                    frame: undefined,
+                    crop: undefined,
+                    zoom: 1,
+                    strokes: [],
+                  })
+                }
+              />
+            </Row>
+          ) : tool === "Shadow" ? (
+            <Button
+              icon="contrast-outline"
+              title={
+                edit.shadow && edit.background ? "Remove shadow" : "Add shadow"
+              }
+              disabled={disabled}
+              onPress={() =>
+                push({
+                  ...edit,
+                  background: edit.background || "#FFFFFF",
+                  shadow: !edit.background || !edit.shadow,
+                })
+              }
+            />
+          ) : tool === "Edit edges" ? (
+            <Row>
+              <Button
+                icon="brush-outline"
+                title="Erase"
+                variant={!restore ? "studio" : "secondary"}
+                onPress={() => setRestore(false)}
               />
               <Button
-                title="Apply colour"
-                disabled={disabled || !/^#[a-f0-9]{6}$/i.test(custom)}
-                onPress={() => backdrop(custom)}
+                icon="bandage-outline"
+                title="Restore"
+                variant={restore ? "studio" : "secondary"}
+                onPress={() => setRestore(true)}
               />
-            </>
+              <IconAction
+                name={brush === 0.03 ? "radio-button-on" : "ellipse-outline"}
+                label={brush === 0.03 ? "Fine brush" : "Wide brush"}
+                onPress={() => setBrush(brush === 0.03 ? 0.01 : 0.03)}
+              />
+            </Row>
+          ) : (
+            <View
+              style={{ flexDirection: "row", justifyContent: "space-between" }}
+            >
+              {(
+                [
+                  ["arrow-back", "Left", -0.025, 0],
+                  ["arrow-forward", "Right", 0.025, 0],
+                  ["arrow-up", "Up", 0, -0.025],
+                  ["arrow-down", "Down", 0, 0.025],
+                  ["remove", "Smaller", 0, 0, -0.1],
+                  ["add", "Larger", 0, 0, 0.1],
+                  ["locate-outline", "Centre", 0, 0],
+                ] as const
+              ).map(([name, label, x, y, d]) => (
+                <IconAction
+                  key={label}
+                  name={name}
+                  label={label}
+                  disabled={
+                    !movable ||
+                    cropping ||
+                    (d === -0.1 && position.scale <= 0.35) ||
+                    (d === 0.1 && position.scale >= 2)
+                  }
+                  onPress={() =>
+                    label === "Centre"
+                      ? move({ ...centre, scale: position.scale })
+                      : shift(x, y, d)
+                  }
+                />
+              ))}
+            </View>
           )}
-        </>
-      )}
-      {tool === "Shadow" && (
-        <Button
-          title={edit.shadow ? "Remove shadow" : "Add shadow"}
-          disabled={disabled}
-          onPress={() =>
-            push({
-              ...edit,
-              background: edit.background || "#FFFFFF",
-              shadow: !edit.shadow,
-            })
+        </View>
+      ) : null}
+      {showCustom && (
+        <Eyedropper
+          background
+          camera={false}
+          scope={scope}
+          initial={
+            edit.background?.startsWith("#") ? edit.background : "#F4E9DB"
           }
+          close={() => setShowCustom(false)}
+          choose={(hex) => {
+            setShowCustom(false);
+            backdrop(hex);
+          }}
         />
       )}
-      {tool === "Edit edges" && (
-        <>
-          <Label>
-            {edit.background
-              ? "Tap the photo to adjust the mask."
-              : "Choose Remove BG first."}
-          </Label>
-          <Row>
-            <Button
-              title={restore ? "Restore" : "Erase"}
-              onPress={() => setRestore(!restore)}
-            />
-            <Button
-              title={brush === 0.03 ? "Use fine brush" : "Use wide brush"}
-              onPress={() => setBrush(brush === 0.03 ? 0.01 : 0.03)}
-            />
-          </Row>
-        </>
-      )}
-      <Row>
-        {tool === "Crop" && (
-          <>
-            <Button
-              title="Square"
-              variant="outline"
-              disabled={disabled}
-              onPress={() => push({ ...edit, frame: 1, strokes: [] })}
-            />
-            <Button
-              title="Portrait"
-              variant="outline"
-              disabled={disabled}
-              onPress={() =>
-                push({
-                  ...edit,
-                  frame: edit.rotation % 180 ? 1.25 : 0.8,
-                  strokes: [],
-                })
-              }
-            />
-            <Button
-              title="Rotate"
-              disabled={disabled}
-              variant="secondary"
-              onPress={() =>
-                push({
-                  ...edit,
-                  strokes: [],
-                  rotation: (edit.rotation + 90) % 360,
-                })
-              }
-            />
-            <Button
-              title="Crop closer"
-              disabled={disabled || edit.zoom >= 2}
-              variant="secondary"
-              onPress={() =>
-                push({ ...edit, strokes: [], zoom: edit.zoom + 0.25 })
-              }
-            />
-          </>
-        )}
-        <Button
-          title="Reset edits"
-          disabled={disabled}
-          variant="outline"
-          onPress={() => push(original)}
-        />
-      </Row>
     </>
   );
 }
 
 export function ArrangePhotos({
+  viewport,
   assets,
   change,
   cover,
 }: {
+  viewport: number;
   assets: Picker.ImagePickerAsset[];
   change: (items: Picker.ImagePickerAsset[]) => void;
   cover: boolean;
@@ -768,7 +940,11 @@ export function ArrangePhotos({
       <Image
         source={{ uri: current.uri }}
         contentFit="contain"
-        style={{ width: "100%", aspectRatio: 1, borderRadius: 12 }}
+        style={{
+          width: "100%",
+          height: Math.max(120, viewport - 300),
+          borderRadius: 12,
+        }}
       />
       <Label strong>
         {cover && index === 0 ? "Cover · " : ""}
@@ -813,29 +989,33 @@ export function ArrangePhotos({
         ))}
       </View>
       <Row>
-        <Button
-          title="Move earlier"
+        <IconAction
+          name="arrow-back"
+          label="Move earlier"
           disabled={index === 0}
-          variant="secondary"
+
           onPress={() => reorder(index, index - 1)}
         />
-        <Button
-          title="Move later"
+        <IconAction
+          name="arrow-forward"
+          label="Move later"
           disabled={index === assets.length - 1}
-          variant="secondary"
+
           onPress={() => reorder(index, index + 1)}
         />
         {cover && index > 0 && (
-          <Button
-            title="Make cover"
-            variant="outline"
+          <IconAction
+            name="star-outline"
+            label="Make cover"
+
             onPress={() => reorder(index, 0)}
           />
         )}
         {assets.length > 1 && (
-          <Button
-            title="Remove"
-            variant="outline"
+          <IconAction
+            name="trash-outline"
+            label="Remove"
+
             onPress={() => {
               setPrevious(assets);
               change(assets.filter((item) => item.uri !== selected));
@@ -843,8 +1023,9 @@ export function ArrangePhotos({
           />
         )}
         {previous && (
-          <Button
-            title="Undo"
+          <IconAction
+            name="arrow-undo-outline"
+            label="Undo"
             onPress={() => {
               change(previous);
               setPrevious(undefined);
