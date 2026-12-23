@@ -1,0 +1,76 @@
+import {
+  beginSession,
+  clearSession,
+  loadSession,
+  saveSession,
+  sessionId,
+} from "../src/studio-session";
+
+jest.mock("expo-sqlite/kv-store", () => {
+  const store = new Map<string, string>();
+  return {
+    getItemSync: (k: string) => store.get(k),
+    setItemSync: (k: string, v: string) => store.set(k, v),
+    removeItemSync: (k: string) => store.delete(k),
+  };
+});
+jest.mock("expo-file-system", () => {
+  const files = new Set<string>();
+  class Directory {
+    uri: string;
+    constructor(root: string, folder: string) {
+      this.uri = root + "/" + folder + "/";
+    }
+    create() {}
+  }
+  class File {
+    uri: string;
+    constructor(path: string | Directory, name: string) {
+      this.uri = typeof path === "string" ? path : path.uri + name;
+    }
+    get extension() {
+      return ".png";
+    }
+    get parentDirectory() {
+      return new Directory("private", "studio-pending");
+    }
+    get name() {
+      return this.uri.split("/").pop();
+    }
+    get exists() {
+      return files.has(this.uri);
+    }
+    copy(other: File) {
+      files.add(other.uri);
+    }
+    delete() {
+      files.delete(this.uri);
+    }
+  }
+  return { Directory, File, Paths: { document: "private" } };
+});
+it("resumes an interrupted upload in the same gallery and never replays it automatically", () => {
+  const id = sessionId("qa", "owner", "a");
+  const images = ["front", "side", "back"].map((uri) => ({
+    uri,
+    width: 20,
+    height: 30,
+  }));
+  const state = beginSession(id, images);
+  expect(loadSession(id)).toEqual(state);
+  expect(loadSession(sessionId("qa", "other", "a"))).toBeUndefined();
+  expect(loadSession(sessionId("qa", "owner", "b"))).toBeUndefined();
+  expect(loadSession(sessionId("other", "owner", "a"))).toBeUndefined();
+  const pending = {
+    ...state,
+    assets: state.assets.slice(1),
+    arranging: false,
+    pending: true,
+  };
+  saveSession(id, pending);
+  expect(loadSession(id)).toEqual(pending);
+  clearSession(id);
+  expect(loadSession(id)).toBeUndefined();
+  saveSession(id, pending);
+  expect(() => loadSession(id)).toThrow(/unavailable/);
+});

@@ -1,3 +1,5 @@
+import { IconAction } from "./catalog";
+import Storage from "expo-sqlite/kv-store";
 import React, { useEffect, useState } from "react";
 import { centre, place, toSource, type Placement } from "./studio-placement";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -11,7 +13,16 @@ import {
   SaveFormat,
   type Action,
 } from "expo-image-manipulator";
-import { useTokens, Field, Button, Label, Notice, Row, Skeleton } from "./ui";
+import {
+  useTokens,
+  Heading,
+  Field,
+  Button,
+  Label,
+  Notice,
+  Row,
+  Skeleton,
+} from "./ui";
 import { discardCustomerPhoto } from "./customer-photo";
 
 export async function pickStudioPhotos(limit: number) {
@@ -56,37 +67,67 @@ type Edit = {
 };
 const original: Edit = { rotation: 0, zoom: 1 };
 export function StudioGallery({
+  step,
+  back,
+  scope,
   asset,
   ready,
   dragging,
   disabled,
 }: {
+  back: () => void;
+  step: string;
+  scope: string;
   dragging: (v: boolean) => void;
   asset: Picker.ImagePickerAsset;
   ready: (upload?: { mime: string; bytes: ArrayBuffer }) => void;
   disabled: boolean;
 }) {
-  const [history, setHistory] = useState([original]),
-    [at, setAt] = useState(0);
+  const key = scope + "." + asset.uri;
+  const [snapshot] = useState(() => {
+    try {
+      const saved = JSON.parse(Storage.getItemSync(key) ?? "null") as {
+        history: Edit[];
+        at: number;
+      } | null;
+      if (saved?.history[saved.at]) return saved;
+    } catch {}
+    return { history: [original], at: 0 };
+  });
+  const [history, setHistory] = useState(snapshot.history),
+    [at, setAt] = useState(snapshot.at);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    if (!scope) return;
+    try {
+      Storage.setItemSync(key, JSON.stringify({ history, at }));
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
+  }, [scope, key, history, at]);
   const [compare, setCompare] = useState(false),
     [uri, setUri] = useState(""),
     [error, setError] = useState(false),
     [retry, setRetry] = useState(0);
   const edit = history[at];
-  const [tool, setTool] = useState("Crop"),
+  const [tool, setTool] = useState(edit.background ? "Move" : "Crop"),
     [restore, setRestore] = useState(false),
     [brush, setBrush] = useState(0.03);
   const [isolationFailed, setIsolationFailed] = useState(false);
   const [ratio, setRatio] = useState(asset.width / asset.height);
   const [width, setWidth] = useState(1);
+  const [showCustom, setShowCustom] = useState(false);
   const [custom, setCustom] = useState("#F4E9DB");
   function backdrop(background?: string) {
     push({ ...edit, background });
   }
 
   function push(next: Edit) {
-    setHistory([...history.slice(0, at + 1), next]);
-    setAt(at + 1);
+    setCompare(false);
+    const list = [...history.slice(0, at + 1), next].slice(-32);
+    setHistory(list);
+    setAt(list.length - 1);
   }
   const colors = useTokens();
   const [layers, setLayers] = useState<[string, string]>();
@@ -254,6 +295,36 @@ export function StudioGallery({
   ] as const;
   return (
     <>
+      <Row>
+        <IconAction
+          name="arrow-back"
+          label="Back to photos"
+          disabled={disabled}
+          onPress={back}
+        />
+        <View style={{ flex: 1 }}>
+          <Heading>Edit photo</Heading>
+          <Label meta>{step}</Label>
+        </View>
+        <IconAction
+          name="arrow-undo-outline"
+          label="Undo"
+          disabled={disabled || !at}
+          onPress={() => {
+            setCompare(false);
+            setAt(at - 1);
+          }}
+        />
+        <IconAction
+          name="arrow-redo-outline"
+          label="Redo"
+          disabled={disabled || at === history.length - 1}
+          onPress={() => {
+            setCompare(false);
+            setAt(at + 1);
+          }}
+        />
+      </Row>
       <View
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         style={{
@@ -395,6 +466,9 @@ export function StudioGallery({
           </Pressable>
         ))}
       </ScrollView>
+      {saveFailed && (
+        <Notice message="Photo edits could not be saved on this device. Keep this screen open." />
+      )}
       {isolationFailed ? (
         <>
           <Notice
@@ -439,7 +513,7 @@ export function StudioGallery({
           </Row>
         </>
       )}
-      {(tool === "Move" || tool === "Background") && !!edit.background && (
+      {tool === "Move" && !!edit.background && (
         <Row>
           <Button
             title="Smaller"
@@ -463,35 +537,98 @@ export function StudioGallery({
       )}
       {tool === "Background" && (
         <>
-          <Row>
+          <Heading>Background</Heading>
+          <View style={{ flexDirection: "row", gap: 8 }}>
             {[
               ["Original", ""],
               ["White", "#FFFFFF"],
               ["Stone", "stone"],
               ["Sky", "sky"],
-            ].map(([name, value]) => (
-              <Button
-                key={name}
-                title={name}
-                disabled={disabled}
-                variant={
-                  (edit.background ?? "") === value ? "studio" : "outline"
-                }
-                onPress={() => backdrop(value || undefined)}
+              ["Custom", "custom"],
+            ].map(([name, value]) => {
+              const selected = (edit.background ?? "") === value;
+              return (
+                <Pressable
+                  key={name}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  disabled={disabled}
+                  style={{ flex: 1, gap: 5, alignItems: "center" }}
+                  onPress={() => {
+                    setShowCustom(value === "custom");
+                    if (value !== "custom") backdrop(value || undefined);
+                  }}
+                >
+                  <View
+                    style={{
+                      width: "100%",
+                      aspectRatio: 1,
+                      borderRadius: 10,
+                      overflow: "hidden",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderWidth: selected ? 2 : 1,
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor:
+                        value === "sky"
+                          ? "#B8D9F4"
+                          : value === "#FFFFFF"
+                            ? value
+                            : colors.card,
+                    }}
+                  >
+                    {value === "custom" ? (
+                      <Ionicons name="add" size={24} color={colors.primary} />
+                    ) : (
+                      (!value || value === "stone") && (
+                        <Image
+                          style={{ width: "100%", height: "100%" }}
+                          source={
+                            value
+                              ? require("../assets/studio/stone-thumb.webp")
+                              : { uri: asset.uri }
+                          }
+                        />
+                      )
+                    )}
+                    {selected && (
+                      <View
+                        style={{
+                          position: "absolute",
+                          right: 1,
+                          top: 1,
+                          backgroundColor: colors.card,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={18}
+                          color={colors.primary}
+                        />
+                      </View>
+                    )}
+                  </View>
+                  <Label meta>{name}</Label>
+                </Pressable>
+              );
+            })}
+          </View>
+          {showCustom && (
+            <>
+              <Field
+                label="Custom background"
+                value={custom}
+                onChangeText={setCustom}
+                maxLength={7}
               />
-            ))}
-          </Row>
-          <Field
-            label="Custom background"
-            value={custom}
-            onChangeText={setCustom}
-            maxLength={7}
-          />
-          <Button
-            title="Apply colour"
-            disabled={disabled || !/^#[a-f0-9]{6}$/i.test(custom)}
-            onPress={() => backdrop(custom)}
-          />
+              <Button
+                title="Apply colour"
+                disabled={disabled || !/^#[a-f0-9]{6}$/i.test(custom)}
+                onPress={() => backdrop(custom)}
+              />
+            </>
+          )}
         </>
       )}
       {tool === "Shadow" && (
@@ -569,18 +706,6 @@ export function StudioGallery({
             />
           </>
         )}
-        <Button
-          title="Undo"
-          disabled={disabled || at === 0}
-          variant="outline"
-          onPress={() => setAt(at - 1)}
-        />
-        <Button
-          title="Redo"
-          disabled={disabled || at === history.length - 1}
-          variant="outline"
-          onPress={() => setAt(at + 1)}
-        />
         <Button
           title="Reset edits"
           disabled={disabled}

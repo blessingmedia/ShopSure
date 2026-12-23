@@ -1,3 +1,4 @@
+import {beginSession,loadSession,clearSession,saveSession,sessionId,type Session} from "./studio-session";
 import * as StudioPicker from "expo-image-picker";
 import {ListingWizard,Progress} from "./studio-wizard";
 import Storage from "expo-sqlite/kv-store";
@@ -187,21 +188,58 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     ? selectedProduct
     : products?.find(({ id }) => id === selected);
   const productPage = tab === "Products";
+  const account=shop?.profile.value?.id||shop?.profile.value?.email;
+  const sessionScope=account&&product&&shop?.taxonomy?sessionId(apiOrigin??"",account,product.id):"";
+  const session=useRef<Session|undefined>(undefined);
+  const [sessionError,setSessionError]=useState("");
+  function closeEditor(){
+    session.current=undefined;
+    setPhotoDraft(undefined);setQueue([]);setPrepared(undefined);setError("");setPhotoBackground("");setPhotoPreview("");setUncertain(false);setArranging(false);
+  }
+  function restoreSession(state:Session,id:string){
+    session.current=state;
+    setReviewing(false);setPhotoDraft({productId:id,key:state.key});setQueue(state.assets);setArranging(state.arranging);setUncertain(!!state.pending);
+  }
+  function updateSession(patch:Partial<Session>){
+    if(!session.current||!sessionScope)return;
+    const state={...session.current,...patch};
+    saveSession(sessionScope,state);
+    session.current=state;
+  }
+  function changeQueue(assets:ImagePickerAsset[]){
+    try{updateSession({assets});setQueue(assets)}catch{setError("Could not record this change. Check device storage.")}
+  }
+  function discardSession(){
+    try{clearSession(sessionScope);closeEditor();setSessionError("")}catch{setError("Could not remove the local draft. Check device storage.")}
+  }
+  useEffect(()=>{
+    if(!sessionScope||!product)return;
+    setSessionError("");
+    try{
+      const state=loadSession(sessionScope);
+      if(state&&!product.active&&product.review_state!=="pending_review")restoreSession(state,product.id);
+    }catch{setSessionError("This saved photo session cannot be opened. Your existing listing is unchanged.")}
+    return ()=>{closeEditor();setSessionError("")};
+  },[sessionScope]);
+  function leaveEditor(){
+    Alert.alert("Leave photo editing?",session.current?"Keep your photos on this device and resume by reopening this product.":"Unsaved photo edits will be lost.",[
+      {text:"Keep editing",style:"cancel"},
+      ...(session.current?[{text:"Save and leave",onPress:()=>{closeEditor();setSelected("")}}]:[]),
+      {text:"Discard edits",style:"destructive",onPress:discardSession}
+    ]);
+  }
   useEffect(()=>{
     if(!photoDraft&&!product)return;
     const sub=BackHandler.addEventListener("hardwareBackPress",()=>{
       if(busy)return true;
       if(photoDraft){
-        Alert.alert("Leave photo editing?","Unsaved photo edits will be lost.",[
-          {text:"Keep editing",style:"cancel"},
-          {text:"Discard edits",style:"destructive",onPress:()=>{setPhotoDraft(undefined);setQueue([]);setPrepared(undefined);setError("");setPhotoBackground("");setPhotoPreview("")}},
-        ]);
+        leaveEditor();
       }else if(reviewing)setReviewing(false);
       else setSelected("");
       return true;
     });
     return ()=>sub.remove();
-  },[photoDraft,product,busy,reviewing]);
+  },[photoDraft,product,busy,reviewing,sessionScope]);
   async function adjustPhoto(publish: boolean) {
     if (!photoDraft) return;
     const { productId, key } = photoDraft;
@@ -212,17 +250,18 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     if (!publish) query.set("preview", "1");
     const url = `${cataloguePath}/${productId}/photo${key ? `/${key}` : ""}${query.size ? `?${query}` : ""}`;
     await run(async () => {
+      if(publish&&queue.length)updateSession({pending:true});
       const response = await shop!.requestWithSession<{ preview?: string }>(url, "PUT", undefined, { upload,...(queue.length&&{timeoutMs:90000}) })
         .catch((failure) => {
           if(!publish)throw Error("Preview failed. Your listing is unchanged. Retry or choose Original.");
-          if (failure instanceof ApiFailure && failure.outcomeUnknown) { if(queue.length)setUncertain(true);else setPhotoDraft(undefined); }
+          if (failure instanceof ApiFailure && failure.outcomeUnknown) { if(queue.length)setUncertain(true);else setPhotoDraft(undefined); }else updateSession({pending:false});
           throw failure;
         });
       if (!publish && response.preview) setPhotoPreview(response.preview);
       if (publish) {
         setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");
-        if(queue.length>1)setQueue(queue.slice(1));
-        else {setReviewing(queue.length===1);setPhotoDraft(undefined);setQueue([])}
+        if(queue.length>1){updateSession({assets:queue.slice(1),pending:false});setQueue(queue.slice(1))}
+        else {if(session.current)clearSession(sessionScope);setReviewing(queue.length===1);closeEditor()}
         await read(productId);
       }
     }, true);
@@ -367,8 +406,8 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   }
   const enabled = shop?.pilotRetailer;
   useEffect(()=>{
-    if(enabled && creating && shop?.taxonomy && !shop.profile.value) void shop.profile.refresh();
-  },[enabled,creating,shop?.taxonomy]);
+    if(enabled && (creating||selected) && shop?.taxonomy && !shop.profile.value) void shop.profile.refresh();
+  },[enabled,creating,selected,shop?.taxonomy]);
   useEffect(() => {
     if (enabled) void run(read);
   }, [enabled]);
@@ -440,7 +479,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           busy={busy} onManage={() => manage(item)} onPreview={setPreview} />,
       } : undefined}
       footerVariant="navigation"
-      footer={queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" onPress={()=>setArranging(false)}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||uncertain||dragging||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
+      footer={queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" onPress={()=>{try{updateSession({arranging:false});setArranging(false)}catch{setError("Could not save photo order. Check device storage.")}}}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||uncertain||dragging||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
     >
       {tab === "Overview" && (
         <>
@@ -609,15 +648,16 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       {product && !creating && (
         photoDraft?.productId === product.id ? (
           <View style={{gap:12}}>
-            <Heading>{queue.length?(arranging?"Product photos":"Edit photo"):"Photo background"}</Heading>
-            {!!queue.length&&arranging&&<ArrangePhotos assets={queue} change={setQueue} cover={!product.photo_keys.length}/>}
+            {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>Step 3 of 4</Label></View></Row>}
+            {!!queue.length&&arranging&&<ArrangePhotos assets={queue} change={changeQueue} cover={!product.photo_keys.length}/>}
             {!!queue.length&&!arranging&&<>
-              <Label meta>{queue.length+" remaining - "+product.photo_keys.length+" saved"}</Label>
-              <StudioGallery dragging={setDragging} key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
+              <StudioGallery back={leaveEditor} step={photoDraft.key?"Replace photo":busy?"Saving…":(product.photo_keys.length+1)+" of "+(product.photo_keys.length+queue.length)} scope={sessionScope} dragging={setDragging} key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
 
-              {uncertain&&<Notice message="Check whether the photo was saved before continuing." retryLabel="Check gallery" retry={()=>void run(async()=>{await read(product.id);setUncertain(false)},true)}/>}
-              {queue.length>1&&!uncertain&&<Button title="Skip this photo" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setQueue(queue.slice(1))}}/>}
-              {queue.length>1&&!uncertain&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");setQueue([...queue.slice(1),queue[0]])}}/>}
+              {uncertain&&apiOrigin&&catalogueCookie&&<ScrollView horizontal contentContainerStyle={{gap:8}}>{product.photo_keys.map((key,i)=><Image key={key} accessibilityLabel={"Saved photo "+(i+1)} source={{uri:new URL(cataloguePath+"/"+product.id+"/photo/"+key,apiOrigin!).href,headers:{Cookie:catalogueCookie}}} cachePolicy="none" contentFit="contain" style={{width:74,height:74}}/>)}</ScrollView>}
+              {uncertain&&<Notice message="Upload interrupted. Compare the saved gallery before retrying. If already saved, skip this photo." retryLabel="Refresh gallery" retry={()=>void run(async()=>{await read(product.id);updateSession({pending:false});setUncertain(false)},true)}/>}
+              {queue.length===1&&uncertain&&<Button title="Already saved · Review" disabled={busy} onPress={()=>void run(async()=>{await read(product.id);discardSession();setReviewing(true)},true)}/>}
+              {queue.length>1&&<Button title="Skip this photo" variant="outline" disabled={busy} onPress={()=>{updateSession({pending:false});setUncertain(false);changeQueue(queue.slice(1))}}/>}
+              {queue.length>1&&!uncertain&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");changeQueue([...queue.slice(1),queue[0]])}}/>}
               {busy&&<Label>Processing this photo...</Label>}
             </>}
             {!!queue.length&&!!error&&<Notice message={error}/>}
@@ -633,11 +673,10 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             {(!queue.length||!!photoBackground)&&<Button title="Preview photo" disabled={busy||!!queue.length&&!prepared} onPress={() => void adjustPhoto(false)} />}
             {(!queue.length||!!photoBackground)&&<Button title={queue.length>1?"Save and review next":"Save photo"} disabled={busy || !!queue.length&&!prepared || (!!photoBackground && !photoPreview)} onPress={() => void adjustPhoto(true)} />}
             </>}
-            <Button title="Cancel" variant="secondary" disabled={busy}
-              onPress={() => { setQueue([]);setPrepared(undefined);setPhotoDraft(undefined); setPhotoPreview(""); setError(""); }} />
+            {!queue.length&&<Button title="Cancel" variant="secondary" disabled={busy} onPress={closeEditor} />}
           </View>
         ) : (
-        <ManageProduct
+        sessionError?<Notice message={sessionError} retryLabel="Clear unavailable session" retry={discardSession}/>:<ManageProduct
           key={product.id}
           product={product}
           studioDetails={shop.studioDetails}
@@ -652,7 +691,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 const assets=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(key?1:6-product.photo_keys.length);
                 if(new Set(assets.map(a=>a.assetId??a.uri)).size!==assets.length)throw Error("Choose different photos for each view.");
                 if(!assets.length)return;
-                setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");setUncertain(false);setArranging(assets.length>1);setQueue(assets);setPhotoDraft({productId:product.id,key});
+                if(!sessionScope)throw Error("Open your account and try again to save photos securely.");
+                setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");
+                restoreSession(beginSession(sessionScope,assets,key),product.id);
                 return;
               }
               const upload = await chooseImageUpload();
@@ -1018,7 +1059,6 @@ function ClassificationFields({form,change,busy}:{form:ProductForm;change:(next:
  if(error)return <Notice message="Could not load approved categories." retry={()=>setAttempt(n=>n+1)}/>;
  if(!terms)return <Skeleton/>;
  return <>
- 
  <Field label="Search classifications" value={query} onChangeText={setQuery} editable={!busy}/>
  <Row>{parents.filter(parent=>parent===form.category||terms.some(t=>t.parent===parent&&(parent+" "+t.child).toLowerCase().includes(search))).map(parent=>
  <Pressable key={parent} accessibilityRole="button" accessibilityState={{selected:parent===form.category}} disabled={busy} onPress={()=>select(parent)} style={{width:"30%",alignItems:"center",gap:6}}>
@@ -1321,7 +1361,7 @@ function ManageProduct({
     <>
       <Card>
         {v2&&<>
-          <Heading>{finalStep?customer?"Customer preview":"Review product":"Product photos"}</Heading>
+          <Row><IconAction label="Back" name="arrow-back" disabled={busy} onPress={()=>customer?setCustomer(false):finalStep?setReview(false):back()}/><View><Heading>{finalStep?customer?"Customer preview":"Review product":"Product photos"}</Heading><Label meta>{finalStep?"Step 4 of 4":"Step 3 of 4"}</Label></View></Row>
           <Progress step={finalStep?3:2}/>
 
 

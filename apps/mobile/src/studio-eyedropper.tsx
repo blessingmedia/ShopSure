@@ -1,3 +1,4 @@
+import { IconAction } from "./catalog";
 import React, { useEffect, useRef, useState } from "react";
 import {
   AppState,
@@ -32,7 +33,7 @@ function Strip({
   onPick: (x: number, y: number) => void;
 }) {
   const width = useRef(1),
-    height = hue === undefined ? 48 : 210;
+    height = hue === undefined ? 48 : 248;
   function pick(e: GestureResponderEvent) {
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
     onPick(
@@ -212,7 +213,7 @@ export function Eyedropper({
         style={{ flex: 1, backgroundColor: t.background, padding: 18, gap: 12 }}
       >
         <Row>
-          <Button title="Close" variant="outline" onPress={close} />
+          <IconAction name="close" label="Close" onPress={close} />
           <Heading>
             {mode === "Spectrum" ? "Add colour" : "Sample colour"}
           </Heading>
@@ -222,6 +223,13 @@ export function Eyedropper({
             <Button
               key={tab}
               title={tab}
+              icon={
+                tab === "Gallery"
+                  ? "image-outline"
+                  : tab === "Camera"
+                    ? "camera-outline"
+                    : "water-outline"
+              }
               disabled={busy}
               variant={tab === mode ? "studio" : "secondary"}
               onPress={() => {
@@ -316,7 +324,42 @@ export function Eyedropper({
                   </View>
                 </Pressable>
               ) : mode === "Camera" && active && permission?.granted ? (
-                <CameraView facing="back" ref={ref} style={{ height: 290 }} />
+                <View
+                  style={{
+                    height: 320,
+                    borderRadius: 12,
+                    overflow: "hidden",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <CameraView
+                    facing="back"
+                    ref={ref}
+                    style={{ position: "absolute", inset: 0 }}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderColor: t.onPhoto,
+                      borderWidth: 2,
+                      borderRadius: 14,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 4,
+                        backgroundColor: t.onPhoto,
+                      }}
+                    />
+                  </View>
+                </View>
               ) : null}
               {mode === "Camera" && !permission?.granted ? (
                 <Button
