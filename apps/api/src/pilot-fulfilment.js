@@ -241,6 +241,16 @@ export function advancePilotFulfilment(
     if (order.status === to) {
       if (input.action === "assign" && order.courier_id !== input.courier_id)
         throw new HttpError(409, "pilot_order_transition_conflict");
+      if (input.action === "release") {
+        // Only the operator who committed the release can recover its response.
+        const receipt = await db.query(
+          `select 1 from shopsure.audit
+           where subject_id=$1 and action='pilot_order_released' and actor_id=$2 limit 1`,
+          [order.id, actor.userId],
+        );
+        if (!receipt.rowCount)
+          throw new HttpError(409, "pilot_order_transition_conflict");
+      }
       return order;
     }
     if (

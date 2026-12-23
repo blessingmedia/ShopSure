@@ -2402,6 +2402,11 @@ test(
           "ready-collector",
           centre.id,
         );
+        const secondCollector = await provisionFixture(
+          "pickup_operator",
+          "second-ready-collector",
+          centre.id,
+        );
         const foreignCentre = await json("/api/pilot/centres", {
           method: "POST",
           session: staff,
@@ -2776,8 +2781,22 @@ test(
           { action: "release", code: wrong },
           409,
         );
-        await advance(order.id, collector, { action: "release", code });
-        await advance(order.id, collector, { action: "release", code });
+        const scanners = [collector, secondCollector];
+        const releases = await Promise.all(
+          scanners.map((scanner) =>
+            advance(order.id, scanner, { action: "release", code }, [200, 409]),
+          ),
+        );
+        assert.deepEqual(
+          releases.map(({ status }) => status).sort(),
+          [200, 409],
+        );
+        const releasingCollector =
+          scanners[releases.findIndex(({ status }) => status === 200)];
+        await advance(order.id, releasingCollector, {
+          action: "release",
+          code,
+        });
         assert.equal(await countAudit(order.id, "pilot_order_released"), 1);
         const result = await json(`/api/orders/${order.id}`, {
           session: customer,
