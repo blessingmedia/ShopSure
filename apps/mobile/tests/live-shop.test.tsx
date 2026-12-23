@@ -1484,6 +1484,30 @@ it("blocks review and gallery changes while a stock draft or variant edit is pen
   expect(button("Camera")).toBeDisabled();
 });
 
+it("keeps partial listing details separate across two QA accounts and restores after remount", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) =>
+    path === "/api/me"
+      ? { role:"customer", pilot_retailer:true, pilot_catalogue_details:true, pilot_taxonomy:true } as never
+      : [] as never);
+  const open = async (email:string) => {
+    jest.mocked(liveAuth!.getSession).mockResolvedValueOnce({data:{user:{name:"QA",email}}} as never);
+    const view = await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+    await fireEvent.press(await screen.findByRole("button",{name:"Create product draft"}));
+    await screen.findByLabelText("Product name");
+    return view;
+  };
+  const first = await open("first@example.test");
+  await fireEvent.changeText(screen.getByLabelText("Product name"),"Private tee");
+  await fireEvent.changeText(screen.getByLabelText("Base price (USD)"),"25.50");
+  await first.unmount();
+  const second = await open("second@example.test");
+  expect(screen.getByLabelText("Product name")).toHaveProp("value","");
+  await second.unmount();
+  await open("first@example.test");
+  expect(screen.getByLabelText("Product name")).toHaveProp("value","Private tee");
+  expect(screen.getByLabelText("Base price (USD)")).toHaveProp("value","25.50");
+});
+
 it("selects XL once and submits the five independent stock amounts through Studio V2", async () => {
   const session=jest.mocked(liveAuth!.getSession);
   session.mockResolvedValueOnce({data:{user:{name:"Retailer",email:"studio@example.test"}}} as never);
@@ -1509,14 +1533,20 @@ it("selects XL once and submits the five independent stock amounts through Studi
   await press("XL");
   const shades=["Brown","Black","Beige","Cream","Red"];
   for(const shade of shades)await press(shade);
+  await press("XL measurements \u00b7 Optional");
+  await fireEvent.changeText(screen.getByLabelText("Chest (cm)"),"112");
+  await fireEvent.changeText(screen.getByLabelText("Length (cm)"),"74");
   await press("Set stock");
   for(const [i,shade] of shades.entries()){
     await fireEvent.changeText(screen.getByLabelText("Stock for XL "+shade),String((i+1)*5));
   }
+  await press("Remove Beige");
+  expect(screen.getByText(/4 colours.*60 units/)).toBeTruthy();
+  await press("Undo last change");
   expect(screen.getByText(/5 colours.*75 units/)).toBeTruthy();
   await press("Continue to photos");
   expect(request).toHaveBeenCalledWith("/api/retailer/products","POST",expect.objectContaining({
-    base_minor:2550,classification_id:"tops",
+    base_minor:2550,classification_id:"tops",size_guide:[{size:"XL",measurements:"Chest 112 cm, Length 74 cm"}],
     variants:shades.map((colour,i)=>({colour,size:"XL",stock:(i+1)*5})),
   }));
 });
