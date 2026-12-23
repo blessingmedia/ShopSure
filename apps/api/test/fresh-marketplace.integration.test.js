@@ -2797,6 +2797,21 @@ test(
           { action: "release", code: wrong },
           409,
         );
+        await owner.query(`alter table shopsure.audit add constraint fixture_release_commit_failure
+          check (action<>'pilot_order_released') not valid`);
+        try {
+          await advance(order.id, collector, { action: "release", code }, 500);
+          const pending = await json(`/api/orders/${order.id}`, {
+            session: customer,
+          });
+          assert.equal(pending.status, "pilot_ready_for_pickup");
+          assert.equal(await countAudit(order.id, "pilot_order_released"), 0);
+          assert.equal(await currentStock(), before - 1);
+        } finally {
+          await owner.query(
+            "alter table shopsure.audit drop constraint fixture_release_commit_failure",
+          );
+        }
         const scanners = [collector, secondCollector];
         const releases = await Promise.all(
           scanners.map((scanner) =>
