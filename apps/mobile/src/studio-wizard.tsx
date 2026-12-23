@@ -25,18 +25,19 @@ function initial(scope: string): Draft {
 export function Progress({ step }: { step: number }) {
   const t = useTokens();
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 6 }}>
       <View style={{ flexDirection: "row", gap: 6 }}>
         {["Details", "Stock", "Photos", "Review"].map((title, i) => (
-          <View key={title} style={{ flex: 1, gap: 6 }}>
+          <View key={title} style={{ flex: 1, gap: 5, alignItems: "center" }}>
             <View
               style={{
-                height: 5,
-                borderRadius: 3,
+                height: 4,
+                width: "100%",
+                borderRadius: 4,
                 backgroundColor: i <= step ? t.primary : t.border,
               }}
             />
-            <Label strong={i === step} meta={i !== step}>
+            <Label strong={i === step} meta>
               {title}
             </Label>
           </View>
@@ -208,7 +209,8 @@ function DraftSteps({
     >
       <Row>
         <Button
-          title="‹"
+          title=""
+          icon="arrow-back"
           accessibilityLabel="Back"
           variant="secondary"
           onPress={back}
@@ -216,11 +218,10 @@ function DraftSteps({
         <Heading>
           {["Add product", "Sizes & colours", "Stock by colour"][step]}
         </Heading>
+        {saved && <Label meta>{busy ? "Saving…" : "✓ Saved"}</Label>}
       </Row>
       <Progress step={step ? 1 : 0} />
-      {saved ? (
-        <Label meta>{busy ? "Saving…" : "Saved on device"}</Label>
-      ) : (
+      {!saved && (
         <Notice
           message="Device save failed"
           retryLabel="Retry save"

@@ -33,13 +33,9 @@ class StudioPhotoModule : Module() {
       fun median(shift: Int) = pixels.map { (it shr shift) and 255 }.sorted()[pixels.size/2]
       "#%02X%02X%02X".format(median(16),median(8),median(0))
     }
-    AsyncFunction("compose") { uri: String, background: String, shadow: Boolean, strokes: List<List<Double>> ->
-      val cache = requireNotNull(appContext.reactContext).cacheDir
-      val source = File(requireNotNull(Uri.parse(uri).path)).canonicalFile
-      require(source.toPath().startsWith(cache.canonicalFile.toPath()))
+    AsyncFunction("isolate") { uri: String ->
+      val source = cached(uri)
       val bitmap = requireNotNull(BitmapFactory.decodeFile(source.path))
-      val w = bitmap.width
-      val h = bitmap.height
       val segmenter = SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder()
         .enableForegroundBitmap().build())
       val subject = try {
@@ -48,6 +44,18 @@ class StudioPhotoModule : Module() {
       } finally {
         segmenter.close()
       }
+      val cutout = save(subject,true)
+      bitmap.recycle()
+      subject.recycle()
+      cutout
+    }
+
+    AsyncFunction("compose") { uri: String, cutout: String, background: String, shadow: Boolean, strokes: List<List<Double>> ->
+      val bitmap = requireNotNull(BitmapFactory.decodeFile(cached(uri).path))
+      val w = bitmap.width
+      val h = bitmap.height
+      val subject = requireNotNull(BitmapFactory.decodeFile(cached(cutout).path))
+      require(subject.width == w && subject.height == h)
       val layer = subject.copy(Bitmap.Config.ARGB_8888, true)
       val brush = Paint(Paint.ANTI_ALIAS_FLAG)
       val mask = Canvas(layer)
@@ -56,6 +64,8 @@ class StudioPhotoModule : Module() {
         brush.xfermode = if (stroke[3] > 0) null else PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         mask.drawCircle((stroke[0]*w).toFloat(), (stroke[1]*h).toFloat(), (stroke[2]*w).toFloat(), brush)
       }
+      subject.recycle()
+      bitmap.recycle()
       val result = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
       val canvas = Canvas(result)
       val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -73,6 +83,8 @@ class StudioPhotoModule : Module() {
       } else {
         canvas.drawPaint(paint)
       }
+      val backdropUri = save(result, false)
+      result.eraseColor(Color.TRANSPARENT)
       if (shadow) {
         val shade = Paint()
         shade.color = 0x38000000
@@ -80,9 +92,45 @@ class StudioPhotoModule : Module() {
         canvas.drawBitmap(layer.extractAlpha(),w*.006f,h*.012f,shade)
       }
       canvas.drawBitmap(layer,0f,0f,null)
-      val file = File.createTempFile("studio-", ".webp",cache)
-      file.outputStream().use { check(result.compress(Bitmap.CompressFormat.WEBP,96,it)) }
-      Uri.fromFile(file).toString()
+      layer.recycle()
+      val layerUri = save(result,true)
+      result.recycle()
+      listOf(backdropUri,layerUri)
+    }
+
+    AsyncFunction("place") { bg: String, fg: String, x: Double, y: Double, scale: Double ->
+      val result = requireNotNull(BitmapFactory.decodeFile(cached(bg).path, BitmapFactory.Options().apply { inMutable = true }))
+      val layer = requireNotNull(BitmapFactory.decodeFile(cached(fg).path))
+      val w = result.width.toFloat()
+      val h = result.height.toFloat()
+      require(scale in 0.35..2.0 && x in -0.6..0.6 && y in -0.6..0.6)
+      val canvas = Canvas(result)
+      canvas.translate(x.toFloat()*w,y.toFloat()*h)
+      canvas.scale(scale.toFloat(),scale.toFloat(),w/2f,h/2f)
+      canvas.drawBitmap(layer,0f,0f,Paint(Paint.FILTER_BITMAP_FLAG))
+      layer.recycle()
+      val output = save(result,false)
+      result.recycle()
+      output
+    }
+  }
+
+  private fun cached(uri: String): File {
+    val cache = requireNotNull(appContext.reactContext).cacheDir.canonicalFile
+    val file = File(requireNotNull(Uri.parse(uri).path)).canonicalFile
+    require(file.toPath().startsWith(cache.toPath()))
+    return file
+  }
+
+  private fun save(image: Bitmap, lossless: Boolean): String {
+    val cache = requireNotNull(appContext.reactContext).cacheDir
+    val file = File.createTempFile("studio-", if(lossless) ".png" else ".webp",cache)
+    try {
+      file.outputStream().use { check(image.compress(if(lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.WEBP,96,it)) }
+      return Uri.fromFile(file).toString()
+    } catch (e: Exception) {
+      file.delete()
+      throw e
     }
   }
 }

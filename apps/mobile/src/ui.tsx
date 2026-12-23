@@ -445,6 +445,7 @@ export function Skeleton() {
   );
 }
 export function Screen({
+  scrollEnabled = true,
   title,
   children,
   back = true,
@@ -462,6 +463,7 @@ export function Screen({
   footer?: React.ReactNode;
   header?: React.ReactNode;
   footerVariant?: "default" | "navigation";
+  scrollEnabled?: boolean;
   contentKey?: string;
   overlay?: React.ReactNode;
   density?: "default" | "compact";
@@ -552,6 +554,7 @@ export function Screen({
           />
         ) : (
           <ScrollView
+            scrollEnabled={scrollEnabled}
             key={contentKey}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[

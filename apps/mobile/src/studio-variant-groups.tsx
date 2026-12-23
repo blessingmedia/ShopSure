@@ -347,7 +347,8 @@ export function Stock({
               {label +
                 " · " +
                 (current.rows[0].colour
-                  ? current.rows.length + " colours · "
+                  ? current.rows.length +
+                    (current.rows.length === 1 ? " colour · " : " colours · ")
                   : "") +
                 total +
                 " units"}
