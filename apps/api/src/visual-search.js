@@ -105,7 +105,7 @@ export function createVisualSearch(
           const [product] = await catalogue(db, {
             id,
             limit: 1,
-            variantLimit: 32,
+            variantLimit: 128,
             includeDetails,
           });
           if (product?.variants?.some((variant) => variant.inStock))

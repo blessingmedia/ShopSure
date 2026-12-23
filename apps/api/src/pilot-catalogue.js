@@ -56,6 +56,7 @@ const name = (max) =>
     .max(max)
     .regex(/^[^\p{Cc}]+$/u);
 const baseMinor = z.number().int().min(1).max(1000000);
+const maximumVariants = 128;
 const sizeGuide = z
   .array(z.strictObject({ size: name(40), measurements: name(120) }))
   .max(16)
@@ -107,7 +108,7 @@ const product = z
         }),
       )
       .min(1)
-      .max(16),
+      .max(maximumVariants),
   })
   .refine(({ variants }) => {
     const sized = variants[0]?.size != null;
@@ -116,7 +117,7 @@ const product = z
       variants.every(({ size }) => (size !== null) === sized)
     );
   });
-const productWithDetails = product.safeExtend({
+export const productWithDetails = product.safeExtend({
   description: details.description.optional(),
   category: details.category.optional(),
   size_guide: sizeGuide.optional(),
@@ -1110,7 +1111,7 @@ export function registerPilotCatalogue(
             .map(({ size, colour, stock }) => ({ size, colour, stock })),
           option,
         ];
-        if (next.length > 16 || !uniqueOptions(next))
+        if (next.length > maximumVariants || !uniqueOptions(next))
           throw new HttpError(409, "variant_options_invalid");
         const resultId = variantId ?? randomUUID();
         if (previous) {

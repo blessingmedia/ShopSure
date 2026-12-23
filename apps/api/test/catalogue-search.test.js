@@ -43,7 +43,7 @@ test("normalizes and coalesces equivalent searches, then expires cached previews
   const search = createCatalogueSearch(
     database(async (params) => {
       queries++;
-      assert.deepEqual(params, [null, "cotton tee", null, 12, 32]);
+      assert.deepEqual(params, [null, "cotton tee", null, 12, 128]);
       return [{ id: "public" }];
     }),
     () => now,
