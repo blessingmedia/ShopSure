@@ -82,6 +82,7 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
       };
   const [action, label] = actionByStatus[order.status] || [];
   const awaitingStudio = action === "pack" && order.retailer_ready === false;
+  const available = couriers.filter((row) => row.on_shift !== false);
   const courier = couriers.find(({ id }) => id === order.courier_id);
 
   async function submit(event) {
@@ -98,7 +99,13 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
       });
       refresh();
     } catch (error) {
-      setFailure(error.message);
+      setFailure(
+        error.code === "off_shift"
+          ? "Your shift ended. Refresh to check your status."
+          : error.code === "pilot_courier_unavailable"
+            ? "This courier is unavailable. Refresh to choose someone on shift."
+            : error.message,
+      );
       setNeedsRefresh(error.outcomeUnknown || error.status === 409);
     } finally {
       lock.current = false;
@@ -172,7 +179,7 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
                 <SelectValue placeholder="Choose courier" />
               </SelectTrigger>
               <SelectContent>
-                {couriers.map(({ id, name }) => (
+                {available.map(({ id, name }) => (
                   <SelectItem key={id} value={id}>
                     {name}
                   </SelectItem>
@@ -200,14 +207,15 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
               pending ||
               needsRefresh ||
               awaitingStudio ||
-              (action === "assign" && !courierId)
+              (action === "assign" &&
+                !available.some((row) => row.id === courierId))
             }
           >
             {pending ? "Saving…" : label}
           </Button>
         </form>
       )}
-      {action === "assign" && !couriers.length && (
+      {action === "assign" && !available.length && (
         <p className="text-xs text-muted-foreground">
           No couriers are available for assignment.
         </p>
@@ -228,7 +236,129 @@ function PilotOrder({ order, couriers, role, save, refresh }) {
   );
 }
 
-export function PilotFulfilment({
+function ShiftPanel({ shift, team, save, refresh }) {
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const lock = useRef(false);
+  async function change() {
+    if (lock.current) return;
+    lock.current = true;
+    setPending(true);
+    try {
+      await save("/api/pilot/shift", {
+        on_shift: !shift.on_shift,
+        revision: shift.revision,
+      });
+      refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
+  return (
+    <section aria-label="Shifts" className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-sm font-semibold">
+          {shift ? "My shift" : "Staff shifts"}
+        </h3>
+        {shift && (
+          <>
+            <Badge variant={shift.on_shift ? "success-light" : "outline"}>
+              {shift.on_shift ? "On shift" : "Off shift"}
+            </Badge>
+            <Button
+              type="button"
+              size="sm"
+              disabled={pending || failed}
+              onClick={change}
+            >
+              {pending
+                ? "Saving…"
+                : shift.on_shift
+                  ? "End shift"
+                  : "Start shift"}
+            </Button>
+          </>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={refresh}
+        >
+          Refresh shifts
+        </Button>
+      </div>
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          Refresh shifts to check whether your change went through.
+        </p>
+      )}
+      {team &&
+        (team.length ? (
+          <details>
+            <summary className="cursor-pointer text-sm">
+              {team.filter((person) => person.on_shift).length} of {team.length}{" "}
+              on shift
+            </summary>
+            <ul className="grid gap-2">
+              {team.map((person) => (
+                <li
+                  key={person.id}
+                  className="flex flex-wrap items-center gap-2 text-sm"
+                >
+                  <span className="break-words">
+                    {person.name} ·{" "}
+                    {person.role === "deliverer"
+                      ? "Deliverer"
+                      : (person.centre ?? "Collection Centre")}
+                  </span>
+                  <Badge
+                    variant={person.on_shift ? "success-light" : "outline"}
+                  >
+                    {person.on_shift ? "On shift" : "Off shift"}
+                  </Badge>
+                  {person.changed_at && (
+                    <time
+                      dateTime={person.changed_at}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {new Date(person.changed_at).toLocaleString()}
+                    </time>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : (
+          <p className="text-sm">
+            Invite your first team member from Pickup Centres.
+          </p>
+        ))}
+    </section>
+  );
+}
+
+export function PilotFulfilment({ shift, team, ...props }) {
+  return (
+    <div className="grid gap-4">
+      {(shift || team) && (
+        <ShiftPanel
+          shift={shift}
+          team={team}
+          save={props.save}
+          refresh={props.refresh}
+        />
+      )}
+      {shift?.on_shift !== false && <FulfilmentOrders {...props} />}
+    </div>
+  );
+}
+
+function FulfilmentOrders({
   orders,
   couriers,
   role,

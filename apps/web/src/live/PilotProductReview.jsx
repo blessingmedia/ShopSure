@@ -1,10 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { minimumListingPhotos } from "@shopsure/core/studio/domain.js";
+import {
+  listingCategories,
+  minimumListingPhotos,
+} from "@shopsure/core/studio/domain.js";
 import { Badge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -86,6 +96,102 @@ function ReviewPhoto({ origin, path, number }) {
   );
 }
 
+function PublishedListingForm({ details, disabled, save }) {
+  const [category, setCategory] = useState(details.category ?? "");
+  const [error, setError] = useState("");
+  function submit(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const price = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(
+      String(form.get("base-price")).trim(),
+    );
+    const baseMinor = price
+      ? Number(price[1]) * 100 + Number((price[2] ?? "").padEnd(2, "0"))
+      : 0;
+    if (baseMinor < 1 || baseMinor > 1000000 || !category) {
+      setError(
+        "Choose a category and enter a base price from US$0.01 to US$10,000.00.",
+      );
+      return;
+    }
+    setError("");
+    void save({
+      name: String(form.get("name")).trim(),
+      description: String(form.get("description")).trim(),
+      category,
+      base_minor: baseMinor,
+      expected_revision: details.details_revision,
+    });
+  }
+  return (
+    <form className="grid gap-3 text-sm" onSubmit={submit}>
+      <label className="grid gap-1">
+        Product name
+        <Input
+          name="name"
+          defaultValue={details.name}
+          maxLength={120}
+          required
+          disabled={disabled}
+        />
+      </label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-1">
+          <span>Category</span>
+          <Select
+            value={category}
+            onValueChange={setCategory}
+            disabled={disabled}
+          >
+            <SelectTrigger aria-label="Category">
+              <SelectValue placeholder="Choose category" />
+            </SelectTrigger>
+            <SelectContent>
+              {listingCategories.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <label className="grid gap-1">
+          Base price in USD
+          <Input
+            name="base-price"
+            inputMode="decimal"
+            defaultValue={(details.base_minor / 100).toFixed(2)}
+            required
+            disabled={disabled}
+          />
+        </label>
+      </div>
+      <label className="grid gap-1">
+        Description
+        <textarea
+          className="border border-input bg-transparent p-2 focus-visible:ring-2 focus-visible:ring-ring"
+          name="description"
+          defaultValue={details.description}
+          maxLength={1000}
+          rows={4}
+          required
+          disabled={disabled}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <div>
+        <Button type="submit" size="sm" disabled={disabled}>
+          {disabled ? "Saving…" : "Save changes"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function PilotProductReview({
   listing,
   request,
@@ -97,11 +203,13 @@ export function PilotProductReview({
   const [details, setDetails] = useState();
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [needsReload, setNeedsReload] = useState(false);
   const [reason, setReason] = useState("");
   const [reject, confirmReject] = useState(false);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
   const path = `/api/admin/pilot-products/${listing.id}`;
+  const canEdit = listing.active && listing.review_required === false;
   useEffect(() => {
     let current = true;
     request(`${path}/review`).then(
@@ -146,12 +254,37 @@ export function PilotProductReview({
     }
   }
 
+  async function saveDetails(input) {
+    if (lock.current) return;
+    lock.current = true;
+    setSaving(true);
+    setActionError("");
+    try {
+      await request(`${path}/details`, input);
+      toast.success("Published listing updated.");
+      refresh();
+      close();
+    } catch (error) {
+      const changed =
+        error.code === "product_details_changed" || error.outcomeUnknown;
+      setNeedsReload(Boolean(changed));
+      setActionError(
+        changed
+          ? "Reload the latest listing before saving again."
+          : error.message,
+      );
+    } finally {
+      lock.current = false;
+      setSaving(false);
+    }
+  }
+
   function reload() {
     setDetails(undefined);
     setLoadError(false);
     setActionError("");
+    setNeedsReload(false);
     retry(attempt + 1);
-    refresh();
   }
 
   return (
@@ -169,10 +302,7 @@ export function PilotProductReview({
         <div className="grid min-h-0 gap-4 overflow-y-auto [max-block-size:calc(100dvh-8rem)]">
           {loadError ? (
             <div className="grid justify-items-start gap-2">
-              <p role="alert">
-                This listing could not be loaded. It may have already been
-                reviewed.
-              </p>
+              <p role="alert">This listing could not be loaded.</p>
               <Button
                 type="button"
                 size="sm"
@@ -185,7 +315,7 @@ export function PilotProductReview({
           ) : !details ? (
             <div
               role="status"
-              aria-label="Loading product review"
+              aria-label="Loading product details"
               className="grid gap-2"
             >
               <Skeleton className="h-5 w-1/2" />
@@ -195,17 +325,46 @@ export function PilotProductReview({
             <>
               <div className="grid justify-items-start gap-2">
                 <PilotListingStatus listing={details} />
-                <p>
-                  {details.category} � USD base price{" "}
-                  {dollars.format(details.base_minor / 100)}
-                </p>
-                <p className="whitespace-pre-wrap break-words">
-                  {details.description}
-                </p>
+                {!canEdit && (
+                  <>
+                    <p>
+                      {details.category}
+                      {details.subcategory && " / " + details.subcategory} � USD
+                      base price {dollars.format(details.base_minor / 100)}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {details.description}
+                    </p>
+                  </>
+                )}
               </div>
+              {canEdit && (
+                <PublishedListingForm
+                  details={details}
+                  disabled={saving || needsReload}
+                  save={saveDetails}
+                />
+              )}
+              {canEdit && actionError && (
+                <div className="grid justify-items-start gap-2">
+                  <p role="alert" className="text-sm text-destructive">
+                    {actionError}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={reload}
+                  >
+                    Reload listing
+                  </Button>
+                </div>
+              )}
               <p className="text-sm text-muted-foreground">
-                {details.photo_keys.length} photos. Review at least{" "}
-                {minimumListingPhotos} distinct views for clarity and accuracy.
+                {details.photo_keys.length} photos
+                {canEdit
+                  ? "."
+                  : `. Review at least ${minimumListingPhotos} distinct views for clarity and accuracy.`}
               </p>
               <div className="grid items-start gap-3 sm:grid-cols-2">
                 {details.photo_keys.map((key, index) => (
@@ -234,7 +393,7 @@ export function PilotProductReview({
                   ))}
                 </ul>
               </div>
-              {details.review_state === "pending_review" && (
+              {!canEdit && details.review_state === "pending_review" && (
                 <div className="grid gap-3">
                   <label className="grid gap-1">
                     Reason for requesting changes or rejecting

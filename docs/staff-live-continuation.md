@@ -1,5 +1,532 @@
 # ShopSure — current engineering continuation
 
+## 23 December - Studio touch editor on signed QA 102
+
+- Samsung SM-S928N upgraded in place from 100 via 101 to [102](https://github.com/blessingmedia/ShopSure/actions/runs/51319681941) at 0ce98b68665b4b4605dca594ea509b708b27637c. Installed SHA-256 362409b026ccdeb239b74dd4a510faa2f64cbd1695be63122c0b23ca7110670b matches the artifact. Verified com.shopsure.pilotci, shopsure-pilotci callback, arm64, isolated HTTPS origin, QA signer fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c, original install time, data directory and retained Studio access. Same QA service as 100 (last recorded variant change aa09cd78, live revision not independently queried). No backend change.
+- Used Save and leave on the initial pending edit. Used separate local sessions for synthetic gesture checks. No image saved to the tee. On 102 the editor showed all six tools and active options above Save in portrait. Additional backgrounds scroll horizontally. Android UI Automator two-pointer events shrank and enlarged a cutout, plus a separate portrait crop. Verified drag guides, gallery #80283B and #FFD24F, custom spectrum, Dusk and shadow. The 960 by 960 preview region matched pixel for pixel across 101 to 102 at 113%, after undo, and between erase and redo.
+- Created one private synthetic QA Bag via Studio, US$5.00, five one-size colours totalling 75 units. Cover remove and undo, carry into Photos, append two views, 130% pinch, drag, #F6D8C7 and shadow, three saves, Review, Studio customer preview and reopening from Products passed. Active count stayed seven. Do not publish synthetic fixtures. Local comparison and evidence under Downloads/ShopSure-Touch-QA.
+- [CI](https://github.com/blessingmedia/ShopSure/actions/runs/51319682173) passed. Test-only follow-up e01ae05b, 183 mobile tests passed, typecheck, native lint and ReUI C1-C4 clean. Exact visual parity remains open. Camera sampling uses a still. Further gates include more segmentation cases, network interruption, accessibility and iOS, staff review and cross-role handoff. No production, main or payment changes.
+
+## 23 December - Studio V2 signed Android QA
+
+- Samsung SM-S928N upgraded in place from build 93 to 96, 99 and [100](https://github.com/blessingmedia/ShopSure/actions/runs/51304716602), package com.shopsure.pilotci 1.0.0, source 75de66392edead13ae132a1efdfb5243da1549d9. Installed APK SHA-256 0365a73666eabdb8888072a3a6957cb7e64a282c146df9511f2ed583a1e31562 matched the artifact. Same QA signer fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c, callback, first install and app data directory. Isolated QA API variant change aa09cd78 retained the taxonomy rollback image. No production or payment changes.
+- Studio UI created two private QA listings on the Samsung. One-size Burgundy, 15 units and three accurate gallery views with three Trends media records. The original 50-unit listing was unchanged. The separate tee has five XL quantities totalling 75 and one shared size guide. No matching three-view set, so publication remained blocked. Do not publish either private fixture.
+- Camera freeze, second sample, five exact gallery control colours and a first-use segmentation failure followed by successful retry were captured on 96. On 99, a forced stop before upload preserved manual positioning and shadow. The editor preview crop matched after restart. On 100, the retailer replaced the private cover at 130 percent, returned to Products with the correct thumbnail and reopened the gallery and preview. The stale thumbnail error observed on 99 did not recur.
+- [CI](https://github.com/blessingmedia/ShopSure/actions/runs/51304716364), mobile typecheck, native lint and 178 Jest tests passed. Expo Doctor 19/20, 14 dependency version differences. No integration merge conflicts in a dry run. DR-208 updated via the Dr BennyT connector. Local APK and evidence archive under Downloads/ShopSure-V2-100. Comparison pairs span builds 96 and 100.
+- Release gates include exact design acceptance, device-level account and network interruption testing, unknown draft POST reconciliation, broader media quality, accessibility, iOS, moderation and cross-role handoff. Never infer publication or customer acceptance from Studio preview. Main and production remain gated.
+
+## 23 December - Explain blocked Studio draft saves
+
+- The owner reported a disabled Save draft button while entering five stocked options on Samsung build 93. The form validated every option silently. A blank stock value, mixed use of size or colour, or a duplicate combination could block it. The supplied screenshots do not establish which earlier row caused the failure. The optional size guide does not control the button.
+- The handset later showed a saved draft at Photos and publication with zero photos and Add photo enabled. The owner reached that step through the app. Read-only device inspection confirmed it.
+- The feature branch now shows the issue next to each affected option and lists the affected option numbers above Save. Existing variant and stock rules are preserved. The regression exercises five XL options with individual stock, missing inputs and a duplicate combination. The handset still runs build 93.
+
+## 22 December - Samsung Categories and Studio follow-up
+
+- QA only. After build 89, installed signed 90 (908c2bfd), 91 (6738254e) and [93](https://github.com/blessingmedia/ShopSure/actions/runs/51168551647) (2b0d2e80) in place. The build 93 artifact and pulled Samsung base APK match SHA-256 c1c2b3f9ef41901b1056836700457d72f1c5165f69b234a41afbc26e7a00dad5. Same QA signer, package, data directory and first install. Version 92 was superseded before installation. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/51168452753) passed.
+- Isolated QA API and Operations taxonomy source aa721dc5. The QA backup passed decode and checksum checks. The approved migration committed during rehearsal because a CRLF line ending prevented the rollback substitution. Do not replay it. Verify transaction termination explicitly in a disposable database before any future migration. No production changes. Checked 26 taxonomy pairs on disposable PostgreSQL 18.7, including wrong-parent rejection and proposal review. Twelve of 22 active QA listings had confirmed subcategories. Legacy title matching is provisional. Manual review was off.
+- Build 90 on SM-S928N covered all six destinations in each theme, empty scoped search, sorting, filter retention, Emerald M selection, favourite and Bag image. Undid the test favourite and line. Baseline Studio had two preview failures and an unreachable outfit save. On 91 the same retailer saved a private six-product, two-supplier outfit, reordered it and reopened after restart. Do not mistake these results for publication or Operations acceptance. Keep the original ivory shirt photo because automatic isolation removed part of the sleeve.
+- Build 93 on the same phone returned Women 5, Men 9, Jewelry 1, Bags 3, Shoes 2 and Accessories 2 in both themes. The six central photo samples matched across themes. Verified Dresses, low-to-high order, scoped empty results, scroll recovery, save, colour and size gating and a US$31 Bag line after restart. Removed the test line and favourite. One Android cold activity launch took 291 ms. The catalogue was still loading at three seconds.
+- Studio showed 7 existing published listings and 19 new private drafts. All 19 had three distinct stored views after normal gallery submission. No stock or materials inferred. Three possible overlaps left intact pending identity checks. The zero-stock control, Android Back confirmation and visible approval action passed on 93. The in-flight photo count can lag. Release blockers include missing approved fixture facts, staff and courier acceptance, review policy, connection interruption, scaled paging and real publication tests. Do not publish to real users.
+- Private evidence under Downloads/ShopSure-Samsung-90, including evidence93, comparisons93 and logs. APK in Downloads/ShopSure-Samsung-93. Linear update pending the correct workspace. The build branch remains at 2b0d2e80. No main or production release.
+
+## 22 December ? Trends and one customer checkout on isolated QA
+
+- The Samsung S24 Ultra baseline was `com.shopsure.pilotci` 88, [build 86](https://github.com/blessingmedia/ShopSure/actions/runs/51029557866) from `2a4f6aa84b4fb4a2304b074ff01616bfe9467ae0`. The pulled APK and artifact both hashed to `de7ebb4513747afbb31c05576c139960eb049f18bcfdd6100472ed7c595c684f`. The QA signer SHA-256 is `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. The preceding API was `36953bac`.
+- Owner-approved QA source `a397a8f57e5b73af96beab8f0a50630c99525d30` passed [CI](https://github.com/blessingmedia/ShopSure/actions/runs/51081436594) and [PostgreSQL runtime roles](https://github.com/blessingmedia/ShopSure/actions/runs/51081436713). Local PostgreSQL 18.7 marketplace rehearsal passed 25 tests. Mobile connected tests passed 65. Expo Doctor reported a schema TLS failure and 13 dependency version differences.
+- The isolated QA service now runs image `sha256:cecddc43779f4510576b61ba120230a38f2b4bf83b12e87b494bc2b4e346a34b` with TRENDS_ENABLED. A private QA dump passed archive listing, full decode and checksum verification. Applied the trends_media section of pilot-trends.sql, pilot-studio-order-history.sql and pilot-studio-multi.sql on 18.7. The SQL scripts committed separately. Verified the composite order key and all 46 previously open queue records. The deployment uses the QA Swarm service. Preserve the image and switch in any future panel redeployment.
+- Verified 24 distinct stored thumbnails and eight cover URLs across two retailers. All eight product pages returned matching social image metadata. Studio published Sunlit streetwear with its supplied photo and three real product references. Guest and shopper editor access failed as intended. Seven active listings including Cargo trousers appeared in the first unfiltered Operations query. Use search for other records. No signed-in Operations UI acceptance yet.
+- A dedicated synthetic QA customer received a single Harare US$51 quote for three lines. Confirmation replay returned the original booking. Two supplier lists held three lines total. The verified retailer saw one line and only its own subtotal. Cancellation closed both lists and the original bag was restored. The candidate charges each distinct origin route once. Confirm tariff policy before public release.
+- No production approval, payment changes, or main promotion. The connected Linear workspace returned IsKool instead of Dr BennyT ShopSure. Record evidence in the correct project when available. Independent security review and production qualification remain open.
+- A direct Studio read matched all seven existing QA products and their ordered galleries to the editor picker. The picker also exposed one eligible product from another supplier. The legacy records retain their original fixture provenance. Signed-in QA returned eight listings and one retailer-authored look. Three cold requests per route from Windows gave median times of 977 ms for For You, 746 ms for Outfits and 675 ms for the Cargo trousers preview. Eight main photos totalled 665,304 bytes. This sample does not establish production capacity.
+- The original icon pack supplied a 1024 px icon and an 864 px adaptive foreground. Foreground trim measured 220 px on each side and 271 px above and below. No new native camera or authentication libraries. Existing SecureStore and the gated payment callback remain in place.
+- [Signed Android run 87](https://github.com/blessingmedia/ShopSure/actions/runs/51082724644) built versionCode 89 from the approved commit. The inspected SHA-256 and installed APK both equal `671ab7d4b85f4d4bf2668c455d082503c549819eaba0c7e64bf032d3aafa709e`. Verified the same signer, arm64, pilotci callback, HTTPS QA origin and retained first-install time and data directory. The workflow skipped emulator smoke.
+- Physical Samsung acceptance covered Trends, the action sheet, three thumbnails, Cream and M selection, a disabled Add to bag before both selections, outfit hotspots, an HTTPS share sheet without sending, all three bag photos and one US$51 checkout without a group picker. Seven private screenshots and the verified APK are in Downloads/ShopSure Collection and Trends QA 89. The hosted API exercised confirmation, cancellation and Studio publishing. The Samsung Studio editor, launcher appearance, notification and courier handoff still need device acceptance. The original QA samples include a stock colour label that does not match the pictured polo. Review fixture accuracy before external use.
+
+## 21 December - Owner demo signup, catalogue policy and fulfilment
+
+- Shared QA API `536c23f5` and the
+  [QA Operations bundle](https://github.com/blessingmedia/ShopSure/actions/runs/50871561628)
+  expose Operations Settings for signup country, cities, publication review
+  and retailer fee amounts. QA defaults to Zimbabwe and Harare, Norton,
+  Chegutu, Kadoma, Kwekwe and Gweru. Direct publication remains the default.
+  The PostgreSQL 18.7 rehearsal verified a rejected city, valid signup,
+  authenticated settings updates, stale-revision rejection and billing defaults.
+- Existing Android clients can still sign up without the new location fields
+  during the upgrade. Activate `QA_REQUIRE_SIGNUP_LOCATION=true` after
+  verifying the signed app’s updated signup form. The QA migration runs after
+  `retailer-mail-outbox.sql` and was applied with a private backup.
+- Build 80 on Samsung reached both populated staff queues. Collection Centre
+  history and shifts were checked. Deliverer showed dispatch and its delivery
+  code field. Screenshots are under `Downloads/ShopSure Fulfilment QA Evidence`.
+  Build 81 was signed and verified. Its installation awaits a USB connection.
+  The [photo background follow-up](https://github.com/blessingmedia/ShopSure/actions/runs/50890236175)
+  adds previews and keeps the original upload option. Automatic replacement
+  supports transparent images and plain backdrops. API `700489b0` is live
+  on shared QA. A hosted preview changed a synthetic backdrop, preserved
+  the product colour and left the gallery and inventory counts unchanged.
+  Live invite and removal
+  mail receipt and new-screen device checks still require connected evidence.
+- The US$6 application fee and US$9 monthly fee are stored as adjustable
+  policy amounts. Fee collection, recurring charges and paid invoices remain
+  gated pending an approved payment test route.
+
+## 21 December - QA customer email and direct product publication
+
+- Shared QA API revision `5061d5fc` enables `QA_OPEN_CUSTOMER_OTP_ENABLED=true`
+  and `PILOT_CATALOGUE_MANUAL_REVIEW=false`. The scope is Guest email signup
+  and the authenticated retailer application code. Staff invitations,
+  recovery and decision emails retain their existing recipient policies.
+  Email ownership checks, resend cooldowns, attempt limits and a shared QA
+  sending limit are enforced. Keep `AUTH_EMAIL_OTP_PUBLIC=false` for this API.
+- The shared QA Operations deployment adds listing search and live edit of
+  product name, description, category and base price. Publication still
+  validates the approved shop, price, variants and three distinct photos.
+  Previously unpublished listings stay private until the retailer publishes
+  them. Operations can withdraw a live listing. Live edits use a transaction
+  and preserve completed order snapshots.
+- The [PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50866165458)
+  and [CI](https://github.com/blessingmedia/ShopSure/actions/runs/50866165321)
+  passed with test-only follow-up `df250f96`. The shared QA API delivered a
+  signup code to the provider's simulated recipient outside the allowlist.
+  A synthetic three-photo listing published immediately, appeared without a
+  retailer identity, and was withdrawn and removed afterward. The empty
+  Studio fixture returned to zero listings.
+- The hosted [QA Operations bundle](https://github.com/blessingmedia/ShopSure/actions/runs/50865652094)
+  returned the updated catalogue editor. Live staff editing and stale-write
+  rejection were exercised against PostgreSQL in the rehearsal. The
+  [signed QA Android build](https://github.com/blessingmedia/ShopSure/actions/runs/50865652185)
+  uses revision `5061d5fc`. Retain the QA flags when recreating the service
+  from EasyPanel. The current flags were applied to its running Swarm spec.
+- The Samsung accepted signed QA build 80 in place. The installed APK matched
+  the artifact hash and Android reported the same first-install time and data
+  directory. QA API `328c48bc` added verified Terms and Privacy links to the
+  shared automated templates and expanded account and application guidance.
+  Seven focused email and shift tests passed before that API update.
+
+## 21 December - Blue Retailer Studio redesign
+
+- `12fd46e5` passed the [native and API CI](https://github.com/blessingmedia/ShopSure/actions/runs/50824847061)
+  and [PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50824846812).
+  The QA API deploy uses this source, with the private cover and order-history
+  flags enabled and a 1,500-product quota. The two additive SQL files were
+  applied together after a private QA backup and archive inventory verification.
+- The catalogue pagination regression creates 1,248 unique fixture rows in a
+  disposable database, verifies full counts, stable continuation and cross-shop
+  access, then removes those rows. The connected shared-QA fixture script
+  requires two provisioned synthetic customer accounts, the `shopsure_qa`
+  database, and the matching account and retailer IDs. Run
+  `apps/api/tools/qa-retailer-studio-fixtures.sql` with psql variables
+  `empty_email` and `volume_email`. A deliberate `cleanup=true` removes the
+  scoped drafts and cover. Keep the fixture accounts and application audit.
+- The volume fixture intentionally uses private drafts. Each supplied product
+  photo is a single view. Approval, publication and business handoff coverage
+  require separate qualified QA galleries and scoped orders.
+- The Samsung baseline was version 74 at 1080 x 2340, 450 dpi, font scale 1.0.
+  Five private baseline screenshots were captured. Its observed Studio memory
+  sample was 229,385 KiB total PSS. These are spot measurements.
+- The only customer-facing Store action is the switch to Customer Area.
+  The mockup's public retailer storefront is superseded by the owner's privacy
+  decision. Close shop follows all Store settings and shortcuts.
+
+- [Samsung build 75](https://github.com/blessingmedia/ShopSure/actions/runs/50843865761)
+  was installed in place, retaining the prior first-install time and app-data
+  directory. The pulled APK matched SHA-256
+  `a995b050b0ac2971189c797cd543eeddde19e078d8eee8447c2f42d727a64d8e`.
+  The prior account reopened Studio. The phone switched to another app during
+  the first new-build capture pass. Fixture screenshots and connected
+  fulfilment acceptance remain open.
+- Hosted QA authenticated both synthetic fixture accounts. The empty account
+  returned zero listings and orders. The volume account returned 1,248 private
+  drafts and consecutive 24-item pages without overlapping IDs. All 19
+  supplied photos were uploaded as private draft thumbnails, and the cover was
+  saved to the synthetic volume account. No external payment was requested.
+- The first device comparison prompted follow-up `cb3d40f8` for label encoding
+  and small-screen identity layout. [Follow-up Samsung build](https://github.com/blessingmedia/ShopSure/actions/runs/50846958450)
+  is tracked separately. At this checkpoint the Linear connector returned
+  `Unknown tool` for issue reads and comment writes.
+
+- Both synthetic QA accounts completed five-tab capture on build 75. The
+  volume capture reached inventory rows 50?54 and showed 38 scoped no-money
+  queue fixtures, including the expanded first row. The operator opened and
+  canceled Close shop at the end of Store. There are ten side-by-side
+  comparisons plus overflow and Store-footer edge captures.
+- The report and signed APK are under `Downloads/ShopSure Studio QA 75`.
+  The queue fixture is seeded for visual verification and does not represent
+  checkout, stock reservation or paid orders. Published high-volume inventory,
+  paid-sales chart and cross-role physical fulfilment are still open.
+- Device comparison changes are in `cd27350a`. They move the chart above
+  catalogue metrics, surface Store shortcuts before the optional edit form,
+  and compact inventory rows. [CI](https://github.com/blessingmedia/ShopSure/actions/runs/50848739083)
+  passed. [Signed follow-up](https://github.com/blessingmedia/ShopSure/actions/runs/50848739104).
+
+## 21 December - Retailer privacy
+
+Customers shop from the ShopSure catalogue and receive parcels through
+ShopSure delivery or collection centres. Retailers hand goods to ShopSure staff.
+Retailer business details, handoff notes and settings are visible only in the
+authorized Studio and Operations workspaces. Customer listings, photos,
+receipts and parcel labels must use ShopSure fulfilment details and omit
+retailer identity.
+
+Isolated QA runs API revision `455650d3695d9103b2af8c12cafeab927ac0e32f`.
+Public storefront reads and publication writes return 404. The catalogue and
+readiness return 200, and a public product detail has no retailer projection.
+Grouped checkout uses an existing cart variant reference and resolves the
+retailer inside the customer transaction. PostgreSQL 18.7 tested the private
+settings, retired storefront and grouped checkout paths.
+[Runtime rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50816832663)
+
+[Samsung QA build 74](https://github.com/blessingmedia/ShopSure/actions/runs/50816832605)
+was built from the same source as the deployed API. Installed in place as
+`com.shopsure.pilotci` with the pinned QA signer and callback scheme. The
+first-install time and app-data directory were preserved, and the installed APK
+SHA-256 matched `0a1ce406246f509a746321e6a69f4e12cb20d99e9ee44c64f5dcdc6181507f42`.
+The physical device opened a catalogue product with its bag action and no
+retailer link. The existing signed-in retailer opened private Store settings
+with no publication control. No order was placed.
+[CI](https://github.com/blessingmedia/ShopSure/actions/runs/50817496372)
+
+## 21 December - Kilometre quoting deployed to isolated QA
+
+- EasyPanel QA API uses `fix/qa-km-shipping-20261221` at `e4a8eadd`, a
+  checkout-only backport onto the previous QA source `bc986e22`. The running
+  container is healthy, its checkout source matches Git, and the HTTPS readiness
+  endpoint returns ready. The prior QA API source remains available for rollback.
+- A private PostgreSQL 18.7 dump was created before the additive schema update
+  and its archive inventory verified. In the update transaction the runtime role
+  could read the new area rate and both original fixed town rates. Gweru and
+  Harare rates were preserved. The area name `QA Distance Fixture` in Gweru
+  is synthetic and reserved for QA, not a measured tariff for actual delivery.
+- On installed Samsung QA 73, that fixture returned 12.5 km and US$2.40 shipping.
+  The phone returned to the same two-item Bag without placing an order.
+  [Mobile Chromium](https://github.com/blessingmedia/ShopSure/actions/runs/50809544795)
+  passed 24 checks, including revised quotes after editing the delivery area.
+  [Backport CI](https://github.com/blessingmedia/ShopSure/actions/runs/50812049624)
+  passed. The separate restricted database run passed checkout and failed an
+  older staff invitation fixture whose expected capabilities omitted the
+  existing Operations invitation flag.
+
+## 21 December - Samsung QA build 73 installed
+
+- The owner approved an in-place app update and asked to preserve existing data.
+  The approved QA signing ref was fast-forwarded to `f1e6a1b46e017ea281f3a69b2789e9ae7e20d4d5`.
+  [Signing run 50805221864](https://github.com/blessingmedia/ShopSure/actions/runs/50805221864)
+  produced ARM64 `com.shopsure.pilotci` versionCode 73. Verified the pinned QA
+  signer, isolated `shopsure-shopsure-qa-api.54llhf.easypanel.host` bundle origin,
+  and `shopsure-pilotci://oauth` resolution on the phone. The downloaded and
+  installed APK SHA-256 both matched `2d1a92b594fe3bde0d45f0ad5488b259c549bffa3352fff9ec5f71d4f9479553`.
+- Android reported the same first-install time and application data directory
+  after the update. The existing approved session opened Studio. The handset
+  opened Orders and Products, switched from Store to Customer Area, and loaded
+  the existing two-item Bag and the checkout form. A follow-up on the same
+  installed build requested a USD collection quote using synthetic contact
+  details and a USD delivery quote using a synthetic Gweru address. The
+  current QA API returned the review, shipping and total for both. The
+  delivery response did not populate the quoted route distance in the app.
+  No order was submitted. The handset was left on Store in Studio.
+- Hosted QA services were kept as deployed at the owner's direction. The Store
+  tab did not expose Close shop or Store settings against the current QA API.
+  Matched-service acceptance, closure and reapplication remain open. The Linear
+  connector rejected the DR-207 reference, so device evidence is recorded here.
+
+## 21 December - Retailer application decision
+
+- The owner confirmed the previous application flow. Business documents are
+  optional in policy and are not requested by the meeting candidate. Leave
+  `PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS` unset. The existing evidence flag
+  controls historical access, retention, and shop closure independently.
+- The applicant review labels the shop and applicant names. Operations keeps
+  the single-page review and displays historical business files when present.
+
+## 21 December - Samsung Store baseline
+
+- On the physical Samsung, the signed QA 72 APK opened the approved
+  retailer's Studio. A read-only tap on Store selected that tab and exposed
+  the approval badge. The body did not expose Customer Area, Close shop,
+  Store settings, collection hours or collections. This is baseline
+  evidence for the installed APK. Those controls require the signed
+  retailer candidate and matching QA API.
+- [Restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50789667352)
+  passed at `900ea008`: an open native pilot order blocked closure until
+  cancellation, a pre-closure quote could not create an order, and expired
+  evidence cleanup preserved the closed decision and fresh application.
+- The existing signing branch is an ancestor of the retailer candidate.
+  Advancing that shared branch and generating the next signed APK are
+  awaiting owner authorization. No device installation or live closure was
+  performed.
+
+## 21 December - Checkout after retailer closure
+
+- [Restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50789106832)
+  passed at `781d3427`. A synthetic customer quoted a live listing before its
+  retailer closed the shop. Its old confirmation returned `variant_unavailable`
+  without creating an order or reserving stock. The customer could still
+  view and remove the withdrawn Bag item. Existing order history remained
+  linked to the closed retailer and the same account could apply again.
+- The follow-up rehearsal also checks the existing expiry cleanup SQL on
+  synthetic data: expired files are cleared once, with the closed decision,
+  order history and fresh application retained. Job scheduling on hosted QA
+  remains a release action.
+
+## 21 December - Operations commission and EasyPanel QA baseline
+
+- [Draft PR 15](https://github.com/blessingmedia/ShopSure/pull/15) at
+  `74ff7005` adds a staff-only paid-order commission ledger. Each page shows
+  the placed order, merchandise basis, rate snapshot and recorded commission.
+  The [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50787756010)
+  passed cross-role access, first and second pages at the same timestamp,
+  exact commission and canceled-order exclusion. The
+  [push CI](https://github.com/blessingmedia/ShopSure/actions/runs/50787756037)
+  passed the Operations Chromium interaction with the two ledger pages.
+- Read-only EasyPanel inspection of `shopsure / shopsure-qa-api` showed Git
+  source `feat/operations-fulfilment-invites-20261221`. GitHub resolved it to
+  `bc986e222d30db2d15b7ea51caf44671aea192d6`, matching the unique title of
+  the latest deployment record. That build log exported manifest-list digest
+  `sha256:ff4760f6c3c4583f8b86ecec83ad56f2f8be5ce609bcfc6697940b5b3c3936cf`.
+  This identifies the observed deployment artifact. The runtime image digest
+  remains to be confirmed separately before relying on it for rollback.
+- For a matched isolated QA rehearsal, review Draft PR 15 against the
+  canonical engineering branch and choose an explicitly approved signing ref.
+  Keep the installer package `com.shopsure.pilotci`, the pinned QA signer,
+  callback `shopsure-pilotci://oauth`, ARM64 and versionCode above 72.
+  Confirm the active API image and retain rollback artifacts for it and the
+  two QA dashboards. Check schema compatibility under the restricted role
+  before enabling business documents, public stores or commission. The paid
+  order ledger does not settle or transfer retailer funds.
+
+## 21 December - Superseded storefront experiment
+
+- [Draft PR 15](https://github.com/blessingmedia/ShopSure/pull/15) adds
+  explicitly published storefronts and customer collection browsing. Studio
+  changes stay private until published. The public projection includes only the
+  description and eligible published listings. ShopSure pickup notes and hours
+  stay in the operational view.
+- [Restricted PostgreSQL 18.7](https://github.com/blessingmedia/ShopSure/actions/runs/50786562792)
+  passed at `ecb09fb9` with draft visibility, listing approval, publish and
+  unpublish, collection projection, product links, and storefront removal after
+  shop closure in the synthetic buyer and retailer flow.
+- The Samsung reports `com.shopsure.pilotci` versionCode 72. Its installed APK
+  SHA-256 `41d4f3272351315d5659767137b555ba69dcc95f5eec84a4c614aea170971152`
+  matches the [signed QA 72 artifact](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850/artifacts/17330434756)
+  from `e4afc52a72d82187703776e87eb0be411953be63`. The archived APK verified
+  with certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`.
+  The isolated API answered liveness and readiness on the prior probe. Those
+  responses do not identify its deployed revision.
+- The retailer privacy decision above supersedes this experiment. Keep public storefronts disabled.
+
+## 21 December - Retailer review and business evidence candidate
+
+- The retailer feature worktree branches from QA staff PR 14 at `5e91572d`.
+  The Operations review layout checkpoint `38f0c305` passed GitHub CI.
+  ADB on this host read package `com.shopsure.pilotci`, versionCode 72, from
+  the connected Samsung. This did not install an APK or record a new pass.
+- The candidate adds registered business name, two document image slots and
+  an explicit staff name-match check before approval. Reviewers can select
+  application status and view retained evidence through audited, private reads.
+  Operations can revise the default 90-day denial retention with a revision
+  check. Legacy evidence cleared under the earlier policy is unavailable.
+- Data changes are staged as isolated SQL tools. Apply only under the exact
+  release approval. The API image packages `node apps/api/tools/purge-expired-retailer-evidence.js`
+  for a separate scheduled job with `RETAILER_EVIDENCE_MAINTENANCE_DATABASE_URL`.
+  It uses bounded batches and reports counts only. The job still needs an authorized
+  schedule and maintenance-account access review. The source includes retailer-owned closure,
+  a check for outstanding orders, and a fresh application after closure.
+  Closure starts the same retention window. The finance candidate snapshots
+  the agreed 15% default or Operations override on new paid-path orders and
+  recognizes merchandise commission when payment succeeds. No-money QA orders
+  never use that ledger. Finance activation and device walkthrough remain open.
+- [Restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50783574507)
+  passed at `da631fc6`. It exercised evidence and expiry, a configured
+  distance quote and requote, close and reapply with retained order history,
+  and default/override commission recognition on paid orders.
+- Before a coordinated rollout, establish a rollback API with the compatible
+  draft upsert. The partial current-application index permits closed history
+  and fresh applications. An API that still targets the old unconditional
+  unique constraint cannot create drafts against this schema.
+- Checkout can compute delivery from verified route metres and a configured
+  USD tariff. `pilot-delivery-area-rates.sql` follows `pilot-distance-rates.sql`
+  and lets a collection centre and town have specific rates for named areas.
+  The existing town table remains the fallback and can retain a fixed price.
+  Distances are configured route measurements. Real route measurements,
+  tariff approval, matched QA quote and confirmation, and the device walkthrough
+  remain open. No QA or production rollout or records were modified.
+
+
+## 20 December — owner demo qualification checkpoint
+
+Operations sign-in succeeded in the Dr BenIT Chrome profile. The live
+Retailers workspace loaded and reported an empty application queue. The
+Operations and Control recovery forms opened and returned to sign-in.
+Control remained signed out. The isolated API reported ready. These checks
+were read-only and did not establish candidate deployment parity.
+
+- During a live Operations check, the mobile menu stayed in the DOM and
+  retained focus after its state changed to closed and Orders loaded. The
+  shared workspace shell now unmounts its navigation and search dialogs on
+  close and restores focus to their trigger buttons. A browser regression
+  pauses exit animations and checks that both workspaces remain usable.
+  Both rebuilt workspaces passed at 390 pixels on Chromium with synthetic
+  API responses. Menu and search navigation, Escape, and focus restoration
+  were verified with exit animations paused. Both screenshots were reviewed.
+  Hosted retest requires an isolated dashboard with this revision.
+
+Windows enumerated the Samsung Android ADB interface, but ADB failed to
+create its interrupt socket on both its default and alternate server ports.
+No configured Android emulator or local iOS runtime was available. No device
+installation or trace of a new order was performed. The available Downloads
+archives topped out at build 68; use the signed build 72 artifact linked in the Sprint 01 checkpoint
+only after verifying the matching isolated backend and device bridge.
+
+| Owner demo flow | Result | Current evidence |
+| --- | --- | --- |
+| Retailer application | BLOCKED | PR #13 is still draft. Samsung control and candidate deployment are unverified. Operations queue is empty. No decision or inbox receipt for this candidate. |
+| Customer commerce | BLOCKED | Earlier build 68 checkout evidence exists. No new matched-build replay or current delivery and currency acceptance. |
+| Retailer Studio | BLOCKED | Earlier build 68 listing and fulfilment evidence exists. No new native replay. |
+| Operations | BLOCKED | Sign-in, recovery navigation and retailer workspace read passed. Candidate review, CRUD, invitations and assignments remain open. |
+| Deliverer | BLOCKED | Earlier collection-bound dispatch evidence exists. A new Delivered journey and invitation replay are pending. |
+| Collection centre | BLOCKED | Earlier collection journeys exist. No new same-release replay. |
+| Control | BLOCKED | Recovery entry and return passed. Signed-in access and role checks remain open. |
+| Premium | BLOCKED | Earlier entitlement gate passed. Live catalogue image retrieval and faster-delivery acceptance remain open. |
+
+The web package now provides `npm run build:staff-release -w @shopsure/web`.
+Build separately with `VITE_SHOPSURE_WORKSPACE=operator` and `control`, giving
+each target a separate output directory. Use the three HTTPS origins in
+`apps/web/.env.example` and the approved production Turnstile public site key.
+This mode rejects missing or mismatched origins and Cloudflare test site keys.
+The guard cannot verify DNS, widget hostname permissions, the server-side
+secret, the API readiness endpoint, CORS, session cookies, callbacks or RBAC.
+Verify these on the confirmed infrastructure before uploading either bundle.
+Local smoke bundles used a placeholder key and are for build verification only.
+
+Both dashboard smoke bundles compiled. All three release-configuration tests
+and four local retailer application component tests passed. The full web
+unit run passed 118 of 119 tests. The remaining shared-demo test received
+`EACCES` connecting to the local fixture server.
+
+No production deployment or owner prerelease was published. The next run
+starts with the matched isolated candidate and camera-capable Android.
+
+
+## 20 December — Sprint 01 acceptance checkpoint
+
+**Release decision: BLOCKED.** Draft PR #13 remains open. The inspected checkpoint
+`5921763006de0ff72173dea7f7c04ab95354526e` passed
+[push CI](https://github.com/blessingmedia/ShopSure/actions/runs/50541101479).
+[Signed Android build 72](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850/artifacts/17330434756)
+is the isolated ARM64 `com.shopsure.pilotci` candidate from `e4afc52a`.
+This checkpoint changes tests and documentation only.
+
+### QA match and timeout evidence
+
+- The isolated API returned `{"status":"ready"}` after a browser reload.
+  EasyPanel showed `release/main-house-flows-20261218` as its source.
+  The branch head at inspection was `9dab256e`, 15 commits behind the
+  inspected PR checkpoint. The new API contains changes but the comparison
+  has no migration-file changes. Deployment history shows an older build
+  label but did not establish the running image SHA. The exact deployed
+  image and rollback, live migration ledger and restricted role grants,
+  storage permissions and notification worker remain unverified for the
+  candidate.
+- The isolated Operations page showed the staff sign-in screen. Its
+  deployment revision and authenticated session were not verified.
+  Resend lists `qa-mail.shopsure.co.zw` as verified and enabled for sending.
+  That does not establish the runtime sender or receipt.
+- The original timeout remains unconfirmed. The available evidence did not
+  tie it to a request ID, timestamp, app build or API image. On the matched
+  candidate, correlate request IDs and response status with client network
+  timing, authentication, transactions and storage outcomes. Keep ID
+  numbers, images and credentials out of evidence.
+- Controlled component checks use the request client's abort timer with
+  a synthetic transport. They cover the persisted save and submission after
+  a lost response, as well as an unsaved passport form after timeout,
+  refresh, duplicate tap protection and a repeat save with the same payload.
+  A separate upload check confirms the preview stays available after timeout
+  and the next confirmation sends the same bytes.
+  These checks establish client behavior under injection, not hosted
+  network, API or storage behavior.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| Android full applicant journey | BLOCKED | ADB could not create its interrupt socket on this host. No configured camera-capable emulator was available. No device replay or recording. |
+| National ID formatting | BLOCKED | Component typing and paste checks passed. Native keyboard and caret acceptance remains open. |
+| Camera-only capture | BLOCKED | Component permission denial, Settings recovery, framing, preview and retake exercised. A native camera recording is pending. |
+| Passport capture | BLOCKED | Passport selection and formatting are exercised in a component. Camera capture is pending. |
+| Hosted submission | BLOCKED | No candidate was written to the unmatched environment. API image and ledger remain unpinned. |
+| Operations approval | BLOCKED | The approved reviewer session and a matched synthetic applicant are required. No persisted decision or reviewer audit observed. |
+| Operations rejection | BLOCKED | The approved reviewer session and a second matched synthetic applicant are required. No persisted rejection or reviewer audit observed. |
+| Company email receipt | BLOCKED | Domain verification passed. No matched applicant email was traced from the worker through provider acceptance to a test inbox. |
+| Failure recovery | BLOCKED | Controlled component timeout checks passed. Hosted upload, device interruption, restart and original incident replay remain open. |
+| Sensitive document protection | BLOCKED | [Restricted PostgreSQL fixture checks](https://github.com/blessingmedia/ShopSure/actions/runs/50539938498) passed. Hosted storage, session and cross-applicant authorisation remain to verify. |
+| Document retention | BLOCKED | The owner confirmed there is no approved policy. No automatic deletion was enabled. |
+| iOS acceptance | BLOCKED | The shared Expo source is available. This Windows workspace had no iOS toolchain or simulator for build validation or runtime acceptance. |
+
+### Retention decisions awaiting approval
+
+The policy owner needs to define what starts the inactivity clock, how an
+applicant can resume or withdraw, and when abandoned or withdrawn documents
+are deleted. The approval also needs to define the minimum audit record, any
+legal hold, backup expiry, and the roles allowed to inspect or run deletion.
+Verify the approved implementation with synthetic resume, withdrawal, denied
+access and post-deletion storage and audit checks. No period is assumed.
+Keep the historical fixture privacy assessment in the private owner channel.
+
+## Retailer acceptance sprint 01
+
+[Draft PR #13](https://github.com/blessingmedia/ShopSure/pull/13) is based on
+PR #12 at `b05bed4`. It is for isolated acceptance only.
+
+- The reported “Please wait” flow could finish with an unconfirmed-write error
+  and no refresh action on the editable step. The original hosted timeout
+  trigger is unconfirmed. The new client reconciles draft and submission
+  state, preserves unsaved edits when the server record hasn't changed, and
+  allows retries. Identical draft writes and photo retries converge without
+  invalidating existing attachments. Different stale uploads still conflict.
+  Upload preparation bounds the long edge and retains the full photo. The
+  matching API keeps its image validation and private reviewer routes.
+- National ID numbers are stored as `12-345678A90` or the corresponding
+  seven-digit serial format. Separators and lowercase input are normalised.
+  No checksum is enforced. Passport numbers use their own shape check.
+  [Format reference](https://www.kubatana.net/wp-content/uploads/2018/07/bvranalysishighlights.pdf#page=3).
+- The document step opens the device camera with ID or passport guidance.
+  The retained selfie step follows the server policy. Preview files stay in
+  temporary app-private storage and the screen cleans up its copies on retake
+  and unmount. A device interruption or force-stop still needs a real-camera
+  replay. No identity images, numbers or tokens belong in evidence or logs.
+- Operations clearly labels the decision reason as text shown to the applicant.
+  The [latest product CI](https://github.com/blessingmedia/ShopSure/actions/runs/50540291512)
+  passed 163 native component and 70 Chromium tests.
+- The verification code, submitted state, audit event and status-email queue
+  now share a transaction. The existing reviewer session, submitted-state
+  gate and no-store response control private document access. Approval and
+  rejection clear review material under the existing decision rules.
+  Abandoned draft cleanup still requires an approved retention window.
+- Windows passed all 163 native component tests, 20 shared-domain tests,
+  mobile type checking and lint. The local API passed 56 with three
+  PostgreSQL-gated tests skipped. The exact backend `23d97332`
+  passed all 45 cases across the
+  [restricted PostgreSQL 18.7 rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/50539938498),
+  including deduplicated uploads and protected review at fixture level.
+  Earlier CI exposed a missing container dependency and an outdated mobile
+  test fixture. Both are addressed in this branch.
+- [Signed isolated Android build 72](https://github.com/blessingmedia/ShopSure/actions/runs/50539772850/artifacts/17330434756)
+  passed package, signer and isolated origin checks. Archive SHA-256
+  `51eed5be5f6f452fec9a66e724c7ad3707ee5143e98b80f87a9faa337947e9a9`.
+  It is based on `e4afc52a`. Later changes affect API
+  packaging, test assertions and this handoff. A signed build does not provide
+  physical acceptance. Windows has no configured Android AVD or iOS runtime
+  for this session. The QA Operations tab requires staff sign-in. No hosted
+  reviewer decisions or retailer email deliveries were asserted. The Linear
+  connector exposed a different workspace.
+- Continue by pairing the signed candidate with the qualified isolated API.
+  On Android and iOS, capture synthetic ID and passport photos, interrupt and
+  retry, and verify each submitted reference. Review one approval and one
+  rejection under an authorised Operations identity. Verify resulting Studio
+  access, audit records, and actual receipt of the branded emails in the
+  authorised inboxes. Record the code, environment and evidence together.
+  Continue the independent security review and retention approval before
+  production promotion.
+
 ## 19 December - checkout and discovery checkpoint
 
 - The production skill arsenal is incorporated from `be76a0a` by exact

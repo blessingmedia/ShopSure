@@ -1,4 +1,30 @@
 import { transaction } from "./db.js";
+import { randomUUID } from "node:crypto";
+
+export async function queueRemovedProductNotice(
+  db,
+  config,
+  retailerId,
+  reviewerId,
+) {
+  await db.query(
+    "select set_config('shopsure.onboarding_reviewer_id',$1,true)",
+    [reviewerId],
+  );
+  const {
+    rows: [owner],
+  } = await db.query(
+    `select user_id from shopsure.retailer_applications
+     where retailer_id=$1 and status='approved' limit 1`,
+    [retailerId],
+  );
+  if (owner)
+    await queueRetailerNotice(db, config, {
+      id: randomUUID(),
+      userId: owner.user_id,
+      purpose: "product",
+    });
+}
 
 export async function queueRetailerNotice(db, config, { id, userId, purpose }) {
   const recipients = config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").map((value) =>
@@ -9,7 +35,14 @@ export async function queueRetailerNotice(db, config, { id, userId, purpose }) {
      select $1, lower(email), $3 from shopsure_auth."user" where id=$2
        and (($4::boolean and "emailVerified") or lower(email)=any($5::text[]))
      on conflict(id) do nothing`,
-    [id, userId, purpose, config.AUTH_EMAIL_OTP_PUBLIC === "true", recipients],
+    [
+      id,
+      userId,
+      purpose,
+      config.AUTH_EMAIL_OTP_PUBLIC === "true" ||
+        config.QA_OPERATING_POLICY_ENABLED === "true",
+      recipients,
+    ],
   );
 }
 

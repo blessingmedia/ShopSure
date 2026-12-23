@@ -101,10 +101,15 @@ async function mockApi(page, state) {
               }),
               ...(state.exchange && { exchange_rates: true }),
               ...(state.pilotRetailer && { pilot_retailer: true }),
+              ...(state.retailerEvidence && { retailer_evidence: true }),
               ...(state.pilotFulfilment && { pilot_fulfilment: true }),
+              ...(state.collectionRates && { pilot_collection_rates: true }),
               ...(state.pilotOrderSearch && { pilot_fulfilment_search: true }),
               ...(state.pilotListings && { pilot_catalogue: true }),
               ...(state.staffInvitations && { staff_invitations: true }),
+              ...(state.operationsInvitations && {
+                operations_staff_invitations: true,
+              }),
             })
           : reply(401, { error: "unauthenticated" });
       }
@@ -221,6 +226,48 @@ async function mockApi(page, state) {
         state.centres.push(centre);
         return reply(201, centre);
       }
+      if (
+        path === "/api/admin/pilot-collection-rates" &&
+        state.collectionRates
+      ) {
+        const settings = state.collectionRates;
+        if (request.method() === "GET") return reply(200, settings);
+        const input = request.postDataJSON();
+        if (input.expected_revision !== settings.tariff.revision)
+          return reply(409, { code: "collection_rates_changed" });
+        settings.writes.push(input);
+        const revision = `revision-${settings.writes.length}`;
+        settings.tariff.revision = revision;
+        if (input.type === "destination") {
+          const centre = settings.centres.find(
+            ({ id }) => id === input.centre_id,
+          );
+          Object.assign(centre, {
+            city: input.city,
+            fixed_minor: input.fixed_minor,
+          });
+        }
+        return reply(200, { revision });
+      }
+      if (
+        path.startsWith("/api/admin/pilot-collection-rates/") &&
+        state.collectionRates
+      ) {
+        const centreId = path.split("/").at(-1);
+        const { writes, centres } = state.collectionRates;
+        return reply(200, {
+          routes: writes
+            .filter(
+              ({ type, centre_id }) =>
+                type === "route" && centre_id === centreId,
+            )
+            .map(({ origin_id, distance_m }) => ({
+              origin_id,
+              distance_m,
+              origin_name: centres.find(({ id }) => id === origin_id).name,
+            })),
+        });
+      }
       if (path.startsWith("/api/pilot/centres/") && state.centres) {
         const centre = state.centres.find(
           ({ id }) => id === path.split("/").at(-1),
@@ -271,6 +318,14 @@ async function mockApi(page, state) {
           next_cursor: rows.length > start + 10 ? "fixture-page-two" : null,
         });
       }
+      if (path === "/api/admin/retailer-applications/retention") {
+        if (request.method() === "POST") {
+          const next = request.postDataJSON();
+          state.retentionUpdate = next;
+          state.retention = { days: next.days, revision: "policy-next" };
+        }
+        return reply(200, state.retention);
+      }
       if (path === "/api/admin/retailer-applications/fixture-access/access") {
         const body = request.postDataJSON();
         state.accessActions.push(body);
@@ -286,7 +341,21 @@ async function mockApi(page, state) {
         return reply(200, row);
       }
       if (
-        path === "/api/admin/retailer-applications/fixture-application/document"
+        path ===
+        "/api/admin/retailer-applications/fixture-application/business-operating"
+      ) {
+        return route.fulfill({
+          status: 200,
+          headers,
+          contentType: "application/pdf",
+          body: "%PDF-1.7\n%%EOF\n",
+        });
+      }
+      if (
+        path ===
+          "/api/admin/retailer-applications/fixture-application/document" ||
+        path ===
+          "/api/admin/retailer-applications/fixture-application/business-registration"
       ) {
         state.documentReads = (state.documentReads ?? 0) + 1;
         if (state.documentReads === 1) return reply(503, {});
@@ -332,8 +401,19 @@ async function mockApi(page, state) {
             display_name: state.retailerName ?? "Sample | Fixture retailer",
             pickup_site: "Fixture centre",
             name_editable: true,
+            ...(state.commissionOrders && {
+              commission_revision: "fixture-policy",
+              commission_override_bps: null,
+            }),
           },
         ]);
+      if (path === "/api/admin/retailers/fixture-retailer/commission/orders") {
+        const next = url.searchParams.has("before");
+        return reply(
+          200,
+          next ? state.commissionOrders[1] : state.commissionOrders[0],
+        );
+      }
       if (path === "/api/admin/retailers/fixture-retailer/name") {
         state.rename = request.postDataJSON();
         state.retailerName = `Sample | ${state.rename.name}`;
@@ -1379,6 +1459,58 @@ test("submits with Enter once, restores the session and logs out", async ({
   ).toBeVisible();
 });
 
+test("workspace navigation releases focus when a dialog exit is suspended", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, {
+    account: workspaces[info.project.name].role,
+    profile: {
+      name: "Workspace Staff",
+      email: "staff@example.test",
+      session: {
+        startedAt: "2026-12-20T08:00:00Z",
+        expiresAt: "2026-12-21T08:00:00Z",
+      },
+    },
+  });
+  await page.goto("/");
+  await page.addStyleTag({
+    content:
+      '[data-slot="dialog-content"][data-state="closed"] { animation-play-state: paused !important; }',
+  });
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  await menu.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Settings" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Workspace settings", level: 1 }),
+  ).toBeVisible();
+  await expect(menu).toBeFocused();
+
+  const search = page.getByRole("button", { name: "Find a workspace section" });
+  await search.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Overview" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", {
+      name: workspaces[info.project.name].overview,
+      level: 1,
+    }),
+  ).toBeVisible();
+  await expect(search).toBeFocused();
+  await search.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
 test("legacy mobile bookmark opens Overview after sign-in and refresh", async ({
   page,
 }, info) => {
@@ -1552,7 +1684,19 @@ test("staff privately opens a verification image and records a revision-checked 
   };
   await mockApi(page, state);
   await page.goto("/retailers");
+  await expect(
+    page.getByText("Select a shop from the queue to open its application."),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Fixture shop", exact: true }).click();
+  const review = page.getByRole("region", {
+    name: "Retailer review",
+    exact: true,
+  });
+  await expect(review).toBeFocused();
+  await expect(review.getByText("Fixture applicant")).toBeVisible();
+  await expect(
+    review.getByRole("region", { name: "Decision", exact: true }),
+  ).toBeVisible();
   expect(state.documentReads).toBeUndefined();
   await expect(
     page.getByRole("button", { name: "Approve", exact: true }),
@@ -1572,7 +1716,7 @@ test("staff privately opens a verification image and records a revision-checked 
   });
   await expect(change).toBeDisabled();
   await page
-    .getByLabel("Reason for changes or rejection")
+    .getByLabel("Reason shown to the applicant")
     .fill("Correct the shop name");
   await change.click();
   await expect(
@@ -1583,6 +1727,156 @@ test("staff privately opens a verification image and records a revision-checked 
     revision: "current",
     reason: "Correct the shop name",
   });
+});
+
+test("Operations can read commission and page through recorded paid orders", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Commission reconciliation is in Operations.",
+  );
+  const row = {
+    id: "order-first",
+    placed_at: "2026-12-21T07:00:00.123456Z",
+    commission_bps: 1500,
+    commission_minor: "152",
+    merchandise_minor: "1010",
+  };
+  await mockApi(page, {
+    account: "admin",
+    commissionOrders: [
+      { items: [row], next_cursor: { before: row.placed_at, order: row.id } },
+      {
+        items: [
+          {
+            ...row,
+            id: "order-second",
+            commission_bps: 1000,
+            commission_minor: "101",
+          },
+        ],
+        next_cursor: null,
+      },
+    ],
+  });
+  await page.goto("/retailers");
+  await page.getByRole("button", { name: /Sample.*retailer/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recorded commission" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.52", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.01", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Next page", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Previous page", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Paid order commission" })
+      .getByText("$1.52", { exact: true }),
+  ).toBeVisible();
+});
+
+test("retailer evidence follows the status selector and Operations can change retention", async ({
+  page,
+}, info) => {
+  const control = info.project.name === "control";
+  const state = {
+    account: control ? "superadmin" : "admin",
+    pilotRetailer: true,
+    retailerEvidence: true,
+    retention: { days: 90, revision: "policy-current" },
+    accessRows: [
+      {
+        id: "fixture-application",
+        shop_name: "Retained shop",
+        legal_name: "Fixture applicant",
+        status: "rejected",
+        revision: "reviewed",
+        evidence_available: true,
+        has_document: true,
+        has_business_registration: true,
+        has_business_operating_document: true,
+      },
+      {
+        id: "fixture-expired",
+        shop_name: "Expired shop",
+        legal_name: "Fixture applicant",
+        status: "rejected",
+        revision: "expired",
+        evidence_available: false,
+        has_document: true,
+      },
+    ],
+    documentReads: 1,
+  };
+  await mockApi(page, state);
+  await page.goto("/retailers");
+  await page.getByRole("combobox", { name: "Application status" }).click();
+  await page.getByRole("option", { name: "Denied applications" }).click();
+  await page
+    .getByRole("button", { name: "Retained shop", exact: true })
+    .click();
+  await page.getByRole("button", { name: "View identity document" }).click();
+  await expect(
+    page.getByRole("img", { name: "identity document" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "View registration certificate" })
+    .click();
+  const enlarge = page.getByRole("button", {
+    name: "Enlarge registration certificate",
+  });
+  await enlarge.click();
+  const document = page.getByRole("dialog", { name: "Verification document" });
+  await expect(
+    document.getByRole("img", { name: "registration certificate" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(document).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
+  await page.getByRole("button", { name: "View operating document" }).click();
+  const pdfDownload = page.waitForEvent("download");
+  await page
+    .getByRole("link", { name: "Download operating document (PDF)" })
+    .click();
+  expect((await pdfDownload).suggestedFilename()).toBe(
+    "operating-document.pdf",
+  );
+  await page.getByRole("button", { name: "Expired shop", exact: true }).click();
+  await expect(
+    page.getByText("The retention period for these documents has ended."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "identity document" }),
+  ).toHaveCount(0);
+  const retention = page.getByRole("spinbutton", {
+    name: "Days after denial or shop closure",
+  });
+  if (control) {
+    await expect(retention).toHaveCount(0);
+  } else {
+    await expect(retention).toHaveValue("90");
+    await retention.fill("120");
+    await page.getByRole("button", { name: "Save retention policy" }).click();
+    await expect(page.getByText("Document retention saved.")).toBeVisible();
+    expect(state.retentionUpdate).toEqual({
+      days: 120,
+      revision: "policy-current",
+    });
+  }
 });
 
 test("staff retries the pickup centre list and assigns a centre on approval", async ({
@@ -1611,6 +1905,31 @@ test("staff retries the pickup centre list and assigns a centre on approval", as
   await page.getByRole("button", { name: "Retry pickup centres" }).click();
   await page.getByRole("combobox", { name: "Pickup centre" }).click();
   await page.getByRole("option", { name: "Fixture centre" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Business documents" }),
+  ).toHaveCount(0);
+  await expect(approve).toBeEnabled();
+  if (
+    info.project.name === "operations" &&
+    process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE
+  ) {
+    const evidence = await page
+      .getByRole("region", { name: "Verification evidence" })
+      .boundingBox();
+    const decision = await page
+      .getByRole("region", { name: "Decision" })
+      .boundingBox();
+    expect(decision.y).toBeCloseTo(evidence.y, 0);
+    expect(decision.x).toBeGreaterThan(evidence.x);
+    await page.setViewportSize({ width: 1680, height: 1050 });
+    await page
+      .getByRole("region", { name: "Retailer review", exact: true })
+      .evaluate((review) => review.scrollIntoView({ block: "center" }));
+    await page.screenshot({
+      path: process.env.SHOPSURE_RETAILER_REVIEW_CAPTURE,
+      animations: "disabled",
+    });
+  }
   await approve.click();
   await expect(
     page.getByText("No retailer applications to display"),
@@ -1726,6 +2045,102 @@ test("staff can reach a newer approved retailer and return to the previous page"
   await expect(
     page.getByRole("button", { name: "Suspend access" }),
   ).toHaveCount(0);
+});
+
+test("Operations configures route pricing and a fixed city collection fee", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === "control",
+    "Operations administers collection pricing",
+  );
+  const centres = [
+    {
+      id: "harare-hub",
+      name: "Fixture Harare hub",
+      active: true,
+      city: "Harare",
+      fixed_minor: 0,
+    },
+    {
+      id: "gweru-centre",
+      name: "Fixture Gweru centre",
+      active: true,
+      city: null,
+      fixed_minor: null,
+    },
+  ];
+  const collectionRates = {
+    centres,
+    tariff: {
+      revision: "revision-0",
+      per_km_milli_minor: null,
+      base_minor: 0,
+      minimum_minor: 0,
+    },
+    writes: [],
+  };
+  await mockApi(page, {
+    account: "admin",
+    pilotFulfilment: true,
+    centres,
+    collectionRates,
+  });
+  await page.goto("/centres");
+  await page.getByLabel("USD per kilometre").fill("0.029");
+  await page.getByLabel("Base charge in USD").fill("1.25");
+  await page.getByLabel("Minimum in USD").fill("2.00");
+  await page.getByRole("button", { name: "Save default tariff" }).click();
+  await expect(
+    page.getByRole("button", { name: "Save default tariff" }),
+  ).toBeDisabled();
+  await page.getByRole("combobox", { name: "Collection destination" }).click();
+  await page.getByRole("option", { name: "Fixture Gweru centre" }).click();
+  await page.getByLabel("Customer collection city").fill("Gweru");
+  await page.getByRole("button", { name: "Save centre pricing" }).click();
+  await expect(
+    page.getByRole("button", { name: "Save centre pricing" }),
+  ).toBeDisabled();
+  await page.getByRole("combobox", { name: "Origin fulfilment hub" }).click();
+  await page.getByRole("option", { name: "Fixture Harare hub" }).click();
+  await page.getByLabel("Road distance in km").fill("275.125");
+  await page.getByRole("button", { name: "Save route distance" }).click();
+  await expect(page.getByText("275.125 km", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Pricing method" }).click();
+  await page.getByRole("option", { name: "Fixed shipping price" }).click();
+  await page.getByLabel("Fixed price in USD").fill("4.75");
+  await page.getByRole("button", { name: "Save centre pricing" }).click();
+  await expect.poll(() => collectionRates.writes.length).toBe(4);
+  expect(collectionRates.writes).toEqual([
+    {
+      type: "tariff",
+      per_km_milli_minor: 2900,
+      base_minor: 125,
+      minimum_minor: 200,
+      expected_revision: "revision-0",
+    },
+    {
+      type: "destination",
+      centre_id: "gweru-centre",
+      city: "Gweru",
+      fixed_minor: null,
+      expected_revision: "revision-1",
+    },
+    {
+      type: "route",
+      centre_id: "gweru-centre",
+      origin_id: "harare-hub",
+      distance_m: 275125,
+      expected_revision: "revision-2",
+    },
+    {
+      type: "destination",
+      centre_id: "gweru-centre",
+      city: "Gweru",
+      fixed_minor: 475,
+      expected_revision: "revision-3",
+    },
+  ]);
 });
 
 test("staff can create and edit a centre and sees why an assigned centre stays open", async ({
@@ -1848,6 +2263,62 @@ test("Control creates a staff invitation and displays its code for manual sharin
   expect(requestUrls.some((url) => url.includes(code))).toBe(false);
   expect(page.url()).not.toContain(code);
   await expect(page.getByText(/invitation (?:was )?sent/i)).toHaveCount(0);
+});
+
+test("Operations invites fulfilment staff to an open centre", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "operations",
+    "Operations issues fulfilment invitations",
+  );
+  const email = "centre-staff@example.invalid";
+  const id = "a1880000-0000-4000-8000-000000000001";
+  const state = {
+    account: "admin",
+    operationsInvitations: true,
+    pilotFulfilment: true,
+    centres: [
+      { id, name: "Open fixture centre", active: true },
+      { id: "closed-centre", name: "Closed fixture centre", active: false },
+    ],
+    invitationIssues: [],
+    issuedInvitation: {
+      id,
+      code: "A".repeat(43),
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+  };
+  await mockApi(page, state);
+  await page.goto("/centres");
+  await expect(page.getByText("Invite fulfilment staff")).toBeVisible();
+  await page.getByRole("textbox", { name: "Staff email" }).fill(email);
+  await page.getByRole("combobox", { name: "Invitation role" }).click();
+  await expect(
+    page.getByRole("option", { name: "Deliverer", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: "Administrator", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("option", { name: "Collection Centre operator", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Pickup centre for invitation" })
+    .click();
+  await expect(
+    page.getByRole("option", { name: "Closed fixture centre", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("option", { name: "Open fixture centre", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Invitation code" }),
+  ).toHaveValue(state.issuedInvitation.code);
+  expect(state.invitationIssues).toEqual([
+    { email, role: "pickup_operator", pickup_site_id: id },
+  ]);
 });
 
 test("signed-out Operations accepts an invitation and returns to staff sign-in", async ({

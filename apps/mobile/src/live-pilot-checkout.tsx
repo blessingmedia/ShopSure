@@ -23,7 +23,7 @@ import {
 type Contact = { recipient: string; phone: string; email?: string };
 type Details = Contact &
   (
-    | { method: "pickup" }
+    | { method: "pickup"; collection?: { id: string; city: string } }
     | {
         method: "delivery";
         address: { street: string; area: string; town: string };
@@ -32,12 +32,13 @@ type Details = Contact &
 type Price = {
   currency: DisplayCurrency;
   recipient: Details;
-  pickup_site: CheckoutPreview["pickup_site"] | null;
+  pickup_site: (CheckoutPreview["pickup_site"] & { city?: string }) | null;
   items: (CheckoutPreview["items"][number] & { line_minor?: number })[];
   rate_version?: string;
   effective_rate?: string;
   subtotal_minor: number;
   shipping_minor: number;
+  delivery_distance_m?: number;
   total_minor: number;
 };
 type Quote = Price & {
@@ -47,11 +48,18 @@ type Quote = Price & {
   checkout_group?: string;
 };
 type Receipt = Price & { id: string };
+type CollectionCentre = { id: string; name: string; city: string; shipping_minor: number; distance_m: number | null };
+type CollectionOptions = { cities: string[]; centres: CollectionCentre[] };
+
+const formatKilometres = new Intl.NumberFormat("en-ZW", { maximumFractionDigits: 3 });
 
 const messages: Record<string, string> = {
   invalid_input: "Check the recipient, contact and delivery details.",
   pilot_delivery_unavailable:
     "Delivery is unavailable for that town. Choose collection or check the town.",
+  collection_only: "Choose delivery to a collection centre for this order.",
+  collection_centre_required: "Choose a city and collection centre.",
+  collection_centre_unavailable: "This centre is no longer available for your order. Choose another collection centre.",
   pilot_quote_expired: "Your quote expired. Request a new quote and review the updated total.",
   pilot_quote_changed:
     "Your order details or price changed. Request a new quote and review it before confirming.",
@@ -69,8 +77,9 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
   const { currency, quoteAvailable, refresh } = useMoney();
   const [chosenCurrency, setChosenCurrency] = useState<DisplayCurrency | null>(null);
   const quoteCurrency = chosenCurrency ?? (quoteAvailable ? currency : "USD");
-  const { sendPilotCheckout, refreshBag, catalogue, deliveryPreferencesEnabled, deliveryPreferences } = useLiveShop()!;
-  function photoFor(variantId:string){const key=catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
+  const { sendPilotCheckout, requestWithSession, refreshBag, catalogue, deliveryPreferencesEnabled, deliveryPreferences } = useLiveShop()!;
+  const collectionOnly = preview.collection_only === true;
+  function photoFor(variantId:string){const key=preview.items.find(item=>item.variant_id===variantId)?.image_key ?? catalogue.value?.find(p=>p.variants.some(v=>v.id===variantId))?.image_key;return key&&apiOrigin?new URL("/media/"+encodeURIComponent(key)+"/thumb",apiOrigin).href:undefined;}
   const [method, setMethod] = useState<Details["method"]>("pickup");
   const [recipient, setRecipient] = useState("");
   const [phone, setPhone] = useState("");
@@ -78,6 +87,13 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
   const [street, setStreet] = useState("");
   const [area, setArea] = useState("");
   const [town, setTown] = useState("");
+  const [centre, setCentre] = useState("");
+  const [collectionOptions, setCollectionOptions] = useState<CollectionOptions>();
+  const [loadedTown, setLoadedTown] = useState<string>();
+  const [optionError, setOptionError] = useState("");
+  const [optionAttempt, retryOptions] = useState(0);
+  const collectionReader = useRef(requestWithSession);
+  collectionReader.current = requestWithSession;
   const [quote, setQuote] = useState<Quote>();
   const [receipt, setReceipt] = useState<Receipt>();
   const [pending, setPending] = useState(false);
@@ -97,8 +113,31 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
     return ()=>{active=false;};
   }, [deliveryPreferencesEnabled, deliveryPreferences.value]);
 
+  useEffect(() => {
+    if (!collectionOnly) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams();
+    if (town) query.set("city", town);
+    if (preview.checkout_group) query.set("checkout_group", preview.checkout_group);
+    setOptionError("");
+    setLoadedTown(undefined);
+    void collectionReader.current<CollectionOptions>(
+      "/api/checkout/pilot/collection-options?" + query.toString(), "GET", undefined, { signal: controller.signal },
+    ).then((result) => {
+      if (controller.signal.aborted) return;
+      setCollectionOptions(result);
+      setLoadedTown(town);
+      setCentre((current) => result.centres.some(({ id }) => id === current) ? current : "");
+    }).catch(() => {
+      if (!controller.signal.aborted) setOptionError("Collection centres could not be loaded.");
+    });
+    return () => controller.abort();
+  }, [collectionOnly, town, optionAttempt, preview.checkout_group]);
+
+  const selectedCentre = loadedTown === town ? collectionOptions?.centres.find(({ id }) => id === centre) : undefined;
+
   async function submit() {
-    if (lock.current || receipt) return;
+    if (lock.current || receipt || (!quote && collectionOnly && !selectedCentre)) return;
     lock.current = true;
     setPending(true);
     setError("");
@@ -130,7 +169,8 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
           ...(email.trim() && { email: email.trim() }),
         };
         const details: Details =
-          method === "pickup"
+          collectionOnly && selectedCentre ? { ...contact, method: "pickup", collection: { id: selectedCentre.id, city: selectedCentre.city } }
+            : method === "pickup"
             ? { ...contact, method }
             : { ...contact, method, address: { street, area, town } };
         const result = await sendPilotCheckout<Quote>("quote",
@@ -158,11 +198,15 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
       }
       if (
         !outcomeUnknown &&
-        ["pilot_quote_expired", "pilot_quote_changed"].includes(
+        ["pilot_quote_expired", "pilot_quote_changed", "collection_centre_unavailable"].includes(
           apiFailure?.code ?? "",
         )
       )
         { if(quote){setPreviousTotal({minor:quote.total_minor,currency:quote.currency});setReconfirm(true);} setChosenCurrency(quote?.currency ?? quoteCurrency); setQuote(undefined); void refresh(true); }
+      if (!outcomeUnknown && apiFailure?.code === "collection_centre_unavailable") {
+        setCentre("");
+        retryOptions((attempt) => attempt + 1);
+      }
       setError(
         outcomeUnknown
           ? "Order confirmation could not be checked. Retry to check the same order or view your orders."
@@ -178,7 +222,7 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
   const canQuote =
     recipient.trim() &&
     phone.trim() &&
-    (method === "pickup" || (street.trim() && area.trim() && town.trim()));
+    (collectionOnly ? !!selectedCentre && !optionError : method === "pickup" || (street.trim() && area.trim() && town.trim()));
   const review = receipt ?? quote;
   const action = receipt ? "View order" : unknown ? "Retry confirmation" : quote ? "Confirm order" : "Review quote";
   return <Screen title={receipt?"Order confirmed":"Checkout"} density="compact"
@@ -212,24 +256,47 @@ export function LivePilotCheckout({ preview, onSelectGroup }: {
           variant={[item.colour,item.size,item.quantity+" × "+recordedMoney(item.unit_minor,review.currency)].filter(Boolean).join(" · ")}
           amount={recordedMoney(item.line_minor??item.quantity*item.unit_minor,review.currency)}/>)}
         <PriceRow label="Items" value={recordedMoney(review.subtotal_minor,review.currency)}/>
+        {review.delivery_distance_m !== undefined && (
+          <PriceRow label="Quoted route distance" value={`${formatKilometres.format(review.delivery_distance_m / 1000)} km`} />
+        )}
         <PriceRow label="Shipping" value={recordedMoney(review.shipping_minor,review.currency)}/>
       </Card>
     </>:<>
-      <Card spacing="compact">
+      {collectionOnly ? <Card spacing="compact">
+        <Label strong>Delivery to a collection centre</Label>
+        <Label>{town ? `Collection city: ${town}` : "Choose your collection city"}</Label>
+        {!!collectionOptions?.cities.length && <Row>
+          {collectionOptions.cities.map((city) => <Button key={city} title={city}
+            selected={city.toLowerCase() === town.toLowerCase()} disabled={pending}
+            variant={city.toLowerCase() === town.toLowerCase() ? "primary" : "outline"}
+            onPress={() => { townEdited.current = true; setTown(city); setCentre(""); }} />)}
+        </Row>}
+        {!!optionError && <Notice message={optionError} retry={() => retryOptions((attempt) => attempt + 1)} />}
+        {!optionError && loadedTown === undefined && <Skeleton />}
+        {loadedTown === town && !collectionOptions?.cities.length && <Label>No collection cities are available for these items.</Label>}
+        {loadedTown === town && !!town && !collectionOptions?.centres.length && <Label>No collection centre serves this city for these items. Choose another city.</Label>}
+        {loadedTown === town && collectionOptions?.centres.map((option) => (
+          <Button key={option.id} title={`${option.name} · ${recordedMoney(option.shipping_minor)}`}
+            accessibilityLabel={`${option.name}, shipping ${recordedMoney(option.shipping_minor)}`}
+            icon="location-outline" selected={option.id === centre}
+            variant={option.id === centre ? "primary" : "outline"} disabled={pending}
+            onPress={() => setCentre(option.id)} />
+        ))}
+      </Card> : <Card spacing="compact">
         <Label strong>How would you like to receive your order?</Label>
         <View style={{flexDirection:"row",gap:8}}>
           <View style={{flex:1}}><Button title="Collection" icon="location-outline" selected={method==="pickup"} variant={method==="pickup"?"primary":"outline"} disabled={pending} onPress={()=>setMethod("pickup")}/></View>
           <View style={{flex:1}}><Button title="Delivery" icon="car-outline" selected={method==="delivery"} variant={method==="delivery"?"primary":"outline"} disabled={pending} onPress={()=>setMethod("delivery")}/></View>
         </View>
         {method==="pickup"?<Label>Collection at {preview.pickup_site.name}</Label>:<Label meta>Shipping is quoted for your delivery address.</Label>}
-      </Card>
+      </Card>}
       <Card spacing="compact">
         <Label strong>Contact details</Label>
         <Field label="Recipient name" placeholder="Full name" value={recipient} onChangeText={setRecipient} editable={!pending} autoComplete="name" maxLength={100}/>
         <Field label="Contact phone" placeholder="+263…" value={phone} onChangeText={setPhone} editable={!pending} keyboardType="phone-pad" autoComplete="tel" maxLength={21}/>
         <Field label="Email (optional)" placeholder="Email address" value={email} onChangeText={setEmail} editable={!pending} autoCapitalize="none" keyboardType="email-address" autoComplete="email" maxLength={254}/>
       </Card>
-      {method==="delivery"&&<Card spacing="compact">
+      {!collectionOnly&&method==="delivery"&&<Card spacing="compact">
         <Label strong>Shipping address</Label>
         <Field label="Town" value={town} onChangeText={value=>{townEdited.current=true;setTown(value);}} editable={!pending} maxLength={80}/>
         <Field label="Area or suburb" value={area} onChangeText={setArea} editable={!pending} maxLength={80}/>

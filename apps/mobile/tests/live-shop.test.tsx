@@ -37,8 +37,19 @@ import { CurrencyProvider } from "../src/display-currency";
 let mockGoogleEnabled = false;
 let mockQuery: string[] | undefined;
 let mockCatalogueCategory: string | undefined;
+jest.mock("expo-sqlite/kv-store", () => {
+  const entries = new Map<string,string>();
+  return {
+    getItemSync: (key:string) => entries.get(key) ?? null,
+    setItemSync: (key:string,value:string) => entries.set(key,value),
+    removeItemSync: (key:string) => entries.delete(key),
+    getItem: async (key:string) => entries.get(key) ?? null,
+    setItem: async (key:string,value:string) => entries.set(key,value),
+    removeItem: async (key:string) => entries.delete(key),
+  };
+});
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn() },
+  router: { push: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => ({ id: "product", category: mockCatalogueCategory, query: mockQuery }),
   useFocusEffect: (callback: () => void) =>
     require("react").useEffect(callback, [callback]),
@@ -46,6 +57,7 @@ jest.mock("expo-router", () => ({
 
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: require("react-native").View,
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
 jest.mock("../src/live-api", () => ({
@@ -66,6 +78,17 @@ jest.mock("../src/live-api", () => ({
 jest.mock("../src/customer-photo", () => ({
   ...jest.requireActual("../src/customer-photo"),
   chooseImageUpload: jest.fn(),
+}));
+
+jest.mock("../src/retailer-document-camera", () => ({
+  RetailerDocumentCamera: ({ onConfirm }: {
+    onConfirm: (photo: { mime: "image/jpeg"; bytes: ArrayBuffer }) => Promise<void>;
+  }) => {
+    const { Button } = require("react-native");
+    return <Button title="Confirm document photo" onPress={() => void onConfirm({
+      mime: "image/jpeg", bytes: new ArrayBuffer(4),
+    })} />;
+  },
 }));
 
 beforeEach(() => {
@@ -116,7 +139,7 @@ it("loads connected Categories from the catalogue API and links to the selected 
   expect(request).toHaveBeenCalledWith(
     "/api/catalogue/categories", "GET", undefined, expect.objectContaining({ signal: expect.anything() }),
   );
-  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/search", params: { category: "Bags" } });
+  expect(await screen.findByLabelText("Search Bags")).toBeTruthy();
 });
 
 it("shows varied in-stock catalogue picks in Trends and opens the selected product", async () => {
@@ -138,13 +161,36 @@ it("shows varied in-stock catalogue picks in Trends and opens the selected produ
   });
 
   await render(<LiveCustomerGate><LiveTrends /></LiveCustomerGate>);
-  const buttons = await screen.findAllByRole("button", { name: /^View / });
-  expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual([
-    "View Black blazer", "View Brown handbag", "View Blue jacket",
-  ]);
+  await screen.findByRole("button", { name: "View Black blazer" });
+  expect(within(screen.getByTestId("trends-column-0-0")).getAllByRole("button", { name: /^View / }).map((button) => button.props.accessibilityLabel))
+    .toEqual(["View Black blazer", "View Blue jacket"]);
+  expect(within(screen.getByTestId("trends-column-0-1")).getByRole("button", { name: "View Brown handbag" })).toBeTruthy();
   expect(screen.queryByText("Sold out dress")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "View Brown handbag" }));
   expect(router.push).toHaveBeenLastCalledWith("/product/c");
+});
+
+it("keeps the Trends product identity in quick actions and changes tabs with the server", async () => {
+  const item = { id: "shirt", name: "Ivory oversized shirt", category: "Women", price_minor: 1100,
+    image_key: "shirt", width: 948, height: 1659, variants: [{ id: "shirt-m", size: "M", inStock: true }] };
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path) => {
+    if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
+    if (path.startsWith("/api/trends/feed?")) return {
+      items: path.includes("tab=deals") ? [] : [item], next: null, outfits: [],
+      interests: [{ id: "minimalist", label: "Minimalist" }],
+    } as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveTrends /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name: "Actions for Ivory oversized shirt" }));
+  expect(screen.getByRole("header", { name: "Ivory oversized shirt" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Find similar" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  await fireEvent.press(screen.getByRole("tab", { name: "Deals" }));
+  expect(await screen.findByText("No deals to show yet")).toBeTruthy();
+  expect(request).toHaveBeenCalledWith("/api/trends/feed?tab=deals", "GET", undefined, expect.objectContaining({ signal: expect.anything() }));
 });
 
 it("shows recovery if startup fails and restores guest shopping after Retry", async () => {
@@ -464,6 +510,9 @@ it("keeps the last confirmed delivery town until a conflicted save is reconciled
     if (url === "/api/me") {
       return { role: "customer", delivery_preferences: true } as never;
     }
+    if (url === "/api/auth/registration") {
+      return { signupLocation: { country: "ZW", cities: ["Harare", "Norton", "Gweru"] } } as never;
+    }
     if (url !== path) return [] as never;
     if (method === "PUT") {
       conflicted = true;
@@ -775,7 +824,7 @@ it("prefills retailer contact and submits the selfie revision with an email code
     legal_name: "Fixture applicant",
     status: "draft",
     revision: "current",
-    has_document: true,
+    has_document: false,
     has_selfie: false,
   };
   jest.mocked(chooseImageUpload).mockResolvedValue({ mime: "image/png", bytes: new ArrayBuffer(4) });
@@ -796,8 +845,10 @@ it("prefills retailer contact and submits the selfie revision with an email code
         phone: "+263771234567",
       },
     } as never;
-    if (path === "/api/retailer/application/selfie/current")
-      return { ...draft, has_selfie: true, revision: "after-selfie" } as never;
+    if (path === "/api/retailer/application/document/current")
+      return { ...draft, has_document: true, revision: "after-document" } as never;
+    if (path === "/api/retailer/application/selfie/after-document")
+      return { ...draft, has_document: true, has_selfie: true, revision: "after-selfie" } as never;
     if (path === "/api/retailer/application/submit")
       return { ...draft, status: "submitted" } as never;
     return [] as never;
@@ -813,7 +864,7 @@ it("prefills retailer contact and submits the selfie revision with an email code
   );
   expect(screen.getByLabelText("First name")).toHaveProp("value", "Fixture");
   expect(screen.getByLabelText("Residential address")).toHaveProp("value", "Synthetic address");
-  await fireEvent.changeText(screen.getByLabelText("National ID number"), "FIXTURE-123");
+  await fireEvent.changeText(screen.getByLabelText("National ID number"), "12 345678 A 90");
   await fireEvent.press(
     screen.getByRole("checkbox", { name: "I am 18 or older", checked: false }),
   );
@@ -826,7 +877,9 @@ it("prefills retailer contact and submits the selfie revision with an email code
   await fireEvent.press(
     screen.getByRole("button", { name: "Continue" }),
   );
-  expect(await screen.findByText("ID photo attached")).toBeTruthy();
+  await fireEvent.press(await screen.findByRole("button", { name: "Open document camera" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Confirm document photo" }));
+  expect(await screen.findByText("Photo attached")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Open front camera" }));
   expect(chooseImageUpload).toHaveBeenCalledWith("camera");
@@ -837,7 +890,7 @@ it("prefills retailer contact and submits the selfie revision with an email code
   await fireEvent.press(
     screen.getByRole("button", { name: "Submit application" }),
   );
-  expect(await screen.findByText("Application submitted successfully")).toBeTruthy();
+  expect(await screen.findByText("Application submitted")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Retailer Studio" })).toBeNull();
   expect(liveRequest).toHaveBeenCalledWith(
     "/api/retailer/application/submit",
@@ -893,6 +946,41 @@ it("checks the persisted display name before retrying an unconfirmed profile edi
     screen.getByRole("button", { name: "Save display name" }),
   ).toBeDisabled();
   expect(screen.getByText("customer@example.test")).toBeTruthy();
+});
+
+it("uses the saved city and requires an explicit collection centre at checkout", async () => {
+  const item = { variant_id: "tee", name: "Fixture tee", size: "M", quantity: 1, unit_minor: 125 };
+  const destination = { id: "gweru", name: "Gweru Collection", city: "Gweru", shipping_minor: 350, distance_m: 275000 };
+  const request = jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async (path, _method, body) => {
+    if (path === "/api/me") return { role: "customer", pilot_checkout: true, delivery_preferences: true } as never;
+    if (path === "/api/account/preferences") return { delivery_town: "Gweru" } as never;
+    if (path === "/api/checkout/preview") return { currency: "USD", subtotal_minor: 125,
+      collection_only: true, pickup_site: { id: "hub", name: "Harare Dispatch" }, items: [item] } as never;
+    if (path.startsWith("/api/checkout/pilot/collection-options"))
+      return { cities: ["Norton", "Gweru"], centres: path.includes("city=Gweru") ? [destination] : [] } as never;
+    if (path === "/api/checkout/pilot/quote") return {
+      currency: "USD", subtotal_minor: 125, shipping_minor: 350, total_minor: 475,
+      recipient: body, pickup_site: destination, items: [item], delivery_distance_m: 275000,
+      quote_id: "quote", expires_at: 1, quote_signature: "signature",
+    } as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveCheckout /></LiveCustomerGate>);
+  await fireEvent.changeText(await screen.findByLabelText("Recipient name"), "Fixture customer");
+  await fireEvent.changeText(screen.getByLabelText("Contact phone"), "+263 771 234 567");
+  const choose = await screen.findByRole("button", { name: "Gweru Collection, shipping US$3.50" });
+  expect(screen.queryByRole("button", { name: "Delivery" })).toBeNull();
+  expect(screen.queryByText(/Harare Dispatch/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Review quote" })).toBeDisabled();
+  await fireEvent.press(choose);
+  await fireEvent.press(screen.getByRole("button", { name: "Review quote" }));
+  expect(await screen.findByText("Collection at Gweru Collection")).toBeTruthy();
+  expect(screen.getByText("275 km")).toBeTruthy();
+  expect(request).toHaveBeenCalledWith("/api/checkout/pilot/quote", "POST", {
+    method: "pickup", recipient: "Fixture customer", phone: "+263 771 234 567", collection: { id: "gweru", city: "Gweru" },
+  });
 });
 
 it("reviews a server-quoted delivery and retries the same pilot confirmation after a lost response", async () => {
@@ -1160,6 +1248,7 @@ it("refreshes an interrupted Studio photo upload without sending the image twice
   const button = (name: string) => screen.getByRole("button", { name });
   expect(button("Publish product")).toBeDisabled();
   await fireEvent.press(button("Add photo"));
+  await fireEvent.press(await screen.findByRole("button", { name: "Save photo" }));
   expect(await screen.findByText(/change could not be confirmed/)).toBeTruthy();
   expect(button("Add photo")).toBeDisabled();
   await fireEvent.press(button("Refresh products"));
@@ -1317,14 +1406,14 @@ it("edits Studio details and photos before submitting a listing for review", asy
     screen.getByRole("button", { name: "Edit product details" }),
   );
   const name = screen.getByLabelText("Product name");
-  const basePrice = screen.getByLabelText("Base price in US cents");
+  const basePrice = screen.getByLabelText("Base price (USD)");
   const save = () =>
     screen.getByRole("button", { name: "Save product details" });
   expect(name).toHaveProp("value", "Fixture bag");
-  expect(basePrice).toHaveProp("value", "500");
+  expect(basePrice).toHaveProp("value", "5.00");
   expect(save()).toBeDisabled();
   await fireEvent.changeText(name, editedDetails.name);
-  await fireEvent.changeText(basePrice, "620");
+  await fireEvent.changeText(basePrice, "6.20");
   await fireEvent.press(screen.getByRole("button", { name: "Bags" }));
   expect(save()).toBeDisabled();
   await fireEvent.changeText(
@@ -1350,6 +1439,7 @@ it("edits Studio details and photos before submitting a listing for review", asy
   expect(screen.getByRole("button", { name: "Move later" })).toBeDisabled();
   await fireEvent.press(screen.getByRole("button", { name: "Replace photo" }));
   expect(choose).toHaveBeenCalledTimes(1);
+  await fireEvent.press(await screen.findByRole("button", { name: "Save photo" }));
   expect(request).toHaveBeenCalledWith(
     `${productPath}/photo/side`,
     "PUT",
@@ -1369,7 +1459,117 @@ it("edits Studio details and photos before submitting a listing for review", asy
   expect(screen.queryByRole("button", { name: "Edit product details" })).toBeNull();
 });
 
-it("creates separate Studio variants with the same size and different colours", async () => {
+it("resets a failed cover when the replacement arrives", async () => {
+  const photo = (name:string) => <nativeUi.Photo name={name} label="Listing cover" />;
+  const view = await render(photo("https://example.test/old"));
+  await fireEvent(screen.getByLabelText("Listing cover"), "error", {nativeEvent:{error:"Missing cover"}});
+  expect(screen.getByText("Could not load this photograph.")).toBeTruthy();
+  await view.rerender(photo("https://example.test/new"));
+  expect(screen.queryByText("Could not load this photograph.")).toBeNull();
+});
+
+it("blocks review and gallery changes while a stock draft or variant edit is pending", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) => {
+    if (path === "/api/me") return { role:"customer", pilot_retailer:true, pilot_catalogue_details:true, pilot_taxonomy:true } as never;
+    if (path === "/api/retailer/products") return [{
+      id:"draft", name:"Blazer", base_minor:2500, active:false, review_state:"draft",
+      category:"Men", classification_id:"tops", description:"QA",
+      variants:[{ id:"medium", size:"M", stock:6 }],
+      photo_keys:["front","back","side"],
+    }] as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+  await fireEvent.press(await screen.findByRole("button", { name:"Manage Blazer" }));
+  const button = (name:string) => screen.getByRole("button", { name });
+  const field = screen.getByLabelText("Stock \u00b7 M");
+  expect(button("Review product")).toBeEnabled();
+  for (const value of ["", "8"]) {
+    await fireEvent.changeText(field, value);
+    expect(button("Gallery")).toBeDisabled();
+    expect(button("Review product")).toBeDisabled();
+  }
+  await fireEvent.changeText(field, "6");
+  expect(button("Review product")).toBeEnabled();
+  await fireEvent.press(button("Review product"));
+  expect(button("Publish product")).toBeEnabled();
+  await fireEvent.press(button("Preview as customer"));
+  expect(screen.queryByRole("button",{name:"Publish product"})).toBeNull();
+  await fireEvent.press(button("Back to review"));
+  await fireEvent.press(button("Edit photos and stock"));
+  await fireEvent.press(button("Add variant option"));
+  expect(button("Review product")).toBeDisabled();
+  expect(button("Camera")).toBeDisabled();
+});
+
+it("keeps partial listing details separate across two QA accounts and restores after remount", async () => {
+  jest.mocked(liveRequest).mockImplementation(async (path) =>
+    path === "/api/me"
+      ? { role:"customer", pilot_retailer:true, pilot_catalogue_details:true, pilot_taxonomy:true } as never
+      : [] as never);
+  const open = async (email:string) => {
+    jest.mocked(liveAuth!.getSession).mockResolvedValueOnce({data:{user:{name:"QA",email}}} as never);
+    const view = await render(<LiveCustomerGate><LiveRetailerStudio /></LiveCustomerGate>);
+    await fireEvent.press(await screen.findByRole("button",{name:"Create product draft"}));
+    await screen.findByLabelText("Product name");
+    return view;
+  };
+  const first = await open("first@example.test");
+  await fireEvent.changeText(screen.getByLabelText("Product name"),"Private tee");
+  await fireEvent.changeText(screen.getByLabelText("Base price (USD)"),"25.50");
+  await first.unmount();
+  const second = await open("second@example.test");
+  expect(screen.getByLabelText("Product name")).toHaveProp("value","");
+  await second.unmount();
+  await open("first@example.test");
+  expect(screen.getByLabelText("Product name")).toHaveProp("value","Private tee");
+  expect(screen.getByLabelText("Base price (USD)")).toHaveProp("value","25.50");
+});
+
+it("selects XL once and submits the five independent stock amounts through Studio V2", async () => {
+  const session=jest.mocked(liveAuth!.getSession);
+  session.mockResolvedValueOnce({data:{user:{name:"Retailer",email:"studio@example.test"}}} as never);
+  const request=jest.mocked(liveRequest);
+  request.mockClear();
+  request.mockImplementation(async(path,method)=>{
+    if(path==="/api/me") return {role:"customer",pilot_retailer:true,pilot_catalogue_details:true,pilot_taxonomy:true} as never;
+    if(path==="/api/classifications") return [{id:"tops",parent:"Men",child:"Tops"}] as never;
+    if(path==="/api/retailer/products"&&method==="POST")return {id:"v2"} as never;
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio/></LiveCustomerGate>);
+  const press=async(name:string)=>fireEvent.press(await screen.findByRole("button",{name}));
+  await press("Create product draft");
+  await fireEvent.changeText(await screen.findByLabelText("Product name"),"Classic cotton tee");
+  await fireEvent.changeText(screen.getByLabelText("Base price (USD)"),"25.50");
+  await fireEvent.changeText(screen.getByLabelText("Product description"),"QA tee");
+  await press("Choose category");
+  await press("Men");
+  await press("Tops");
+  await press("Use Tops");
+  await press("Continue to stock");
+  await press("XL");
+  const shades=["Brown","Black","Beige","Cream","Red"];
+  for(const shade of shades)await press(shade);
+  await press("XL measurements \u00b7 Optional");
+  await fireEvent.changeText(screen.getByLabelText("Chest (cm)"),"112");
+  await fireEvent.changeText(screen.getByLabelText("Length (cm)"),"74");
+  await press("Set stock");
+  for(const [i,shade] of shades.entries()){
+    await fireEvent.changeText(screen.getByLabelText("Stock for XL "+shade),String((i+1)*5));
+  }
+  await press("Remove Beige");
+  expect(screen.getByText(/4 colours.*60 units/)).toBeTruthy();
+  await press("Undo last change");
+  expect(screen.getByText(/5 colours.*75 units/)).toBeTruthy();
+  await press("Continue to photos");
+  expect(request).toHaveBeenCalledWith("/api/retailer/products","POST",expect.objectContaining({
+    base_minor:2550,classification_id:"tops",size_guide:[{size:"XL",measurements:"Chest 112 cm, Length 74 cm"}],
+    variants:shades.map((colour,i)=>({colour,size:"XL",stock:(i+1)*5})),
+  }));
+});
+
+it("explains blocked Studio saves and saves five stocked variants of the same size", async () => {
   const request = jest.mocked(liveRequest);
   request.mockClear();
   request.mockImplementation(async (path, method) => {
@@ -1392,33 +1592,56 @@ it("creates separate Studio variants with the same size and different colours", 
     "Pilot tee",
   );
   await fireEvent.changeText(
-    screen.getByLabelText("Base price in US cents"),
-    "1200",
+    screen.getByLabelText("Base price (USD)"),
+    "12.00",
   );
   await fireEvent.press(screen.getByRole("button", { name: "Continue to variants" }));
-  await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
-  for (const option of [1, 2]) {
-    await fireEvent.changeText(
-      screen.getByLabelText(`Size for option ${option} (optional)`),
-      "M",
-    );
-    await fireEvent.changeText(
-      screen.getByLabelText(`Colour for option ${option} (optional)`),
-      option === 1 ? "Navy" : "Teal",
-    );
+  const saveDraft = () => screen.getByRole("button", { name: "Save draft" });
+  expect(saveDraft()).toBeDisabled();
+  expect(screen.getByText(/Option 1. Enter a whole stock quantity/)).toBeTruthy();
+  for (let index = 1; index < 5; index++) {
+    await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
+  }
+  const colours = ["Brown", "Teal", "Beige", "Cream", "Red"];
+  for (const [index, colour] of colours.entries()) {
+    const option = index + 1;
+    await fireEvent.press(screen.getByRole("button", {
+      name: `Size for option ${option} (optional): Choose an option`,
+    }));
+    await fireEvent.press(screen.getByRole("button", { name: "XL" }));
+    await fireEvent.press(screen.getByRole("button", {
+      name: `Colour for option ${option} (optional): Choose an option`,
+    }));
+    if (colour === "Teal") {
+      await fireEvent.press(screen.getByRole("button", { name: "Enter manually" }));
+      await fireEvent.changeText(screen.getByLabelText("Custom colour"), " brown ");
+      expect(screen.getByText(/Option 2.*already appears in option 1/)).toBeTruthy();
+      expect(saveDraft()).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Custom colour"), colour);
+      await fireEvent.press(screen.getByRole("button", {
+        name: `Colour for option ${option} (optional): ${colour}`,
+      }));
+    } else {
+      await fireEvent.press(screen.getByRole("button", { name: colour, exact: true }));
+    }
     await fireEvent.changeText(
       screen.getByLabelText(`Stock for option ${option}`),
-      "2",
+      String(option * 5),
     );
+    if (option === 1) {
+      expect(screen.getByText(/Option 2. Choose a size. Choose a colour./)).toBeTruthy();
+    }
   }
-  await fireEvent.press(screen.getByRole("button", { name: "Save draft" }));
+  expect(saveDraft()).toBeEnabled();
+  await fireEvent.press(saveDraft());
   expect(request).toHaveBeenCalledWith("/api/retailer/products", "POST", {
     name: "Pilot tee",
     base_minor: 1200,
-    variants: [
-      { size: "M", colour: "Navy", stock: 2 },
-      { size: "M", colour: "Teal", stock: 2 },
-    ],
+    variants: colours.map((colour, index) => ({
+      size: "XL",
+      colour,
+      stock: (index + 1) * 5,
+    })),
   });
 });
 
@@ -1859,7 +2082,7 @@ it("keeps a withdrawn item removable and disables pilot checkout", async () => {
   ).toBeEnabled();
 });
 
-it("lets a shopper check out a healthy retailer group while a withdrawn item stays in the bag", async () => {
+it("blocks a mixed checkout until the unavailable SKU is removed", async () => {
   const withdrawn = {
     variant_id: "withdrawn", name: "Withdrawn jacket", size: "M",
     quantity: 1, unit_minor: 500, withdrawn: true,
@@ -1886,14 +2109,10 @@ it("lets a shopper check out a healthy retailer group while a withdrawn item sta
   const view = await render(<LiveCustomerGate><LiveBag /></LiveCustomerGate>);
   expect(await screen.findByText("This item is no longer available.")).toBeTruthy();
   const checkout = screen.getByRole("button", { name: "Continue to checkout" });
-  expect(checkout).toBeEnabled();
-  await fireEvent.press(checkout);
-  expect(router.push).toHaveBeenLastCalledWith("/checkout");
+  expect(checkout).toBeDisabled();
   await view.rerender(<LiveCustomerGate><LiveCheckout /></LiveCustomerGate>);
-  expect(await screen.findByText(/An item in this group is unavailable/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Check out group 1" })).toBeNull();
-  await fireEvent.press(screen.getByRole("button", { name: "Check out group 2" }));
-  expect(await screen.findByRole("button", { name: "Review quote" })).toBeTruthy();
+  expect(await screen.findByText(/Combined checkout is unavailable/)).toBeTruthy();
+  expect(screen.queryByText(/Check out group/)).toBeNull();
   expect(request.mock.calls.some(([path, method]) =>
     path === "/api/cart" && method && method !== "GET",
   )).toBe(false);
@@ -2249,7 +2468,7 @@ it("features an in-stock listing at its current catalogue price in Shop", async 
     return [] as never;
   });
   await render(<LiveCustomerGate><LiveBrowse mode="home" /></LiveCustomerGate>);
-  await fireEvent.press(await screen.findByRole("button", { name: /Hot deals.*Market tote.*7\.25/i }));
+  await fireEvent.press(await screen.findByRole("button", { name: /Shop picks.*Market tote.*7\.25/i }));
   expect(router.push).toHaveBeenCalledWith("/product/available");
   expect(screen.queryByRole("button", { name: "Bags" })).toBeNull();
 });
@@ -2270,7 +2489,9 @@ it("offers live guest categories and continues filtered results with the server 
   });
   const categories = await render(<LiveCustomerGate><LiveBrowse mode="categories" /></LiveCustomerGate>);
   await fireEvent.press(await screen.findByRole("button", { name: "Bags" }));
-  expect(router.push).toHaveBeenCalledWith({ pathname: "/search", params: { category: "Bags" } });
+  expect(await screen.findByText("13 styles")).toBeTruthy();
+  expect(request.mock.calls.filter(([path]) => path === "/api/catalogue?limit=12&category=Bags&after=bag-11")).toHaveLength(1);
+  request.mockClear();
   await categories.unmount();
   mockCatalogueCategory = "Bags";
   const screenComponent = jest.spyOn(nativeUi, "Screen");
@@ -2423,16 +2644,19 @@ it("uses the approved store, owned order and public listing in the connected Stu
   expect(await screen.findByText("Fixture studio")).toBeTruthy();
   expect(await screen.findByText("1 awaiting readiness")).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Insights" }));
-  expect(await screen.findByText("Catalogue insights")).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "Insights" })).toBeTruthy();
   expect(await screen.findByText("No paid orders in this period")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Last 30 days" }));
   expect(await screen.findByText("Sales activity could not be loaded.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("6 Dec 2026")).toBeTruthy();
   expect(screen.getByText("2 paid orders")).toBeTruthy();
-  expect(screen.getByText("US$17.25")).toBeTruthy();
+  expect(screen.getAllByText("US$17.25")).toHaveLength(2);
   await fireEvent.press(screen.getByRole("tab", { name: "Store" }));
   expect(await screen.findByText("Approved retailer")).toBeTruthy();
+  expect(screen.queryByText("Store settings")).toBeNull();
+  expect(jest.mocked(liveRequest).mock.calls.some(([path]) => path === "/api/retailer/studio/store")).toBe(false);
+
   await fireEvent.press(screen.getByRole("tab", { name: "Products" }));
   await fireEvent.press(screen.getByRole("button", { name: "Preview Fixture blazer as a customer" }));
   expect(await screen.findByText("US$3.25")).toBeTruthy();
@@ -2440,6 +2664,70 @@ it("uses the approved store, owned order and public listing in the connected Stu
   expect(screen.queryByRole("button", { name: "Add to bag" })).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Back to products" }));
   expect(screen.getByRole("button", { name: "Manage Fixture blazer" })).toBeTruthy();
+});
+
+it("edits Store settings when the signed-in API offers them", async () => {
+  const initial = { revision: null, description: "", pickup_notes: "", hours: Array(7).fill(null), collections: [] };
+  const writes: unknown[] = [];
+  jest.mocked(liveRequest).mockImplementation(async (path, method, body) => {
+    if (path === "/api/me")
+      return { role: "customer", pilot_retailer: true, studio_store_settings: true } as never;
+    if (path === "/api/retailer/application")
+      return { shop_name: "Fixture studio", status: "approved" } as never;
+    if (path === "/api/retailer/studio/store") {
+      if (method === "PUT") {
+        writes.push(body);
+        return { ...initial, description: "Verified studio description", revision: "test-revision" } as never;
+      }
+      return initial as never;
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Store" /></LiveCustomerGate>);
+  await fireEvent.press(screen.getByRole("button", { name: "Store details" }));
+  const description = await screen.findByLabelText("Private business description");
+  expect(screen.queryByRole("button", { name: /Publish storefront/i })).toBeNull();
+  await fireEvent.changeText(description, "Verified studio description");
+  await fireEvent.press(screen.getByRole("button", { name: "Save store settings" }));
+  expect(await screen.findByText("Store settings saved.")).toBeTruthy();
+  expect(writes).toEqual([{ ...initial, description: "Verified studio description" }]);
+});
+
+it("confirms shop closure, retains Studio on a conflict and returns to Me after success", async () => {
+  const writes: unknown[] = [];
+  jest.mocked(liveRequest).mockImplementation(async (path, method, body) => {
+    if (path === "/api/me") return { role: "customer", pilot_retailer: true } as never;
+    if (path === "/api/retailer/application") return {
+      id: "fixture-shop", revision: "fixture-revision", shop_name: "Fixture studio",
+      status: "approved", shop_closure_available: true,
+    } as never;
+    if (path === "/api/retailer/application/fixture-shop/close" && method === "POST") {
+      writes.push(body);
+      if (writes.length === 1) throw new ApiFailure({
+        status: 409, code: "shop_has_open_orders", message: "Open orders",
+      } as never);
+      return { closed: true } as never;
+    }
+    return [] as never;
+  });
+  await render(<LiveCustomerGate><LiveRetailerStudio initialTab="Store" /></LiveCustomerGate>);
+  const closeShop = () => screen.findByRole("button", { name: "Close this shop" });
+  const confirm = () => screen.getByRole("button", { name: "Confirm shop closure" });
+  const closeButton = await closeShop();
+  const buttons = screen.getAllByRole("button");
+  expect(buttons.indexOf(closeButton)).toBeGreaterThan(
+    buttons.indexOf(screen.getByRole("button", { name: "Customer Area" })),
+  );
+  await fireEvent.press(closeButton);
+  await fireEvent.press(screen.getByRole("button", { name: "Keep shop open" }));
+  expect(writes).toEqual([]);
+  await fireEvent.press(await closeShop());
+  await fireEvent.press(confirm());
+  expect(await screen.findByText("Finish or hand off open orders before closing this shop.")).toBeTruthy();
+  expect(router.dismissTo).not.toHaveBeenCalled();
+  await fireEvent.press(confirm());
+  expect(router.dismissTo).toHaveBeenCalledWith("/(tabs)/profile");
+  expect(writes).toEqual([{ revision: "fixture-revision" }, { revision: "fixture-revision" }]);
 });
 
 it("clears Studio order details when retailer approval is withdrawn", async () => {

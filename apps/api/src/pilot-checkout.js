@@ -11,6 +11,7 @@ import {
 import { HttpError } from "./identity.js";
 import { lockPilotOrder } from "./pilot-fulfilment.js";
 import { recordPilotStudioOrder } from "./pilot-studio-fulfilment.js";
+import { readPilotCollectionOption } from "./pilot-collection-rates.js";
 
 const field = (max) =>
   z
@@ -33,7 +34,16 @@ const details = {
   email: z.email().max(254).optional(),
 };
 export const pilotDetails = z.discriminatedUnion("method", [
-  z.strictObject({ ...details, method: z.literal("pickup") }),
+  z.strictObject({
+    ...details,
+    method: z.literal("pickup"),
+    collection: z
+      .strictObject({
+        id: z.uuid().transform((value) => value.toLowerCase()),
+        city: field(80),
+      })
+      .optional(),
+  }),
   z.strictObject({
     ...details,
     method: z.literal("delivery"),
@@ -71,18 +81,119 @@ export const pilotConfirmation = z.strictObject({
 
 const quoteLifetimeMs = 5 * 60 * 1000;
 
-async function snapshot(db, recipient, { lines, pickup, subtotal }) {
+function checkoutItems(lines) {
+  return lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
+    variant_id: id,
+    name,
+    size,
+    ...(colour && { colour }),
+    quantity,
+    unit_minor,
+  }));
+}
+
+async function snapshot(
+  db,
+  recipient,
+  { lines, pickup, subtotal, origins },
+  collectionOnly,
+  lock = false,
+) {
+  if (origins.length > 1) {
+    if (!collectionOnly && recipient.method === "pickup")
+      throw new HttpError(409, "collection_centre_required");
+    // Bill each distinct route once and require coverage from every origin.
+    const legs = [];
+    for (const id of origins) {
+      legs.push(
+        await snapshot(
+          db,
+          recipient,
+          {
+            lines: [],
+            subtotal: 0,
+            pickup: { id },
+            origins: [id],
+          },
+          collectionOnly,
+          lock,
+        ),
+      );
+    }
+    const shipping = legs.reduce((sum, leg) => sum + leg.shipping_minor, 0);
+    const { delivery_distance_m, ...base } = legs[0];
+    return {
+      ...base,
+      subtotal_minor: subtotal,
+      shipping_minor: shipping,
+      total_minor: subtotal + shipping,
+      items: checkoutItems(lines),
+    };
+  }
   let shipping = 0;
+  let distance;
+  if (collectionOnly) {
+    if (recipient.method !== "pickup")
+      throw new HttpError(409, "collection_only");
+    if (!recipient.collection)
+      throw new HttpError(409, "collection_centre_required");
+    const option = await readPilotCollectionOption(
+      db,
+      pickup.id,
+      recipient.collection.city,
+      recipient.collection.id,
+      lock,
+    );
+    if (!option) throw new HttpError(409, "collection_centre_unavailable");
+    pickup = { id: option.id, name: option.name, city: option.city };
+    shipping = option.shipping_minor;
+    distance = option.distance_m ?? undefined;
+  } else if (recipient.method === "pickup" && recipient.collection) {
+    throw new HttpError(409, "collection_centre_unavailable");
+  }
   if (recipient.method === "delivery") {
+    const {
+      rows: [{ area_rates }],
+    } = await db.query(
+      "select to_regclass('shopsure.pilot_delivery_area_rates') is not null as area_rates",
+    );
+    const route = area_rates
+      ? `select to_jsonb(area) as tariff, 0 as priority
+         from shopsure.pilot_delivery_area_rates area
+         where area.pickup_site_id=$1 and area.town_key=lower($2) and area.area_key=lower($3)
+         union all`
+      : "";
     const {
       rows: [rate],
     } = await db.query(
-      `select shipping_minor from shopsure.pilot_delivery_rates
-       where pickup_site_id=$1 and town_key=lower($2)`,
-      [pickup.id, recipient.address.town],
+      `select (tariff->>'shipping_minor')::integer as shipping_minor,
+              (tariff->>'distance_m')::integer as distance_m,
+              (tariff->>'per_km_milli_minor')::integer as per_km_milli_minor,
+              (tariff->>'base_minor')::integer as base_minor,
+              (tariff->>'minimum_minor')::integer as minimum_minor
+       from (${route}
+         select to_jsonb(town) as tariff, 1 as priority
+         from shopsure.pilot_delivery_rates town
+         where town.pickup_site_id=$1 and town.town_key=lower($2)
+       ) rates order by priority limit 1`,
+      [
+        pickup.id,
+        recipient.address.town,
+        ...(area_rates ? [recipient.address.area] : []),
+      ],
     );
     if (!rate) throw new HttpError(409, "pilot_delivery_unavailable");
-    shipping = rate.shipping_minor;
+    distance = rate.distance_m ?? undefined;
+    shipping =
+      distance === undefined
+        ? rate.shipping_minor
+        : Math.max(
+            rate.minimum_minor,
+            rate.base_minor +
+              Math.floor(
+                (distance * rate.per_km_milli_minor + 500000) / 1000000,
+              ),
+          );
   }
   return {
     mode: "no_money_pilot",
@@ -91,15 +202,9 @@ async function snapshot(db, recipient, { lines, pickup, subtotal }) {
     pickup_site: recipient.method === "pickup" ? pickup : null,
     subtotal_minor: subtotal,
     shipping_minor: shipping,
+    ...(distance !== undefined && { delivery_distance_m: distance }),
     total_minor: subtotal + shipping,
-    items: lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
-      variant_id: id,
-      name,
-      size,
-      ...(colour && { colour }),
-      quantity,
-      unit_minor,
-    })),
+    items: checkoutItems(lines),
   };
 }
 
@@ -168,13 +273,26 @@ export function quotePilotCheckout(
   customerId,
   input,
   exchangeRate,
+  collectionOnly = false,
+  studioFulfilment = false,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
     const wrapped = "details" in input;
     const zwg = wrapped && input.currency === "ZWG";
     const group = wrapped ? input.checkout_group : undefined;
-    const cart = await readCheckoutCart(db, customerId, false, group);
-    const usd = await snapshot(db, wrapped ? input.details : input, cart);
+    const cart = await readCheckoutCart(
+      db,
+      customerId,
+      false,
+      group,
+      studioFulfilment,
+    );
+    const usd = await snapshot(
+      db,
+      wrapped ? input.details : input,
+      cart,
+      collectionOnly,
+    );
     if (group) usd.checkout_group = group;
     const rate = zwg ? await exchangeRate(db, "share") : null;
     if (zwg && rate.availability !== "available")
@@ -211,6 +329,7 @@ export function confirmPilotCheckout(
   exchangeEnabled,
   studioFulfilment = false,
   premiumEnabled = false,
+  collectionOnly = false,
 ) {
   return customerTransaction(pool, customerId, async (db) => {
     const {
@@ -263,8 +382,14 @@ export function confirmPilotCheckout(
           [quote_id, customerId],
         )
       ).rows[0];
-    const cart = await readCheckoutCart(db, customerId, true, checkout_group);
-    const usd = await snapshot(db, details, cart);
+    const cart = await readCheckoutCart(
+      db,
+      customerId,
+      true,
+      checkout_group,
+      studioFulfilment,
+    );
+    const usd = await snapshot(db, details, cart, collectionOnly, true);
     if (checkout_group) usd.checkout_group = checkout_group;
     let quote = usd;
     if (persisted) {
@@ -323,7 +448,18 @@ export function confirmPilotCheckout(
       ],
     );
     if (studioFulfilment) {
-      await recordPilotStudioOrder(db, id, cart.retailerId, quote.items);
+      const bySku = new Map(quote.items.map((item) => [item.variant_id, item]));
+      for (const [seller, lines] of Map.groupBy(
+        cart.lines,
+        (line) => line.retailer_id,
+      )) {
+        await recordPilotStudioOrder(
+          db,
+          id,
+          seller,
+          lines.map((line) => bySku.get(line.id)),
+        );
+      }
     }
     for (const line of quote.items) {
       await db.query(

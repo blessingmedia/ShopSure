@@ -1,4 +1,17 @@
+import { registerRetailerCommissionRead } from "./retailer-commission-read.js";
 import { randomUUID } from "node:crypto";
+import { registerPilotStoreSettings } from "./pilot-store-settings.js";
+import { registerTrends } from "./trends.js";
+import { registerTrendsEditor } from "./trends-editor.js";
+import {
+  listPilotCollectionCities,
+  listPilotCollectionOptions,
+  registerPilotCollectionRates,
+} from "./pilot-collection-rates.js";
+import {
+  readPilotOperatingPolicy,
+  registerPilotOperatingPolicy,
+} from "./pilot-operating-policy.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createVisualSearch, maxQueryPhotoBytes } from "./visual-search.js";
@@ -13,6 +26,8 @@ import {
   cart,
   checkout,
   checkoutPreview,
+  customerTransaction,
+  readCheckoutCart,
   fulfill,
   getCustomerOrder,
   listOrders,
@@ -28,9 +43,14 @@ import {
   consumeRegistrationAttempt,
   registerCustomer,
 } from "./customer-registration.js";
+import { staffTransaction } from "./pilot-fulfilment.js";
+import { workers, setShift, readShift } from "./staff-shifts.js";
 import { registerEmailAccess } from "./email-access.js";
 import { configuredMailer } from "./owner-mail.js";
-import { queueRetailerNotice } from "./retailer-mail-outbox.js";
+import {
+  queueRemovedProductNotice,
+  queueRetailerNotice,
+} from "./retailer-mail-outbox.js";
 import {
   advanceDemoOrder,
   collectDemoOrder,
@@ -94,6 +114,8 @@ import {
 } from "./pilot-retailer.js";
 import {
   listPilotStudioOrders,
+  listStudioOrderHistory,
+  studioOrderPage,
   listStudioSales,
   markPilotStudioOrderReady,
 } from "./pilot-studio-fulfilment.js";
@@ -261,8 +283,20 @@ export function createApp({
       throw new HttpError(413, "body_too_large");
     },
   });
+  const listingBody = bodyLimit({
+    maxSize: 64 * 1024,
+    onError: () => {
+      throw new HttpError(413, "body_too_large");
+    },
+  });
   const imageBody = bodyLimit({
     maxSize: maxUploadBytes,
+    onError: () => {
+      throw new HttpError(413, "body_too_large");
+    },
+  });
+  const storeSettingsBody = bodyLimit({
+    maxSize: 64 * 1024,
     onError: () => {
       throw new HttpError(413, "body_too_large");
     },
@@ -301,7 +335,12 @@ export function createApp({
   const staffInvitations = pilotStaffInvitationsEnabled(config);
   const internal = internalRelease(config);
   const qaHandoff = qaRetailerHandoffEnabled(config);
+  const collectionOnly =
+    qaHandoff && config.QA_COLLECTION_ONLY_ENABLED === "true";
+  const pilotOperatingPolicy =
+    qaHandoff && config.QA_OPERATING_POLICY_ENABLED === "true";
   const protectedStaff = internal || qaHandoff;
+  const shifts = config.STAFF_SHIFTS_ENABLED === "true";
   const staffFulfilment = pilotCheckout || qaHandoff;
   // A restored Google session must not regain customer access by default
   // after its explicit membership is removed.
@@ -317,10 +356,16 @@ export function createApp({
     (pilotEnvironmentEnabled(config) &&
       config.PILOT_RETAILER_ENABLED === "true");
   const selfieRequired = config.PILOT_RETAILER_SELFIE_REQUIRED === "true";
+  const businessDocuments = config.PILOT_RETAILER_BUSINESS_DOCUMENTS === "true";
+  const retailerCommission = config.RETAILER_COMMISSION_ENABLED === "true";
   const retailerEmail = config.RETAILER_EMAIL_UPDATES_ENABLED === "true";
   const pilotCatalogue =
     qaMarketplace ||
     (pilotRetailer && config.PILOT_CATALOGUE_ENABLED === "true");
+  const studioStoreSettings =
+    pilotCatalogue && config.PILOT_STORE_SETTINGS_ENABLED === "true";
+  const studioCover =
+    studioStoreSettings && config.PILOT_STUDIO_COVER_ENABLED === "true";
   const studioDetails =
     pilotCatalogue &&
     (qaMarketplace ||
@@ -333,7 +378,22 @@ export function createApp({
     includeDetails: studioDetails,
   });
   const catalogueReview = pilotCatalogue && catalogueReviewEnabled(config);
+  if (
+    config.PILOT_TAXONOMY_ENABLED === "true" &&
+    (!studioDetails || !catalogueReview)
+  )
+    throw Error("Taxonomy requires catalogue details and review");
   const customerState = config.PILOT_CUSTOMER_STATE_ENABLED === "true";
+  const marketplaceTrends =
+    config.TRENDS_ENABLED === "true" &&
+    pilotCatalogue &&
+    pilotRetailer &&
+    customerState;
+  const trendsEnabled =
+    marketplaceTrends || (qaMarketplace && config.QA_TRENDS_ENABLED === "true");
+  const trendsEditor =
+    marketplaceTrends ||
+    (qaMarketplace && config.QA_TRENDS_EDITOR_ENABLED === "true");
   const customerNotifications =
     qaCheckout || (customerState && pilotCheckout && pilotRetailer);
   const studioFulfilment =
@@ -341,6 +401,8 @@ export function createApp({
     (pilotCheckout &&
       pilotCatalogue &&
       config.PILOT_STUDIO_FULFILMENT_ENABLED === "true");
+  const studioOrderHistory =
+    studioFulfilment && config.PILOT_STUDIO_ORDER_HISTORY_ENABLED === "true";
   const sandbox = () => {
     // Provider processing is available only to the isolated integration suite.
     if (!paymentSandbox) throw new HttpError(503, "sandbox_unavailable");
@@ -366,6 +428,7 @@ export function createApp({
         method: c.req.method,
         route,
         status: c.res.status,
+        ...(c.get("failureCode") && { code: c.get("failureCode") }),
         elapsedMs,
       }),
     );
@@ -404,17 +467,35 @@ export function createApp({
   app.use("/api/*", (c, next) => {
     if (c.req.method === "POST" && c.req.path === "/api/catalogue/image-search")
       return next();
+    if (
+      studioStoreSettings &&
+      c.req.method === "PUT" &&
+      c.req.path === "/api/retailer/studio/store"
+    )
+      return storeSettingsBody(c, next);
     const upload =
       c.req.method === "PUT" &&
       (/^\/api\/admin\/products\/[^/]+\/image$/.test(c.req.path) ||
         (pilotRetailer &&
-          /^\/api\/retailer\/application\/(?:document|selfie)\/[^/]+$/.test(
+          /^\/api\/retailer\/application\/(?:document|selfie|business-registration|business-operating)\/[^/]+$/.test(
+            c.req.path,
+          )) ||
+        (studioCover &&
+          /^\/api\/retailer\/studio\/store\/cover\/[^/]+$/.test(c.req.path)) ||
+        (trendsEditor &&
+          /^\/api\/trends\/editor\/outfits\/[^/]+\/photo\/[^/]+$/.test(
             c.req.path,
           )) ||
         (pilotCatalogue &&
           /^\/api\/retailer\/products\/[^/]+\/photo$/.test(c.req.path)) ||
         (studioDetails &&
           /^\/api\/retailer\/products\/[^/]+\/photo\/[^/]+$/.test(c.req.path)));
+    if (
+      pilotCatalogue &&
+      c.req.method === "POST" &&
+      c.req.path === "/api/retailer/products"
+    )
+      return listingBody(c, next);
     return (upload ? imageBody : smallBody)(c, next);
   });
 
@@ -426,6 +507,10 @@ export function createApp({
       if (catalogueReview)
         await pool.query(
           "select pilot_review_state from shopsure.products limit 0",
+        );
+      if (shifts)
+        await pool.query(
+          "select revision,on_shift,changed_at from shopsure.staff_shifts limit 0",
         );
       if (staffInvitations)
         await pool.query("select id from shopsure.staff_invitations limit 0");
@@ -472,6 +557,45 @@ export function createApp({
           "select user_id from shopsure.retailer_applications limit 0",
         );
       }
+      if (collectionOnly) {
+        await pool.query(
+          "select revision from shopsure.pilot_collection_tariff where singleton",
+        );
+        await pool.query(
+          "select centre_id from shopsure.pilot_collection_destinations limit 0",
+        );
+        await pool.query(
+          "select distance_m from shopsure.pilot_collection_routes limit 0",
+        );
+      }
+      if (trendsEnabled) {
+        await pool.query(`select
+          (select product_id from shopsure.customer_wishlist limit 0),
+          (select photo_key from shopsure.trends_media limit 0),
+          (select product_id from shopsure.trends_product_details limit 0),
+          (select customer_id from shopsure.trends_profiles limit 0),
+          (select customer_id from shopsure.trends_feedback limit 0),
+          (select id from shopsure.trends_outfits limit 0),
+          (select outfit_id from shopsure.trends_outfit_items limit 0),
+          (select outfit_id from shopsure.trends_saved_outfits limit 0),
+          (select product_id from shopsure.trends_offers limit 0)`);
+      }
+      if (trendsEditor)
+        await pool.query(
+          "select shopsure.trends_editor_can_manage(retailer_id,fixture_only),revision,archived_at from shopsure.trends_outfits limit 0",
+        );
+      if (studioOrderHistory)
+        await pool.query(
+          "select id from shopsure.retailer_studio_order_history limit 0",
+        );
+      if (studioCover)
+        await pool.query(
+          "select revision from shopsure.retailer_store_covers limit 0",
+        );
+      if (studioStoreSettings)
+        await pool.query(
+          "select revision from shopsure.retailer_store_settings limit 0",
+        );
       if (studioDetails) {
         await pool.query(
           "select pilot_category, pilot_description, pilot_details_revision from shopsure.products limit 0",
@@ -485,6 +609,22 @@ export function createApp({
         await pool.query(
           "select verification_selfie from shopsure.retailer_applications limit 0",
         );
+      if (retailerCommission) {
+        await pool.query(
+          "select commission_override_bps, commission_revision from shopsure.retailers limit 0",
+        );
+        await pool.query(
+          "select commission_bps, commission_minor from shopsure.orders limit 0",
+        );
+      }
+      if (pilotRetailer && businessDocuments) {
+        await pool.query(
+          "select business_name, business_registration, business_operating_document, evidence_ended_at from shopsure.retailer_applications limit 0",
+        );
+        await pool.query(
+          "select days, revision from shopsure.retailer_evidence_policy limit 0",
+        );
+      }
       if (pilotRetailer && retailerEmail)
         await pool.query(
           "select id from shopsure.retailer_mail_outbox limit 0",
@@ -516,8 +656,12 @@ export function createApp({
   });
 
   function matchesQaStaffSurface(c, role) {
-    if (role === "deliverer")
-      return isQaNativeCourierRequest(config, role, c.req.raw.headers);
+    if (isQaNativeCourierRequest(config, role, c.req.raw.headers)) return true;
+    if (
+      role === "deliverer" ||
+      (role === "pickup_operator" && c.req.header("expo-origin"))
+    )
+      return false;
     return staffWorkspace[role] === staffOrigin(c);
   }
 
@@ -596,15 +740,48 @@ export function createApp({
     return c.json({ ok: true });
   });
 
-  app.get("/api/auth/registration", (c) =>
-    c.json({
+  if (trendsEnabled)
+    registerTrends(app, {
+      taxonomy: config.PILOT_TAXONOMY_ENABLED === "true",
+      pool,
+      identity,
+      json,
+      validated,
+      origin: new URL(config.BETTER_AUTH_URL).origin,
+      marketplaceTrends,
+      qaMarketplace,
+    });
+  if (trendsEditor)
+    registerTrendsEditor(app, {
+      qaMarketplace,
+      pool,
+      identity,
+      json,
+      validated,
+      marketplaceTrends,
+    });
+
+  app.get("/api/auth/registration", async (c) => {
+    const operatingPolicy = pilotOperatingPolicy
+      ? await readPilotOperatingPolicy(pool)
+      : null;
+    return c.json({
+      ...(shifts && staffInvitations && { staffInvitations: true }),
       enabled: config.AUTH_ALLOW_SIGNUP === "true",
       ...(config.AUTH_EMAIL_OTP_ENABLED === "true" && { emailCode: true }),
       ...(config.ONBOARDING_DETAILS_ENABLED === "true" && {
         contactDetails: true,
       }),
-    }),
-  );
+      ...(operatingPolicy && {
+        signupLocation: {
+          country: operatingPolicy.signup_country,
+          cities: operatingPolicy.signup_cities,
+        },
+      }),
+    });
+  });
+  if (pilotOperatingPolicy)
+    registerPilotOperatingPolicy(app, { pool, identity, json, staffOrigin });
 
   if (config.AUTH_EMAIL_OTP_ENABLED === "true") {
     const mail = configuredMailer(config, ownerMailTransport);
@@ -679,9 +856,50 @@ export function createApp({
       return c.json({ ok: true });
     });
     app.post("/api/admin/staff-invitations", async (c) => {
-      const actor = await controlActor(c);
+      const workspace = staffOrigin(c);
+      const actor = await identity(c, [
+        workspace === "control" ? "superadmin" : "admin",
+      ]);
       const input = await json(c, staffInvitationInput);
-      return c.json(await issueStaffInvitation(pool, actor.userId, input), 201);
+      if (
+        qaHandoff &&
+        (workspace !== "operator" || !workers.includes(input.role))
+      )
+        throw new HttpError(403, "access_denied");
+      const send =
+        workers.includes(input.role) &&
+        config.AUTH_EMAIL_OTP_ENABLED === "true";
+      if (
+        send &&
+        !(await consumeRegistrationAttempt(
+          pool,
+          actor.userId,
+          "staff-invitation",
+        ))
+      )
+        throw new HttpError(429, "invitation_limited");
+      const issued = await issueStaffInvitation(pool, actor.userId, input);
+      if (!send) return c.json(issued, 201);
+      try {
+        await configuredMailer(
+          config,
+          ownerMailTransport,
+        )({
+          id: issued.id,
+          email: input.email,
+          purpose: "invite-" + input.role,
+          code: issued.code,
+        });
+      } catch {
+        await pool.query("delete from shopsure.staff_invitations where id=$1", [
+          issued.id,
+        ]);
+        throw new HttpError(503, "invitation_email_unconfirmed");
+      }
+      return c.json(
+        { id: issued.id, expires_at: issued.expires_at, email_accepted: true },
+        201,
+      );
     });
   }
 
@@ -853,7 +1071,10 @@ export function createApp({
         limit: z.coerce.number().int().min(1).max(100).optional(),
         after: z.uuid().optional(),
         query: z.string().max(80).trim().optional(),
-        category: z.enum(listingCategories).optional(),
+        category: (config.PILOT_TAXONOMY_ENABLED === "true"
+          ? z.string().min(2).max(48)
+          : z.enum(listingCategories)
+        ).optional(),
       }),
       c.req.query(),
     );
@@ -877,7 +1098,11 @@ export function createApp({
       throw new HttpError(404, "category_unavailable");
     const rows = await search.readCatalogue({ categoriesOnly: true });
     const active = new Set(rows.map(({ pilot_category }) => pilot_category));
-    return c.json(listingCategories.filter((category) => active.has(category)));
+    return c.json(
+      config.PILOT_TAXONOMY_ENABLED === "true"
+        ? [...active]
+        : listingCategories.filter((category) => active.has(category)),
+    );
   });
   app.get("/api/account/plan", async (c) => {
     c.header("Cache-Control", "private, no-store");
@@ -922,32 +1147,32 @@ export function createApp({
   );
   app.get("/api/catalogue/:id", async (c) => {
     const id = validated(z.uuid(), c.req.param("id"));
-    const [product] = await search.readCatalogue({
+    const [listing] = await search.readCatalogue({
       id,
       limit: 1,
       includeDetails: studioDetails,
     });
-    if (!product) throw new HttpError(404, "product_not_found");
+    if (!listing) throw new HttpError(404, "product_not_found");
     if (pilotCatalogue) {
       const { rows } = await pilotPhotoKeys(pool, id, true);
       if (rows.length)
-        return c.json({ ...product, photo_keys: rows.map(({ key }) => key) });
+        return c.json({ ...listing, photo_keys: rows.map(({ key }) => key) });
     }
-    if (qaMarketplace && product.image_key) {
+    if (qaMarketplace && listing.image_key) {
       const { rows } = await pool.query(
         `select v.key from shopsure.qa_catalogue_views v
          join shopsure.products p on p.id=v.product_id
          where p.id=$1 and p.active and not p.pilot_catalogue
            and v.cover=p.image_key and v.cover=$2 order by v.position`,
-        [id, product.image_key],
+        [id, listing.image_key],
       );
       if (rows.length === 2)
         return c.json({
-          ...product,
-          photo_keys: [product.image_key, ...rows.map(({ key }) => key)],
+          ...listing,
+          photo_keys: [listing.image_key, ...rows.map(({ key }) => key)],
         });
     }
-    return c.json(product);
+    return c.json(listing);
   });
   app.get("/api/me", async (c) => {
     const actor = await identity(
@@ -975,6 +1200,8 @@ export function createApp({
         }),
       ...(staffInvitations &&
         actor.role === "superadmin" && { staff_invitations: true }),
+      ...(staffInvitations &&
+        actor.role === "admin" && { operations_staff_invitations: true }),
       ...(actor.role === "customer" && { profile_edit: true }),
       ...(customerState &&
         actor.role === "customer" && {
@@ -988,13 +1215,31 @@ export function createApp({
       ...(pilotRetailer &&
         (actor.role === "customer" || admins.includes(actor.role)) && {
           pilot_retailer: true,
+          ...(businessDocuments &&
+            admins.includes(actor.role) && { retailer_evidence: true }),
+        }),
+      ...(studioStoreSettings &&
+        (actor.role === "customer" || actor.role === "retailer") && {
+          studio_store_settings: true,
         }),
       ...(studioFulfilment &&
         (actor.role === "customer" || actor.role === "retailer") && {
           pilot_studio_fulfilment: true,
+          ...(studioOrderHistory && { studio_order_history: true }),
         }),
       ...(pilotCatalogue &&
+        studioDetails &&
+        catalogueReview &&
+        config.PILOT_TAXONOMY_ENABLED === "true" && { pilot_taxonomy: true }),
+      ...(pilotCatalogue &&
         admins.includes(actor.role) && { pilot_catalogue: true }),
+      ...(trendsEditor &&
+        !marketplaceTrends &&
+        admins.includes(actor.role) && { trends_outfit_editor: true }),
+      ...(pilotOperatingPolicy &&
+        actor.role === "admin" && { pilot_operating_policy: true }),
+      ...(collectionOnly &&
+        actor.role === "admin" && { pilot_collection_rates: true }),
       ...(studioDetails &&
         actor.role === "customer" && { pilot_catalogue_details: true }),
     });
@@ -1028,6 +1273,11 @@ export function createApp({
       invalidate: search.invalidate,
       catalogueReview,
       selfieRequired,
+      businessDocuments,
+      businessDocumentsRequired:
+        businessDocuments &&
+        config.PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS === "true",
+      studioFulfilment,
       syntheticOnly: qaMarketplace,
       onboardingSecret:
         config.ONBOARDING_DETAILS_ENABLED === "true"
@@ -1039,7 +1289,6 @@ export function createApp({
           ? {
               config,
               mail: configuredMailer(config, ownerMailTransport),
-              peerIp,
               log,
             }
           : undefined,
@@ -1053,13 +1302,37 @@ export function createApp({
         retailer_id: await requirePilotRetailer(pool, actor),
         ...(pilotCatalogue && { catalogue: true }),
         ...(studioFulfilment && { orders: true }),
+        ...(trendsEditor && { trends_outfit_editor: true }),
       });
     });
     app.get("/api/retailer/studio/sales", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const actor = await identity(c, ["customer", "retailer"]);
       const days = validated(z.enum(["7", "30"]), c.req.query("days") ?? "7");
-      return c.json({ days: await listStudioSales(pool, actor, Number(days)) });
+      return c.json(
+        await listStudioSales(pool, actor, Number(days), retailerCommission),
+      );
+    });
+  }
+  if (studioStoreSettings)
+    registerPilotStoreSettings(app, {
+      pool,
+      identity,
+      json,
+      validated,
+      coverEnabled: studioCover,
+    });
+  if (studioOrderHistory) {
+    app.get("/api/retailer/studio/orders/page", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actor = await identity(c, ["customer", "retailer"]);
+      return c.json(
+        await listStudioOrderHistory(
+          pool,
+          actor,
+          validated(studioOrderPage, c.req.query()),
+        ),
+      );
     });
   }
   if (studioFulfilment) {
@@ -1078,9 +1351,24 @@ export function createApp({
   }
   if (pilotCatalogue) {
     registerPilotCatalogue(app, {
+      taxonomy:
+        studioDetails &&
+        catalogueReview &&
+        config.PILOT_TAXONOMY_ENABLED === "true",
+      trendsEnabled,
       studioDetails,
       catalogueReview,
+      productLimit: config.PILOT_STUDIO_PRODUCT_LIMIT,
       manualReview: catalogueManualReviewRequired(config),
+      readManualReview: pilotOperatingPolicy
+        ? async (db, lock) =>
+            (await readPilotOperatingPolicy(db, lock)).manual_product_review
+        : undefined,
+      notifyProductRemoval:
+        pilotOperatingPolicy && retailerEmail
+          ? (db, retailerId, reviewerId) =>
+              queueRemovedProductNotice(db, config, retailerId, reviewerId)
+          : undefined,
       pool,
       identity,
       json,
@@ -1154,7 +1442,12 @@ export function createApp({
     const actor = await identity(c, ["customer"]);
     validated(emptyObject, c.req.query());
     return c.json(
-      await checkoutPreview(pool, actor.userId, pilotCheckout || qaCheckout),
+      await checkoutPreview(
+        pool,
+        actor.userId,
+        studioFulfilment,
+        collectionOnly,
+      ),
     );
   });
   if (staffFulfilment) {
@@ -1184,6 +1477,22 @@ export function createApp({
       );
       return c.json(await savePilotCentre(pool, actor, input.name, id, input));
     });
+    if (shifts)
+      app.post("/api/pilot/shift", async (c) => {
+        const actor = await identity(c, workers);
+        const input = await json(
+          c,
+          z.strictObject({
+            on_shift: z.boolean(),
+            revision: z.uuid().nullable(),
+          }),
+        );
+        return c.json(
+          await staffTransaction(pool, actor, (db) =>
+            setShift(db, actor, input),
+          ),
+        );
+      });
     app.get("/api/pilot/fulfilment", async (c) => {
       const actor = await identity(c, pilotFulfilmentRoles);
       const query = c.req.query();
@@ -1199,6 +1508,7 @@ export function createApp({
           filters,
           studioFulfilment,
           premiumEnabled,
+          shifts,
         ),
       );
     });
@@ -1214,11 +1524,76 @@ export function createApp({
           id,
           input,
           studioFulfilment,
+          shifts,
         ),
       );
     });
   }
   if (customerCheckout) {
+    if (collectionOnly) {
+      registerPilotCollectionRates(app, {
+        pool,
+        identity,
+        json,
+        validated,
+        staffOrigin,
+      });
+      const optionsQuery = z.strictObject({
+        city: z.string().trim().min(1).max(80).optional(),
+        checkout_group: z.uuid().optional(),
+      });
+      app.get("/api/checkout/pilot/collection-options", async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        const actor = await identity(c, ["customer"]);
+        if (
+          Object.values(c.req.queries()).some((values) => values.length !== 1)
+        )
+          throw new HttpError(400, "invalid_input");
+        const { city, checkout_group } = validated(optionsQuery, c.req.query());
+        return c.json(
+          await customerTransaction(pool, actor.userId, async (db) => {
+            const { origins } = await readCheckoutCart(
+              db,
+              actor.userId,
+              false,
+              checkout_group,
+              studioFulfilment,
+            );
+            let cities, centres;
+            for (const origin of origins) {
+              const served = await listPilotCollectionCities(db, origin);
+              const routes = city
+                ? await listPilotCollectionOptions(db, origin, city)
+                : [];
+              cities = cities
+                ? cities.filter((name) =>
+                    served.some(
+                      (other) => other.toLowerCase() === name.toLowerCase(),
+                    ),
+                  )
+                : served;
+              const byId = new Map(routes.map((route) => [route.id, route]));
+              centres = centres
+                ? centres.flatMap((centre) => {
+                    const leg = byId.get(centre.id);
+                    return leg
+                      ? [
+                          {
+                            ...centre,
+                            shipping_minor:
+                              centre.shipping_minor + leg.shipping_minor,
+                            distance_m: null,
+                          },
+                        ]
+                      : [];
+                  })
+                : routes;
+            }
+            return { cities, centres };
+          }),
+        );
+      });
+    }
     app.get("/api/pilot/fulfilment/:id/code", async (c) => {
       const actor = await identity(c, ["customer"]);
       const id = validated(z.uuid(), c.req.param("id"));
@@ -1241,6 +1616,8 @@ export function createApp({
           actor.userId,
           await json(c, pilotQuoteInput),
           exchangeRate,
+          collectionOnly,
+          studioFulfilment,
         ),
       );
     });
@@ -1256,6 +1633,7 @@ export function createApp({
         exchangeEnabled,
         studioFulfilment,
         premiumEnabled,
+        collectionOnly,
       );
       if (created) search.invalidate();
       return c.json(order, created ? 201 : 200);
@@ -1315,6 +1693,13 @@ export function createApp({
           .slice(0, 100),
       );
     }
+    if (shifts && actor.role === "pickup_operator")
+      return c.json(
+        await staffTransaction(pool, actor, async (db) => {
+          if (!(await readShift(db, actor.userId)).on_shift) return [];
+          return listOrders(db, actor, paymentSandbox);
+        }),
+      );
     return c.json(await listOrders(pool, actor, paymentSandbox));
   });
   app.get("/api/orders/:id", async (c) => {
@@ -1350,7 +1735,15 @@ export function createApp({
     const id = validated(z.uuid(), c.req.param("id"));
     const { action, code } = await json(c, fulfillment);
     return c.json(
-      await fulfill(pool, actor, id, action, code, config.BETTER_AUTH_SECRET),
+      await fulfill(
+        pool,
+        actor,
+        id,
+        action,
+        code,
+        config.BETTER_AUTH_SECRET,
+        shifts ? readShift : null,
+      ),
     );
   });
   app.get("/api/admin/audit", async (c) => {
@@ -1419,21 +1812,66 @@ export function createApp({
     await identity(c, admins);
     return c.json(await overviewMetrics(pool));
   });
+  if (retailerCommission)
+    registerRetailerCommissionRead(app, { pool, identity, validated });
   app.get("/api/admin/retailers", async (c) => {
     await identity(c, admins);
+    const search = validated(
+      z.string().trim().max(100),
+      c.req.query("q") ?? "",
+    );
     const { rows } = await pool.query(
       `select retailer.id, retailer.display_name, site.name as pickup_site
+        ${retailerCommission ? ", retailer.commission_override_bps, retailer.commission_revision" : ""}
        from shopsure.retailers retailer
        left join shopsure.pickup_sites site on site.id=retailer.pickup_site_id
+       where $1='' or strpos(lower(retailer.display_name),lower($1))>0
        order by retailer.display_name, retailer.id limit 100`,
+      [search],
     );
     return c.json(
       rows.map((retailer) => ({
         ...retailer,
         name_editable: canRenameSampleRetailer(retailer),
+        ...(studioStoreSettings && { store_settings: true }),
       })),
     );
   });
+  if (retailerCommission)
+    app.post("/api/admin/retailers/:id/commission", async (c) => {
+      const actor = await identity(c, admins);
+      const id = validated(z.uuid(), c.req.param("id"));
+      const input = await json(
+        c,
+        z.strictObject({
+          commission_override_bps: z
+            .number()
+            .int()
+            .min(0)
+            .max(10000)
+            .nullable(),
+          revision: z.uuid(),
+        }),
+      );
+      return transaction(pool, async (db) => {
+        const staff = await db.query(
+          "select 1 from shopsure.memberships where user_id=$1 and role=$2 for share",
+          [actor.userId, actor.role],
+        );
+        if (!staff.rowCount) throw new HttpError(403, "access_denied");
+        const {
+          rows: [policy],
+        } = await db.query(
+          `update shopsure.retailers set commission_override_bps=$2, commission_revision=$3
+           where id=$1 and commission_revision=$4
+           returning commission_override_bps, commission_revision`,
+          [id, input.commission_override_bps, randomUUID(), input.revision],
+        );
+        if (!policy) throw new HttpError(409, "retailer_commission_changed");
+        await audit(db, actor.userId, "retailer_commission_changed", id);
+        return c.json(policy);
+      });
+    });
   app.post("/api/admin/retailers/:id/name", async (c) => {
     const actor = await identity(c, admins);
     const id = validated(z.uuid(), c.req.param("id"));
@@ -1830,6 +2268,11 @@ export function createApp({
   );
   app.onError((error, c) => {
     if (error instanceof HttpError) {
+      if (
+        c.req.path.startsWith("/api/retailer/application") ||
+        c.req.path.startsWith("/api/admin/retailer-applications")
+      )
+        c.set("failureCode", error.code);
       if (error.retryAfter) c.header("Retry-After", String(error.retryAfter));
       const messages = {
         400: "Check the submitted information.",

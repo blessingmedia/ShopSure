@@ -9,24 +9,26 @@ import React, {
 import { AccountHero } from "./profile-ui";
 import { CatalogueGridSkeleton, ShoppingEmpty } from "./discovery-ui";
 import { AuthHeader, AuthLink, AuthSocialOptions, PasswordField } from "./auth-ui";
-import { LiveEmailAccess } from "./live-email-access";
+import { LiveEmailAccess, type SignupLocation } from "./live-email-access";
 import { Modal, View } from "react-native";
 import { router } from "expo-router";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { beginGoogleSignIn, googleSignInEnabled, liveAuth, liveRequest, signOutLiveSession } from "./live-api";
 import type { PilotStaffRole } from "./live-pilot-fulfilment";
-import { Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
+import { StudioTheme, Button, Card, Field, Heading, Label, Notice, Screen, Skeleton } from "./ui";
 
 export const cataloguePageSize = 12;
 export type LiveSizeMeasurement = { size: string; measurements: string };
 
 export type LiveProduct = {
+  previous_minor?:number; discount_percent?:number; seller_name?:string;
   id: string;
   name: string;
   price_minor: number;
   image_key: string | null;
   description?: string | null;
   category?: string | null;
+  subcategory?: string | null;
   photo_keys?: string[];
   size_guide?: LiveSizeMeasurement[] | null;
   variants: {
@@ -50,11 +52,13 @@ export async function readCataloguePage(path: string, signal?: AbortSignal) {
 
 export type LiveLine = {
   variant_id: string;
+  image_key?: string | null;
   name: string;
   size: string | null;
   colour?: string | null;
   quantity: number;
   withdrawn?: true;
+  insufficient?: true;
   unit_minor: number;
 };
 export type SavedProduct = { id: string; name: string; active: boolean; price_minor: number | null; image_key: string | null };
@@ -82,6 +86,7 @@ export type CheckoutPreview = {
   currency: "USD";
   subtotal_minor: number;
   pickup_site: { id: string; name: string };
+  collection_only?: boolean;
   items: LiveLine[];
   checkout_group?: string;
 };
@@ -151,7 +156,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
     if (moreLock.current) return;
     setEndOfCatalogue(false);
     setMoreError("");
-    await catalogue.refresh();
+    return catalogue.refresh();
   }
 
   async function loadMoreCatalogue() {
@@ -205,6 +210,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
         delivery_town: town, expected_town: deliveryPreferences.value.delivery_town,
       });
       deliveryPreferences.setValue(result);
+      return result.delivery_town === town;
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.status === 401) revoke(failure);
       else if (failure instanceof ApiFailure && (failure.outcomeUnknown || failure.status === 409)) {
@@ -275,7 +281,7 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
       return null;
     }
     const { name, email } = data.user;
-    return { name, email };
+    return { id:data.user.id, name, email };
   }, revoke);
 
   async function requestWithSession<T>(
@@ -460,13 +466,16 @@ function useLiveStore(onExpired: () => void, guest: boolean, wishlistEnabled: bo
 const LiveStore = createContext<
   | (ReturnType<typeof useLiveStore> & {
       guest: boolean;
-      openSignIn: (reason?: string) => void;
+      openSignIn: (reason?: string,kind?:"signup"|"seller") => void;
       signOut: () => Promise<void>;
       pilotCheckout: boolean;
       pilotFulfilment: boolean;
       pilotRetailer: boolean;
       studioDetails: boolean;
+  taxonomy?: boolean;
       studioFulfilment: boolean;
+      studioOrderHistory: boolean;
+      studioStoreSettings: boolean;
       profileEdit: boolean;
       notificationsEnabled: boolean;
     })
@@ -483,8 +492,10 @@ function CustomerStore({
   pilotCheckout,
   pilotFulfilment,
   pilotRetailer,
-  studioDetails,
+  studioDetails, taxonomy,
   studioFulfilment,
+  studioOrderHistory,
+  studioStoreSettings,
   wishlistEnabled,
   deliveryPreferencesEnabled,
   profileEdit,
@@ -492,14 +503,17 @@ function CustomerStore({
 }: {
   children: React.ReactNode;
   guest: boolean;
-  openSignIn: (reason?: string) => void;
+  openSignIn: (reason?: string,kind?:"signup"|"seller") => void;
   onExpired: () => void;
   signOut: () => Promise<void>;
   pilotCheckout: boolean;
   pilotFulfilment: boolean;
   pilotRetailer: boolean;
   studioDetails: boolean;
+  taxonomy?: boolean;
   studioFulfilment: boolean;
+  studioOrderHistory: boolean;
+  studioStoreSettings: boolean;
   wishlistEnabled: boolean;
   deliveryPreferencesEnabled: boolean;
   profileEdit: boolean;
@@ -521,8 +535,10 @@ function CustomerStore({
         pilotCheckout,
         pilotFulfilment,
         pilotRetailer,
-        studioDetails,
+        studioDetails, taxonomy,
         studioFulfilment,
+        studioOrderHistory,
+        studioStoreSettings,
         profileEdit,
         notificationsEnabled,
       }}
@@ -557,6 +573,7 @@ export function LiveCustomerGate({
   const [registrationAvailable, setRegistrationAvailable] = useState(false);
   const [emailCodeAvailable, setEmailCodeAvailable] = useState(false);
   const [detailedSignup, setDetailedSignup] = useState(false);
+  const [signupLocation, setSignupLocation] = useState<SignupLocation>();
   const [emailAccessMode, setEmailAccessMode] = useState<"signup" | "recovery" | null>(null);
   const [checkingRegistration, setCheckingRegistration] = useState(false);
   const [registrationCheckFailed, setRegistrationCheckFailed] = useState(false);
@@ -567,8 +584,11 @@ export function LiveCustomerGate({
   const [pilotCheckout, setPilotCheckout] = useState(false);
   const [pilotFulfilment, setPilotFulfilment] = useState(false);
   const [pilotRetailer, setPilotRetailer] = useState(false);
+  const [taxonomy,setTaxonomy]=useState(false);
   const [studioDetails, setStudioDetails] = useState(false);
   const [studioFulfilment, setStudioFulfilment] = useState(false);
+  const [studioOrderHistory, setStudioOrderHistory] = useState(false);
+  const [studioStoreSettings, setStudioStoreSettings] = useState(false);
   const [wishlistEnabled, setWishlistEnabled] = useState(false);
   const [deliveryPreferencesEnabled, setDeliveryPreferencesEnabled] = useState(false);
   const [profileEdit, setProfileEdit] = useState(false);
@@ -586,8 +606,10 @@ export function LiveCustomerGate({
         pilot_checkout,
         pilot_fulfilment,
         pilot_retailer,
-        pilot_catalogue_details,
+        pilot_taxonomy, pilot_catalogue_details,
         pilot_studio_fulfilment,
+        studio_order_history,
+        studio_store_settings,
         wishlist,
         delivery_preferences,
         profile_edit,
@@ -597,8 +619,10 @@ export function LiveCustomerGate({
         pilot_checkout?: boolean;
         pilot_fulfilment?: boolean;
         pilot_retailer?: boolean;
-        pilot_catalogue_details?: boolean;
+        pilot_taxonomy?:boolean; pilot_catalogue_details?: boolean;
         pilot_studio_fulfilment?: boolean;
+        studio_order_history?: boolean;
+        studio_store_settings?: boolean;
         wishlist?: boolean;
         delivery_preferences?: boolean;
         profile_edit?: boolean;
@@ -607,8 +631,11 @@ export function LiveCustomerGate({
       setPilotCheckout(pilot_checkout === true);
       setPilotFulfilment(pilot_fulfilment === true);
       setPilotRetailer(pilot_retailer === true);
+      setTaxonomy(pilot_taxonomy===true);
       setStudioDetails(pilot_catalogue_details === true);
       setStudioFulfilment(pilot_studio_fulfilment === true);
+      setStudioOrderHistory(studio_order_history === true);
+      setStudioStoreSettings(studio_store_settings === true);
       setWishlistEnabled(wishlist === true);
       setDeliveryPreferencesEnabled(delivery_preferences === true);
       setProfileEdit(profile_edit === true);
@@ -637,24 +664,41 @@ export function LiveCustomerGate({
     void restore();
   }, []);
 
-  async function checkRegistration() {
+  const [staffAvailable, setStaffAvailable] = useState(false);
+  const [invited, setInvited] = useState(false);
+
+  const authAttempt=useRef(0);
+  const [sellerAuth,setSellerAuth]=useState(false);
+  async function checkRegistration(signup=false) {
+    const attempt=++authAttempt.current;
+    setStaffAvailable(false);
     setRegistrationAvailable(false);
     setEmailCodeAvailable(false);
     setRegistrationCheckFailed(false);
     setCheckingRegistration(true);
     try {
-      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; contactDetails?: boolean }>("/api/auth/registration");
+      const capability = await liveRequest<{ enabled: boolean; emailCode?: boolean; staffInvitations?: boolean; contactDetails?: boolean; signupLocation?: SignupLocation }>("/api/auth/registration");
+      if(attempt!==authAttempt.current)return;
+      if(signup){
+        if(capability?.emailCode)setEmailAccessMode("signup");
+        else if(capability?.enabled)setRegistrationMode(true);
+        else setError("Registration is currently unavailable.");
+      }
+      setStaffAvailable(capability?.staffInvitations === true);
       setRegistrationAvailable(capability?.enabled === true);
       setEmailCodeAvailable(capability?.emailCode === true);
       setDetailedSignup(capability?.contactDetails === true);
+      setSignupLocation(capability?.signupLocation);
     } catch (failure) {
+      if(attempt!==authAttempt.current)return;
       setRegistrationCheckFailed(!(failure instanceof ApiFailure && failure.status === 404));
     } finally {
-      setCheckingRegistration(false);
+      if(attempt===authAttempt.current)setCheckingRegistration(false);
     }
   }
 
-  function setRegistrationMode(value: boolean) {
+  function setRegistrationMode(value: boolean, staff = false) {
+    setInvited(staff);
     setRegistering(value);
     setError("");
     setName("");
@@ -673,7 +717,7 @@ export function LiveCustomerGate({
       if (registering) {
         try {
           const result = await liveRequest<{ ok: boolean }>(
-            "/api/auth/sign-up/email",
+            invited ? "/api/staff/invitations/redeem" : "/api/auth/sign-up/email",
             "POST",
             { name: name.trim(), email: email.trim(), password, code: enrollmentCode.trim() },
           );
@@ -700,10 +744,14 @@ export function LiveCustomerGate({
       setRegistrationMode(false);
     } catch (failure) {
       const code = failure instanceof ApiFailure ? failure.code : undefined;
-      if (registering && code === "registration_denied")
+      if (invited && code === "invitation_unavailable")
+        setError("Use the latest invitation and the email it was sent to. Ask Operations for a new code if it expired.");
+      else if (invited && code === "invitation_limited")
+        setError("Too many attempts. Try again in a minute.");
+      else if (registering && code === "registration_denied")
         setError("Check the enrollment code issued for this email address.");
       else if (registering && code === "invalid_input")
-        setError("Check your name, email, enrollment code and password length.");
+        setError("Check your name, email, code and password length.");
       else if (registering && code === "registration_limited")
         setError("Too many registration attempts. Wait a minute before retrying.");
       else if (registering)
@@ -760,22 +808,25 @@ export function LiveCustomerGate({
     const guest = phase === "signed-out";
     const closeSignIn = () => {
       if (busy) return;
+      ++authAttempt.current;
       setSignInReason(null);
       setEmailAccessMode(null);
       setRegistrationMode(false);
     };
-    const title = registering ? "Create account" : "Sign in";
+    const AuthTheme=sellerAuth?StudioTheme:React.Fragment;
+    const title = invited ? "Accept staff invitation" : registering ? "Create account" : "Sign in";
     const canSubmit = Boolean(email.trim() && password &&
-      (!registering || (name.trim() && enrollmentCode.trim() && password.length >= 12)));
+      (!registering || (name.trim() && enrollmentCode.trim() && (!invited || /^[A-Za-z0-9_-]{43}$/.test(enrollmentCode.trim())) && password.length >= 12 && password.length <= 128)));
     return (
       <>
         <CustomerStore
           key={storeEpoch}
           guest={guest}
-          openSignIn={(reason = "Sign in to save your style and follow your orders.") => {
+          openSignIn={(reason = "Sign in to save your style and follow your orders.",kind) => {
             setError("");
+            setSellerAuth(!!kind);
             setSignInReason(reason);
-            void checkRegistration();
+            void checkRegistration(kind==="signup");
           }}
           onExpired={() => {
             setSignInReason(null);
@@ -786,8 +837,11 @@ export function LiveCustomerGate({
           pilotCheckout={!guest && pilotCheckout}
           pilotFulfilment={!guest && pilotFulfilment}
           pilotRetailer={!guest && pilotRetailer}
+          taxonomy={!guest&&taxonomy}
           studioDetails={!guest && studioDetails}
           studioFulfilment={!guest && studioFulfilment}
+          studioOrderHistory={!guest && studioOrderHistory}
+          studioStoreSettings={!guest && studioStoreSettings}
           wishlistEnabled={!guest && wishlistEnabled}
           deliveryPreferencesEnabled={!guest && deliveryPreferencesEnabled}
           profileEdit={!guest && profileEdit}
@@ -797,9 +851,9 @@ export function LiveCustomerGate({
         </CustomerStore>
         {guest && (
           <Modal visible={signInReason !== null} animationType="none" onRequestClose={closeSignIn}>
-            <Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
+            <AuthTheme><Screen title={title} back={false} density="compact" header={<AuthHeader onBack={closeSignIn} disabled={busy} />}>
               <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", gap: 12 }}>
-                {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email} detailedSignup={detailedSignup}
+                {emailAccessMode ? <LiveEmailAccess key={emailAccessMode} mode={emailAccessMode} initialEmail={email} detailedSignup={detailedSignup} location={emailAccessMode === "signup" ? signupLocation : undefined}
                   onBack={() => setEmailAccessMode(null)} onDone={(address) => {
                     setEmail(address);
                     setPassword("");
@@ -807,24 +861,26 @@ export function LiveCustomerGate({
                     setEmailAccessMode(null);
                   }} /> : <>
                 <View style={{ gap: 4 }}>
-                  <Heading>{registering ? "Create your ShopSure account" : "Welcome back."}</Heading>
-                  <Label>{registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
+                  <Heading>{invited ? "Join your ShopSure team" : registering ? "Create your ShopSure account" : "Welcome back."}</Heading>
+                  <Label>{invited ? "Use the email address and private code from your invitation." : registering ? "Use the enrollment code issued for your email address." : signInReason}</Label>
                 </View>
                 {registering ? <Field label="Name" value={name} onChangeText={setName}
                   autoComplete="name" maxLength={80} editable={!busy} /> : <AuthSocialOptions busy={busy} onGoogle={googleSignInEnabled ? () => void signInWithGoogle() : undefined} />}
                 <Field label="Email" value={email} onChangeText={setEmail}
                   placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
-                {registering && <Field label="Enrollment code" value={enrollmentCode}
+                {registering && <Field label={invited ? "Invitation code" : "Enrollment code"} value={enrollmentCode}
                   onChangeText={setEnrollmentCode} autoCapitalize="none" autoCorrect={false}
                   secureTextEntry editable={!busy} />}
                 <PasswordField visible={showPassword} onToggle={() => setShowPassword(value => !value)} value={password} onChangeText={setPassword}
                   placeholder="Enter password" autoComplete={registering ? "new-password" : "current-password"} editable={!busy}
                   onSubmitEditing={() => { if (canSubmit) void signIn(); }} />
-                {registering && <Label meta>Use 12 to 128 characters. Email verification and automated password reset are unavailable in this pilot.</Label>}
+                {invited && <Label meta>Choose a password with 12 to 128 characters.</Label>}
+                {registering && !invited && <Label meta>Use 12 to 128 characters. Email verification and automated password reset are unavailable in this pilot.</Label>}
                 {!!error && <Notice message={error} />}
                 <Button title={busy ? (registering ? "Creating account..." : "Signing in...") : title}
                   disabled={busy || !canSubmit} onPress={() => void signIn()} />
                 {checkingRegistration && <Skeleton />}
+                {!registering && staffAvailable && <AuthLink title="Accept staff invitation" disabled={busy} onPress={() => setRegistrationMode(true, true)} />}
                 {!registering && registrationCheckFailed && <Notice message="Account enrollment status is unavailable." retry={() => void checkRegistration()} />}
                 {!registering && emailCodeAvailable && <>
                   <AuthLink title="Create an account" disabled={busy} onPress={() => setEmailAccessMode("signup")} />
@@ -836,7 +892,7 @@ export function LiveCustomerGate({
                 <AuthLink title="Keep browsing" disabled={busy} onPress={closeSignIn} />
                 </>}
               </View>
-            </Screen>
+            </Screen></AuthTheme>
           </Modal>
         )}
       </>

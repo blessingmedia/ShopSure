@@ -4,6 +4,7 @@ import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { HttpError } from "./identity.js";
+import { replaceProductBackground } from "./product-photo-background.js";
 
 export const maxUploadBytes = 5 * 1024 * 1024;
 const formats = new Map([
@@ -14,7 +15,11 @@ const formats = new Map([
 
 let active = 0;
 
-export async function processImage(input, mime, { thumbnail = true } = {}) {
+export async function processImage(
+  input,
+  mime,
+  { thumbnail = true, background } = {},
+) {
   if (!formats.has(mime) || input.byteLength === 0)
     throw new HttpError(415, "unsupported_image");
   if (input.byteLength > maxUploadBytes)
@@ -29,21 +34,23 @@ export async function processImage(input, mime, { thumbnail = true } = {}) {
     const meta = await image.metadata();
     if (meta.format !== formats.get(mime) || (meta.pages ?? 1) !== 1)
       throw new Error("Image format does not match the upload");
-    const main = await image
+    const oriented = image
       .clone()
       .rotate()
-      .resize(1200, 1200, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toBuffer();
+      .resize(1200, 1200, { fit: "inside", withoutEnlargement: true });
+    const prepared = background
+      ? await replaceProductBackground(oriented, background)
+      : oriented;
+    const main = await prepared.webp({ quality: 82 }).toBuffer();
     const thumb = thumbnail
-      ? await image
-          .rotate()
+      ? await (background ? sharp(main) : image.rotate())
           .resize(320, 320, { fit: "inside", withoutEnlargement: true })
           .webp({ quality: 76 })
           .toBuffer()
       : undefined;
     return { main, thumb };
-  } catch {
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
     throw new HttpError(415, "unsupported_image");
   } finally {
     active--;

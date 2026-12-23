@@ -33,6 +33,7 @@ export function CustomerNavigation({
   const slide = useRef(new Animated.Value(0)).current;
   const lastWidth = useRef(0);
   const cell = width / state.routes.length;
+
   useEffect(() => {
     if (!width) return;
     const target = state.index * cell;
@@ -52,12 +53,13 @@ export function CustomerNavigation({
   }, [cell, reduced, slide, state.index, width]);
   return (
     <View
+      pointerEvents="box-none"
       onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
       style={{
-        paddingTop: 6,
+        position:"absolute", bottom:0,left:0,right:0, paddingTop:6,
         paddingHorizontal: 12,
         paddingBottom: Math.max(insets.bottom, 8),
-        backgroundColor: t.background,
+        backgroundColor: "transparent",
       }}
     >
       <View
@@ -65,6 +67,7 @@ export function CustomerNavigation({
           borderRadius: 24,
           padding: 4,
           borderWidth: 1,
+          borderTopWidth: 1,
           borderColor: t.border,
           backgroundColor: t.card,
         }}

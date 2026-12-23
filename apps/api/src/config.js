@@ -61,10 +61,18 @@ const schema = z.object({
   AUTH_SIGNUP_PILOT_SECRET: z.string().trim().optional(),
   AUTH_EMAIL_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_PREMIUM_ENABLED: z.enum(["true", "false"]).default("false"),
+  RETAILER_COMMISSION_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_RETAILER_BUSINESS_DOCUMENTS: z.enum(["true", "false"]).default("false"),
+  PILOT_RETAILER_REQUIRE_BUSINESS_DOCUMENTS: z
+    .enum(["true", "false"])
+    .default("false"),
   PILOT_RETAILER_SELFIE_REQUIRED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_MANUAL_REVIEW: z.enum(["true", "false"]).default("true"),
   ONBOARDING_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_PUBLIC: z.enum(["true", "false"]).default("false"),
+  QA_OPEN_CUSTOMER_OTP_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_OPERATING_POLICY_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_REQUIRE_SIGNUP_LOCATION: z.enum(["true", "false"]).default("false"),
   RETAILER_EMAIL_UPDATES_ENABLED: z.enum(["true", "false"]).default("false"),
   AUTH_EMAIL_OTP_SENDER: z.email().optional(),
   AUTH_EMAIL_SECURITY_SENDER: z.email().optional(),
@@ -116,11 +124,28 @@ const schema = z.object({
   INTERNAL_RELEASE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_RETAILER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
+  STAFF_SHIFTS_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_COURIER_HANDOFF_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_MARKETPLACE_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_COLLECTION_ONLY_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_TAXONOMY_ENABLED: z.enum(["true", "false"]).default("false"),
+  TRENDS_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_TRENDS_ENABLED: z.enum(["true", "false"]).default("false"),
+  QA_TRENDS_EDITOR_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_RETAILER_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_STUDIO_ORDER_HISTORY_ENABLED: z
+    .enum(["true", "false"])
+    .default("false"),
+  PILOT_STUDIO_COVER_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_STORE_SETTINGS_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_STUDIO_FULFILMENT_ENABLED: z.enum(["true", "false"]).default("false"),
+  PILOT_STUDIO_PRODUCT_LIMIT: z.coerce
+    .number()
+    .int()
+    .min(50)
+    .max(5000)
+    .default(50),
   PILOT_CATALOGUE_ENABLED: z.enum(["true", "false"]).default("false"),
   PILOT_CATALOGUE_DETAILS_ENABLED: z.enum(["true", "false"]).default("false"),
   QA_CATALOGUE_CATEGORIES_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -210,6 +235,15 @@ export function qaMarketplaceEnabled(config) {
   return config.QA_MARKETPLACE_ENABLED === "true" && qaCheckoutEnabled(config);
 }
 
+export function qaOpenCustomerOtpEnabled(config) {
+  return (
+    config.QA_OPEN_CUSTOMER_OTP_ENABLED === "true" &&
+    config.AUTH_EMAIL_OTP_ENABLED === "true" &&
+    config.ONBOARDING_DETAILS_ENABLED === "true" &&
+    qaRetailerHandoffEnabled(config)
+  );
+}
+
 export function catalogueReviewEnabled(config) {
   return (
     config.NODE_ENV === "production" ||
@@ -226,6 +260,16 @@ export function catalogueManualReviewRequired(config) {
 }
 
 export function pilotStaffInvitationsEnabled(config) {
+  if (
+    config.QA_COURIER_HANDOFF_ENABLED === "true" &&
+    qaCourierHandoffEnabled(config)
+  )
+    return (
+      config.STAFF_SHIFTS_ENABLED === "true" &&
+      config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
+      config.PAYNOW_MODE === "disabled" &&
+      config.AUTH_EMAIL_OTP_ENABLED === "true"
+    );
   return (
     (config.NODE_ENV === "test" || internalRelease(config)) &&
     pilotCheckoutEnabled(config) &&
@@ -310,13 +354,6 @@ export function readConfig(env = process.env) {
   if (config.staffOrigins.control === config.staffOrigins.operator)
     throw new Error("Staff workspace origins must be distinct");
   if (
-    config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
-    !pilotStaffInvitationsEnabled(config)
-  )
-    throw new Error(
-      "Staff invitations require the isolated no-money checkout pilot",
-    );
-  if (
     config.PILOT_STUDIO_FULFILMENT_ENABLED === "true" &&
     ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
       !pilotCheckoutEnabled(config) ||
@@ -326,12 +363,6 @@ export function readConfig(env = process.env) {
     throw new Error(
       "Studio fulfilment requires the isolated no-money catalogue pilot",
     );
-  if (
-    config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
-    ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
-      config.PAYNOW_MODE !== "disabled")
-  )
-    throw new Error("Customer state requires the isolated no-money pilot");
   if (
     config.PILOT_CATALOGUE_DETAILS_ENABLED === "true" &&
     ((config.NODE_ENV !== "test" && !internalRelease(config)) ||
@@ -461,6 +492,19 @@ export function readConfig(env = process.env) {
       "QA catalogue categories require the isolated HTTPS QA service",
     );
   if (
+    config.STAFF_SHIFTS_ENABLED === "true" &&
+    (config.INVESTOR_DEMO_ENABLED === "true" ||
+      (!pilotCheckoutEnabled(config) && !qaCourierHandoffEnabled(config)))
+  )
+    throw new Error("Staff shifts require isolated fulfilment");
+  if (
+    config.PILOT_STAFF_INVITATIONS_ENABLED === "true" &&
+    !pilotStaffInvitationsEnabled(config)
+  )
+    throw new Error(
+      "Staff invitations require the isolated no-money checkout pilot",
+    );
+  if (
     config.QA_RETAILER_HANDOFF_ENABLED === "true" &&
     !qaRetailerHandoffEnabled(config)
   )
@@ -476,6 +520,60 @@ export function readConfig(env = process.env) {
     );
   if (config.QA_MARKETPLACE_ENABLED === "true" && !qaMarketplaceEnabled(config))
     throw new Error("QA marketplace requires isolated QA checkout");
+  if (
+    config.PILOT_CUSTOMER_STATE_ENABLED === "true" &&
+    ((config.NODE_ENV !== "test" &&
+      !internalRelease(config) &&
+      !qaMarketplaceEnabled(config)) ||
+      config.PAYNOW_MODE !== "disabled")
+  )
+    throw new Error("Customer state requires the isolated no-money pilot");
+  if (
+    config.QA_OPERATING_POLICY_ENABLED === "true" &&
+    (!qaRetailerHandoffEnabled(config) ||
+      config.ONBOARDING_DETAILS_ENABLED !== "true")
+  )
+    throw new Error("Operating policy requires the shared no-money QA API");
+  if (
+    config.QA_REQUIRE_SIGNUP_LOCATION === "true" &&
+    config.QA_OPERATING_POLICY_ENABLED !== "true"
+  )
+    throw new Error(
+      "Required signup locations need an active QA operating policy",
+    );
+  if (
+    config.QA_OPEN_CUSTOMER_OTP_ENABLED === "true" &&
+    !qaOpenCustomerOtpEnabled(config)
+  )
+    throw new Error("Open customer OTPs require the shared no-money QA API");
+  if (
+    config.QA_COLLECTION_ONLY_ENABLED === "true" &&
+    !qaRetailerHandoffEnabled(config)
+  )
+    throw new Error(
+      "Collection-only checkout requires the shared no-money QA API",
+    );
+  if (
+    config.TRENDS_ENABLED === "true" &&
+    (config.PILOT_CUSTOMER_STATE_ENABLED !== "true" ||
+      (!qaMarketplaceEnabled(config) &&
+        (config.PILOT_RETAILER_ENABLED !== "true" ||
+          config.PILOT_CATALOGUE_ENABLED !== "true")))
+  )
+    throw new Error(
+      "Marketplace Trends requires customer state, retailer Studio and catalogue uploads",
+    );
+  if (config.QA_TRENDS_ENABLED === "true" && !qaMarketplaceEnabled(config))
+    throw new Error(
+      "Trends recommendations require the shared no-money QA marketplace",
+    );
+  if (
+    config.QA_TRENDS_EDITOR_ENABLED === "true" &&
+    config.QA_TRENDS_ENABLED !== "true"
+  )
+    throw new Error(
+      "The Trends editor requires active QA Trends recommendations",
+    );
   if (config.QA_CHECKOUT_ENABLED === "true" && !qaCheckoutEnabled(config))
     throw new Error(
       "QA checkout requires the isolated no-money HTTPS QA service",

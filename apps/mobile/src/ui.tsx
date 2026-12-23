@@ -1,3 +1,4 @@
+import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import React, { createContext, useContext, useState } from "react";
 import {
   View,
@@ -66,13 +67,13 @@ const dark = {
 // Retailer identity follows the approved Studio palette; Customer tokens stay unchanged.
 const studioLight = {
   ...light,
-  background: "#f8fafc",
+  background: "#f6f8fc",
   foreground: "#101623",
   muted: "#59677c",
-  primary: "#0869d8",
-  info: "#0869d8",
+  primary: "#125bea",
+  info: "#125bea",
   accent: "#eaf3ff",
-  border: "#e5eaf0",
+  border: "#dbe3ef",
 };
 const studioDark = {
   ...dark,
@@ -393,32 +394,33 @@ export function Photo({
   headers?: Record<string, string>;
 }) {
   const t = useTokens();
-  const [failed, setFailed] = useState(false),
+  const [failed, setFailed] = useState<string>(),
     [attempt, setAttempt] = useState(0);
   return (
     <View style={{ gap: 8 }}>
       <Image
-        key={attempt}
+        key={name + ":" + attempt}
         source={
           headers ? { uri: name, headers } : assets[name] || { uri: name }
         }
-        cachePolicy={headers ? "none" : undefined}
+        cachePolicy={headers ? "none" : "memory-disk"}
         style={{
           height: aspectRatio ? undefined : height,
           aspectRatio,
           width: "100%",
-          backgroundColor: t.accent,
+          backgroundColor: fit==="contain"?t.card:t.accent,
           borderRadius: 12,
         }}
         contentFit={fit}
         accessibilityLabel={label}
-        onError={() => setFailed(true)}
+        onLoad={() => setFailed(current => current === name ? undefined : current)}
+        onError={() => setFailed(name)}
       />
-      {failed && (
+      {failed === name && (
         <Notice
           message="Could not load this photograph."
           retry={() => {
-            setFailed(false);
+            setFailed(undefined);
             setAttempt((value) => value + 1);
           }}
         />
@@ -444,6 +446,9 @@ export function Skeleton() {
   );
 }
 export function Screen({
+  onReload,
+  onViewportHeight,
+  scrollEnabled = true,
   title,
   children,
   back = true,
@@ -461,6 +466,9 @@ export function Screen({
   footer?: React.ReactNode;
   header?: React.ReactNode;
   footerVariant?: "default" | "navigation";
+  onReload?:()=>Promise<unknown>;
+  onViewportHeight?: (height:number)=>void;
+  scrollEnabled?: boolean;
   contentKey?: string;
   overlay?: React.ReactNode;
   density?: "default" | "compact";
@@ -474,8 +482,9 @@ export function Screen({
   };
 }) {
   const t = useTokens();
+  const tabHeight = React.useContext(BottomTabBarHeightContext) ?? 0;
   const demo = useOptionalDemo();
-  const reload = demo?.reload;
+  const reload = onReload ?? demo?.reload;
   const storageError = demo?.error;
   const [refreshing, setRefreshing] = useState(false);
   return (
@@ -528,10 +537,11 @@ export function Screen({
             columnWrapperStyle={list.columns === 1 ? undefined : { gap: 12 }}
             contentContainerStyle={[
               s.content,
+              !!tabHeight && {paddingBottom: tabHeight+24},
               density === "compact" && {
                 padding: 16,
                 gap: 16,
-                paddingBottom: 24,
+                paddingBottom: tabHeight+24,
               },
             ]}
             keyboardShouldPersistTaps="handled"
@@ -542,21 +552,23 @@ export function Screen({
             onEndReachedThreshold={0.35}
             onRefresh={reload && Platform.OS !== "web" ? async () => {
               setRefreshing(true);
-              await reload();
-              setRefreshing(false);
+              try { await reload(); } finally { setRefreshing(false); }
             } : undefined}
             refreshing={Platform.OS !== "web" && reload ? refreshing : undefined}
           />
         ) : (
           <ScrollView
+            onLayout={onViewportHeight && (e=>onViewportHeight(e.nativeEvent.layout.height))}
+            scrollEnabled={scrollEnabled}
             key={contentKey}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               s.content,
+              !!tabHeight && {paddingBottom: tabHeight+24},
               density === "compact" && {
                 padding: 16,
                 gap: 16,
-                paddingBottom: 24,
+                paddingBottom: tabHeight+24,
               },
             ]}
             refreshControl={reload && Platform.OS !== "web" ? (
@@ -578,6 +590,7 @@ export function Screen({
             edges={["bottom"]}
             style={[
               s.footer,
+              !!tabHeight && {marginBottom:tabHeight},
               footerVariant === "navigation" && {
                 paddingHorizontal: 8,
                 paddingVertical: 6,

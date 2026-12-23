@@ -1,15 +1,21 @@
 import React, { useRef, useState } from "react";
+import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/min";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { AuthLink, PasswordField } from "./auth-ui";
 import { submitEmailAccess } from "./live-api";
-import { Button, Field, Heading, Label, Notice } from "./ui";
+import { Button, Field, Heading, Label, Notice, Row } from "./ui";
 
-export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSignup = false }: {
+export type SignupLocation = { country: string; cities: string[] };
+
+import { countryName } from "./shop-location";
+
+export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSignup = false, location }: {
   mode: "signup" | "recovery";
   initialEmail: string;
   onDone: (email: string) => void;
   onBack: () => void;
   detailedSignup?: boolean;
+  location?: SignupLocation;
 }) {
   const [email, setEmail] = useState(initialEmail);
   const [name, setName] = useState("");
@@ -17,6 +23,11 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
   const [surname, setSurname] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
+  const [city, setCity] = useState("");
+  const [dialCountry, setDialCountry] = useState<CountryCode>(() =>
+    getCountries().find((country) => country === location?.country) ?? "ZW");
+  const [choosingCode, setChoosingCode] = useState(false);
+  const [dialSearch, setDialSearch] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
@@ -26,8 +37,14 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
   const active = useRef(false);
   const signup = mode === "signup";
   const detailed = signup && detailedSignup;
-  const completeContact = !detailed || Boolean(firstName.trim() && surname.trim() &&
-    address.trim() && /^[+0-9 ()-]+$/.test(phone) && /^\d{7,15}$/.test(phone.replace(/\D/g, "")));
+  const parsedPhone = location && /^[0-9 ()-]+$/.test(phone) ? parsePhoneNumberFromString(phone, dialCountry) : undefined;
+  const completeContact = !detailed || Boolean(firstName.trim() && surname.trim() && address.trim() &&
+    (location ? location.cities.includes(city) && parsedPhone?.isPossible() :
+      /^[+0-9 ()-]+$/.test(phone) && /^\d{7,15}$/.test(phone.replace(/\D/g, ""))));
+  const dialQuery = dialSearch.trim().toLowerCase();
+  const matchedCountries = choosingCode ? getCountries().filter((country) =>
+    dialQuery ? `${countryName(country)} ${country} +${getCountryCallingCode(country)}`.toLowerCase().includes(dialQuery)
+      : ["ZW", "ZA", "BW", "ZM", "GB", "US", "AE", "IN"].includes(country)).slice(0, 12) : [];
   function changeEmail() {
     setSent(false);
     setCode("");
@@ -46,7 +63,8 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
         ...(confirm && {
           code, password,
           ...(signup && (detailed
-            ? { details: { first_name: firstName.trim(), surname: surname.trim(), residential_address: address.trim(), phone: phone.trim() } }
+            ? { details: { first_name: firstName.trim(), surname: surname.trim(), residential_address: address.trim(), phone: parsedPhone?.number ?? phone.trim(),
+              ...(location && { city, country: location.country }) } }
             : { name: name.trim() })),
         }),
       });
@@ -57,7 +75,8 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
       }
     } catch (error) {
       const status = error instanceof ApiFailure ? error.status : undefined;
-      setError(status === 429 ? "Too many attempts. Wait a minute and try again." :
+      setError(error instanceof ApiFailure && error.code === "signup_location_changed" ? "The pilot location list changed. Return to sign in and open signup again." :
+        status === 429 ? "Too many attempts. Wait a minute and try again." :
         status === 403 && confirm ? "Check the code or request another one." :
         status === 400 ? "Check your email address and account details." :
         "This step could not be confirmed. Try again.");
@@ -76,7 +95,23 @@ export function LiveEmailAccess({ mode, initialEmail, onDone, onBack, detailedSi
         <Field label="First name" value={firstName} onChangeText={setFirstName} autoComplete="given-name" maxLength={48} editable={!busy} />
         <Field label="Surname" value={surname} onChangeText={setSurname} autoComplete="family-name" maxLength={48} editable={!busy} />
         <Field label="Residential address" value={address} onChangeText={setAddress} autoComplete="street-address" maxLength={240} multiline editable={!busy} />
-        <Field label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={30} editable={!busy} />
+        {location && <>
+          <Label strong>Country</Label>
+          <Label>{countryName(location.country)}</Label>
+          <Label strong>City</Label>
+          <Row>{location.cities.map((item) => <Button key={item} title={item} variant={city === item ? "primary" : "secondary"}
+            disabled={busy} accessibilityLabel={`${item}${city === item ? ", selected" : ""}`} onPress={() => setCity(item)} />)}</Row>
+          <Button title={`${countryName(dialCountry)} +${getCountryCallingCode(dialCountry)}`} variant="outline"
+            accessibilityLabel="Choose phone country code" disabled={busy} onPress={() => setChoosingCode((open) => !open)} />
+          {choosingCode && <>
+            <Field label="Search phone country or calling code" value={dialSearch} onChangeText={setDialSearch} editable={!busy} />
+            {!matchedCountries.length && <Label>No matching country codes</Label>}
+            <Row>{matchedCountries.map((country) => <Button key={country}
+              title={`${countryName(country)} +${getCountryCallingCode(country)}`} variant="secondary" disabled={busy}
+              onPress={() => { setDialCountry(country); setDialSearch(""); setChoosingCode(false); }} />)}</Row>
+          </>}
+        </>}
+        <Field label={location ? "Local phone number" : "Phone number"} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={30} editable={!busy} />
       </>}
     </>}
     {sent && <>

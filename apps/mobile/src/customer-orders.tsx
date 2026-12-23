@@ -37,17 +37,17 @@ type OrderStage = {
 const stages: Record<string, OrderStage> = {
   Placed: {
     label: "Order placed",
-    hint: "Your retailer will check that your items are available.",
+    hint: "We?re checking availability for your items.",
     icon: "receipt-outline",
   },
   Confirmed: {
     label: "Items confirmed",
-    hint: "Your retailer has confirmed your items and will prepare them for pickup.",
+    hint: "Your items are confirmed and will be prepared for ShopSure.",
     icon: "checkmark-circle-outline",
   },
   "Preparing for ShopSure collection": {
     label: "Getting ready",
-    hint: "Your retailer is preparing your items for pickup.",
+    hint: "Your items are being prepared for ShopSure.",
     icon: "bag-handle-outline",
   },
   Preparing: {
@@ -66,7 +66,7 @@ const stages: Record<string, OrderStage> = {
     icon: "cube-outline",
   },
   "Collected by ShopSure": {
-    label: "Picked up from the retailer",
+    label: "Received by ShopSure",
     hint: "Your items are with our team for packing. They have not been dispatched yet.",
     icon: "cube-outline",
   },

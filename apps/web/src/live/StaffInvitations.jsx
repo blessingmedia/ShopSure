@@ -17,7 +17,11 @@ const operatorOrigin =
   "https://shopsure-operator.pages.dev";
 const invitationPage = new URL("/staff-invitation", operatorOrigin).href;
 
-export function StaffInvitationIssue({ request, centres }) {
+export function StaffInvitationIssue({
+  request,
+  centres,
+  fulfilmentOnly = false,
+}) {
   const [role, setRole] = useState("");
   const [site, setSite] = useState("");
   const [result, setResult] = useState(null);
@@ -41,7 +45,8 @@ export function StaffInvitationIssue({ request, centres }) {
         ...(role === "pickup_operator" && { pickup_site_id: site }),
       });
       if (
-        !/^[A-Za-z0-9_-]{43}$/.test(issued?.code) ||
+        (issued?.email_accepted !== true &&
+          !/^[A-Za-z0-9_-]{43}$/.test(issued?.code)) ||
         !Number.isFinite(Date.parse(issued.expires_at))
       )
         throw new Error();
@@ -49,8 +54,14 @@ export function StaffInvitationIssue({ request, centres }) {
     } catch (error) {
       setProblem(
         {
+          invitation_email_unconfirmed:
+            "ShopSure could not confirm the invitation email. Check the address and try again.",
+          invitation_limited:
+            "Wait a minute before sending another invitation.",
           invitation_account_exists:
             "An account already uses that email address.",
+          invitation_control_reserved:
+            "Control has already reserved the invitation for this email address.",
           staff_scope_not_found: "Choose a pickup centre that is open.",
           invalid_input: "Check the email address and selected role.",
         }[error.code] ??
@@ -68,7 +79,7 @@ export function StaffInvitationIssue({ request, centres }) {
       aria-labelledby="staff-invitation-heading"
     >
       <h3 id="staff-invitation-heading" className="text-sm font-semibold">
-        Create staff invitation
+        {fulfilmentOnly ? "Invite fulfilment staff" : "Create staff invitation"}
       </h3>
       <form onSubmit={submit} className="grid gap-3">
         <label className="grid gap-1 text-sm">
@@ -96,9 +107,13 @@ export function StaffInvitationIssue({ request, centres }) {
               <SelectValue placeholder="Choose a role" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="admin">Administrator</SelectItem>
-              <SelectItem value="deliverer">Courier</SelectItem>
-              <SelectItem value="pickup_operator">Pickup operator</SelectItem>
+              {!fulfilmentOnly && (
+                <SelectItem value="admin">Administrator</SelectItem>
+              )}
+              <SelectItem value="deliverer">Deliverer</SelectItem>
+              <SelectItem value="pickup_operator">
+                Collection Centre operator
+              </SelectItem>
             </SelectContent>
           </Select>
           {role === "pickup_operator" && (
@@ -146,7 +161,14 @@ export function StaffInvitationIssue({ request, centres }) {
           </Button>
         </div>
       </form>
-      {result && (
+      {result?.email_accepted && (
+        <p role="status" className="text-sm">
+          Email accepted for delivery. Ask the recipient to open ShopSure and
+          select Accept staff invitation at sign-in. The code expires in 24
+          hours.
+        </p>
+      )}
+      {result && !result.email_accepted && (
         <div className="grid gap-2">
           <p role="status" className="text-sm">
             Invitation created. Share the code privately with the intended staff
@@ -274,8 +296,9 @@ export function StaffInvitationRedeem({ request }) {
           )}
           {accepted && (
             <p role="status" className="text-sm">
-              Invitation accepted. Couriers sign in through the ShopSure Courier
-              app. Other staff can sign in to Operations.
+              Invitation accepted. Deliverers and Collection Centre staff can
+              sign in to the ShopSure app. Collection Centre staff can also use
+              Operations.
             </p>
           )}
           {capability === "enabled" && !accepted && (

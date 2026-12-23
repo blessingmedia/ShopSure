@@ -29,8 +29,8 @@ export default function PublicStore({
         Back to Studio
       </button>
       <PageHeading
-        title="Public store preview"
-        description="The same listings, photos and collections shoppers can browse."
+        title="Studio catalogue preview"
+        description="Review published listings and collections inside Studio."
       />
       <StoreIdentity store={store} />
       <div className="studio-filter-chips">

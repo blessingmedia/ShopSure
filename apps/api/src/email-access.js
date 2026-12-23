@@ -5,8 +5,14 @@ import { audit } from "./commerce.js";
 import { consumeRegistrationAttempt } from "./customer-registration.js";
 import { transaction } from "./db.js";
 import { HttpError, staffWorkspace } from "./identity.js";
-import { issueChallenge, matchesChallenge } from "./owner-mail.js";
+import {
+  admitsQaCustomerOtp,
+  canSendShopCode,
+  issueChallenge,
+  matchesChallenge,
+} from "./owner-mail.js";
 import { contactDetails, sealOnboardingDetails } from "./onboarding-details.js";
+import { readPilotOperatingPolicy } from "./pilot-operating-policy.js";
 import {
   insertProvisionedAccount,
   lockProvisioningEmail,
@@ -74,7 +80,13 @@ export function requestEmailCode(pool, config, { email, purpose, workspace }) {
         new Date(record.expires),
       ],
     );
-    return rowCount === 1 ? { id, purpose, email, code } : null;
+    if (rowCount !== 1) return null;
+    if (
+      admitsQaCustomerOtp(config, purpose) &&
+      !(await consumeRegistrationAttempt(db, "shared", "qa-customer-mail"))
+    )
+      throw new HttpError(429, "email_access_limited");
+    return { id, purpose, email, code };
   });
 }
 
@@ -82,8 +94,9 @@ export function finishEmailAccess(
   pool,
   config,
   { email, purpose, workspace, code, name, password, details },
+  { db: callerTransaction } = {},
 ) {
-  return transaction(pool, async (db) => {
+  const verify = async (db) => {
     await lockProvisioningEmail(db, email);
     const key = storageKey(email, purpose, workspace);
     const {
@@ -115,6 +128,21 @@ export function finishEmailAccess(
       return false;
     }
     const account = await targetAccount(db, email, purpose, workspace);
+    if (
+      purpose === "signup" &&
+      config.QA_OPERATING_POLICY_ENABLED === "true" &&
+      (config.QA_REQUIRE_SIGNUP_LOCATION === "true" ||
+        details?.country ||
+        details?.city)
+    ) {
+      const policy = await readPilotOperatingPolicy(db, true);
+      if (
+        details?.country !== policy.signup_country ||
+        !policy.signup_cities.includes(details?.city) ||
+        !/^\+[1-9]\d{6,14}$/.test(details?.phone ?? "")
+      )
+        throw new HttpError(409, "signup_location_changed");
+    }
     await db.query("delete from shopsure_auth.verification where id=$1", [key]);
     if (!account) return false;
     if (purpose === "retailer-application") return true;
@@ -177,20 +205,16 @@ export function finishEmailAccess(
       account.id,
     );
     return true;
-  });
+  };
+  return callerTransaction
+    ? verify(callerTransaction)
+    : transaction(pool, verify);
 }
 
 export function registerEmailAccess(
   app,
   { pool, config, mail, peerIp, json, staffOrigin, log },
 ) {
-  const allowed = new Set(
-    config.AUTH_EMAIL_OTP_RECIPIENTS.split(",").map((x) =>
-      x.trim().toLowerCase(),
-    ),
-  );
-  const canSend = (address) =>
-    config.AUTH_EMAIL_OTP_PUBLIC === "true" || allowed.has(address);
   for (const [path, purpose] of [
     ["/api/auth/email-signup", "signup"],
     ["/api/auth/email-recovery", "customer-reset"],
@@ -220,7 +244,7 @@ export function registerEmailAccess(
         c.header("Retry-After", "60");
         throw new HttpError(429, "email_access_limited");
       }
-      if (canSend(input.email)) {
+      if (canSendShopCode(config, input.email, purpose)) {
         const notice = await requestEmailCode(pool, config, {
           ...input,
           purpose,
@@ -254,7 +278,7 @@ export function registerEmailAccess(
         throw new HttpError(429, "email_access_limited");
       }
       if (
-        !canSend(input.email) ||
+        !canSendShopCode(config, input.email, purpose) ||
         !(await finishEmailAccess(pool, config, {
           ...input,
           purpose,

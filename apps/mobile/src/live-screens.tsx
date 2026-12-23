@@ -1,3 +1,6 @@
+import {useShopPreferences,rankPicks,PersonalisePicks} from "./first-visit";
+import {discounted,discountLabel,freshPage} from "./discovery-order";
+import {validFeed,type TrendFeed} from "./trend-feed";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, AppState, Pressable, Text, View, ScrollView } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -8,6 +11,7 @@ import { BrandLogo } from "./ui";
 import { IconAction } from "./catalog";
 import { BagLine, PriceRow } from "./bag-ui";
 import { EmptyBag } from "./empty-bag";
+import { CategoryResults } from "./category-results";
 import { LiveCategoryDiscovery } from "./category-discovery";
 import { ProductPhotoZoom } from "./zoom";
 import { apiOrigin, beginGoogleLink, googleSignInEnabled, liveRequest, readGoogleLink } from "./live-api";
@@ -44,17 +48,17 @@ import { ColourSwatches, SizeGuideDrawer, ProductDetailSkeleton, useBagConfirmat
 import { LiveDeliveryHeader, useDeliveryTown } from "./live-delivery";
 import { RetailerProfileEntry } from "./live-retailer-application";
 
-function ProductPhoto({ product }: { product: LiveProduct }) {
+function ProductPhoto({ product, square=false }: { product: LiveProduct; square?:boolean }) {
   const tokens = useTokens();
   return product.image_key && apiOrigin ? (
-    <Photo
+    <Photo key={product.image_key}
       name={
         new URL(
           "/media/" + encodeURIComponent(product.image_key) + "/thumb",
           apiOrigin,
         ).href
       }
-      aspectRatio={0.83}
+      aspectRatio={square?1:0.83} fit={square?"contain":"cover"}
       label={product.name}
     />
   ) : (
@@ -82,7 +86,27 @@ function ProductGallery({ product, available, onZoom }: {
   return <DetailGallery photos={photos} name={product.name} available={available} onZoom={(photo) => onZoom(photo.replace(/\/thumb$/, "/main"))} />;
 }
 
-function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
+function PreviousPrice({product}:{product:LiveProduct}){
+ const t=useTokens(),{money}=useMoney();
+ if(!discounted(product))return null;
+ return <Row><Text accessibilityLabel={"Previous price "+money(product.previous_minor!)} style={{fontSize:14,color:t.muted,textDecorationLine:"line-through"}}>{money(product.previous_minor!)}</Text>
+ <Label strong>{discountLabel(product)}</Label></Row>
+}
+function HotDeals({ catalogue,turn }: { catalogue: LiveProduct[];turn:number }) {
+  const [offers,setOffers]=useState<LiveProduct[]>([]);
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
+  useFocusEffect(useCallback(()=>{
+    const ctrl=new AbortController();
+    setFailed(false);
+    void liveRequest<TrendFeed>("/api/trends/feed?tab=deals","GET",undefined,{signal:ctrl.signal})
+      .then(validFeed).then(data=>{if(!ctrl.signal.aborted)setOffers(data.items.filter(discounted))}).catch(error=>{
+        if(ctrl.signal.aborted)return;
+        setOffers([]);
+        setFailed(!(error instanceof ApiFailure && error.status===404));
+      });
+    return ()=>ctrl.abort();
+  },[turn,attempt]));
   const [index, setIndex] = useState(0);
   const [autoAdvance, setAutoAdvance] = useState(false);
   useFocusEffect(useCallback(() => {
@@ -114,10 +138,12 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
       setAutoAdvance(false);
     };
   }, []));
-  const products = catalogue
-    .filter(product => product.image_key && product.variants.some(option => option.inStock))
-    .sort((first, second) => first.price_minor - second.price_minor || first.id.localeCompare(second.id))
-    .slice(0, 3);
+  const available=(p:LiveProduct)=>p.image_key&&p.variants.some(v=>v.inStock);
+  const deals=offers.filter(available);
+  const real=deals.length>0;
+  const products = real ? freshPage(deals,turn,deals.length).slice(0,3)
+    : freshPage(catalogue.filter(available).sort((a,b)=>a.price_minor-b.price_minor||a.id.localeCompare(b.id)),turn).slice(0,3);
+  const title=real?"Hot deals":"Shop picks";
   const count = products.length;
   useEffect(() => {
     if (!autoAdvance || count < 2) return;
@@ -130,15 +156,16 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
   if (!product) return null;
   return (
     <View style={{ gap: 8 }}>
+      {failed&&<Notice message="Could not refresh deals." retry={()=>setAttempt(v=>v+1)}/>}
       <Pressable accessibilityRole="button"
-        accessibilityLabel={`Hot deals. Shop ${product.name} for ${money(product.price_minor)}`}
+        accessibilityLabel={`${title}. Shop ${product.name} for ${money(product.price_minor)}`}
         onPress={() => router.push("/product/" + product.id)}
         style={{ flexDirection: "row", backgroundColor: tokens.accent, borderRadius: 12, overflow: "hidden" }}>
         <View style={{ flex: 1, justifyContent: "center", padding: 16, gap: 8 }}>
-          <Label strong>Hot deals</Label>
-          <Heading>{money(product.price_minor)}</Heading>
+          <Label strong>{title}</Label>
+          <Heading>{money(product.price_minor)}</Heading><PreviousPrice product={product}/>
           <Label meta>{product.name}</Label>
-          <Label strong>Shop this pick →</Label>
+          <Label strong>{real?"Shop this deal":"Shop this pick"} →</Label>
         </View>
         <View style={{ width: "42%", justifyContent: "center" }}>
           <ProductPhoto product={product} />
@@ -149,10 +176,10 @@ function HotDeals({ catalogue }: { catalogue: LiveProduct[] }) {
 }
 
 export const CatalogueTile = React.memo(function CatalogueTile({
-  product,
-}: {
-  product: LiveProduct;
-}) {
+  compact=false, product,
+}: {compact?:boolean; product:LiveProduct}) {
+  const tokens=useTokens();
+  const name=product.name;
   const shop = useLiveShop()!;
   const { money } = useMoney();
   const price = money(product.price_minor);
@@ -163,16 +190,17 @@ export const CatalogueTile = React.memo(function CatalogueTile({
     <View style={{ gap: 6 }}>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[product.name, price, availability].join(", ")}
+      accessibilityLabel={[name, price, availability].join(", ")}
       onPress={() => router.push("/product/" + product.id)}
-      style={({ pressed }) => ({ gap: 8, opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ gap: compact?3:8, opacity: pressed ? 0.7 : 1 })}
     >
-      <ProductPhoto product={product} />
-      <Label>{product.name}</Label>
-      <Label strong>{price}</Label>
-      <Label meta>{availability}</Label>
+      <ProductPhoto product={compact?{...product,name}:product} square={compact}/>
+      {compact?<Text numberOfLines={2} style={{fontFamily:"Inter-Regular",color:tokens.foreground,fontSize:14,lineHeight:17,minHeight:34}}>{name}</Text>:<Label>{name}</Label>}
+      <Label strong>{compact?price.replace(/\.00$/,""):price}</Label>
+      <PreviousPrice product={product}/>
+      {(!compact||availability!=="In stock")&&<Label meta>{availability}</Label>}
     </Pressable>
-    {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, top: 6 }}>
+    {(shop.guest || shop.wishlistEnabled) && <View style={{ position: "absolute", right: 6, ...(compact?{bottom:70}:{top:6}) }}>
       <WishlistAction product={product} />
     </View>}
     </View>
@@ -356,13 +384,27 @@ export function LiveBrowse({ mode }: { mode: string }) {
     }
   }
   const catalogue = shop.catalogue.value ?? [];
-  const matches = filtered ? (search?.products ?? []) : catalogue;
+  const picks=useShopPreferences();
+  const [turn,setTurn]=useState(0);
+  const matches = filtered ? (search?.products ?? []) : mode==="home"?freshPage(rankPicks(catalogue,picks),turn):catalogue;
+  async function reloadHome(){
+    const [loaded]=await Promise.all([shop.catalogue.refresh(),refreshCurrency()]);
+    if(loaded){setTurn(v=>v+1);setShown(cataloguePageSize)}
+  }
   const retryCatalogue = () => void Promise.all([shop.catalogue.refresh(), refreshCurrency()]);
   const retrySearch = () => {
     if (retryAt.current > new Date().getTime()) return;
     if (search?.after) void moreSearch();
     else setSearchAttempt((count) => count + 1);
   };
+  const [destination,setDestination]=useState("");
+  useEffect(()=>{
+    if(mode==="categories"&&typeof params.category==="string"&&params.category){
+      setDestination(params.category);
+      router.setParams({category:""});
+    }
+  },[mode,params.category]);
+  if(mode==="categories"&&destination)return <CategoryResults category={destination} close={()=>setDestination("")} tile={product=><CatalogueTile compact product={product}/>}><WishlistNotice/></CategoryResults>;
   const canLoadCatalogue = matches.length > shown || shop.hasMoreCatalogue;
   const loadNextPage = () => {
     if (filtered) {
@@ -379,7 +421,7 @@ export function LiveBrowse({ mode }: { mode: string }) {
   return (
     <Screen
       title={mode === "search" ? "Search" : mode === "categories" ? "Categories" : "Shop"}
-      back={mode === "search"}
+      back={mode === "search"} onReload={mode==="home"?reloadHome:undefined}
       header={mode !== "search" ? <LiveDeliveryHeader /> : <SearchHeader label="Search products" query={query} onChange={value=>{setQuery(value);setShown(cataloguePageSize);}}/>}
       density="compact"
       list={mode === "categories" ? undefined : {
@@ -415,9 +457,9 @@ export function LiveBrowse({ mode }: { mode: string }) {
     >
       {mode !== "search" && <View style={{ gap: 10 }}>
         {mode === "categories" && <Heading>Shop by style</Heading>}
-        {mode === "home" && <HotDeals catalogue={catalogue} />}
-        {mode === "categories" && <LiveCategoryDiscovery />}
-        {mode === "home" && <Heading>Discover your style</Heading>}
+        {mode === "home" && <HotDeals catalogue={catalogue} turn={turn} />}
+        {mode === "categories" && <LiveCategoryDiscovery onSelect={setDestination}/>}
+        {mode === "home" && <><Heading>Discover your style</Heading><PersonalisePicks/></>}
       </View>}
       {mode === "search" && !!category && <Label strong>{category}</Label>}
       <WishlistNotice />
@@ -511,7 +553,7 @@ export function LiveProductDetail() {
   const colours = allColours.some(Boolean) ? allColours : [];
   const colour = chosenColour !== undefined && colours.includes(chosenColour)
     ? chosenColour
-    : colours.length === 1 ? colours[0] : undefined;
+    : undefined;
   const sizes = [...new Set((product?.variants ?? []).map(v => v.size ?? "One size"))];
   const count = shop.bag.value?.reduce((sum,line)=>sum+line.quantity,0) ?? 0;
   const quantity =
@@ -584,7 +626,7 @@ export function LiveProductDetail() {
           <ProductGallery key={product.id} product={product} available={variant ? variant.inStock : product.variants.some(v=>v.inStock)} onZoom={setZoom} />
           {zoom && <ProductPhotoZoom photo={zoom} onClose={() => setZoom(undefined)} />}
           <Heading>{product.name}</Heading>
-          <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text>
+          <Text style={{fontSize:22,lineHeight:28,fontFamily:"Inter-Bold",color:t.foreground}}>{money(product.price_minor)}</Text><PreviousPrice product={product}/>
           <View style={{ gap: 12 }}>
             {colours.length > 0 && (
               <ColourSwatches
@@ -667,7 +709,7 @@ function SignedInBag() {
   const hasError=!!(shop.bagError||shop.bag.error);
   const blocked=shop.busy||shop.bag.loading||hasError;
   const productFor=(id:string)=>shop.catalogue.value?.find(p=>p.variants.some(v=>v.id===id));
-  const unavailable=(line:NonNullable<typeof lines>[number])=>line.withdrawn===true||productFor(line.variant_id)?.variants.find(v=>v.id===line.variant_id)?.inStock===false;
+  const unavailable=(line:NonNullable<typeof lines>[number])=>line.withdrawn===true||line.insufficient===true||productFor(line.variant_id)?.variants.find(v=>v.id===line.variant_id)?.inStock===false;
   const hasUnavailable = lines?.some(unavailable) ?? false;
   const allWithdrawn = lines?.every((line) => line.withdrawn) ?? false;
   return <Screen title={count===undefined?"My bag":"My bag ("+count+")"} back={false} density="compact"
@@ -675,7 +717,7 @@ function SignedInBag() {
     footer={count?<>
       <PriceRow label="Subtotal" value={moneyLines(lines!)} total/>
       <Label meta>Shipping calculated at checkout</Label>
-      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||allWithdrawn} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
+      {shop.pilotCheckout?<Button title="Continue to checkout" shape="pill" icon="arrow-forward" disabled={blocked||hasUnavailable} onPress={()=>router.push("/checkout")}/>:<Label meta>Checkout is currently unavailable.</Label>}
     </>:undefined}>
     <BagNotice/>
     {!lines&&!hasError&&<Skeleton/>}
@@ -689,10 +731,10 @@ function SignedInBag() {
       </View>
       {hasUnavailable && <Notice message={allWithdrawn
         ? "Remove unavailable items before checking out."
-        : "Some items may be unavailable. Checkout will check each group separately."} />}
+        : "Some items may be unavailable. Check availability before checkout."} />}
       {lines.map(line=>{
         const p=productFor(line.variant_id),missing=unavailable(line);
-        const photoKey=p?.image_key;
+        const photoKey=line.image_key ?? p?.image_key;
         const photo=photoKey&&apiOrigin?new URL("/media/"+encodeURIComponent(photoKey)+"/thumb",apiOrigin).href:undefined;
         return <BagLine key={line.variant_id} name={line.name} photo={photo}
           variant={[line.colour,line.size||"One size"].filter(Boolean).join(" · ")}
@@ -712,7 +754,7 @@ function SignedInBag() {
 export function LiveCheckout() {
   const { checkout, pilotCheckout } = useLiveShop()!;
   const [opened, setOpened] = useState(false);
-  const [selectedGroup, setSelectedGroup] = useState("");
+
   useEffect(() => {
     void checkout.refresh();
     setOpened(true);
@@ -720,31 +762,12 @@ export function LiveCheckout() {
   const pending = !opened || checkout.loading;
   const options = !pending && !checkout.error ? checkout.value : undefined;
   if (options === null) return <LiveUnavailable title="Checkout" />;
-  const groups = options && "groups" in options ? options.groups : undefined;
-  const selected = groups?.find(group => group.checkout_group === selectedGroup);
-  const preview = options && "items" in options ? options : selected && !("issue" in selected) ? selected : undefined;
-  if (pilotCheckout && preview)
-    return <LivePilotCheckout key={preview.checkout_group} preview={preview} onSelectGroup={groups && (() => setSelectedGroup(""))} />;
-  if (groups) return (
-    <Screen title="Checkout" density="compact">
-      <Heading>Choose a group to check out</Heading>
-      <Label>These items are fulfilled separately. The other groups stay in your bag.</Label>
-      {groups.map((group, index) => <Card key={group.checkout_group}>
-        <Heading>Group {index + 1}</Heading>
-        {group.items.map(item => <Label key={item.variant_id}>{item.quantity} × {item.name}</Label>)}
-        {"issue" in group ? (
-          <Label>{group.issue === "variant_unavailable"
-            ? "An item in this group is unavailable. Update your bag to continue."
-            : "Fulfilment is currently unavailable for these items."}</Label>
-        ) : <>
-          <PriceRow label="Items (USD)" value={money(group.subtotal_minor)} />
-          <Button title={`Check out group ${index + 1}`} onPress={() => setSelectedGroup(group.checkout_group)} />
-        </>}
-      </Card>)}
-      <Button title="Back to bag" variant="secondary" onPress={() => router.replace("/(tabs)/bag")} />
-    </Screen>
-  );
-
+  const preview = options && "items" in options ? options : undefined;
+  if (pilotCheckout && preview) return <LivePilotCheckout preview={preview} />;
+  if (options && "groups" in options) return <Screen title="Checkout">
+    <Notice message="Combined checkout is unavailable. Your bag is saved." retry={checkout.refresh} />
+    <Button title="Back to bag" onPress={() => router.replace("/(tabs)/bag")} />
+  </Screen>;
   return (
     <Screen title="Checkout" density="compact">
       {pending && <Skeleton />}

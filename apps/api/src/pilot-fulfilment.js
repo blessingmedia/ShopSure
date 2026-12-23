@@ -4,6 +4,7 @@ import { audit, customerTransaction, pickupCode } from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 
+import { readShift, roster, workers } from "./staff-shifts.js";
 const staff = ["admin", "superadmin"];
 export const pilotFulfilmentRoles = [...staff, "deliverer", "pickup_operator"];
 const orderReference = /^[a-f0-9]{8}$/i;
@@ -57,11 +58,11 @@ const transitions = {
 const fields = `id, status, method, items, centre_id, courier_id,
   (select s.name from shopsure.pickup_sites s where s.id=centre_id) as centre_name`;
 
-function staffTransaction(pool, actor, run) {
+export function staffTransaction(pool, actor, run) {
   return transaction(pool, async (db) => {
     const { rowCount } = await db.query(
-      "select 1 from shopsure.memberships where user_id=$1 and role=$2 for share",
-      [actor.userId, actor.role],
+      "select 1 from shopsure.memberships where user_id=$1 and role=$2 and ($2 <> 'pickup_operator' or pickup_site_id is not distinct from $3::uuid) for share",
+      [actor.userId, actor.role, actor.pickupSiteId ?? null],
     );
     if (!rowCount) throw new HttpError(403, "access_denied");
     await db.query(
@@ -78,18 +79,37 @@ export function listPilotFulfilment(
   filters,
   studioFulfilment = false,
   premiumEnabled = false,
+  shifts = false,
 ) {
   if (filters && !staff.includes(actor.role))
     throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
+    const shift =
+      shifts && workers.includes(actor.role)
+        ? await readShift(db, actor.userId)
+        : null;
+    if (shift) {
+      const {
+        rows: [profile],
+      } = await db.query(
+        `select u.name,p.name as centre from shopsure.memberships m
+         join shopsure_auth."user" u on u.id=m.user_id
+         left join shopsure.pickup_sites p on p.id=m.pickup_site_id
+         where m.user_id=$1`,
+        [actor.userId],
+      );
+      Object.assign(shift, profile);
+    }
+    if (shift && !shift.on_shift) return { orders: [], couriers: [], shift };
+    const team = shifts && staff.includes(actor.role) ? await roster(db) : null;
     const pageSize = 25;
     const studioStaff = studioFulfilment && staff.includes(actor.role);
     const showPriority = premiumEnabled && staff.includes(actor.role);
     const orderFields = showPriority ? `${fields}, priority_delivery` : fields;
     const projection = studioStaff
-      ? `${orderFields}, (select s.ready from shopsure.pilot_studio_orders s
+      ? `${orderFields}, (select bool_and(s.ready) from shopsure.pilot_studio_orders s
            where s.id=pilot_pickups.id) as retailer_ready,
-          (select r.display_name from shopsure.pilot_studio_orders s
+          (select string_agg(r.display_name, ', ' order by r.id) from shopsure.pilot_studio_orders s
            join shopsure.retailers r on r.id=s.retailer_id
            where s.id=pilot_pickups.id) as studio_name`
       : orderFields;
@@ -98,7 +118,7 @@ export function listPilotFulfilment(
       ? `case when status='pilot_packed' then 0
               when status='pilot_confirmed' and exists (
                 select 1 from shopsure.pilot_studio_orders s
-                where s.id=pilot_pickups.id and s.ready
+                where s.id=pilot_pickups.id group by s.id having bool_and(s.ready)
               ) then 1 else 2 end,`
       : "";
     const orders = filters
@@ -113,21 +133,25 @@ export function listPilotFulfilment(
             [actor.role === "deliverer" ? actor.userId : null],
           )
         ).rows;
-    const couriers = staff.includes(actor.role)
-      ? (
-          await db.query(
-            `select m.user_id as id, u.name from shopsure.memberships m
+    const couriers = team
+      ? team.filter((row) => row.role === "deliverer")
+      : staff.includes(actor.role)
+        ? (
+            await db.query(
+              `select m.user_id as id, u.name from shopsure.memberships m
            join shopsure_auth."user" u on u.id=m.user_id
            where m.role='deliverer' order by u.name,m.user_id limit 100`,
-          )
-        ).rows
-      : [];
+            )
+          ).rows
+        : [];
     return {
       orders: (filters ? orders.slice(0, pageSize) : orders).map(
         ({ destination, ...order }) =>
           destination ? { ...order, destination } : order,
       ),
       couriers,
+      ...(shift && { shift }),
+      ...(team && { team }),
       ...(filters && {
         next_cursor: orders[pageSize] ? orders[pageSize - 1].id : null,
       }),
@@ -183,10 +207,17 @@ export function advancePilotFulfilment(
   id,
   input,
   studioFulfilment = false,
+  shifts = false,
 ) {
   const [roles, from, to] = transitions[input.action];
   if (!roles.includes(actor.role)) throw new HttpError(403, "access_denied");
   return staffTransaction(pool, actor, async (db) => {
+    if (
+      shifts &&
+      workers.includes(actor.role) &&
+      !(await readShift(db, actor.userId)).on_shift
+    )
+      throw new HttpError(409, "off_shift");
     await lockPilotOrder(db, id);
     const {
       rows: [order],
@@ -219,7 +250,7 @@ export function advancePilotFulfilment(
       const {
         rows: [studio],
       } = await db.query(
-        "select ready from shopsure.pilot_studio_orders where id=$1",
+        "select bool_and(ready) as ready from shopsure.pilot_studio_orders where id=$1 group by id",
         [id],
       );
       if (studio && !studio.ready)
@@ -230,7 +261,11 @@ export function advancePilotFulfilment(
         "select 1 from shopsure.memberships where user_id=$1 and role='deliverer' for share",
         [input.courier_id],
       );
-      if (!rowCount) throw new HttpError(409, "pilot_courier_unavailable");
+      if (
+        !rowCount ||
+        (shifts && !(await readShift(db, input.courier_id)).on_shift)
+      )
+        throw new HttpError(409, "pilot_courier_unavailable");
     }
     const {
       rows: [changed],

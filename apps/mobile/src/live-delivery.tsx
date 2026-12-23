@@ -2,7 +2,7 @@ import React, { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
-import { towns } from "@shopsure/core/data/config.js";
+import { useShopLocation } from "./shop-location";
 import { readDeliveryTown, writeDeliveryTown } from "./delivery-preference";
 import { useLiveShop } from "./live-shop";
 import { useAppAppearance } from "./appearance";
@@ -13,13 +13,13 @@ import { BrandLogo, Button, Field, Heading, Label, Notice, Screen, Skeleton, use
 export function useDeliveryTown() {
   const shop = useLiveShop();
   const enabled = shop?.deliveryPreferencesEnabled === true;
-  const [town, setTown] = useState("Harare");
+  const [town, setTown] = useState<string | null>(null);
   const [error, setError] = useState("");
   useFocusEffect(useCallback(() => {
     if (enabled) return;
     let active = true;
     void readDeliveryTown().then(value => {
-      if (active && value && towns.includes(value)) setTown(value);
+      if (active) setTown(value?.trim() || null);
     }).catch(() => { if (active) setError("Delivery preference could not be loaded."); });
     return () => { active = false; };
   }, [enabled]));
@@ -42,14 +42,17 @@ export function useDeliveryTown() {
   return { town, error, choose, busy: false, blocked: false };
 }
 
+import {useUnreadNotifications} from "./live-notifications";
+import {PersonalisePicks} from "./first-visit";
 export function LiveDeliveryHeader() {
+  const unread=useUnreadNotifications();
   const t = useTokens();
   return <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8, backgroundColor: t.background }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
       <BrandLogo style={{ width: 124, height: 44 }} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <CurrencySwitch />
-        <IconAction name="notifications-outline" label="Notifications" onPress={() => router.push("/notifications")} />
+        <IconAction badgeCount={unread} name="notifications-outline" label="Notifications" onPress={() => router.push("/notifications")} />
       </View>
     </View>
     <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
@@ -68,7 +71,11 @@ export function LiveDeliveryPreferences() {
   const { town, error, choose, busy, blocked, clear, refresh } = useDeliveryTown();
   const [otherTown, setOtherTown] = useState("");
   const appearance = useAppAppearance();
+  const {location, failed, retry} = useShopLocation();
+  const towns = location?.cities ?? [];
   return <Screen title="Preferences" density="compact">
+    <Button title="How to use ShopSure" variant="outline" icon="help-circle-outline" onPress={()=>router.push("/welcome")}/>
+    <PersonalisePicks edit/>
     <Heading>Appearance</Heading>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {(["light", "dark"] as const).map((mode) => (
@@ -79,12 +86,13 @@ export function LiveDeliveryPreferences() {
     </View>
     {!!appearance.error && <Notice message={appearance.error} />}
     <RowCurrency/>
-    <Heading>Where are you shopping from?</Heading>
-    <Label>Choose your town. Confirm your full address at checkout.</Label>
-    {busy && blocked && <Skeleton />}
+    <Heading>Preferred collection city</Heading>
+    <Label>Choose the city where you want to collect your order. Confirm your collection centre at checkout.</Label>
+    {town && !towns.includes(town) && <Label>Saved city ? {town}</Label>}
+    {failed ? <Notice message="City choices could not be loaded." retry={retry}/> : (!location || (busy && blocked)) && <Skeleton />}
     {towns.map(value => <Button key={value} title={value} selected={town === value}
       disabled={busy || blocked} variant={town === value ? "primary" : "outline"} onPress={() => void choose(value)} />)}
-    {clear && <>
+    {(clear || !towns.length) && <>
       <Field label="Another town" value={otherTown} onChangeText={setOtherTown} maxLength={80} editable={!busy && !blocked} />
       <Button title="Save town" variant="outline" disabled={busy || blocked || !otherTown.trim()}
         onPress={() => void choose(otherTown.trim())} />

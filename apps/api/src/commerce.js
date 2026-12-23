@@ -3,7 +3,16 @@ import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 
 export const openStatuses = ["paid", "packed", "ready_for_pickup", "released"];
-export const customerPriceMinorSql = "p.base_minor + p.markup_minor";
+// Legacy deployments do not yet have the optional Studio promotion column.
+export const promotionPercentSql =
+  "(to_jsonb(p)->>'pilot_discount_percent')::int";
+export const regularPriceSql = "(p.base_minor + p.markup_minor)";
+// Round the final unit price once to the nearest cent, half up.
+export const discountedPriceSql = (percent) =>
+  `((${regularPriceSql} * (100 - ${percent}) + 50) / 100)`;
+export const customerPriceMinorSql = `coalesce(${discountedPriceSql(promotionPercentSql)},${regularPriceSql})`;
+export const promotionFields = `${promotionPercentSql} as discount_percent,
+  case when ${promotionPercentSql} is not null then ${regularPriceSql} end as previous_minor`;
 const publicOrder = "id, status, total_minor, created_at";
 
 export async function catalogue(
@@ -22,8 +31,8 @@ export async function catalogue(
   const { rows } = await pool.query(
     `
     with page as materialized (
-      select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor
-        ${includeDetails || includeCategory || category ? ", p.pilot_category as category" : ""}
+      select p.id, p.name, p.requires_size, p.image_key, ${customerPriceMinorSql} as price_minor, ${promotionFields}
+        ${includeDetails || includeCategory || category ? ", p.pilot_category as category, to_jsonb(p)->>'pilot_subcategory' as subcategory" : ""}
         ${includeDetails ? ", p.pilot_description as description" : ""}
         ${id ? ", p.size_guide" : ""}
       from shopsure.products p
@@ -56,7 +65,9 @@ export async function catalogue(
     order by p.id`,
     [after, query, id, limit, variantLimit, ...(category ? [category] : [])],
   );
-  return rows;
+  return rows.map(({ previous_minor, discount_percent, ...row }) =>
+    previous_minor ? { ...row, previous_minor, discount_percent } : row,
+  );
 }
 
 export async function lockCart(db, customerId) {
@@ -115,13 +126,14 @@ export async function cart(pool, customerId) {
   return customerTransaction(pool, customerId, async (db) => {
     const { rows } = await db.query(
       `
-      select v.id as variant_id,p.name,v.size,to_jsonb(v)->>'colour' as colour,
-        c.quantity,${customerPriceMinorSql} as unit_minor,not p.active as withdrawn
+      select v.id as variant_id,p.image_key,p.name,v.size,to_jsonb(v)->>'colour' as colour,
+        c.quantity,${customerPriceMinorSql} as unit_minor,not p.active as withdrawn, v.stock<c.quantity as insufficient
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id where c.customer_id=$1 order by v.id`,
       [customerId],
     );
-    return rows.map(({ colour, withdrawn, ...line }) => ({
+    return rows.map(({ colour, withdrawn, insufficient, ...line }) => ({
+      ...(insufficient && { insufficient: true }),
       ...line,
       ...(colour && { colour }),
       ...(withdrawn && { withdrawn: true }),
@@ -130,6 +142,22 @@ export async function cart(pool, customerId) {
 }
 
 async function readCheckoutLines(db, customerId, reserve, group) {
+  // The client selects a group using a variant already in its own cart.
+  // Resolve its retailer here and keep that ID inside the checkout transaction.
+  let retailerId = null;
+  if (group) {
+    const {
+      rows: [selected],
+    } = await db.query(
+      `select p.retailer_id from shopsure.cart_items c
+       join shopsure.variants v on v.id=c.variant_id
+       join shopsure.products p on p.id=v.product_id
+       where c.customer_id=$1 and c.variant_id=$2`,
+      [customerId, group],
+    );
+    if (!selected) throw new HttpError(409, "cart_empty");
+    retailerId = selected.retailer_id;
+  }
   if (reserve) {
     // Studio and suspension lock the retailer before product rows.
     await db.query(
@@ -139,11 +167,11 @@ async function readCheckoutLines(db, customerId, reserve, group) {
          join shopsure.products p on p.id=v.product_id where c.customer_id=$1
            and ($2::uuid is null or p.retailer_id=$2)
        ) order by r.id for share`,
-      [customerId, group ?? null],
+      [customerId, retailerId],
     );
   }
   const { rows: lines } = await db.query(
-    `select v.id,p.name,v.size,to_jsonb(v)->>'colour' as colour,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
+    `select v.id,p.image_key,p.name,v.size,to_jsonb(v)->>'colour' as colour,v.stock,c.quantity,p.active,p.requires_size,p.retailer_id,
         ${customerPriceMinorSql} as unit_minor, r.pickup_site_id, s.name as pickup_name
       from shopsure.cart_items c join shopsure.variants v on v.id=c.variant_id
       join shopsure.products p on p.id=v.product_id
@@ -151,7 +179,7 @@ async function readCheckoutLines(db, customerId, reserve, group) {
       left join shopsure.pickup_sites s on s.id=r.pickup_site_id
       where c.customer_id=$1 and ($2::uuid is null or p.retailer_id=$2)
       order by v.id ${reserve ? "for update of v for share of p" : ""}`,
-    [customerId, group ?? null],
+    [customerId, retailerId],
   );
   if (!lines.length) throw new HttpError(409, "cart_empty");
   return lines;
@@ -168,7 +196,8 @@ function checkoutGroupIssue(lines) {
   ) {
     return "variant_unavailable";
   }
-  if (!lines[0].pickup_site_id) return "pickup_site_unavailable";
+  if (lines.some((line) => !line.pickup_site_id))
+    return "pickup_site_unavailable";
   return null;
 }
 
@@ -179,6 +208,7 @@ function pricedCheckoutGroup(lines) {
   return {
     lines,
     retailerId: first.retailer_id,
+    origins: [...new Set(lines.map((line) => line.pickup_site_id))].sort(),
     pickup: { id: first.pickup_site_id, name: first.pickup_name },
     subtotal: lines.reduce(
       (sum, line) => sum + line.quantity * line.unit_minor,
@@ -187,55 +217,58 @@ function pricedCheckoutGroup(lines) {
   };
 }
 
-export async function readCheckoutCart(db, customerId, reserve = false, group) {
+export async function readCheckoutCart(
+  db,
+  customerId,
+  reserve = false,
+  group,
+  unified = false,
+) {
   const lines = await readCheckoutLines(db, customerId, reserve, group);
-  if (lines.some((line) => line.retailer_id !== lines[0].retailer_id))
+  if (
+    !unified &&
+    lines.some((line) => line.retailer_id !== lines[0].retailer_id)
+  )
     throw new HttpError(409, "select_one_retailer");
+
   return pricedCheckoutGroup(lines);
 }
 
 function previewItems(lines) {
-  return lines.map(({ id, name, size, colour, quantity, unit_minor }) => ({
-    variant_id: id,
-    name,
-    size,
-    ...(colour && { colour }),
-    quantity,
-    unit_minor,
-  }));
+  return lines.map(
+    ({ id, image_key, name, size, colour, quantity, unit_minor }) => ({
+      ...(image_key && { image_key }),
+      variant_id: id,
+      name,
+      size,
+      ...(colour && { colour }),
+      quantity,
+      unit_minor,
+    }),
+  );
 }
 
-function checkoutGroupPreview({ lines, pickup, subtotal }) {
+function checkoutGroupPreview({ lines, pickup, subtotal }, collectionOnly) {
   return {
     currency: "USD",
     subtotal_minor: subtotal,
     pickup_site: pickup,
+    ...(collectionOnly && { collection_only: true }),
     items: previewItems(lines),
   };
 }
 
-export async function checkoutPreview(pool, customerId, allowGroups = false) {
+export async function checkoutPreview(
+  pool,
+  customerId,
+  unified = false,
+  collectionOnly = false,
+) {
   return customerTransaction(pool, customerId, async (db) => {
-    if (!allowGroups)
-      return checkoutGroupPreview(await readCheckoutCart(db, customerId));
-    const groups = Map.groupBy(
-      await readCheckoutLines(db, customerId, false),
-      (line) => line.retailer_id,
+    return checkoutGroupPreview(
+      await readCheckoutCart(db, customerId, false, undefined, unified),
+      collectionOnly,
     );
-    if (groups.size === 1)
-      return checkoutGroupPreview(
-        pricedCheckoutGroup(groups.values().next().value),
-      );
-    return {
-      groups: Array.from(groups, ([checkout_group, lines]) => {
-        const issue = checkoutGroupIssue(lines);
-        if (issue) return { checkout_group, issue, items: previewItems(lines) };
-        return {
-          checkout_group,
-          ...checkoutGroupPreview(pricedCheckoutGroup(lines)),
-        };
-      }),
-    };
   });
 }
 
@@ -350,7 +383,15 @@ const actions = {
   },
 };
 
-export async function fulfill(pool, identity, orderId, action, code, secret) {
+export async function fulfill(
+  pool,
+  identity,
+  orderId,
+  action,
+  code,
+  secret,
+  readShift = null,
+) {
   const { role, from, to } = actions[action];
   if (identity.role !== role) throw new HttpError(403, "access_denied");
   return transaction(pool, async (db) => {
@@ -363,6 +404,12 @@ export async function fulfill(pool, identity, orderId, action, code, secret) {
       [identity.userId, role, identity.retailerId, identity.pickupSiteId],
     );
     if (!authorized) throw new HttpError(403, "access_denied");
+    if (
+      readShift &&
+      role === "pickup_operator" &&
+      !(await readShift(db, identity.userId)).on_shift
+    )
+      throw new HttpError(409, "off_shift");
     const {
       rows: [order],
     } = await db.query(

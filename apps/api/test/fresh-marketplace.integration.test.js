@@ -7,13 +7,19 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { Hono } from "hono";
 import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
 import { checkStaffSession } from "../src/identity.js";
 import { migrate } from "../src/migrate.js";
 import { deliverRetailerNotices } from "../src/retailer-mail-outbox.js";
+import { registerTrends } from "../src/trends.js";
+import { registerTrendsEditor } from "../src/trends-editor.js";
+import { HttpError } from "../src/identity.js";
 
+// Windows endpoint scanning can delay a fresh Node process. This bound applies only to fixture CLIs.
+const provisionTimeout = process.platform === "win32" ? 60_000 : 10_000;
 const databaseUrl = process.env.TEST_FRESH_MARKETPLACE_DATABASE_URL;
 const secureFixtureValue = () => randomBytes(32).toString("hex");
 const staffOrigin = "https://operator.example";
@@ -72,7 +78,7 @@ test(
     for (const seed of ["seed", "seed-demo-orders"]) {
       const refused = spawnSync(process.execPath, nodeArgs(seed), {
         encoding: "utf8",
-        timeout: 10_000,
+        timeout: provisionTimeout,
         env: {
           ...env,
           NODE_ENV: "production",
@@ -96,6 +102,7 @@ test(
       "runtime-role",
       "pilot-checkout",
       "pilot-fulfilment",
+      "pilot-collection-rates",
       "pilot-premium",
       "pilot-fulfilment-search",
       "pilot-studio-fulfilment",
@@ -104,15 +111,25 @@ test(
       "pilot-retailer-face-screening",
       "onboarding-details",
       "retailer-mail-outbox",
+      "pilot-operating-policy",
       "pilot-retailer-queue",
+      "pilot-retailer-business-documents",
       "pilot-catalogue",
+      "pilot-store-settings",
+      "pilot-studio-store-cover",
+      "pilot-public-storefronts",
       "pilot-product-details",
+      "pilot-trends",
+      "pilot-trends-editor",
       "pilot-product-review",
+      "pilot-studio-order-history",
+      "pilot-studio-multi",
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
       "samsung-qa-views",
       "pilot-staff-invitations",
+      "pilot-staff-shifts",
       "internal-enrollment",
     ]) {
       await owner.query(
@@ -150,7 +167,7 @@ test(
     };
     const provisioned = execFileSync(process.execPath, nodeArgs("provision"), {
       encoding: "utf8",
-      timeout: 10_000,
+      timeout: provisionTimeout,
       env: {
         ...env,
         AUTH_ALLOW_SIGNUP: "false",
@@ -489,11 +506,11 @@ test(
         ...options,
         body: { action, expected_revision: revision, ...options.body },
       });
-    async function createProduct(name, category) {
+    async function createProduct(name, category, session = seller) {
       const description = `Synthetic ${name} for the isolated catalogue.`;
       const draft = await json(studioPath, {
         method: "POST",
-        session: seller,
+        session,
         status: 201,
         body: {
           name,
@@ -511,25 +528,25 @@ test(
       });
       assert.equal(draft.active, false);
       await request(`${cataloguePath}/${draft.id}`, { status: 404 });
-      await publish(draft.id, true, seller, 409);
+      await publish(draft.id, true, session, 409);
       for (const [index, image] of photos.entries()) {
         await request(`${studioPath}/${draft.id}/photo`, {
           method: "PUT",
-          session: seller,
+          session,
           image,
           status: 201,
         });
-        if (index === 1) await publish(draft.id, true, seller, 409);
+        if (index === 1) await publish(draft.id, true, session, 409);
       }
       return { ...draft, category, description };
     }
-    async function submitProduct(id) {
-      const listings = await json(studioPath, { session: seller });
+    async function submitProduct(id, session = seller) {
+      const listings = await json(studioPath, { session });
       assert.equal(
         listings.find((listing) => listing.id === id).review_required,
         true,
       );
-      const submission = await publish(id, true);
+      const submission = await publish(id, true, session);
       assert.equal(submission.active, false);
       assert.equal(submission.review_state, "pending_review");
       assert.match(submission.review_revision, /^[0-9a-f-]{36}$/i);
@@ -581,6 +598,7 @@ test(
             status,
           });
         await post("/api/auth/email-signup/request", { email });
+        assert.deepEqual(messages.at(-1).to, [email]);
         await post("/api/auth/email-signup/confirm", {
           email,
           password,
@@ -619,7 +637,7 @@ test(
           document_type: "passport",
           document_number: "TEST-12345",
         };
-        let draft = await json(applicationPath, {
+        const saveDraft = {
           targetApp,
           method: "PUT",
           session: applicant,
@@ -630,20 +648,49 @@ test(
             consent: true,
             details,
           },
-        });
+        };
+        const [first, replay] = await Promise.all([
+          json(applicationPath, saveDraft),
+          json(applicationPath, saveDraft),
+        ]);
+        assert.deepEqual(replay, first);
+
+        let draft = first;
         for (const kind of ["document", "selfie"]) {
-          draft = await json(`${applicationPath}/${kind}/${draft.revision}`, {
+          const target = `${applicationPath}/${kind}/${draft.revision}`;
+          const upload = {
             targetApp,
             method: "PUT",
             session: applicant,
             image: await png("gray"),
+          };
+          draft = await json(target, upload);
+          assert.deepEqual(await json(target, upload), draft);
+          await request(target, {
+            ...upload,
+            image: await png("red"),
+            status: 409,
           });
         }
+        assert.deepEqual(await json(applicationPath, saveDraft), draft);
+        assert.equal(draft.has_document, true);
+        assert.equal(draft.has_selfie, true);
+        const attachments = await owner.query(
+          `select action from shopsure.audit where subject_id=$1
+             and action in ('retailer_document_updated','retailer_selfie_updated')
+             order by action`,
+          [draft.id],
+        );
+        assert.deepEqual(
+          attachments.rows.map((row) => row.action),
+          ["retailer_document_updated", "retailer_selfie_updated"],
+        );
         await post(
           applicationPath + "/email-code",
           { revision: draft.revision },
           applicant,
         );
+        assert.deepEqual(messages.at(-1).to, [email]);
         const code = messages.at(-1).text.match(/\b\d{6}\b/)[0];
         await post(
           applicationPath + "/submit",
@@ -698,7 +745,7 @@ test(
     );
 
     await t.test(
-      "eligible listings auto-publish and remain removable by staff",
+      "eligible listings auto-publish, support live staff edits and remain removable by staff",
       async () => {
         const listing = await createProduct("Automatic fixture tote", "Bags");
         const targetApp = createApp({
@@ -720,6 +767,53 @@ test(
         assert.equal(
           (await json(`${cataloguePath}/${listing.id}`, { targetApp })).id,
           listing.id,
+        );
+        const staffProduct = await json(
+          `${listingsPath}/${listing.id}/review`,
+          {
+            targetApp,
+            session: staff,
+          },
+        );
+        const edits = {
+          targetApp,
+          method: "POST",
+          body: {
+            name: "Updated automatic fixture tote",
+            category: "Bags",
+            description: "Edited by Operations while live.",
+            base_minor: staffProduct.base_minor + 100,
+            expected_revision: staffProduct.details_revision,
+          },
+        };
+        await request(`${listingsPath}/${listing.id}/details`, {
+          ...edits,
+          session: seller,
+          status: 403,
+        });
+        const edited = await json(`${listingsPath}/${listing.id}/details`, {
+          ...edits,
+          session: staff,
+        });
+        assert.equal(edited.active, true);
+        const publicListing = await json(`${cataloguePath}/${listing.id}`, {
+          targetApp,
+        });
+        assert.equal(publicListing.name, edits.body.name);
+        assert.equal(publicListing.description, edits.body.description);
+        assert.equal(publicListing.price_minor, staffProduct.price_minor + 100);
+        await request(`${listingsPath}/${listing.id}/details`, {
+          ...edits,
+          session: staff,
+          status: 409,
+        });
+        const orders = await json(`${listingsPath}?q=Updated+automatic`, {
+          targetApp,
+          session: staff,
+        });
+        assert.deepEqual(
+          orders.map(({ id, review_required }) => [id, review_required]),
+          [[listing.id, false]],
         );
         await request(`${listingsPath}/${listing.id}/moderation`, {
           targetApp,
@@ -1370,7 +1464,7 @@ test(
 
     await t.test(
       "HTTPS QA checkout keeps orders and notifications customer-scoped",
-      async () => {
+      async (qaTest) => {
         const base = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
         const headers = { "expo-origin": "shopsure-pilotci://" };
         const qaEnv = {
@@ -1522,6 +1616,287 @@ test(
             .map((value) => value.split(";")[0])
             .join("; "),
         };
+        await qaTest.test(
+          "collection checkout keeps city, price and stock correct under concurrent retries",
+          async () => {
+            const collectionApp = createApp({
+              ...appOptions,
+              config: readConfig({
+                ...qaEnv,
+                QA_MARKETPLACE_ENABLED: "true",
+                QA_RETAILER_HANDOFF_ENABLED: "true",
+                QA_COLLECTION_ONLY_ENABLED: "true",
+                PILOT_CUSTOMER_STATE_ENABLED: "true",
+                STAFF_OPERATOR_ORIGIN: operator,
+                TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
+                TRUSTED_ORIGINS: headers["expo-origin"] + "," + operator,
+              }),
+            });
+            const collection = {
+              base,
+              targetApp: collectionApp,
+              session: customer,
+            };
+            assert.deepEqual(await json("/health/ready", collection), {
+              status: "ready",
+            });
+            const preferencesPath = "/api/account/preferences";
+            await json(preferencesPath, {
+              ...collection,
+              method: "PUT",
+              body: { delivery_town: "Norton", expected_town: null },
+            });
+            assert.equal(
+              (await json(preferencesPath, collection)).delivery_town,
+              "Norton",
+            );
+            assert.equal(
+              (await json(preferencesPath, { ...collection, session: other }))
+                .delivery_town,
+              null,
+            );
+            const norton = randomUUID();
+            const gweru = randomUUID();
+            const variantId = bag.variants[0].id;
+            await owner.query(
+              "insert into shopsure.pickup_sites(id,name) values ($1,'Fixture Norton'),($2,'Fixture Gweru')",
+              [norton, gweru],
+            );
+            const ratePath = "/api/admin/pilot-collection-rates";
+            const admin = { ...collection, session: qaStaff };
+            const { tariff } = await json(ratePath, admin);
+            let revision = tariff.revision;
+            async function saveRate(change) {
+              const saved = await json(ratePath, {
+                ...admin,
+                method: "POST",
+                body: { ...change, expected_revision: revision },
+              });
+              revision = saved.revision;
+            }
+            const tariffFor = (base_minor) => ({
+              type: "tariff",
+              per_km_milli_minor: 2000,
+              base_minor,
+              minimum_minor: 0,
+            });
+            await saveRate(tariffFor(100));
+            await saveRate({
+              type: "destination",
+              centre_id: norton,
+              city: "Norton",
+              fixed_minor: null,
+            });
+            await saveRate({
+              type: "destination",
+              centre_id: gweru,
+              city: "Gweru",
+              fixed_minor: 475,
+            });
+            await saveRate({
+              type: "route",
+              centre_id: norton,
+              origin_id: centre.id,
+              distance_m: 40000,
+            });
+            await request(ratePath, {
+              ...admin,
+              method: "POST",
+              status: 409,
+              body: { ...tariffFor(100), expected_revision: tariff.revision },
+            });
+            const {
+              rows: [{ stock }],
+            } = await owner.query(
+              "select stock from shopsure.variants where id=$1",
+              [variantId],
+            );
+            assert.ok(stock > 0);
+            await owner.query(
+              "update shopsure.variants set stock=1 where id=$1",
+              [variantId],
+            );
+            for (const session of [customer, other]) {
+              await request("/api/cart", {
+                ...collection,
+                session,
+                method: "PUT",
+                body: { variantId, quantity: 1 },
+                headers: { "x-shopsure-cart-quantity": "0" },
+              });
+            }
+            assert.equal(
+              (await json("/api/checkout/preview", collection)).collection_only,
+              true,
+            );
+            const optionsPath = "/api/checkout/pilot/collection-options";
+            const nortonOptions = await json(
+              optionsPath + "?city=Norton",
+              collection,
+            );
+            assert.ok(nortonOptions.cities.includes("Gweru"));
+            assert.deepEqual(
+              nortonOptions.centres.map(({ id }) => id),
+              [norton],
+            );
+            assert.deepEqual(
+              (await json(optionsPath + "?city=Gweru", collection)).centres.map(
+                ({ id }) => id,
+              ),
+              [gweru],
+            );
+            assert.deepEqual(
+              (await json(optionsPath + "?city=Harare", collection)).centres,
+              [],
+            );
+            async function quoteFor(session, fields) {
+              return json(quotePath, {
+                ...collection,
+                session,
+                method: "POST",
+                body: fields,
+              });
+            }
+            await request(quotePath, {
+              ...collection,
+              method: "POST",
+              status: 409,
+              body: {
+                ...details,
+                method: "delivery",
+                address: {
+                  street: "Fixture Road",
+                  area: "Fixture",
+                  town: "Norton",
+                },
+              },
+            });
+            await request(quotePath, {
+              ...collection,
+              method: "POST",
+              status: 409,
+              body: {
+                ...details,
+                collection: { id: norton, city: "Gweru" },
+              },
+            });
+            const pickupDetails = {
+              ...details,
+              collection: { id: norton, city: "Norton" },
+            };
+            const fixed = await quoteFor(customer, {
+              ...details,
+              collection: { id: gweru, city: "Gweru" },
+            });
+            assert.equal(fixed.shipping_minor, 475);
+            assert.equal(fixed.delivery_distance_m, undefined);
+            const old = await quoteFor(customer, pickupDetails);
+            assert.equal(old.shipping_minor, 180);
+            assert.equal(old.delivery_distance_m, 40000);
+            const latencies = [];
+            for (let wave = 0; wave < 8; wave++) {
+              await Promise.all(
+                Array.from({ length: 8 }, async (_, index) => {
+                  const start = performance.now();
+                  const quote = await quoteFor(
+                    index % 2 ? other : customer,
+                    pickupDetails,
+                  );
+                  latencies.push(performance.now() - start);
+                  assert.equal(quote.shipping_minor, 180);
+                  assert.equal(quote.pickup_site.id, norton);
+                }),
+              );
+            }
+            latencies.sort((a, b) => a - b);
+            console.info(
+              `Collection QA rehearsal: 64 quotes at concurrency 8, p95 ${latencies[60].toFixed(1)} ms`,
+            );
+            const confirmQuoted = (quote, session, key, status) =>
+              request(confirmPath, {
+                ...collection,
+                session,
+                status,
+                method: "POST",
+                body: {
+                  details: quote.recipient,
+                  quote_id: quote.quote_id,
+                  expires_at: quote.expires_at,
+                  quote_signature: quote.quote_signature,
+                  idempotency_key: key,
+                },
+              });
+            await saveRate(tariffFor(150));
+            await confirmQuoted(old, customer, randomUUID(), 409);
+            const current = await quoteFor(customer, pickupDetails);
+            assert.equal(current.shipping_minor, 230);
+            const competitor = await quoteFor(other, pickupDetails);
+            const key = randomUUID();
+            const competitors = await Promise.all([
+              ...Array.from({ length: 12 }, () =>
+                confirmQuoted(current, customer, key, [200, 201, 409]),
+              ),
+              confirmQuoted(competitor, other, randomUUID(), [201, 409]),
+            ]);
+            assert.equal(
+              competitors.filter(({ status }) => status === 201).length,
+              1,
+            );
+            const successes = await Promise.all(
+              competitors
+                .filter((response) => response.ok)
+                .map((response) => response.json()),
+            );
+            assert.equal(new Set(successes.map(({ id }) => id)).size, 1);
+            assert.equal(successes[0].pickup_site.id, norton);
+            assert.equal(
+              (
+                await owner.query(
+                  "select stock from shopsure.variants where id=$1",
+                  [variantId],
+                )
+              ).rows[0].stock,
+              0,
+            );
+            assert.equal(
+              (
+                await owner.query(
+                  "select centre_id from shopsure.pilot_pickups where id=$1",
+                  [successes[0].id],
+                )
+              ).rows[0].centre_id,
+              norton,
+            );
+            const winner = competitors.at(-1).ok ? other : customer;
+            const remaining = competitors.at(-1).ok ? customer : other;
+            await request("/api/orders/" + successes[0].id + "/pilot-cancel", {
+              ...collection,
+              session: winner,
+              method: "POST",
+              body: {},
+            });
+            await request("/api/cart", {
+              ...collection,
+              session: remaining,
+              method: "PUT",
+              headers: { "x-shopsure-cart-quantity": "1" },
+              body: { variantId, quantity: 0 },
+            });
+            assert.equal(
+              (
+                await owner.query(
+                  "select stock from shopsure.variants where id=$1",
+                  [variantId],
+                )
+              ).rows[0].stock,
+              1,
+            );
+            await owner.query(
+              "update shopsure.variants set stock=$2 where id=$1",
+              [variantId, stock],
+            );
+          },
+        );
         assert.equal(
           (await json("/api/staff/account", { ...shared, session: qaStaff }))
             .role,
@@ -1548,6 +1923,147 @@ test(
           TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
           TRUSTED_ORIGINS: headers["expo-origin"] + "," + operator,
         };
+        await qaTest.test(
+          "open QA OTPs are restricted to customer signup and retailer applications",
+          async () => {
+            const otpEnv = {
+              ...courierEnv,
+              AUTH_EMAIL_OTP_ENABLED: "true",
+              ONBOARDING_DETAILS_ENABLED: "true",
+              AUTH_EMAIL_OTP_RECIPIENTS: "allowed-fixture@example.invalid",
+              AUTH_EMAIL_OTP_SENDER: "shop@example.invalid",
+              AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
+              QA_OPEN_CUSTOMER_OTP_ENABLED: "true",
+              QA_OPERATING_POLICY_ENABLED: "true",
+              QA_REQUIRE_SIGNUP_LOCATION: "true",
+            };
+            assert.throws(
+              () => readConfig({ ...otpEnv, AUTH_EMAIL_OTP_ENABLED: "false" }),
+              /Open customer OTPs/,
+            );
+            const messages = [];
+            const otp = {
+              base,
+              headers,
+              targetApp: createApp({
+                ...appOptions,
+                config: readConfig(otpEnv),
+                ownerMailTransport: async (_url, options) => {
+                  messages.push(JSON.parse(options.body));
+                  return Response.json({ id: randomUUID() });
+                },
+              }),
+            };
+            fixturePeer++;
+            const email = "outside-qa-allowlist@example.invalid";
+            const password = secureFixtureValue();
+            const contact = {
+              first_name: "Synthetic",
+              surname: "Applicant",
+              residential_address: "Fictional address",
+              phone: "+263771234567",
+              city: "Harare",
+              country: "ZW",
+            };
+            const post = (path, body, session) =>
+              request(path, { ...otp, method: "POST", body, session });
+            await post("/api/auth/email-signup/request", { email });
+            assert.deepEqual(messages.at(-1).to, [email]);
+            const code = messages.at(-1).text.match(/\b\d{6}\b/)[0];
+            await request("/api/auth/email-signup/confirm", {
+              ...otp,
+              method: "POST",
+              status: 409,
+              body: {
+                email,
+                password,
+                code,
+                details: { ...contact, city: "Out of pilot" },
+              },
+            });
+            await post("/api/auth/email-signup/confirm", {
+              email,
+              password,
+              details: contact,
+              code,
+            });
+            const signed = await post("/api/auth/sign-in/email", {
+              email,
+              password,
+            });
+            await post("/api/auth/email-recovery/request", { email });
+            assert.equal(messages.length, 1);
+            const applicant = {
+              headers,
+              cookie: signed.headers
+                .getSetCookie()
+                .map((value) => value.split(";")[0])
+                .join("; "),
+            };
+            const draft = await json(applicationPath, {
+              ...otp,
+              session: applicant,
+              method: "PUT",
+              body: {
+                shop_name: "Synthetic OTP retailer",
+                legal_name: "Synthetic Applicant",
+                adult: true,
+                consent: true,
+                details: {
+                  ...contact,
+                  document_type: "passport",
+                  document_number: "TEST-12345",
+                },
+              },
+            });
+            const proof = await json(
+              `${applicationPath}/document/${draft.revision}`,
+              {
+                ...otp,
+                session: applicant,
+                method: "PUT",
+                image: await png("gray"),
+              },
+            );
+            await post(
+              applicationPath + "/email-code",
+              { revision: proof.revision },
+              applicant,
+            );
+            assert.equal(messages.length, 2);
+            assert.deepEqual(messages[1].to, [email]);
+            const policyPath = "/api/admin/pilot-operating-policy";
+            const staffOptions = {
+              base,
+              targetApp: otp.targetApp,
+              session: qaStaff,
+            };
+            await request(policyPath, {
+              ...otp,
+              session: applicant,
+              status: 403,
+            });
+            const policy = await json(policyPath, staffOptions);
+            assert.equal(policy.application_fee_minor, 600);
+            assert.equal(policy.monthly_fee_minor, 900);
+            const update = {
+              ...staffOptions,
+              method: "POST",
+              body: {
+                ...policy,
+                signup_cities: [...policy.signup_cities, "Bulawayo"],
+                manual_product_review: true,
+                application_fee_minor: 650,
+              },
+            };
+            const saved = await json(policyPath, update);
+            assert.equal(saved.manual_product_review, true);
+            assert.equal(saved.application_fee_minor, 650);
+            await request(policyPath, { ...update, status: 409 });
+            const registration = await json("/api/auth/registration", otp);
+            assert.ok(registration.signupLocation.cities.includes("Bulawayo"));
+          },
+        );
         const courierCredentials = {
           email: "fresh-shared-qa-courier@example.invalid",
           password: secureFixtureValue(),
@@ -1555,7 +2071,7 @@ test(
         assert.match(
           execFileSync(process.execPath, nodeArgs("provision"), {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...courierEnv,
               PROVISION_ROLE: "deliverer",
@@ -1625,6 +2141,114 @@ test(
           session: { ...courierSession, headers: {} },
           status: 403,
         });
+
+        const recipients = ["deliverer", "pickup_operator"].map(
+          (role) => role + "@example.invalid",
+        );
+        const messages = [];
+        const shiftsApp = createApp({
+          ...appOptions,
+          config: readConfig({
+            ...courierEnv,
+            STAFF_SHIFTS_ENABLED: "true",
+            PILOT_STAFF_INVITATIONS_ENABLED: "true",
+            AUTH_EMAIL_OTP_ENABLED: "true",
+            AUTH_EMAIL_OTP_SENDER: "sender@example.invalid",
+            AUTH_EMAIL_OTP_RECIPIENTS: recipients.join(","),
+            AUTH_EMAIL_OTP_RESEND_KEY: secureFixtureValue(),
+          }),
+          ownerMailTransport: async (_, options) => {
+            messages.push(JSON.parse(options.body));
+            return Response.json({ id: randomUUID() });
+          },
+        });
+        const rehearsal = { base, targetApp: shiftsApp };
+        const writes = { ...rehearsal, method: "POST" };
+        const queue = (session) =>
+          json("/api/pilot/fulfilment", { ...rehearsal, session });
+        await request("/api/pilot/shift", {
+          ...writes,
+          session: qaStaff,
+          body: { on_shift: true, revision: null },
+          status: 403,
+        });
+        for (const email of recipients) {
+          fixturePeer++;
+          const role = email.split("@")[0];
+          const issued = await json("/api/admin/staff-invitations", {
+            ...writes,
+            session: qaStaff,
+            status: 201,
+            body: {
+              email,
+              role,
+              ...(role === "pickup_operator" && { pickup_site_id: centre.id }),
+            },
+          });
+          assert.equal(issued.email_accepted, true);
+          assert.equal(Object.hasOwn(issued, "code"), false);
+          assert.deepEqual(messages.at(-1).to, [email]);
+          const code = messages
+            .at(-1)
+            .text.split("\n\n")
+            .find((value) => /^[A-Za-z0-9_-]{43}$/.test(value));
+          assert.ok(code);
+          const credentials = { email, password: secureFixtureValue() };
+          const accept = {
+            ...writes,
+            headers,
+            body: { ...credentials, code, name: "Invited " + role },
+          };
+          await request("/api/staff/invitations/redeem", accept);
+          await request("/api/staff/invitations/redeem", {
+            ...accept,
+            status: 409,
+          });
+          const login = await request("/api/auth/sign-in/email", {
+            ...writes,
+            headers,
+            body: credentials,
+          });
+          const session = {
+            headers,
+            cookie: login.headers
+              .getSetCookie()
+              .map((value) => value.split(";")[0])
+              .join("; "),
+          };
+          assert.equal(
+            (await json("/api/me", { ...rehearsal, session })).role,
+            role,
+          );
+          const initial = await queue(session);
+          assert.equal(initial.shift.on_shift, false);
+          assert.deepEqual(initial.orders, []);
+          const change = (on_shift, revision, status = 200) =>
+            json("/api/pilot/shift", {
+              ...writes,
+              session,
+              body: { on_shift, revision },
+              status,
+            });
+          const start = await change(true, null);
+          assert.equal((await change(true, null)).revision, start.revision);
+          assert.equal((await queue(session)).shift.revision, start.revision);
+          assert.equal(
+            (await queue(qaStaff)).team.find(
+              (member) => member.name === "Invited " + role,
+            ).on_shift,
+            true,
+          );
+          await change(false, start.revision);
+          await change(true, null, 409);
+          const denied = await json("/api/pilot/fulfilment/" + order.id, {
+            ...writes,
+            session,
+            body: { action: role === "deliverer" ? "dispatch" : "receive" },
+            status: 409,
+          });
+          assert.equal(denied.code, "off_shift");
+        }
 
         const fromPhone = { ...shared, session: customer };
         const application = await json(applicationPath, {
@@ -1701,7 +2325,7 @@ test(
           };
           const result = execFileSync(process.execPath, nodeArgs("provision"), {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...env,
               PILOT_CHECKOUT_ENABLED: "true",
@@ -1816,6 +2440,41 @@ test(
 
         const before = await currentStock();
         const order = await issueOrder();
+        const historyApp = createApp({
+          ...appOptions,
+          config: { ...config, PILOT_STUDIO_ORDER_HISTORY_ENABLED: "true" },
+        });
+        const historyPath =
+          readiness + "/page?reference=" + order.id.slice(0, 8);
+        const { orders: matchingOrders } = await json(historyPath, {
+          targetApp: historyApp,
+          session: seller,
+        });
+        assert.equal(matchingOrders.length, 1);
+        assert.equal(matchingOrders[0].id, order.id);
+        assert.equal(matchingOrders[0].subtotal_minor, order.subtotal_minor);
+        for (const key of [
+          "customer_id",
+          "delivery_address",
+          "recipient",
+          "payment_url",
+        ]) {
+          assert.equal(matchingOrders[0][key], undefined);
+        }
+        assert.deepEqual(
+          (
+            await json(historyPath, {
+              targetApp: historyApp,
+              session: otherSeller,
+            })
+          ).orders,
+          [],
+        );
+        await request(historyPath, {
+          targetApp: historyApp,
+          session: customer,
+          status: 403,
+        });
         const sales = "/api/retailer/studio/sales";
         const sellerStudio = await json("/api/retailer/studio/access", {
           session: seller,
@@ -2135,7 +2794,7 @@ test(
           nodeArgs("provision"),
           {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...internalEnv,
               AUTH_ALLOW_SIGNUP: "false",
@@ -2637,7 +3296,7 @@ test(
           nodeArgs("provision"),
           {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: provisionTimeout,
             env: {
               ...env,
               AUTH_ALLOW_SIGNUP: "false",
@@ -2763,7 +3422,7 @@ test(
     );
 
     await t.test(
-      "mixed bags keep independently fulfilled items and their size guides",
+      "one mixed checkout creates isolated retailer queues with one idempotent confirmation",
       async () => {
         const customer = await enroll("mixed-customer");
         const targetApp = createApp({
@@ -2822,18 +3481,16 @@ test(
         }
         const context = { targetApp, session: customer };
         const preview = () => json("/api/checkout/preview", context);
-        const { groups } = await preview();
-        assert.equal(groups.length, 2);
-        const { checkout_group } = groups.find(
-          ({ items }) => items[0].variant_id === first,
-        );
+        const basket = await preview();
+        assert.equal(basket.items.length, 2);
+        assert.ok(basket.items.every((item) => item.image_key));
         await owner.query("update shopsure.variants set stock=0 where id=$1", [
           second,
         ]);
-        const blocked = (await preview()).groups.find(
-          ({ items }) => items[0].variant_id === second,
-        );
-        assert.equal(blocked.issue, "variant_unavailable");
+        await request("/api/checkout/preview", { ...context, status: 409 });
+        await owner.query("update shopsure.variants set stock=2 where id=$1", [
+          second,
+        ]);
         const details = {
           method: "pickup",
           recipient: "Mixed order tester",
@@ -2842,11 +3499,10 @@ test(
         const quote = await json("/api/checkout/pilot/quote", {
           ...context,
           method: "POST",
-          body: { details, checkout_group },
+          body: details,
         });
         const body = {
           details,
-          checkout_group,
           quote_id: quote.quote_id,
           expires_at: quote.expires_at,
           quote_signature: quote.quote_signature,
@@ -2865,12 +3521,636 @@ test(
           status: 200,
         });
         assert.equal(replay.id, order.id);
-        await owner.query("update shopsure.variants set stock=2 where id=$1", [
-          second,
+        const picks = await owner.query(
+          "select retailer_id,items from shopsure.pilot_studio_orders where id=$1",
+          [order.id],
+        );
+        assert.equal(new Set(picks.rows.map((row) => row.retailer_id)).size, 2);
+        assert.ok(picks.rows.every((row) => row.items.length === 1));
+        assert.deepEqual(picks.rows.map((row) => row.items[0].name).sort(), [
+          "Mixed top A",
+          "Mixed top B",
         ]);
+        assert.deepEqual(await json("/api/cart", context), []);
+      },
+    );
+
+    async function retailerFeatureReviewer(subject) {
+      fixturePeer += 1;
+      const credentials = {
+        email: `fresh-${subject}-staff@example.invalid`,
+        password: secureFixtureValue(),
+      };
+      const output = execFileSync(process.execPath, nodeArgs("provision"), {
+        encoding: "utf8",
+        timeout: provisionTimeout,
+        env: {
+          ...env,
+          AUTH_ALLOW_SIGNUP: "false",
+          PROVISION_ROLE: "admin",
+          PROVISION_NAME: "Retailer feature staff fixture",
+          PROVISION_EMAIL: credentials.email,
+          PROVISION_PASSWORD: credentials.password,
+        },
+      });
+      assert.match(output, /account_provisioned/);
+      return signIn(credentials, true);
+    }
+
+    await t.test(
+      "the owner can close a shop and reapply while Operations retains its record",
+      async () => {
+        const session = await enroll("closure-seller");
+        const customer = await enroll("closure-customer");
+        const reviewer = await retailerFeatureReviewer("closure");
+        const targetApp = createApp({
+          ...appOptions,
+          config: {
+            ...config,
+            PILOT_RETAILER_BUSINESS_DOCUMENTS: "true",
+            PILOT_RETAILER_SELFIE_REQUIRED: "true",
+            PILOT_STORE_SETTINGS_ENABLED: "true",
+            PILOT_STUDIO_COVER_ENABLED: "true",
+            PILOT_PUBLIC_STOREFRONTS_ENABLED: "true",
+          },
+        });
+        const fields = {
+          shop_name: "Closure fixture",
+          legal_name: "Synthetic retailer",
+          adult: true,
+          consent: true,
+        };
+        const requirements = await json(applicationPath + "/requirements", {
+          targetApp,
+          session,
+        });
+        assert.equal(requirements.business_documents_required, undefined);
+        const draft = await json(applicationPath, {
+          targetApp,
+          session,
+          method: "PUT",
+          body: fields,
+        });
+        await request(
+          `${applicationPath}/business-registration/${draft.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("purple"),
+            status: 404,
+          },
+        );
+        const identity = await json(
+          `${applicationPath}/document/${draft.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("gray"),
+          },
+        );
+        const record = await json(
+          `${applicationPath}/selfie/${identity.revision}`,
+          {
+            targetApp,
+            session,
+            method: "PUT",
+            image: await png("blue"),
+          },
+        );
+        const submitted = await json(`${applicationPath}/submit`, {
+          targetApp,
+          session,
+          method: "POST",
+          body: { revision: record.revision },
+        });
+        const staffPath = `/api/admin/retailer-applications/${record.id}`;
+        const approved = await json(staffPath + "/decision", {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: {
+            status: "approved",
+            revision: submitted.revision,
+            pickup_site_id: centre.id,
+            face_reviewed: true,
+          },
+        });
+        assert.equal(approved.shop_closure_available, true);
+        assert.equal(approved.has_selfie, true);
+        await request(staffPath + "/selfie", { targetApp, session: reviewer });
+        const storePath = "/api/retailer/studio/store";
+        const coverPath = storePath + "/cover";
+        const coverOptions = { targetApp, session };
+        assert.deepEqual(await json(coverPath, coverOptions), {
+          revision: null,
+        });
+        const coverImage = await png("#125bea");
+        const cover = await json(coverPath + "/new", {
+          ...coverOptions,
+          method: "PUT",
+          image: coverImage,
+        });
+        const imagePath = coverPath + "/" + cover.revision;
+        assert.equal(
+          (await request(imagePath, coverOptions)).headers.get("content-type"),
+          "image/webp",
+        );
+        await request(imagePath, {
+          targetApp,
+          session: otherSeller,
+          status: 404,
+        });
+        await request(coverPath + "/new", {
+          ...coverOptions,
+          method: "PUT",
+          image: coverImage,
+          status: 409,
+        });
+        assert.deepEqual(await json(coverPath, coverOptions), cover);
         assert.deepEqual(
-          (await preview()).items.map(({ variant_id }) => variant_id),
-          [second],
+          await json(imagePath + "/remove", {
+            ...coverOptions,
+            method: "POST",
+            body: {},
+          }),
+          { revision: null },
+        );
+        await request(imagePath, { ...coverOptions, status: 404 });
+        const storeOptions = { targetApp, session };
+        const emptySettings = await json(storePath, storeOptions);
+        assert.equal(emptySettings.storefront, undefined);
+        const hours = [
+          { opens: "09:00", closes: "17:00" },
+          ...Array(6).fill(null),
+        ];
+        const collectionId = randomUUID();
+        const input = {
+          ...emptySettings,
+          description: "A synthetic shop description.",
+          pickup_notes: "Collect from the stock desk.",
+          hours,
+          collections: [
+            { id: collectionId, name: "Seasonal edit", product_ids: [shoe.id] },
+          ],
+        };
+        const writeStore = (body, status = 200) =>
+          json(storePath, { ...storeOptions, method: "PUT", body, status });
+        assert.equal(
+          (await writeStore(input, 409)).code,
+          "store_collection_product_unavailable",
+        );
+        const product = await json(studioPath, {
+          ...storeOptions,
+          method: "POST",
+          status: 201,
+          body: {
+            name: "Seasonal fixture",
+            category: "Women",
+            description: "An isolated collection product.",
+            base_minor: 500,
+            variants: [{ size: "M", stock: 1 }],
+          },
+        });
+        input.collections[0].product_ids = [product.id];
+        await writeStore(
+          {
+            ...input,
+            hours: [
+              { opens: "17:00", closes: "09:00" },
+              ...Array(6).fill(null),
+            ],
+          },
+          400,
+        );
+        const store = await writeStore(input);
+        assert.deepEqual(await json(storePath, storeOptions), store);
+        assert.deepEqual(store.collections, input.collections);
+        assert.equal(
+          (await writeStore(input, 409)).code,
+          "store_settings_changed",
+        );
+        await request(storePath, { targetApp, session: customer, status: 403 });
+        const handoffPath = `/api/admin/retailers/${approved.retailer_id}/store`;
+        await request(handoffPath, {
+          targetApp,
+          session: customer,
+          status: [401, 403],
+        });
+        assert.deepEqual(
+          (await json(handoffPath, { targetApp, session: reviewer })).store,
+          {
+            description: input.description,
+            pickup_notes: input.pickup_notes,
+            hours,
+          },
+        );
+        const publicPath = `/api/catalogue/stores/${approved.retailer_id}`;
+        await request(publicPath, { targetApp, status: 404 });
+        await request(storePath + "/publication", {
+          ...storeOptions,
+          method: "PUT",
+          body: { revision: store.revision, published: true },
+          status: 404,
+        });
+
+        for (const image of photos)
+          await request(`${studioPath}/${product.id}/photo`, {
+            ...storeOptions,
+            method: "PUT",
+            image,
+            status: 201,
+          });
+        const listing = await json(`${studioPath}/${product.id}/publication`, {
+          ...storeOptions,
+          method: "PUT",
+          body: { active: true },
+        });
+        if (!listing.active)
+          await decision(product.id, listing.review_revision, "approve", {
+            targetApp,
+            session: reviewer,
+          });
+        await request(publicPath, { targetApp, status: 404 });
+        const publicProduct = await json(`${cataloguePath}/${product.id}`, {
+          targetApp,
+        });
+        for (const key of ["store", "retailer_id", "pickup_notes", "hours"])
+          assert.equal(publicProduct[key], undefined);
+
+        const cartOptions = { targetApp, session: customer };
+        const closedVariant = product.variants[0].id;
+        const details = {
+          method: "pickup",
+          recipient: "Closure fixture customer",
+          phone: "+263 771 234 567",
+        };
+        await request("/api/cart", {
+          ...cartOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 1 },
+        });
+        const quote = await json("/api/checkout/pilot/quote", {
+          ...cartOptions,
+          method: "POST",
+          body: details,
+        });
+
+        const closePath = `${applicationPath}/${approved.id}/close`;
+        const close = (options = {}) =>
+          json(closePath, {
+            targetApp,
+            session,
+            method: "POST",
+            body: { revision: approved.revision },
+            ...options,
+          });
+        await close({ session: customer, status: 409 });
+        const pendingCustomer = await enroll("closure-pending-customer");
+        const pendingOptions = { targetApp, session: pendingCustomer };
+        await request("/api/cart", {
+          ...pendingOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 1 },
+        });
+        const pendingQuote = await json("/api/checkout/pilot/quote", {
+          ...pendingOptions,
+          method: "POST",
+          body: details,
+        });
+        const pendingOrder = await json("/api/checkout/pilot/confirm", {
+          ...pendingOptions,
+          method: "POST",
+          status: 201,
+          body: {
+            details,
+            idempotency_key: randomUUID(),
+            quote_id: pendingQuote.quote_id,
+            expires_at: pendingQuote.expires_at,
+            quote_signature: pendingQuote.quote_signature,
+          },
+        });
+        assert.equal(
+          (await close({ status: 409 })).code,
+          "shop_has_open_orders",
+        );
+        await request(`/api/orders/${pendingOrder.id}/pilot-cancel`, {
+          ...pendingOptions,
+          method: "POST",
+          body: {},
+        });
+
+        const openOrder = randomUUID();
+        await owner.query(
+          `insert into shopsure.orders(id, customer_id, retailer_id, checkout_key, status, total_minor, pickup_site_id)
+         values($1,$2,$3,$4,'awaiting_payment',100,$5)`,
+          [
+            openOrder,
+            customer.id,
+            approved.retailer_id,
+            randomUUID(),
+            centre.id,
+          ],
+        );
+        assert.equal(
+          (await close({ status: 409 })).code,
+          "shop_has_open_orders",
+        );
+        await owner.query(
+          "update shopsure.orders set status='payment_cancelled' where id=$1",
+          [openOrder],
+        );
+        assert.deepEqual(await close(), { closed: true });
+        assert.deepEqual(await close(), { closed: true });
+        await request(publicPath, { targetApp, status: 404 });
+        const staleOrder = await json("/api/checkout/pilot/confirm", {
+          ...cartOptions,
+          method: "POST",
+          status: 409,
+          body: {
+            details,
+            idempotency_key: randomUUID(),
+            quote_id: quote.quote_id,
+            expires_at: quote.expires_at,
+            quote_signature: quote.quote_signature,
+          },
+        });
+        assert.equal(staleOrder.code, "variant_unavailable");
+        const [withdrawn] = await json("/api/cart", cartOptions);
+        assert.equal(withdrawn.variant_id, closedVariant);
+        assert.equal(withdrawn.withdrawn, true);
+        await request("/api/cart", {
+          ...cartOptions,
+          method: "PUT",
+          body: { variantId: closedVariant, quantity: 0 },
+        });
+        assert.deepEqual(await json("/api/cart", cartOptions), []);
+        const {
+          rows: [afterClose],
+        } = await owner.query(
+          `select (select count(*)::int from shopsure.pilot_orders where customer_id=$1) as orders,
+                  (select stock from shopsure.variants where id=$2) as stock`,
+          [customer.id, closedVariant],
+        );
+        assert.deepEqual(afterClose, { orders: 0, stock: 1 });
+
+        assert.equal(await json(applicationPath, { targetApp, session }), null);
+        await request("/api/retailer/studio/access", {
+          targetApp,
+          session,
+          status: 403,
+        });
+        await request(staffPath + "/document", {
+          targetApp,
+          session: reviewer,
+        });
+        const fresh = await json(applicationPath, {
+          targetApp,
+          session,
+          method: "PUT",
+          body: fields,
+        });
+        assert.notEqual(fresh.id, approved.id);
+        const closed = await json(
+          "/api/admin/retailer-applications?status=closed",
+          { targetApp, session: reviewer },
+        );
+        assert.ok(
+          closed.some(
+            ({ id, evidence_available }) =>
+              id === approved.id && evidence_available,
+          ),
+        );
+        const {
+          rows: [retainedOrder],
+        } = await owner.query(
+          "select retailer_id from shopsure.orders where id=$1",
+          [openOrder],
+        );
+        assert.equal(retainedOrder.retailer_id, approved.retailer_id);
+        const purgeEvidence = fileURLToPath(
+          new URL(
+            "../tools/purge-expired-retailer-evidence.js",
+            import.meta.url,
+          ),
+        );
+        const purge = () => {
+          const result = spawnSync(process.execPath, [purgeEvidence], {
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              RETAILER_EVIDENCE_MAINTENANCE_DATABASE_URL: databaseUrl,
+            },
+            timeout: 15000,
+          });
+          assert.equal(result.status, 0, result.stderr);
+          const { cleared, batchLimitReached } = JSON.parse(result.stdout);
+          assert.equal(batchLimitReached, false);
+          return cleared;
+        };
+        assert.equal(purge(), 0);
+        await owner.query(
+          "update shopsure.retailer_applications set evidence_ended_at=now()-interval '91 days' where id=$1",
+          [approved.id],
+        );
+        await owner.query(
+          "update shopsure.retailer_evidence_policy set days=120 where id=1",
+        );
+        assert.equal(purge(), 0);
+        await request(staffPath + "/document", {
+          targetApp,
+          session: reviewer,
+        });
+        await owner.query(
+          "update shopsure.retailer_evidence_policy set days=90 where id=1",
+        );
+        await request(staffPath + "/document", {
+          targetApp,
+          session: reviewer,
+          status: 404,
+        });
+        assert.equal(purge(), 1);
+        assert.equal(purge(), 0);
+        const {
+          rows: [purged],
+        } = await owner.query(
+          `select status,retailer_id,verification_image,verification_selfie,business_registration,business_operating_document
+           from shopsure.retailer_applications where id=$1`,
+          [approved.id],
+        );
+        assert.deepEqual(purged, {
+          status: "closed",
+          retailer_id: approved.retailer_id,
+          verification_image: null,
+          verification_selfie: null,
+          business_registration: null,
+          business_operating_document: null,
+        });
+        assert.equal(
+          (await json(applicationPath, { targetApp, session })).id,
+          fresh.id,
+        );
+      },
+    );
+
+    await t.test(
+      "commission is snapshotted per order and recognized only after payment",
+      async () => {
+        await owner.query(
+          await readFile(
+            new URL("../tools/retailer-order-commission.sql", import.meta.url),
+            "utf8",
+          ),
+        );
+        const customer = await enroll("commission-customer");
+        const reviewer = await retailerFeatureReviewer("commission");
+        const targetApp = createApp({
+          ...appOptions,
+          config: { ...config, RETAILER_COMMISSION_ENABLED: "true" },
+        });
+        const retailerId = approved.retailer_id;
+        const settings = (
+          await json("/api/admin/retailers", { targetApp, session: reviewer })
+        ).find(({ id }) => id === retailerId);
+        assert.equal(settings.commission_override_bps, null);
+        async function createOrder() {
+          const id = randomUUID();
+          await owner.query(
+            `insert into shopsure.orders(id,customer_id,retailer_id,checkout_key,status,total_minor,pickup_site_id)
+           values($1,$2,$3,$4,'awaiting_payment',1111,$5)`,
+            [id, customer.id, retailerId, randomUUID(), centre.id],
+          );
+          await owner.query(
+            `insert into shopsure.order_items(order_id,variant_id,name,quantity,unit_minor)
+           values($1,$2,'Synthetic item',2,505)`,
+            [id, variantId],
+          );
+          return id;
+        }
+        const ledger = async (id) =>
+          (
+            await owner.query(
+              "select commission_bps, commission_minor from shopsure.orders where id=$1",
+              [id],
+            )
+          ).rows[0];
+        const initial = await createOrder();
+        assert.deepEqual(await ledger(initial), {
+          commission_bps: 1500,
+          commission_minor: null,
+        });
+        const update = {
+          commission_override_bps: 1000,
+          revision: settings.commission_revision,
+        };
+        const path = `/api/admin/retailers/${retailerId}/commission`;
+        await request(path, {
+          targetApp,
+          session: customer,
+          method: "POST",
+          body: update,
+          status: [401, 403],
+        });
+        await request(path, {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: update,
+        });
+        await request(path, {
+          targetApp,
+          session: reviewer,
+          method: "POST",
+          body: update,
+          status: 409,
+        });
+        const adjusted = await createOrder();
+        const canceled = await createOrder();
+        await owner.query(
+          "update shopsure.orders set status='paid' where id=any($1::uuid[])",
+          [[initial, adjusted]],
+        );
+        await owner.query(
+          "update shopsure.orders set status='payment_cancelled' where id=$1",
+          [canceled],
+        );
+        assert.deepEqual(await ledger(initial), {
+          commission_bps: 1500,
+          commission_minor: "152",
+        });
+        assert.deepEqual(await ledger(adjusted), {
+          commission_bps: 1000,
+          commission_minor: "101",
+        });
+        assert.deepEqual(await ledger(canceled), {
+          commission_bps: 1000,
+          commission_minor: null,
+        });
+        const sales = await json("/api/retailer/studio/sales?days=7", {
+          targetApp,
+          session: seller,
+        });
+        assert.deepEqual(sales.commission, { current_bps: 1000 });
+        assert.ok(
+          sales.days.some(({ commission_minor }) => commission_minor === "253"),
+        );
+        const ledgerPath = path + "/orders";
+        const operations = { targetApp, session: reviewer };
+        await request(ledgerPath, {
+          targetApp,
+          session: customer,
+          status: [401, 403],
+        });
+        await request(ledgerPath + "?before=2026-12-21T07:00:00Z", {
+          ...operations,
+          status: 400,
+        });
+
+        const { items: recorded } = await json(ledgerPath, operations);
+        assert.deepEqual(
+          recorded.map(
+            ({ id, commission_bps, commission_minor, merchandise_minor }) => ({
+              id,
+              commission_bps,
+              commission_minor,
+              merchandise_minor,
+            }),
+          ),
+          [
+            {
+              id: adjusted,
+              commission_bps: 1000,
+              commission_minor: "101",
+              merchandise_minor: "1010",
+            },
+            {
+              id: initial,
+              commission_bps: 1500,
+              commission_minor: "152",
+              merchandise_minor: "1010",
+            },
+          ],
+        );
+        assert.ok(recorded.every((row) => !Object.hasOwn(row, "customer_id")));
+        const more = [];
+        for (let index = 0; index < 19; index += 1)
+          more.push(await createOrder());
+        await owner.query(
+          "update shopsure.orders set status='paid', created_at=$2 where id=any($1::uuid[])",
+          [more, recorded[0].placed_at],
+        );
+        const firstPage = await json(ledgerPath, operations);
+        const lastPage = await json(
+          ledgerPath + "?" + new URLSearchParams(firstPage.next_cursor),
+          operations,
+        );
+        assert.equal(firstPage.items.length, 20);
+        assert.equal(lastPage.items.length, 1);
+        assert.equal(lastPage.next_cursor, null);
+        assert.deepEqual(
+          new Set([...firstPage.items, ...lastPage.items].map(({ id }) => id)),
+          new Set([initial, adjusted, ...more]),
         );
       },
     );
@@ -2922,6 +4202,489 @@ test(
           tier: "free",
           image_search: false,
         });
+      },
+    );
+
+    await t.test(
+      "Trends ranking, pagination and preferences are inventory and account scoped",
+      async () => {
+        const street = await enroll("trends-streetwear");
+        const casual = await enroll("trends-casual");
+        const targetApp = createApp({
+          ...appOptions,
+          config: {
+            ...config,
+            TRENDS_ENABLED: "true",
+            PILOT_CATALOGUE_MANUAL_REVIEW: "false",
+          },
+        });
+        const schemaId = [];
+        for (let index = 0; index < 22; index++) {
+          const context = { session: seller, targetApp };
+          const draft = await json(studioPath, {
+            ...context,
+            method: "POST",
+            status: 201,
+            body: {
+              name: "QA Trend " + index,
+              category: "Accessories",
+              description: "Synthetic catalogue media rehearsal.",
+              base_minor: 1500,
+              variants: [{ size: null, colour: "Ivory", stock: 10 }],
+            },
+          });
+          for (const image of photos)
+            await request(studioPath + "/" + draft.id + "/photo", {
+              ...context,
+              method: "PUT",
+              image,
+              status: 201,
+            });
+          await json(studioPath + "/" + draft.id + "/publication", {
+            ...context,
+            method: "PUT",
+            body: { active: true },
+          });
+          schemaId.push(draft.id);
+        }
+        const muted = schemaId[21];
+        await owner.query(
+          "update shopsure.variants set stock=0 where product_id=$1",
+          [muted],
+        );
+        await owner.query(
+          `insert into shopsure.trends_product_details(product_id,tags,width,height,fixture_rank)
+         select id,case when n%2=0 then array['streetwear'] else array['casual'] end,948,1659,n
+         from unnest($1::uuid[]) with ordinality as source(id,n)`,
+          [schemaId],
+        );
+        const trendApp = new Hono();
+        trendApp.onError((error, c) =>
+          c.json({ code: error.code ?? "unexpected" }, error.status ?? 500),
+        );
+        registerTrends(trendApp, {
+          pool: runtime,
+          identity: async (c) => {
+            const user = c.req.header("cookie");
+            if (![street.id, casual.id].includes(user))
+              throw new HttpError(401, "unauthorized");
+            return { userId: user, role: "customer" };
+          },
+          json: async (c, schema) => schema.parse(await c.req.json()),
+          validated: (schema, supplied) => schema.parse(supplied),
+        });
+        const run = (path, session, body, status = 200) =>
+          json("/api/trends" + path, {
+            targetApp: trendApp,
+            method: body ? "PUT" : "GET",
+            headers: session ? { cookie: session.id } : undefined,
+            body,
+            status,
+          });
+        const first = await run("/feed?category=Accessories&colour=ivory");
+        assert.equal(first.items.length, 20);
+        assert.ok(first.next);
+        const rest = await run(
+          "/feed?category=Accessories&colour=ivory&after=" + first.next,
+        );
+        const seen = [...first.items, ...rest.items].map(({ id }) => id);
+        assert.equal(seen.length, new Set(seen).size);
+        assert.ok(!seen.includes(muted));
+        assert.ok(
+          first.items[0].width &&
+            first.items[0].height &&
+            first.items[0].blurhash,
+        );
+        await request(first.items[0].image_url, { targetApp });
+        await request("/product/" + first.items[0].id, { targetApp });
+        assert.ok(first.items.every((p) => !("retailer_id" in p)));
+        await run("/preferences", street, { interests: ["streetwear"] });
+        await run("/preferences", casual, { interests: ["casual"] });
+        const streetFirst = (await run("/feed?category=Accessories", street))
+          .items[0].id;
+        const casualFirst = (await run("/feed?category=Accessories", casual))
+          .items[0].id;
+        assert.notEqual(streetFirst, casualFirst);
+        await run("/feedback/" + streetFirst, street, { feedback: "hide" });
+        assert.ok(
+          !(await run("/feed?category=Accessories", street)).items.some(
+            ({ id }) => id === streetFirst,
+          ),
+        );
+        assert.equal(
+          (await run("/preferences", street)).feedback[streetFirst],
+          "hide",
+        );
+        assert.equal(
+          (await run("/preferences", casual)).feedback[streetFirst],
+          undefined,
+        );
+        await run("/preferences", street, { interests: [], reset: true });
+        assert.deepEqual((await run("/preferences", street)).feedback, {});
+        assert.ok(
+          (await run("/similar/" + schemaId[0])).items.every(
+            ({ id }) => id !== schemaId[0] && id !== muted,
+          ),
+        );
+        assert.deepEqual((await run("/feed?tab=deals")).items, []);
+      },
+    );
+
+    await t.test(
+      "Trends editorial drafts enforce retailer scope and reversible publication",
+      async () => {
+        const prefix = "/api/trends/editor";
+        const curator = {
+          email: "fresh-trends-curator@example.invalid",
+          password: secureFixtureValue(),
+        };
+        assert.match(
+          execFileSync(process.execPath, nodeArgs("provision"), {
+            encoding: "utf8",
+            timeout: provisionTimeout,
+            env: {
+              ...env,
+              AUTH_ALLOW_SIGNUP: "false",
+              PROVISION_ROLE: "admin",
+              PROVISION_NAME: "Trends fixture curator",
+              PROVISION_EMAIL: curator.email,
+              PROVISION_PASSWORD: curator.password,
+            },
+          }),
+          /account_provisioned/,
+        );
+        const editorStaff = await signIn(curator, true);
+        const productA = await createProduct("Editorial fixture tote", "Bags");
+        const productB = await createProduct("Editorial fixture pouch", "Bags");
+        const otherProduct = await createProduct(
+          "Editorial fixture bag",
+          "Bags",
+          otherSeller,
+        );
+        for (const [listing, session] of [
+          [productA, seller],
+          [productB, seller],
+          [otherProduct, otherSeller],
+        ]) {
+          const submission = await submitProduct(listing.id, session);
+          const decisionResponse = await decision(
+            listing.id,
+            submission.review_revision,
+            "approve",
+            { session: editorStaff },
+          );
+          assert.equal((await decisionResponse.json()).active, true);
+        }
+        const targetApp = new Hono();
+        targetApp.onError((error, c) => {
+          if (!(error instanceof HttpError)) throw error;
+          return c.json({ code: error.code }, error.status);
+        });
+        const dependencies = {
+          pool: runtime,
+          identity: async (c, roles) => {
+            const id = c.req.header("x-editor-test-actor");
+            if (!id) throw new HttpError(401, "unauthorized");
+            const role = id === editorStaff.id ? "admin" : "customer";
+            if (!roles.includes(role))
+              throw new HttpError(403, "access_denied");
+            return { userId: id, role };
+          },
+          json: async (c, schema) =>
+            dependencies.validated(schema, await c.req.json()),
+          validated: (schema, value) => {
+            const result = schema.safeParse(value);
+            if (!result.success) throw new HttpError(400, "invalid_input");
+            return result.data;
+          },
+        };
+        registerTrendsEditor(targetApp, dependencies);
+        registerTrends(targetApp, dependencies);
+        const callEditor = (path, session, options) =>
+          json(prefix + path, {
+            targetApp,
+            headers: { "x-editor-test-actor": session?.id },
+            ...options,
+          });
+        const get = (id, session, status) =>
+          callEditor("/outfits/" + id, session, { status });
+        const edit = (outfit, session, body, status) =>
+          callEditor("/outfits/" + outfit.id, session, {
+            method: "PUT",
+            body: { revision: outfit.revision, ...body },
+            status,
+          });
+        const transition = (outfit, action, session, status) =>
+          callEditor("/outfits/" + outfit.id + "/" + action, session, {
+            method: "POST",
+            body: { revision: outfit.revision },
+            status,
+          });
+        const publicOutfits = () =>
+          json("/api/trends/feed?tab=outfits", { targetApp }).then(
+            ({ outfits }) => outfits,
+          );
+        const makeDraft = (session, id = randomUUID(), status) =>
+          callEditor("/outfits", session, {
+            method: "POST",
+            body: { id, title: "Editorial fixture look" },
+            status,
+          });
+        const size = 160;
+        const pixels = Buffer.alloc(size * size * 3);
+        for (let i = 0, state = 205; i < pixels.length; i++) {
+          state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+          pixels[i] = state >>> 24;
+        }
+        const editorialPhoto = await sharp(pixels, {
+          raw: { width: size, height: size, channels: 3 },
+        })
+          .png()
+          .toBuffer();
+        assert.ok(editorialPhoto.length > 16 * 1024);
+        const attachPhoto = (outfit, session, status) =>
+          callEditor(
+            "/outfits/" + outfit.id + "/photo/" + outfit.revision,
+            session,
+            { method: "PUT", image: editorialPhoto, status },
+          );
+        const sellerProducts = await callEditor(
+          "/products?q=Editorial",
+          seller,
+        );
+        assert.deepEqual(
+          new Set(sellerProducts.items.map(({ id }) => id)),
+          new Set([productA.id, productB.id]),
+        );
+        const staffProducts = await callEditor(
+          "/products?q=Editorial",
+          editorStaff,
+        );
+        assert.equal(staffProducts.items.length, 3);
+        await callEditor("/outfits", buyer, { status: 403 });
+        await callEditor("/outfits", undefined, { headers: {}, status: 401 });
+        let draft = await makeDraft(seller, undefined, 201);
+        assert.equal(draft.state, "draft");
+        assert.equal(draft.photo, null);
+        assert.equal(
+          (await makeDraft(seller, draft.id)).revision,
+          draft.revision,
+        );
+        await makeDraft(otherSeller, draft.id, 409);
+        await get(draft.id, otherSeller, 404);
+        assert.ok(!(await publicOutfits()).some(({ id }) => id === draft.id));
+        await transition(draft, "publish", seller, 409);
+        const entries = staffProducts.items.map((product, index) => ({
+          product_id: product.id,
+          photo_key: product.photo_keys[0],
+          x: index * 0.2,
+          y: 0.8,
+        }));
+        const production = new Hono();
+        production.onError((error, c) =>
+          c.json({ code: error.code }, error.status ?? 500),
+        );
+        registerTrendsEditor(production, {
+          ...dependencies,
+          marketplaceTrends: true,
+        });
+        const studio = (path, actor, options = {}) =>
+          json(prefix + path, {
+            targetApp: production,
+            headers: { "x-editor-test-actor": actor.id },
+            ...options,
+          });
+        await studio("/products", editorStaff, { status: 403 });
+        assert.equal(
+          (await studio("/products?q=Editorial", seller)).items.length,
+          3,
+        );
+        const mixed = await studio("/outfits", seller, {
+          method: "POST",
+          status: 201,
+          body: { id: randomUUID(), title: "Cross-shop QA look" },
+        });
+        const linked = await studio("/outfits/" + mixed.id, seller, {
+          method: "PUT",
+          body: {
+            revision: mixed.revision,
+            title: mixed.title,
+            items: entries,
+          },
+        });
+        assert.equal(linked.items.length, 3);
+        assert.equal(
+          new Set(linked.items.map((i) => i.product.retailer_id)).size,
+          2,
+        );
+        assert.ok(
+          linked.items.every(
+            (i) => i.product.seller_name && Array.isArray(i.product.photo_keys),
+          ),
+        );
+        const myPieces = await studio("/products?own=true&q=Editorial", seller);
+        assert.equal(myPieces.items.length, 2);
+        assert.ok(myPieces.items.every((p) => p.own));
+        const bySeller = await studio(
+          "/products?q=" + encodeURIComponent(myPieces.items[0].seller_name),
+          seller,
+        );
+        assert.ok(
+          bySeller.items.some(
+            (p) => p.seller_name === myPieces.items[0].seller_name,
+          ),
+        );
+        await studio("/outfits/" + mixed.id, otherSeller, { status: 404 });
+        const owned = entries.filter(
+          ({ product_id }) => product_id !== otherProduct.id,
+        );
+        await edit(draft, seller, { title: draft.title, items: entries }, 409);
+        await edit(
+          draft,
+          editorStaff,
+          { title: draft.title, items: entries },
+          409,
+        );
+        await edit(
+          draft,
+          seller,
+          { title: draft.title, items: [owned[0], owned[0]] },
+          400,
+        );
+        await edit(
+          draft,
+          seller,
+          { title: draft.title, items: [{ ...owned[0], x: -1 }] },
+          400,
+        );
+        await edit(
+          draft,
+          seller,
+          {
+            title: draft.title,
+            items: [{ ...owned[0], photo_key: owned[1].photo_key }, owned[1]],
+          },
+          409,
+        );
+        const beforePhoto = draft;
+        draft = await attachPhoto(draft, seller);
+        await attachPhoto(beforePhoto, seller, 409);
+        const privatePhoto = await request(draft.photo.url, {
+          targetApp,
+          headers: { "x-editor-test-actor": seller.id },
+        });
+        assert.equal(
+          privatePhoto.headers.get("cache-control"),
+          "private, no-store",
+        );
+        await request(draft.photo.url, {
+          targetApp,
+          headers: { "x-editor-test-actor": otherSeller.id },
+          status: 404,
+        });
+        draft = await edit(draft, seller, {
+          title: draft.title,
+          items: owned.reverse(),
+        });
+        assert.deepEqual(
+          draft.items.map(({ product_id }) => product_id),
+          owned.map(({ product_id }) => product_id),
+        );
+        const uncommitted = draft;
+        const published = await transition(draft, "publish", seller);
+        assert.equal(published.state, "published");
+        await transition(uncommitted, "publish", seller, 409);
+        assert.ok((await publicOutfits()).some(({ id }) => id === draft.id));
+        await edit(
+          published,
+          seller,
+          { title: draft.title, items: owned },
+          409,
+        );
+        await publish(productA.id, false, seller);
+        assert.ok(!(await publicOutfits()).some(({ id }) => id === draft.id));
+        draft = await transition(published, "unpublish", seller);
+        assert.equal(draft.state, "draft");
+        assert.equal(
+          (await transition(draft, "archive", editorStaff)).state,
+          "archived",
+        );
+        let curated = await makeDraft(editorStaff, undefined, 201);
+        curated = await attachPhoto(curated, editorStaff);
+        curated = await edit(curated, editorStaff, {
+          title: curated.title,
+          items: entries.filter(({ product_id }) => product_id !== productA.id),
+        });
+        curated = await transition(curated, "publish", editorStaff);
+        assert.equal(curated.state, "published");
+        await get(curated.id, seller, 404);
+        assert.equal(
+          (await transition(curated, "archive", editorStaff)).state,
+          "archived",
+        );
+        assert.ok(!(await publicOutfits()).some(({ id }) => id === curated.id));
+        const auditRecords = await owner.query(
+          "select action from shopsure.audit where subject_id=$1 order by id",
+          [draft.id],
+        );
+        assert.deepEqual(
+          auditRecords.rows.map(({ action }) => action),
+          [
+            "trends_outfit_created",
+            "trends_outfit_photo_saved",
+            "trends_outfit_saved",
+            "trends_outfit_published",
+            "trends_outfit_unpublished",
+            "trends_outfit_archived",
+          ],
+        );
+      },
+    );
+
+    await t.test(
+      "Studio catalogue pages keep full counts and isolate a high-volume catalogue",
+      async () => {
+        const { retailer_id } = await json("/api/retailer/studio/access", {
+          session: seller,
+        });
+        const shopper = await enroll("catalogue-page-shopper");
+        const read = (query, session = seller) =>
+          json(studioPath + "/page?" + query, { session });
+        const baseline = await read("");
+        const { rows: inserted } = await owner.query(
+          `insert into shopsure.products(id,retailer_id,name,requires_size,base_minor,markup_minor,pilot_catalogue)
+         select gen_random_uuid(),$1,'QA page probe ' || lpad(i::text,4,'0'),false,100,0,true
+         from generate_series(1,1248) i returning id`,
+          [retailer_id],
+        );
+        const ids = inserted.map(({ id }) => id);
+        try {
+          const query = "q=QA%20page%20probe&sort=price";
+          const first = await read(query);
+          assert.equal(first.items.length, 24);
+          assert.equal(first.matches, 1248);
+          assert.equal(first.counts.total, baseline.counts.total + 1248);
+          const second = await read(query + "&after=" + first.next);
+          assert.equal(second.matches, 1248);
+          assert.equal(
+            new Set([...first.items, ...second.items].map(({ id }) => id)).size,
+            48,
+          );
+          assert.equal((await read(query, otherSeller)).matches, 0);
+          await request(studioPath + "/page?" + query, {
+            session: shopper,
+            status: 403,
+          });
+          await request(studioPath + "/" + first.items[0].id, {
+            session: otherSeller,
+            status: 404,
+          });
+        } finally {
+          await owner.query(
+            "delete from shopsure.products where id=any($1::uuid[]) and retailer_id=$2",
+            [ids, retailer_id],
+          );
+        }
       },
     );
   },

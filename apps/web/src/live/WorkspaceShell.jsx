@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ChartNoAxesColumn,
@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Shirt,
   Store,
   Truck,
 } from "lucide-react";
@@ -55,6 +56,13 @@ const sections = {
     ],
     ["retailers", "Retailers", Store, "Retailers"],
     ["catalogue", "Sample catalogue", Package, "Sample catalogue"],
+    [
+      "outfit-editor",
+      "Outfit editor",
+      Shirt,
+      "Outfit editor",
+      "Curate the looks customers can shop in Trends.",
+    ],
     ["demo-orders", "Demo orders", Package, "Demo orders"],
     [
       "shipments",
@@ -118,6 +126,7 @@ export function WorkspaceShell({
   role,
   pilotFulfilment,
   catalogue,
+  trendsOutfitEditor,
   isolatedFixtures,
   onRefresh,
   onSignOut,
@@ -134,6 +143,8 @@ export function WorkspaceShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const mobileTriggerRef = useRef(null);
+  const searchTriggerRef = useRef(null);
   const { resolvedTheme } = useTheme();
   const available = (
     control && pilotFulfilment
@@ -146,6 +157,8 @@ export function WorkspaceShell({
         (role === "pickup_operator" || canReadPartnerDirectories(role))
         ? [entry]
         : [];
+    if (path === "outfit-editor")
+      return role === "admin" && trendsOutfitEditor ? [entry] : [];
     if (path === "catalogue") {
       if (!canReadPartnerDirectories(role) || (!catalogue && !isolatedFixtures))
         return [];
@@ -300,7 +313,10 @@ export function WorkspaceShell({
             size="icon"
             aria-label="Open navigation"
             className={control ? "ct-mobile-menu" : "op-menu"}
-            onClick={() => setMobileOpen(true)}
+            onClick={(event) => {
+              mobileTriggerRef.current = event.currentTarget;
+              setMobileOpen(true);
+            }}
           >
             <Menu aria-hidden="true" />
           </Button>
@@ -316,7 +332,8 @@ export function WorkspaceShell({
               size="sm"
               className="staff-shell-search"
               aria-label="Find a workspace section"
-              onClick={() => {
+              onClick={(event) => {
+                searchTriggerRef.current = event.currentTarget;
                 setQuery("");
                 setSearchOpen(true);
               }}
@@ -354,44 +371,59 @@ export function WorkspaceShell({
           {children(active ? section : null, heading, go)}
         </main>
       </div>
-      <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>Choose a workspace section.</DialogDescription>
-          </DialogHeader>
-          <div className={`${prefix}-drawer staff-mobile-rail`}>
-            {rail(true)}
-          </div>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Find a workspace section</DialogTitle>
-            <DialogDescription>
-              Open a page in this workspace.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            type="search"
-            aria-label="Search sections"
-            placeholder="Search sections"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <nav
-            className={`${prefix}-drawer staff-search-results`}
-            aria-label="Search results"
+      {/* Removing the dialog on close releases focus even if an exit animation is suspended. */}
+      {mobileOpen && (
+        <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+          <DialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              mobileTriggerRef.current?.focus();
+            }}
           >
-            {searchResults.length ? (
-              searchResults.map(link)
-            ) : (
-              <p>No matching sections.</p>
-            )}
-          </nav>
-        </DialogContent>
-      </Dialog>
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+              <DialogDescription>Choose a workspace section.</DialogDescription>
+            </DialogHeader>
+            <div className={`${prefix}-drawer staff-mobile-rail`}>
+              {rail(true)}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {searchOpen && (
+        <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+          <DialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              searchTriggerRef.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Find a workspace section</DialogTitle>
+              <DialogDescription>
+                Open a page in this workspace.
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              type="search"
+              aria-label="Search sections"
+              placeholder="Search sections"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <nav
+              className={`${prefix}-drawer staff-search-results`}
+              aria-label="Search results"
+            >
+              {searchResults.length ? (
+                searchResults.map(link)
+              ) : (
+                <p>No matching sections.</p>
+              )}
+            </nav>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

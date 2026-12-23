@@ -7,9 +7,9 @@ import {
   lowStockVariants,
 } from "@shopsure/core/studio/domain.js";
 import { useTokens, Label, Heading, Card, Button, Photo, Row } from "./ui";
-import { IconAction } from "./catalog";
 import { shortReference } from "./studio-orders";
 import { WorkspaceHeader } from "./workspace-ui";
+import { useLiveShop } from "./live-shop";
 
 export const studioTabs = [
   { title: "Overview", icon: "home-outline" },
@@ -20,10 +20,20 @@ export const studioTabs = [
 ] as const;
 
 export function StudioHeader() {
+  const t = useTokens();
+  const name = useLiveShop()?.profile.value?.name;
+  const initials = name?.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join("").toUpperCase();
   return (
     <WorkspaceHeader title="Retailer Studio" action={
-      <IconAction name="person-circle-outline" label="Retailer profile"
-        onPress={() => router.dismissTo("/(tabs)/profile")} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Retailer profile"
+        onPress={() => router.dismissTo("/(tabs)/profile")}
+        style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 34, height: 34, borderWidth: 1, borderColor: t.border,
+          borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: t.accent }}>
+          {initials ? <Label strong>{initials}</Label> :
+            <Ionicons name="person-outline" size={17} color={t.primary} aria-hidden />}
+        </View>
+      </Pressable>
     } />
   );
 }

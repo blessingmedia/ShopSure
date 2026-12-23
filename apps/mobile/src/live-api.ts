@@ -90,15 +90,17 @@ export async function liveRequest<T>(
     signal,
     headers,
     upload,
+    timeoutMs,
   }: {
     signal?: AbortSignal;
+    timeoutMs?: number;
     headers?: Record<string, string>;
     upload?: { mime: string; bytes: ArrayBuffer };
   } = {},
 ): Promise<T> {
   if (!liveAuth || !apiOrigin)
     throw new Error("The ShopSure API is unavailable.");
-  const publicRead = method === "GET" && (path === "/api/exchange-rate" || path === "/api/auth/registration" || /^\/api\/catalogue(?:\/[^/?]+)?(?:\?|$)/.test(path));
+  const publicRead = method === "GET" && (path === "/api/exchange-rate" || path === "/api/auth/registration" || /^\/api\/catalogue(?:\/stores\/[^/?]+|\/[^/?]+)?(?:\?|$)/.test(path));
   // Only the loopback Playwright lab uses intercepted HTTP without native SecureStore.
   const browserLab = __DEV__ && Platform.OS === "web" &&
     process.env.EXPO_PUBLIC_SHOPSURE_SCREEN_LAB === "1" &&
@@ -107,6 +109,7 @@ export async function liveRequest<T>(
   return requestJson<T>(new URL(path, apiOrigin).href, {
     method,
     signal,
+    timeoutMs,
     ...(traceNetwork && {
       onResponse: ({ status, durationMs, contentLength }) => {
         const route = path
@@ -124,7 +127,7 @@ export async function liveRequest<T>(
     }),
     credentials: "omit",
     headers: {
-      ...(!publicRead && Platform.OS !== "web" && authScheme === "shopsure-pilotci" && {
+      ...(!publicRead && Platform.OS !== "web" && (authScheme === "shopsure-pilotci" || path === "/api/staff/invitations/redeem") && {
         "expo-origin": `${authScheme}://`,
       }),
       ...headers,

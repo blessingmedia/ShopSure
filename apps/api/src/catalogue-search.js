@@ -6,7 +6,7 @@ export const normalizeSearch = (query = "") =>
   query.trim().replace(/\s+/g, " ").toLowerCase();
 
 const searchPageLimit = 24;
-const searchVariantLimit = 32;
+const searchVariantLimit = 128;
 const maxActive = 4;
 const maxWaiters = 16;
 const maxMissesPerSecond = 24;

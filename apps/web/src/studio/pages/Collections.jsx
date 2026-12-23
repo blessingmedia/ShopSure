@@ -26,7 +26,7 @@ export default function Collections({
     try {
       await saveCollection(user, editing);
       setEditing(null);
-      onNotify("Collection saved. Public preview is up to date.");
+      onNotify("Collection saved. Studio preview is up to date.");
     } catch (e) {
       setError(e.message);
     } finally {

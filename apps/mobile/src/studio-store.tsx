@@ -90,7 +90,7 @@ export function StudioStore({ onInsights }: { onInsights: () => void }) {
   return (
     <>
       <Heading>Store</Heading>
-      <Label meta>Your storefront and business settings.</Label>
+      <Label meta>Your business details and Studio settings.</Label>
       <Card spacing="compact">
         <Photo
           name={store.cover}

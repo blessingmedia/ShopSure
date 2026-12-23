@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { ApiFailure } from "@shopsure/core/services/api-request.js";
 import { liveRequest } from "./live-api";
 import {
@@ -14,8 +14,23 @@ import {
   Screen,
   Skeleton,
 } from "./ui";
-import { WorkspaceHeader, WorkspaceMetrics, WorkspaceStatus } from "./workspace-ui";
+import {
+  WorkspaceHeader,
+  WorkspaceMetrics,
+  WorkspaceStatus,
+} from "./workspace-ui";
 
+import { CourierNavigation } from "./courier-presentation";
+import { CollectNavigation } from "./collect-presentation";
+import { Scanner } from "./scanner";
+
+type Shift = {
+  name?: string;
+  centre?: string | null;
+  on_shift: boolean;
+  revision: string | null;
+  changed_at: string | null;
+};
 export type PilotStaffRole = "deliverer" | "pickup_operator";
 type StaffAction = "dispatch" | "receive" | "release" | "deliver";
 type PilotOrder = {
@@ -44,7 +59,11 @@ export const pilotStatus: Readonly<Record<string, string>> = {
   pilot_canceled: "Cancelled",
 };
 
-const completed = new Set(["pilot_released", "pilot_delivered", "pilot_canceled"]);
+const completed = new Set([
+  "pilot_released",
+  "pilot_delivered",
+  "pilot_canceled",
+]);
 
 const actions: Record<PilotStaffRole, Record<string, [StaffAction, string]>> = {
   deliverer: { pilot_assigned: ["dispatch", "Dispatch to centre"] },
@@ -63,6 +82,12 @@ export function LivePilotStaffWorkspace({
   signOut: () => Promise<void>;
   onExpired: () => void;
 }) {
+  const courier = role === "deliverer";
+  const home = courier ? "Tasks" : "Parcels";
+  const [tab, setTab] = useState(home);
+  const [shift, setShift] = useState<Shift>();
+  const [changing, setChanging] = useState(false);
+  const [selected, setSelected] = useState("");
   const [orders, setOrders] = useState<PilotOrder[]>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -85,9 +110,10 @@ export function LivePilotStaffWorkspace({
     setLoading(true);
     setError("");
     try {
-      const next = await liveRequest<{ orders: PilotOrder[] }>(
+      const next = await liveRequest<{ orders: PilotOrder[]; shift?: Shift }>(
         "/api/pilot/fulfilment",
       );
+      setShift(next.shift);
       setOrders(next.orders);
     } catch (failure) {
       if (sessionExpired(failure)) return;
@@ -103,7 +129,35 @@ export function LivePilotStaffWorkspace({
 
   useEffect(() => {
     void refresh();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && !writing.current) void refresh();
+    });
+    return () => subscription.remove();
   }, []);
+
+  async function changeShift() {
+    if (!shift || reading.current || writing.current) return;
+    writing.current = true;
+    setChanging(true);
+    setOrders(undefined);
+    try {
+      await liveRequest("/api/pilot/shift", "POST", {
+        on_shift: !shift.on_shift,
+        revision: shift.revision,
+      });
+      setTab(home);
+      setSelected("");
+      await refresh();
+    } catch (failure) {
+      if (!sessionExpired(failure)) {
+        setShift(undefined);
+        setError("Refresh to check your current shift before trying again.");
+      }
+    } finally {
+      writing.current = false;
+      setChanging(false);
+    }
+  }
 
   async function save(id: string, action: StaffAction, code?: string) {
     if (reading.current || writing.current) return;
@@ -118,18 +172,24 @@ export function LivePilotStaffWorkspace({
           ...(code && { code }),
         },
       );
-      if (action === "deliver") {
+      if (action === "deliver" || action === "release") {
+        const status =
+          action === "deliver" ? "pilot_delivered" : "pilot_released";
         setOrders((current) =>
           current?.map((order) =>
             order.id === id
-              ? { ...order, status: "pilot_delivered", destination: undefined }
+              ? { ...order, status, destination: undefined }
               : order,
           ),
         );
+        setTab("History");
       }
       await refresh();
     } catch (failure) {
-      sessionExpired(failure);
+      if (failure instanceof ApiFailure && failure.code === "off_shift") {
+        setOrders(undefined);
+        await refresh();
+      } else sessionExpired(failure);
       throw failure;
     } finally {
       writing.current = false;
@@ -137,71 +197,226 @@ export function LivePilotStaffWorkspace({
     }
   }
 
-  const courier = role === "deliverer";
   const title = courier ? "Courier" : "Collect";
   const finished = orders?.filter((order) => completed.has(order.status)) ?? [];
   const open = orders?.filter((order) => !completed.has(order.status)) ?? [];
-  const visible = [...open, ...finished];
-
+  const route = open.filter((order) => order.status === "pilot_in_transit");
+  const visible =
+    tab === "History"
+      ? finished
+      : tab === "Route"
+        ? route
+        : tab === "Scan"
+          ? open.filter((order) => order.id === selected)
+          : open;
+  const disabled = Boolean(loading || changing || pendingOrder);
+  const Navigation = courier ? CourierNavigation : CollectNavigation;
+  const off = shift?.on_shift === false;
+  const heading =
+    tab === home
+      ? courier
+        ? "Assigned deliveries"
+        : "Collection queue"
+      : tab === "Profile"
+        ? "My shift"
+        : tab === "Route"
+          ? "On route"
+          : tab;
   return (
     <Screen
       title={title}
       back={false}
       density="compact"
-      header={<WorkspaceHeader title={title} action={
-        <Button
-          title="Sign out"
-          variant="outline"
-          disabled={Boolean(pendingOrder)}
-          onPress={() => void signOut()}
-        />
-      } />}
-    >
-      <View style={{ gap: 4 }}>
-        <Heading>{courier ? "Assigned deliveries" : "Collection queue"}</Heading>
-        <Label meta>{courier ? "Pickups and deliveries assigned to you" : "Parcels assigned to your collection centre"}</Label>
-      </View>
-      {error && <Notice message={error} retry={() => void refresh()} retryLabel="Refresh orders" />}
-      {loading && <View accessibilityLabel="Loading orders" accessibilityLiveRegion="polite" style={{ gap: 16 }}>
-        <Card><Skeleton /><Skeleton /></Card>
-        <Card><Skeleton /><Skeleton /></Card>
-      </View>}
-      {!loading && !error && orders?.length === 0 && (
-        <Empty
-          title={courier ? "No assigned deliveries" : "No parcels at this centre"}
-          action="Refresh orders"
-          onPress={() => void refresh()}
-        />
-      )}
-      {!loading && !error && !!orders?.length && <WorkspaceMetrics metrics={[
-        { label: "Open", value: open.length, icon: "cube-outline" },
-        { label: courier ? "On route" : "Awaiting collection",
-          value: open.filter((order) => order.status === (courier ? "pilot_in_transit" : "pilot_ready_for_pickup")).length,
-          icon: courier ? "navigate-outline" : "scan-outline" },
-        { label: "Completed", value: finished.filter((order) => order.status !== "pilot_canceled").length, icon: "checkmark-circle-outline" },
-      ]} />}
-      {!loading &&
-        visible.map((order, index) => (
-          <React.Fragment key={order.id}>
-            {index === open.length && <Heading>History</Heading>}
-            <PilotStaffOrder
-              order={order}
-              role={role}
-              save={save}
-              refresh={refresh}
-              pending={pendingOrder === order.id}
-              disabled={Boolean(pendingOrder || error)}
+      contentKey={tab}
+      header={
+        <WorkspaceHeader
+          title={title}
+          action={
+            <Button
+              title="Sign out"
+              variant="outline"
+              disabled={disabled}
+              onPress={() => void signOut()}
             />
-          </React.Fragment>
-        ))}
-      {!loading && !error && Boolean(orders?.length) && (
-        <Button
-          title="Refresh orders"
-          variant="secondary"
-          disabled={Boolean(pendingOrder)}
-          onPress={() => void refresh()}
+          }
+        />
+      }
+      footer={
+        <Navigation
+          tab={tab}
+          onSelect={(value) => {
+            if (disabled) return;
+            setSelected("");
+            setTab(value);
+          }}
+        />
+      }
+    >
+      <Heading>{heading}</Heading>
+      {error && (
+        <Notice
+          message={error}
+          retry={() => void refresh()}
+          retryLabel="Refresh orders"
         />
       )}
+      {(loading || changing) && (
+        <View
+          accessibilityLabel="Loading orders"
+          accessibilityLiveRegion="polite"
+          style={{ gap: 16 }}
+        >
+          <Card>
+            <Skeleton />
+            <Skeleton />
+          </Card>
+          <Card>
+            <Skeleton />
+            <Skeleton />
+          </Card>
+        </View>
+      )}
+      {!loading && !changing && !error && (
+        <>
+          {shift && (off || tab === "Profile") && (
+            <Card spacing="compact">
+              <WorkspaceStatus
+                label={off ? "Off shift" : "On shift"}
+                tone={off ? "neutral" : "active"}
+              />
+              <Label strong>
+                {courier ? "Deliverer" : (shift.centre ?? "Collection Centre")}
+              </Label>
+              {shift.name && <Label>{shift.name}</Label>}
+              <Label meta>
+                {shift.changed_at
+                  ? (off ? "Ended " : "Started ") +
+                    new Date(shift.changed_at).toLocaleString()
+                  : "Start your shift to see assigned work."}
+              </Label>
+              <Button
+                title={off ? "Start shift" : "End shift"}
+                icon={off ? "play-circle-outline" : "stop-circle-outline"}
+                disabled={disabled}
+                variant={off ? "primary" : "outline"}
+                onPress={() => void changeShift()}
+              />
+            </Card>
+          )}
+          {shift && !off && tab === home && (
+            <Row>
+              <WorkspaceStatus label="On shift" tone="active" />
+              {!courier && shift.centre && <Label meta>{shift.centre}</Label>}
+            </Row>
+          )}
+          {tab === "Profile" && (
+            <Card>
+              <Label strong>
+                {courier ? "Deliverer access" : "Collection Centre access"}
+              </Label>
+              <Label>
+                {courier
+                  ? "Dispatch assigned orders and confirm home deliveries with the recipient’s code."
+                  : "Receive incoming parcels and check the customer’s code before release."}
+              </Label>
+              <Button
+                title="Back to queue"
+                variant="secondary"
+                onPress={() => setTab(home)}
+              />
+            </Card>
+          )}
+          {!off && tab === home && !!orders?.length && (
+            <WorkspaceMetrics
+              metrics={[
+                { label: "Open", value: open.length, icon: "cube-outline" },
+                {
+                  label: courier ? "On route" : "Awaiting collection",
+                  value: courier
+                    ? route.length
+                    : open.filter(
+                        (order) => order.status === "pilot_ready_for_pickup",
+                      ).length,
+                  icon: courier ? "navigate-outline" : "scan-outline",
+                },
+                {
+                  label: "Completed",
+                  value: finished.filter(
+                    (order) => order.status !== "pilot_canceled",
+                  ).length,
+                  icon: "checkmark-circle-outline",
+                },
+              ]}
+            />
+          )}
+          {!off && tab === "Scan" && (
+            <Card>
+              <Label>
+                Scan an order reference or enter the first eight characters.
+                Check the parcel before confirming.
+              </Label>
+              <Scanner
+                purpose="Scan order reference"
+                manualLabel="Order reference"
+                onCode={async (raw) => {
+                  const ref = raw.trim().toLowerCase();
+                  const matches = open.filter(
+                    (order) => order.id === ref || order.id.slice(0, 8) === ref,
+                  );
+                  if (matches.length !== 1) {
+                    setSelected("");
+                    throw new Error(
+                      "No unique open parcel found. Check the reference or refresh orders.",
+                    );
+                  }
+                  setSelected(matches[0].id);
+                }}
+              />
+            </Card>
+          )}
+          {!off && tab !== "Profile" && !visible.length && tab !== "Scan" && (
+            <Empty
+              title={
+                tab === "History"
+                  ? "No completed orders"
+                  : tab === "Route"
+                    ? "No deliveries in transit"
+                    : courier
+                      ? "No assigned deliveries"
+                      : "No parcels at this centre"
+              }
+              action={tab === home ? "Refresh orders" : "Back to queue"}
+              onPress={() => (tab === home ? void refresh() : setTab(home))}
+            />
+          )}
+        </>
+      )}
+      {!loading &&
+        !changing &&
+        !off &&
+        tab !== "Profile" &&
+        visible.map((order) => (
+          <PilotStaffOrder
+            key={order.id}
+            order={order}
+            role={role}
+            save={save}
+            refresh={refresh}
+            pending={pendingOrder === order.id}
+            disabled={disabled || Boolean(error)}
+          />
+        ))}
+      {!loading &&
+        !changing &&
+        !error &&
+        (off || tab !== home || !!visible.length) && (
+          <Button
+            title="Refresh orders"
+            variant="secondary"
+            disabled={disabled}
+            onPress={() => void refresh()}
+          />
+        )}
     </Screen>
   );
 }
@@ -269,7 +484,13 @@ function PilotStaffOrder({
           <Label strong>Order {order.id.slice(0, 8).toUpperCase()}</Label>
           <WorkspaceStatus
             label={pilotStatus[order.status] ?? "Check order status"}
-            tone={order.status === "pilot_canceled" ? "danger" : available ? "active" : "neutral"}
+            tone={
+              order.status === "pilot_canceled"
+                ? "danger"
+                : available
+                  ? "active"
+                  : "neutral"
+            }
           />
         </Row>
       </View>

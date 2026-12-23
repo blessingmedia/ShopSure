@@ -24,7 +24,8 @@ export const staffWorkspace = {
 export function isQaNativeCourierRequest(config, role, headers) {
   const origin = headers?.get("origin");
   return (
-    role === "deliverer" &&
+    (role === "deliverer" ||
+      (role === "pickup_operator" && config.STAFF_SHIFTS_ENABLED === "true")) &&
     qaCourierHandoffEnabled(config) &&
     (origin == null || origin === qaNativeOrigin) &&
     headers?.get("expo-origin") === qaNativeOrigin

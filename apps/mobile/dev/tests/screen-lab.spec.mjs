@@ -21,7 +21,7 @@ const cases = [
   ["Support", /How can we help/],
   ["Shop with a Look", /The Emerald Edit|outfit/i],
   ["Visual search (guest)", /Keep your shopping going/],
-  ["Visual search", /Find your inspiration/],
+  ["Visual search", /Find a similar style/],
   ["Try on (guest)", /Keep your shopping going/],
   ["Try on", /Demo style board/],
   ["Studio", /Your store, at a glance/],
