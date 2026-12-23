@@ -163,14 +163,17 @@ export function revokeStaffInvitation(pool, actor, invitationId) {
       throw new HttpError(403, "access_denied");
 
     // The ID changes on reissue. A stale request cannot cancel its replacement.
-    const { rowCount } = await db.query(
+    const {
+      rows: [revoked],
+    } = await db.query(
       `delete from shopsure.staff_invitations
        where id=$1 and expires_at > statement_timestamp()
-         and ($3 or (issued_by=$2 and role in ('deliverer','pickup_operator')))`,
+         and ($3 or (issued_by=$2 and role in ('deliverer','pickup_operator')))
+       returning id`,
       [invitationId, actor.userId, actor.role === "superadmin"],
     );
-    if (!rowCount) throw new HttpError(404, "invitation_not_found");
-    await audit(db, actor.userId, "staff_invitation_revoked", invitationId);
+    if (!revoked) throw new HttpError(404, "invitation_not_found");
+    await audit(db, actor.userId, "staff_invitation_revoked", revoked.id);
     return { ok: true };
   });
 }

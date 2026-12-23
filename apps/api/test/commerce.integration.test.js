@@ -5242,10 +5242,17 @@ test(
                 404,
               );
               assert.equal((await revoke("invalid-id")).status, 400);
-              const cancelled = await revoke(opsInvite.id);
+              const cancelled = await revoke(opsInvite.id.toUpperCase());
               assert.equal(cancelled.status, 200);
               assert.deepEqual(await cancelled.json(), { ok: true });
               assert.equal((await revoke(opsInvite.id)).status, 404);
+              const cancellationAudit = await pool.query(
+                "select subject_id from shopsure.audit where subject_id=$1 and action='staff_invitation_revoked'",
+                [opsInvite.id],
+              );
+              assert.deepEqual(cancellationAudit.rows, [
+                { subject_id: opsInvite.id },
+              ]);
               ++peer;
               await assertUnavailable(
                 await redeem(opsInvite.code, { email: opsEmail }),
