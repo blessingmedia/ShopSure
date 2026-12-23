@@ -95,6 +95,10 @@ jobs:
           printf '%s\n' "$baseline_ledger"
           echo 'Clean PostgreSQL 18.7 baseline rebuilt twice, replayed and restored without business fixtures.'
 
+          docker exec shopsure-db createdb -U postgres --template=template0 shopsure_bootstrap_test
+          run_api TEST_OWNER_BOOTSTRAP_DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_bootstrap_test \
+            node --test apps/api/test/staff-owner-bootstrap.integration.test.js
+
           docker exec shopsure-db createdb -U postgres shopsure_fixture
           run_api NODE_ENV=test SHOPSURE_DEMO_SEED=true \
             DATABASE_URL=postgres://postgres:fixture-only@127.0.0.1/shopsure_fixture \

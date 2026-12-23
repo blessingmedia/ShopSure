@@ -57,6 +57,17 @@ try {
   pool = openDatabase(config);
   const result = await transaction(pool, async (db) => {
     await db.query("select pg_advisory_xact_lock(291437813)");
+    if (
+      ["superadmin", "admin", "deliverer", "pickup_operator"].includes(role)
+    ) {
+      const {
+        rows: [target],
+      } = await db.query(
+        "select to_regclass('shopsure.staff_owner_bootstrap') is not null as protected_target",
+      );
+      if (target.protected_target)
+        throw new Error("Use staff onboarding on this target");
+    }
     await lockProvisioningEmail(db, email);
     const existing = await db.query(
       `select u.id,m.role,m.retailer_id,m.pickup_site_id from shopsure_auth."user" u
