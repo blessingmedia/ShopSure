@@ -394,12 +394,12 @@ export function Photo({
   headers?: Record<string, string>;
 }) {
   const t = useTokens();
-  const [failed, setFailed] = useState(false),
+  const [failed, setFailed] = useState<string>(),
     [attempt, setAttempt] = useState(0);
   return (
     <View style={{ gap: 8 }}>
       <Image
-        key={attempt}
+        key={name + ":" + attempt}
         source={
           headers ? { uri: name, headers } : assets[name] || { uri: name }
         }
@@ -413,13 +413,14 @@ export function Photo({
         }}
         contentFit={fit}
         accessibilityLabel={label}
-        onError={() => setFailed(true)}
+        onLoad={() => setFailed(current => current === name ? undefined : current)}
+        onError={() => setFailed(name)}
       />
-      {failed && (
+      {failed === name && (
         <Notice
           message="Could not load this photograph."
           retry={() => {
-            setFailed(false);
+            setFailed(undefined);
             setAttempt((value) => value + 1);
           }}
         />

@@ -1456,6 +1456,15 @@ it("edits Studio details and photos before submitting a listing for review", asy
   expect(screen.queryByRole("button", { name: "Edit product details" })).toBeNull();
 });
 
+it("resets a failed cover when the replacement arrives", async () => {
+  const photo = (name:string) => <nativeUi.Photo name={name} label="Listing cover" />;
+  const view = await render(photo("https://example.test/old"));
+  await fireEvent(screen.getByLabelText("Listing cover"), "error", {nativeEvent:{error:"Missing cover"}});
+  expect(screen.getByText("Could not load this photograph.")).toBeTruthy();
+  await view.rerender(photo("https://example.test/new"));
+  expect(screen.queryByText("Could not load this photograph.")).toBeNull();
+});
+
 it("blocks review and gallery changes while a stock draft or variant edit is pending", async () => {
   jest.mocked(liveRequest).mockImplementation(async (path) => {
     if (path === "/api/me") return { role:"customer", pilot_retailer:true, pilot_catalogue_details:true, pilot_taxonomy:true } as never;
@@ -1479,6 +1488,12 @@ it("blocks review and gallery changes while a stock draft or variant edit is pen
   }
   await fireEvent.changeText(field, "6");
   expect(button("Review product")).toBeEnabled();
+  await fireEvent.press(button("Review product"));
+  expect(button("Publish product")).toBeEnabled();
+  await fireEvent.press(button("Preview as customer"));
+  expect(screen.queryByRole("button",{name:"Publish product"})).toBeNull();
+  await fireEvent.press(button("Back to review"));
+  await fireEvent.press(button("Edit photos and stock"));
   await fireEvent.press(button("Add variant option"));
   expect(button("Review product")).toBeDisabled();
   expect(button("Camera")).toBeDisabled();
