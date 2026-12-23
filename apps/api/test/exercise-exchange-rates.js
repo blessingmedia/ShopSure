@@ -280,6 +280,29 @@ export async function exerciseExchangeRates({
     (await control("/review", { expectedRevision: "0" })).status,
     409,
   );
+  const beforeStaleReview = state;
+  today = new Date("2026-12-04T12:00:00Z");
+  assert.equal(
+    (
+      await payload(
+        await control("/review", { expectedRevision: pendingRevision }),
+        409,
+      )
+    ).code,
+    "exchange_publication_stale",
+  );
+  const afterStaleReview = await settings();
+  assert.equal(afterStaleReview.settings.revision, pendingRevision);
+  assert.equal(
+    afterStaleReview.settings.pending_date,
+    beforeStaleReview.settings.pending_date,
+  );
+  assert.equal(
+    afterStaleReview.rate.rateVersion,
+    beforeStaleReview.rate.rateVersion,
+  );
+  assert.deepEqual(afterStaleReview.history, beforeStaleReview.history);
+  today = new Date("2026-12-01T12:00:00Z");
   state = await payload(
     await control("/review", { expectedRevision: state.settings.revision }),
   );

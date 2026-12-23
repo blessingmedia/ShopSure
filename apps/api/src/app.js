@@ -2042,6 +2042,8 @@ export function createApp({
         pool,
         actor.userId,
         await json(c, fxReview),
+        exchangeNow,
+        holidays,
       );
       return c.json(await current());
     });

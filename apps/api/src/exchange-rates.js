@@ -274,13 +274,28 @@ async function acceptPublication(db, settings, publication, actor) {
   }
 }
 
-export function reviewExchangePublication(pool, actor, { expectedRevision }) {
+export function reviewExchangePublication(
+  pool,
+  actor,
+  { expectedRevision },
+  now,
+  holidays,
+) {
   return transaction(pool, async (db) => {
     await requireSuperadmin(db, actor);
     const settings = await readSettings(db, "update");
     checkRevision(settings, expectedRevision);
     if (!settings.pending_mid)
       throw new HttpError(409, "exchange_no_review_pending");
+    if (
+      !publicationFresh(
+        settings.pending_date,
+        settings.freshness_days,
+        now(),
+        holidays,
+      )
+    )
+      throw new HttpError(409, "exchange_publication_stale");
     await acceptPublication(
       db,
       settings,
