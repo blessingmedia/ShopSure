@@ -93,3 +93,7 @@ must be explicit; never invent signups, revenue, payments or successful writes.
 - Flag native dependencies before adding them and rebuild the dev client or Gradle app when native code changes.
 - Run npm run typecheck:mobile, npm test -w @shopsure/mobile, npm test -w @shopsure/api and (in apps/mobile) npx expo-doctor. Run adb devices and adb reverse tcp:8081 tcp:8081 before device smoke checks.
 - Review session storage, authorization, payment callbacks and public configuration separately.
+
+## ShopSure local continuity
+
+Read [HANDOFF.md](HANDOFF.md) and [the shared task board](docs/launch/TASKS.md) before changing code. On the owner PC use the feature worktree identified there for the latest board. Claim a scoped task, preserve other work and record verified results and remaining gaps at every checkpoint. Keep the local bridge usable without Linear. A QA milestone never authorises production.

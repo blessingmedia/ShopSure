@@ -1,0 +1,52 @@
+# Release and incident runbook | 23 December 2026
+
+## Last evidenced system
+
+Historical observations from [continuation](../staff-live-continuation.md). Recheck before changing any environment. No new device run or deployment during bridge preparation.
+
+| Item | Recorded identity |
+|---|---|
+| Phone | Samsung SM-S928N Android 17 arm64, in-place upgrade, original login and app data retained |
+| QA | com.shopsure.pilotci, shopsure-pilotci callback, isolated HTTPS service. Keep Investor V2 separate |
+| Build | [106](https://github.com/blessingmedia/ShopSure/actions/runs/51405884341) source 036d5fdb05153599f9a62e972502847d8d2b961e, ancestor of feat/studio-looks-discovery 5d77e394 |
+| APK SHA-256 | bd59348e574b3baf066b60f669131a606db4ab24de3f47972fc78ac14539cf2e |
+| QA signer SHA-256 | fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c |
+| API | QA change 590247dc over e5e452f3 over aa09cd78. Record actual running image digest before use. No dashboard deployment in this sprint |
+| DB | PG 18.7 isolated QA, backup and rollback rehearsal, apps/api/tools/pilot-promotions.sql and scoped column grant. Last check nine active pilot products, two published looks, zero promotions |
+| Tests | [CI](https://github.com/blessingmedia/ShopSure/actions/runs/51405883729) API 84 pass, 2 skipped. Local mobile 208 passing, typecheck and lint passed. [Runtime rehearsal](https://github.com/blessingmedia/ShopSure/actions/runs/51367788908) 28 commerce and 25 marketplace. Disposable PG promotion scope, rounding, replay and cart tests |
+| Evidence outside Git | Downloads/ShopSure-Looks-QA with ShopSure-QA-106.apk, verified-106.txt, installed-106.txt, results.txt, index.html, Samsung-QA.zip. Earlier ShopSure-Touch-QA and ShopSure-V2-100. Verify files before relying on them. Never upload raw private evidence |
+
+Build 100 retained original 50-unit listing. Separate private listings showed 15 and 75 units. Camera sampling froze a still. 102 covered six tools, guides, pinch, gallery and custom backgrounds, undo/redo and three saves. 103–105 tested draft reversal, published Sunlit three pins and USD 71 Bag, substitution to 57 or second shop total 96 then reversed. Archived private draft and inaccessible public paths including photo. No duplicate publication. 106 cold starts restored both workspaces, six server cities, zero and one-photo guidance, Create and notification refresh. Eight-item preview, single QA top 5% from USD 18 to 17.10 through Deals, Home, detail, Bag and checkout preview. End restored 18. Test Bag lines removed. **No order submitted in this check.** Never use these values as application defaults.
+
+## Reconstruct the source
+
+- Run git worktree list and inspect each branch's status, merge base, unique commits and diff before integrating. The outer landing checkout contains unrelated edits. Snapshot at bridge creation included ShopSure-ui at 11433b1b (presentation), ShopSure-mail 433778be, ShopSure-landing-samsung 6c3c48a5, ShopSure-outfit-ui and ShopSure-trends-editor-ops 7f75da3e, ShopSure-qa-km-shipping fb068555, ShopSure-retailer d4218ca7, ShopSure-trends-editor 78af1c4e and ShopSure-trends-editor-integration 36953bac. These are discovery hints, not a cherry-pick list. Preserve detached and untracked work too.
+- Compare integration/pilot-recovery-20261214 to the feature source. Previous merge-tree rehearsal had no conflicts. Repeat against current refs and verify behaviour separately. Record source, lockfile, generated bundle identity, schema revision, grant plan, media store, policy version and runtime digest for every component, including landing, Ops and Control.
+- Run npm run typecheck:mobile, npm run lint -w @shopsure/mobile and npm test -w @shopsure/mobile from the monorepo with its locked dependencies. Root npm test covers web and core only. Inspect CI jobs and apps/api/package.json for API and runtime-role suites. Use disposable PG18.7 with verified target and no production credentials. Investigate all skips and rerun Expo dependency checks. Build 100 reported 14 version differences, current status needs recheck.
+
+## R1 | Clean-room rehearsal
+
+1. Compare authorised schema-only inventories with apps/api/tools, migrations and role tests. Include extensions, functions, views, policies, indexes, constraints, triggers, storage access, jobs, outbox and grants. Review scripts for demo inserts, grants or destructive statements before use. Document dependency order and checksums. Do not replay all SQL files alphabetically.
+2. Provision an empty disposable target with separate migration and least-privilege runtime identities. Rebuild from reviewed versioned scripts. Rehearse upgrades separately. Test repeatability, runtime reads and writes, forbidden access and rollback. Compare effective privileges and row visibility, not only table names.
+3. Allowlist only reviewed reference definitions such as currency metadata and taxonomy. Owner must approve actual rates, fees, centres, service areas, operator identity and rules. No QA accounts, sessions, staff, orders, products, pictures, samples, invitations, secrets, notification history or business transactions. Use fresh private storage and keys. Seed no default passwords. Check zero counts before bootstrap. Validate helpful empty states without generating fake offers.
+4. Rehearse owner invitation then Ops, employee and retailer lifecycle with isolated identities. Prove different scopes on the same records. Start a second pristine environment for actual cutover. Keep rehearsal records out of it.
+5. Prove encrypted off-host backup and restricted restore into a separate target. Record recovery time, restore point, dependency versions, row and constraint reconciliation, media retrieval, who can recover and how keys are recovered privately. Agree loss and downtime limits. Missing proof blocks release.
+
+## Q2 | Same-release acceptance
+
+Capture CAT and UTC time, test ID, role and scope, expected and actual state, build and signer, API version, redacted request ID, DB assertion, screenshot, cleanup and reviewer. Use real routes and controlled inboxes only under approval. Compare reference and observed screenshots at matching scale. Keep private identifiers off Git and Linear.
+
+- On separate authorised device or profile exercise fresh start, decline permissions, screen reader, large text, both themes, slow link, guest to account, interrupted verification, reset and deletion. Never wipe the owner's phone. Preserve drafts on back and retry. Check true sign-out does not expose another user's state.
+- Studio must explain three accurate views before intake, support adding missing views in place, prevent duplicate publication and recover after process death. Check camera denial, segmentation failure, gesture bounds, saved crop and all ten Add Outfit references. Test stale edits on two devices.
+- Verify Shop and Trends refresh changes order without duplicates or blanking loaded pages. Home uses up to three distinct active eligible deals, no fake sale labels when empty. Test one, two, four, expiry, reduced motion and TalkBack. Check original price, percentage, variants, colour overflow, purchase CTA, Bag, quote and recorded order against the same API.
+- Follow one authorised isolated order through staff, retailer, courier, centre, customer and Ops, then direct route. Run [failure scenarios](OPERATIONS.md). Verify inbox, notifications, audit, reports and denied cross-role requests. Restore test discounts and remove only owned disposable lines. Report unresolved discrepancies.
+
+## R2–R3 | Approval and recovery
+
+Record exact target, reviewed changes, backup evidence, rollback point, operator, reviewer, time window, stop criteria and written owner approval per migration, grant, deploy and release. Prior approval covered isolated QA only. Keep payments paused. Do not invite real users without authority.
+
+Check apps/mobile/app.config.js, app.json and eas.json. Verify EXPO_PUBLIC_API_URL, SHOPSURE_PLAY_PACKAGE, SHOPSURE_PLAY_VERSION_CODE, registered signing custody, production callback and update channel in approved environment. Reject demo defaults, QA origins and test signers. Verify signed AAB contents, version increase, permissions, privacy and deletion links, store disclosures, testing eligibility and actual review status. Record internal track outcome before any wider approval. Do not promise a review date.
+
+Stop for any access leak, lost custody, duplicate write, incorrect totals, failed recovery or incompatible client. Freeze affected writes, retain audit and correlation IDs, notify authorised operator, reconcile in-flight operations and queues. For QA promotions end active discounts before reverting service. Old clients lack the required snapshot revision. Prefer compatible rollback or forward repair. Never restore over later legitimate transactions without reconciliation and explicit approval. Retest affected roles and document incident, resolution and prevention.
+
+**Owner pack** must include signed artefact hashes and source map, environment and account ownership register without secrets, access recovery contacts, deployment and restore proof, role walkthroughs, known risks, policy versions, charge status, incident procedures and next review date. Keep a dated go/no-go decision with actual approvers.
