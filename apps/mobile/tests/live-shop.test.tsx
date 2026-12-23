@@ -1445,7 +1445,7 @@ it("edits Studio details and photos before submitting a listing for review", asy
   expect(screen.queryByRole("button", { name: "Edit product details" })).toBeNull();
 });
 
-it("creates separate Studio variants with the same size and different colours", async () => {
+it("explains blocked Studio saves and saves five stocked variants of the same size", async () => {
   const request = jest.mocked(liveRequest);
   request.mockClear();
   request.mockImplementation(async (path, method) => {
@@ -1472,34 +1472,49 @@ it("creates separate Studio variants with the same size and different colours", 
     "12.00",
   );
   await fireEvent.press(screen.getByRole("button", { name: "Continue to variants" }));
-  await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
-  for (const option of [1, 2]) {
+  const saveDraft = () => screen.getByRole("button", { name: "Save draft" });
+  expect(saveDraft()).toBeDisabled();
+  expect(screen.getByText(/Option 1. Enter a whole stock quantity/)).toBeTruthy();
+  for (let index = 1; index < 5; index++) {
+    await fireEvent.press(screen.getByRole("button", { name: "Add variant" }));
+  }
+  const colours = ["Brown", "Teal", "Beige", "Cream", "Red"];
+  for (const [index, colour] of colours.entries()) {
+    const option = index + 1;
     await fireEvent.press(screen.getByRole("button", {
       name: `Size for option ${option} (optional): Choose an option`,
     }));
-    await fireEvent.press(screen.getByRole("button", { name: "M" }));
+    await fireEvent.press(screen.getByRole("button", { name: "XL" }));
     await fireEvent.press(screen.getByRole("button", {
       name: `Colour for option ${option} (optional): Choose an option`,
     }));
-    if (option === 1) {
-      await fireEvent.press(screen.getByRole("button", { name: "Navy" }));
-    } else {
+    if (colour === "Teal") {
       await fireEvent.press(screen.getByRole("button", { name: "Enter manually" }));
-      await fireEvent.changeText(screen.getByLabelText("Custom colour"), "Teal");
+      await fireEvent.changeText(screen.getByLabelText("Custom colour"), " brown ");
+      expect(screen.getByText(/Option 2.*already appears in option 1/)).toBeTruthy();
+      expect(saveDraft()).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Custom colour"), colour);
+    } else {
+      await fireEvent.press(screen.getByRole("button", { name: colour }));
     }
     await fireEvent.changeText(
       screen.getByLabelText(`Stock for option ${option}`),
-      "2",
+      String(option * 5),
     );
+    if (option === 1) {
+      expect(screen.getByText(/Option 2. Choose a size. Choose a colour./)).toBeTruthy();
+    }
   }
-  await fireEvent.press(screen.getByRole("button", { name: "Save draft" }));
+  expect(saveDraft()).toBeEnabled();
+  await fireEvent.press(saveDraft());
   expect(request).toHaveBeenCalledWith("/api/retailer/products", "POST", {
     name: "Pilot tee",
     base_minor: 1200,
-    variants: [
-      { size: "M", colour: "Navy", stock: 2 },
-      { size: "M", colour: "Teal", stock: 2 },
-    ],
+    variants: colours.map((colour, index) => ({
+      size: "XL",
+      colour,
+      stock: (index + 1) * 5,
+    })),
   });
 });
 

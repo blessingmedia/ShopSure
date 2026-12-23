@@ -1046,17 +1046,34 @@ function NewProduct({
   });
   const sizes = guideSizes(variants);
   const guide = sizeGuideRows(sizes, guideValues);
-  const canSave =
-    canContinue && variants.every(v => Boolean(v.size.trim()) === Boolean(variants[0].size.trim())) &&
-    variants.every((v) => stockCount(v.stock) && Boolean(v.colour.trim()) === Boolean(variants[0].colour.trim())) &&
-    new Set(
-      variants.map(({ size, colour }) =>
-        JSON.stringify([
-          size.trim().toLowerCase(),
-          colour.trim().toLowerCase(),
-        ]),
-      ),
-    ).size === variants.length;
+  const usesSize = variants.some(({ size }) => size.trim());
+  const usesColour = variants.some(({ colour }) => colour.trim());
+  const firstOptionByCombination = new Map<string, number>();
+  const optionIssues = variants.map(({ size, colour, stock }, index) => {
+    const issues = [];
+    if (usesSize && !size.trim()) issues.push("Choose a size.");
+    if (usesColour && !colour.trim()) issues.push("Choose a colour.");
+    if (!stockCount(stock)) {
+      issues.push("Enter a whole stock quantity from 0 to 100,000.");
+    }
+    if ((!usesSize || size.trim()) && (!usesColour || colour.trim())) {
+      const combination = JSON.stringify([
+        size.trim().toLowerCase(),
+        colour.trim().toLowerCase(),
+      ]);
+      const firstOption = firstOptionByCombination.get(combination);
+      if (firstOption !== undefined) {
+        issues.push(`This combination already appears in option ${firstOption}.`);
+      } else {
+        firstOptionByCombination.set(combination, index + 1);
+      }
+    }
+    return issues.join(" ");
+  });
+  const incompleteOptions = optionIssues.flatMap((issue, index) =>
+    issue ? [index + 1] : [],
+  );
+  const canSave = canContinue && incompleteOptions.length === 0;
   function edit(
     index: number,
     field: "size" | "colour" | "stock",
@@ -1110,6 +1127,9 @@ function NewProduct({
             keyboardType="number-pad"
             maxLength={6}
           />
+          {!!optionIssues[index] && (
+            <Notice message={`Option ${index + 1}. ${optionIssues[index]}`} />
+          )}
         </View>
       ))}
       {!!variants[0].colour&&!!variants[0].size&&variants.length===1&&<Row>
@@ -1135,6 +1155,9 @@ function NewProduct({
         />
       )}
       {studioDetails && <SizeGuideFields sizes={sizes} values={guideValues} onChange={setGuideValues} busy={busy} />}
+      {incompleteOptions.length > 0 && (
+        <Notice message={`Check ${incompleteOptions.length === 1 ? "option" : "options"} ${incompleteOptions.join(", ")} to save your draft.`} />
+      )}
       <Button
         title="Save draft"
         disabled={busy || !canSave}
