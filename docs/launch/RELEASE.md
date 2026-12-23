@@ -30,14 +30,14 @@ The baseline rehearsal on PostgreSQL 18.7 rebuilt two databases from `template0`
 
 ### Source inventory for backend readiness review
 
-`9f8349e3cbe02c90e8da30c6e36c6b286e361e18` contains the clean rehearsal and invitation revocation API. The canonical candidate `3d66262f432dd5ba4a6ba453ba640df059d517eb` was an ancestor at comparison. Obtain the source object IDs with `git rev-parse <commit>:<path>`.
+`106314f52575af7ff2dc4e4f50c227c2030bdf6f` is the current implementation and test checkpoint for owner bootstrap, parcel checkout capture, release recovery and RBZ review. The canonical candidate `3d66262f432dd5ba4a6ba453ba640df059d517eb` was an ancestor at comparison. Obtain the source object IDs with `git rev-parse <commit>:<path>`.
 
 | Component | Source path | Git object |
 |---|---|---|
-| API, numbered migrations and candidate SQL | `apps/api` | `9bb8c2a91d16f540d7449957f972ba8f476ae281` |
+| API, numbered migrations and candidate SQL | `apps/api` | `7b7b2dce9159fc0c2f7cea14ad4692f835c6b2d4` |
 | Shared contracts | `packages/core` | `131a2ff170aff311093b27765a506a6b0d8eee2f` |
-| Android and iOS | `apps/mobile` | `1c88b116ed354797cc96162ac3d559af9f62bdc0` |
-| Operations and Control | `apps/web` | `4e1764ebb5b509590e0e619809b95b94e5c498ff` |
+| Android and iOS | `apps/mobile` | `961cc70c699a50d0e71daee0d2af4ae3ad78c3b7` |
+| Operations and Control | `apps/web` | `43dcffc9b11df6a09aafd35e70c42c872145e8eb` |
 | Landing | `landing_page` | `5cf62923ac81f84801a9f1804fa81d133bc3d563` |
 | Dependencies | `package-lock.json` | `083e23559d59aa3e56dec2ff9d49c7b04ef72d47` |
 
@@ -60,6 +60,8 @@ Activation commits the Better Auth credential, Superadmin membership, audit even
 ## Q2 | Same-release acceptance
 
 Capture CAT and UTC time, test ID, role and scope, expected and actual state, build and signer, API version, redacted request ID, DB assertion, screenshot, cleanup and reviewer. Use real routes and controlled inboxes only under approval. Compare reference and observed screenshots at matching scale. Keep private identifiers off Git and Linear.
+
+The isolated workflow built a test-signed `com.shopsure.pilotci` x86_64 APK, version code `2`, from `e65c81ba1bb046604cff5d0cab32fea51c759843`. The loopback fixture API runs at `http://127.0.0.1:38417`. Verified APK SHA-256 `dcd128721e975d85a2186f610e974f286e38db30207e6c3feb36781863a32bbd` and signer SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. The Android source tree matches the implementation checkpoint above. The Samsung remains on ARM64 version 106. [Isolated APK build](https://github.com/blessingmedia/ShopSure/actions/runs/51443826336)
 
 - On separate authorised device or profile exercise fresh start, decline permissions, screen reader, large text, both themes, slow link, guest to account, interrupted verification, reset and deletion. Never wipe the owner's phone. Preserve drafts on back and retry. Check true sign-out does not expose another user's state.
 - Studio must explain three accurate views before intake, support adding missing views in place, prevent duplicate publication and recover after process death. Check camera denial, segmentation failure, gesture bounds, saved crop and all ten Add Outfit references. Test stale edits on two devices.
