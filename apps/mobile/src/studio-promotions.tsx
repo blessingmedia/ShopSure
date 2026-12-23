@@ -299,7 +299,7 @@ export function StudioPromotions({
                         value +
                         "% off · " +
                         targets.length +
-                        " products"
+                        (targets.length === 1 ? " product" : " products")
                       : "Enter a percentage"
               }
               disabled={!valid || !targets.length || busy || !!error}

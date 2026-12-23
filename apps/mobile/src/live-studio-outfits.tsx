@@ -1280,7 +1280,7 @@ export function LiveStudioOutfits({
         if (to === "tag") select(items[0]?.product_id);
         if (total !== summary(next.items).total)
           setNotice("A price changed. Check the updated total.");
-        else setNotice("Draft saved");
+        else setNotice("");
       },
       () => save(to),
     );
@@ -1671,7 +1671,36 @@ export function LiveStudioOutfits({
             {!!busy && stage !== "edit" && <Label meta>{busy}…</Label>}
             {!!notice && <Label>{notice}</Label>}
             {problem && <ProblemNotice problem={problem} />}
+            {(stage === "review" || stage === "build") && (
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <Label strong>{count}</Label>
+                </View>
+                <Label strong>{money(total)} total</Label>
+              </Row>
+            )}
             {primary}
+          </>
+        ) : stage === "manage" && state === "published" && url ? (
+          <>
+            <Row>
+              <Button
+                title="Share outfit"
+                icon="share-social-outline"
+                onPress={() => void share(false)}
+              />
+              <Button
+                title="Copy link"
+                icon="copy-outline"
+                variant="outline"
+                onPress={() => void share(true)}
+              />
+            </Row>
+            <Button
+              title="View on Trends"
+              variant="secondary"
+              onPress={() => router.push(("/outfit/" + look.id) as never)}
+            />
           </>
         ) : undefined
       }
@@ -1783,21 +1812,42 @@ export function LiveStudioOutfits({
             </Label>
           )}
           {photo ? (
-            <EditorialPhoto
-              key={photo.url}
-              photo={photo}
-              cookie={cookie}
-              items={
-                stage === "tag" || stage === "review" || stage === "manage"
-                  ? items
-                  : []
-              }
-              selected={selected}
-              onSelect={select}
-              onMove={stage === "tag" && !disabled ? tag : undefined}
-            />
+            <View
+              style={{
+                alignSelf: "center",
+                width: "100%",
+                maxWidth:
+                  (Math.max(
+                    150,
+                    viewport *
+                      (stage === "tag"
+                        ? 0.54
+                        : stage === "build"
+                          ? 0.28
+                          : stage === "manage"
+                            ? 0.46
+                            : 0.5),
+                  ) *
+                    photo.width) /
+                  photo.height,
+              }}
+            >
+              <EditorialPhoto
+                key={photo.url}
+                photo={photo}
+                cookie={cookie}
+                items={
+                  stage === "tag" || stage === "review" || stage === "manage"
+                    ? items
+                    : []
+                }
+                selected={selected}
+                onSelect={select}
+                onMove={stage === "tag" && !disabled ? tag : undefined}
+              />
+            </View>
           ) : (
-            <View style={{ height: 195 }}>
+            <View style={{ height: 145 }}>
               <Collage
                 keys={items.map((i) => i.photo_key ?? i.product.image_key)}
               />
@@ -1903,7 +1953,9 @@ export function LiveStudioOutfits({
                         i.product_id === selected ? t.primary : t.border,
                     }}
                   >
-                    <Thumbnail item={i} />
+                    <View style={{ width: 68, alignSelf: "center" }}>
+                      <Thumbnail item={i} />
+                    </View>
                     <Label strong>
                       {n + 1}. {i.product.name}
                     </Label>
@@ -2029,20 +2081,6 @@ export function LiveStudioOutfits({
                   </View>
                 ))}
               </View>
-              <View
-                style={{
-                  backgroundColor: t.accent,
-                  padding: 12,
-                  borderRadius: 10,
-                }}
-              >
-                <Row>
-                  <View style={{ flex: 1 }}>
-                    <Label strong>{count}</Label>
-                  </View>
-                  <Label strong>{money(total)} total</Label>
-                </Row>
-              </View>
               {stage === "build" && (
                 <>
                   <Label meta>
@@ -2064,30 +2102,6 @@ export function LiveStudioOutfits({
             <>
               {state === "published" && (
                 <>
-                  {url && (
-                    <>
-                      <Row>
-                        <Button
-                          title="Share outfit"
-                          icon="share-social-outline"
-                          onPress={() => void share(false)}
-                        />
-                        <Button
-                          title="Copy link"
-                          icon="copy-outline"
-                          variant="outline"
-                          onPress={() => void share(true)}
-                        />
-                      </Row>
-                      <Button
-                        title="View on Trends"
-                        variant="secondary"
-                        onPress={() =>
-                          router.push(("/outfit/" + look.id) as never)
-                        }
-                      />
-                    </>
-                  )}
                   <Button
                     title="Unpublish outfit"
                     variant="outline"

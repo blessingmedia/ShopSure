@@ -437,14 +437,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const checkAccess = useRef(shop?.requestWithSession);
   checkAccess.current = shop?.requestWithSession;
   useEffect(() => {
-    if (!enabled || !creating || !checkAccess.current) return;
+    if (!enabled || !checkAccess.current) return;
     const controller = new AbortController();
     void checkAccess.current<{ trends_outfit_editor?: boolean }>(
       "/api/retailer/studio/access", "GET", undefined, { signal: controller.signal },
     ).then((access) => {
       if (!controller.signal.aborted) setOutfitsEnabled(access.trends_outfit_editor === true);
     }).catch(() => {
-      if (!controller.signal.aborted) setOutfitsEnabled(false);
+      // Keep the last confirmed capability during temporary network failures.
     }).finally(() => { if (!controller.signal.aborted) setCheckingEditor(false); });
     return () => controller.abort();
   }, [enabled, creating]);
@@ -518,7 +518,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     >
       {tab === "Overview" && (
         <>
-          <StudioOverviewIdentity addProduct={addProduct} disabled={busy || !!error} />
+          <StudioOverviewIdentity outfits={outfitsEnabled} addProduct={addProduct} disabled={busy || !!error} />
           {products?.length === 0 && (
             <View style={{ backgroundColor: t.accent, borderRadius: 12, flexDirection: "row", alignItems: "center", padding: 12, gap: 8 }}>
               <View style={{ flex: 1, gap: 4 }}>
@@ -568,7 +568,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
               ? `${inventory.counts.total.toLocaleString()} listings`
               : `${(inventory ? page?.matches ?? 0 : results?.length ?? 0).toLocaleString()} of ${(inventory?.counts.total ?? products.length).toLocaleString()} listings`}</Label>}
           </View>
-          <Button title="Add product" icon="add-outline" disabled={busy || !!error} onPress={addProduct} />
+          <Button title={outfitsEnabled?"Create":"Add product"} icon="add-outline" disabled={busy || !!error} onPress={addProduct} />
         </Row>
         {shop.taxonomy&&<Button title="Promotions" icon="pricetags-outline" variant="secondary" onPress={()=>setPromotions(true)}/>}
         {promotions&&<StudioPromotions close={()=>setPromotions(false)} changed={()=>setRefreshVersion(v=>v+1)}/>}
@@ -1001,10 +1001,10 @@ function useStudioStoreProfile() {
   return { profile, failed, retry: () => setAttempt((value) => value + 1) };
 }
 
-function StudioOverviewIdentity({ addProduct, disabled }: { addProduct: () => void; disabled: boolean }) {
+function StudioOverviewIdentity({ outfits, addProduct, disabled }: { outfits:boolean; addProduct: () => void; disabled: boolean }) {
   const identity = useStudioStoreProfile();
   return <StudioStoreIdentity {...identity} action={
-    <Button title="Add product" icon="add-outline" onPress={addProduct} disabled={disabled} />
+    <Button title={outfits?"Create":"Add product"} icon="add-outline" onPress={addProduct} disabled={disabled} />
   } />;
 }
 

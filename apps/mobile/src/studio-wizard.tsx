@@ -257,7 +257,7 @@ function DraftSteps({
         <>
           {!!error && <Notice message={error} />}
           {!!issue && <Label>{issue}</Label>}
-          {(step===2||step===0&&!cover)&&<Label meta>{cover?"Cover ready · Add two other views in Photos":"You’ll need 3 photos · Front, back and side"}</Label>}
+          {(step===2||step===0)&&<Label meta>{cover?"Cover ready · Add two other views in Photos":"You’ll need 3 photos · Front, back and side"}</Label>}
           <Button
             title={
               busy
