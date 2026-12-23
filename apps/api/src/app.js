@@ -135,6 +135,7 @@ import { changeStaffAccess, scopedRoles, staffAccess } from "./staff-access.js";
 import {
   issueStaffInvitation,
   redeemStaffInvitation,
+  revokeStaffInvitation,
   staffInvitationInput,
   staffRedemptionInput,
 } from "./staff-invitations.js";
@@ -830,6 +831,16 @@ export function createApp({
 
   if (staffInvitations) {
     app.get("/api/staff/invitations", (c) => c.json({ enabled: true }));
+    app.post("/api/admin/staff-invitations/:id/revoke", async (c) => {
+      const workspace = staffOrigin(c);
+      const actor = await identity(c, [
+        workspace === "control" ? "superadmin" : "admin",
+      ]);
+      if (qaHandoff && workspace !== "operator")
+        throw new HttpError(403, "access_denied");
+      const id = validated(z.uuid(), c.req.param("id"));
+      return c.json(await revokeStaffInvitation(pool, actor, id));
+    });
     app.post("/api/staff/invitations/redeem", async (c) => {
       const origin = c.req.header("origin");
       const nativeOrigin = origin ?? c.req.header("expo-origin");

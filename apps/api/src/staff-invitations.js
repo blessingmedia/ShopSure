@@ -153,3 +153,24 @@ export function redeemStaffInvitation(
     await audit(db, userId, "staff_invitation_redeemed", invitation.id);
   });
 }
+
+export function revokeStaffInvitation(pool, actor, invitationId) {
+  return transaction(pool, async (db) => {
+    if (
+      !canIssue(actor.role, "deliverer") ||
+      (await issuerRole(db, actor.userId)) !== actor.role
+    )
+      throw new HttpError(403, "access_denied");
+
+    // The ID changes on reissue. A stale request cannot cancel its replacement.
+    const { rowCount } = await db.query(
+      `delete from shopsure.staff_invitations
+       where id=$1 and expires_at > statement_timestamp()
+         and ($3 or (issued_by=$2 and role in ('deliverer','pickup_operator')))`,
+      [invitationId, actor.userId, actor.role === "superadmin"],
+    );
+    if (!rowCount) throw new HttpError(404, "invitation_not_found");
+    await audit(db, actor.userId, "staff_invitation_revoked", invitationId);
+    return { ok: true };
+  });
+}

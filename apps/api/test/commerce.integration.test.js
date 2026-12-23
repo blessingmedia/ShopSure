@@ -5204,6 +5204,97 @@ test(
           );
           assert.equal(expiredUser.rowCount, 0);
 
+          await invitationTest.test(
+            "pending invitations can be revoked within scope",
+            async () => {
+              const revoke = (id, options) =>
+                request(`${issuePath}/${id}/revoke`, {
+                  method: "POST",
+                  cookie: superadmin,
+                  origin: controlOrigin,
+                  targetApp: invitations,
+                  ...options,
+                });
+              const opsEmail = `revoked-ops-${suffix}@example.invalid`;
+              const opsInvite = await invite({
+                email: opsEmail,
+                role: "admin",
+              });
+              assert.equal(
+                (await revoke(opsInvite.id, operations)).status,
+                404,
+              );
+              assert.equal(
+                (await revoke(opsInvite.id, { cookie: undefined })).status,
+                401,
+              );
+              assert.equal(
+                (await revoke(opsInvite.id, { cookie: courier.cookie })).status,
+                403,
+              );
+              assert.equal(
+                (await revoke(opsInvite.id, { origin: operatorWorkspace }))
+                  .status,
+                403,
+              );
+              assert.equal(
+                (await revoke(opsInvite.id, { targetApp: pilotApp })).status,
+                404,
+              );
+              assert.equal((await revoke("invalid-id")).status, 400);
+              const cancelled = await revoke(opsInvite.id);
+              assert.equal(cancelled.status, 200);
+              assert.deepEqual(await cancelled.json(), { ok: true });
+              assert.equal((await revoke(opsInvite.id)).status, 404);
+              ++peer;
+              await assertUnavailable(
+                await redeem(opsInvite.code, { email: opsEmail }),
+              );
+
+              const centreEmail = `replaced-centre-${suffix}@example.invalid`;
+              const input = {
+                email: centreEmail,
+                role: "pickup_operator",
+                pickup_site_id: wrongCentreId,
+              };
+              const managedByControl = await invite(input);
+              assert.equal(
+                (await revoke(managedByControl.id, operations)).status,
+                404,
+              );
+              const latest = await invite(input, operations);
+              assert.equal((await revoke(managedByControl.id)).status, 404);
+              const [revoked, redeemed] = await Promise.all([
+                revoke(latest.id, operations),
+                redeem(latest.code, { email: centreEmail }),
+              ]);
+              const cancellationWon = revoked.status === 200;
+              assert.deepEqual(
+                [revoked.status, redeemed.status],
+                cancellationWon ? [200, 409] : [404, 200],
+              );
+              const proof = await pool.query(
+                `select
+                (select count(*)::int from shopsure.staff_invitations where id=$1) as pending,
+                (select count(*)::int from shopsure_auth."user" where email=$2) as users,
+                (select count(*)::int from shopsure.audit where subject_id=$1::uuid::text
+                  and action='staff_invitation_revoked') as revoked,
+                (select count(*)::int from shopsure.audit where subject_id=$1::uuid::text
+                  and action='staff_invitation_redeemed') as redeemed`,
+                [latest.id, centreEmail],
+              );
+              assert.deepEqual(proof.rows, [
+                {
+                  pending: 0,
+                  users: Number(!cancellationWon),
+                  revoked: Number(cancellationWon),
+                  redeemed: Number(!cancellationWon),
+                },
+              ]);
+              ++peer;
+            },
+          );
+
           const scopedEmail = `invited-collection-${suffix}@example.invalid`;
           const scoped = await invite(
             {
