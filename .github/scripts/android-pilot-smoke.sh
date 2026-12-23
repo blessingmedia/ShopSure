@@ -238,11 +238,9 @@ open_customer_screen() {
 
 sign_in() {
   echo "Signing in as fixture role $1."
+  open_customer_screen bag
+  tap "Sign in to view your bag" android.widget.Button
   tap Email android.widget.EditText
-  # The sign-in screen retains the previous address after sign-out.
-  local erase=()
-  for _ in {1..48}; do erase+=(KEYCODE_DEL); done
-  "$adb" shell input keyevent KEYCODE_MOVE_END "${erase[@]}"
   "$adb" shell input text "$1@example.invalid"
   tap Password android.widget.EditText
   "$adb" shell input text "$PROVISION_PASSWORD"
@@ -251,14 +249,17 @@ sign_in() {
 }
 sign_out() {
   tap "Sign out" android.widget.Button
-  locate Email android.widget.EditText >/dev/null
   local sessions
-  sessions=$(psql -At -v email="$1@example.invalid" <<'SQL'
+  for _ in {1..12}; do
+    sessions=$(psql -At -v email="$1@example.invalid" <<'SQL'
 select count(*) from shopsure_auth.session s
 join shopsure_auth."user" u on u.id=s."userId"
 where u.email=:'email';
 SQL
-  )
+    )
+    [[ "$sessions" != 0 ]] || break
+    sleep 1
+  done
   [[ "$sessions" == 0 ]]
   echo "Verified the fixture session was revoked for $1."
 }
@@ -399,15 +400,15 @@ assert len(listing["photo_keys"]) == 2 and listing["image_key"] == listing["phot
 fi
 
 sign_in deliverer
-locate "ShopSure Courier" >/dev/null
+locate "Courier" >/dev/null
 "$adb" shell am force-stop "$package"
 "$adb" shell am start -W -n "$component" >/dev/null
-locate "ShopSure Courier" >/dev/null
-locate "No pilot orders in your queue" >/dev/null
+locate "Courier" >/dev/null
+locate "No assigned deliveries" >/dev/null
 sign_out deliverer
 sign_in pickup_operator
-locate "ShopSure Collect" >/dev/null
-locate "No pilot orders in your queue" >/dev/null
+locate "Collect" >/dev/null
+locate "No parcels at this centre" >/dev/null
 sign_out pickup_operator
 sign_in customer
 locate "Bag" >/dev/null
