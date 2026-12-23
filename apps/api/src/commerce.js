@@ -4,10 +4,12 @@ import { HttpError } from "./identity.js";
 
 export const openStatuses = ["paid", "packed", "ready_for_pickup", "released"];
 // Legacy deployments do not yet have the optional Studio promotion column.
-export const promotionPercentSql = "(to_jsonb(p)->>'pilot_discount_percent')::int";
+export const promotionPercentSql =
+  "(to_jsonb(p)->>'pilot_discount_percent')::int";
 export const regularPriceSql = "(p.base_minor + p.markup_minor)";
 // Round the final unit price once to the nearest cent, half up.
-export const discountedPriceSql = percent => `((${regularPriceSql} * (100 - ${percent}) + 50) / 100)`;
+export const discountedPriceSql = (percent) =>
+  `((${regularPriceSql} * (100 - ${percent}) + 50) / 100)`;
 export const customerPriceMinorSql = `coalesce(${discountedPriceSql(promotionPercentSql)},${regularPriceSql})`;
 export const promotionFields = `${promotionPercentSql} as discount_percent,
   case when ${promotionPercentSql} is not null then ${regularPriceSql} end as previous_minor`;
@@ -63,7 +65,9 @@ export async function catalogue(
     order by p.id`,
     [after, query, id, limit, variantLimit, ...(category ? [category] : [])],
   );
-  return rows.map(({previous_minor,discount_percent,...row})=>previous_minor?{...row,previous_minor,discount_percent}:row);
+  return rows.map(({ previous_minor, discount_percent, ...row }) =>
+    previous_minor ? { ...row, previous_minor, discount_percent } : row,
+  );
 }
 
 export async function lockCart(db, customerId) {

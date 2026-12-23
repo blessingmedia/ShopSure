@@ -246,7 +246,8 @@ export function registerPilotCatalogue(
   },
 ) {
   const path = "/api/retailer/products";
-  if (trendsEnabled && catalogueReview) registerPromotions(app, {pool,identity,json,invalidate});
+  if (trendsEnabled && catalogueReview)
+    registerPromotions(app, { pool, identity, json, invalidate });
   if (taxonomy)
     registerClassifications(app, {
       pool,

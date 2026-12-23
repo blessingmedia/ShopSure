@@ -2,7 +2,12 @@ import { z } from "zod";
 import { html } from "hono/html";
 
 import { listingCategories } from "../../../packages/core/studio/domain.js";
-import { customerPriceMinorSql, customerTransaction, promotionPercentSql, regularPriceSql } from "./commerce.js";
+import {
+  customerPriceMinorSql,
+  customerTransaction,
+  promotionPercentSql,
+  regularPriceSql,
+} from "./commerce.js";
 import { transaction } from "./db.js";
 import { HttpError } from "./identity.js";
 import { visualModel } from "./visual-search.js";
@@ -120,7 +125,10 @@ function publicProduct(row, photo = row.image_key) {
     variants,
     width,
     height,
-    previous_minor,legacy_previous,discount_percent,seller_name,
+    previous_minor,
+    legacy_previous,
+    discount_percent,
+    seller_name,
   } = row;
   return {
     id,
@@ -136,8 +144,10 @@ function publicProduct(row, photo = row.image_key) {
       image_url: `/media/${encodeURIComponent(photo)}/${width ? "main" : "thumb"}`,
     }),
     ...(seller_name && { seller_name }),
-    ...(discount_percent && {discount_percent}),
-    ...((previous_minor || legacy_previous) && { previous_minor:previous_minor??legacy_previous }),
+    ...(discount_percent && { discount_percent }),
+    ...((previous_minor || legacy_previous) && {
+      previous_minor: previous_minor ?? legacy_previous,
+    }),
   };
 }
 
@@ -152,7 +162,12 @@ async function readProfile(db, customerId) {
   return profile ?? { interests: [], fixture_enabled: false };
 }
 
-async function readOutfits(db, profile, customerId, { saved = false, outfitId = null } = {}) {
+async function readOutfits(
+  db,
+  profile,
+  customerId,
+  { saved = false, outfitId = null } = {},
+) {
   const { rows } = await db.query(
     `
     select o.id,o.title,o.width,o.height,o.revision,o.curator_name,jsonb_agg(jsonb_build_object(
@@ -178,21 +193,24 @@ async function readOutfits(db, profile, customerId, { saved = false, outfitId = 
   `,
     [profile.fixture_enabled, saved, customerId, outfitId],
   );
-  return rows.map(({ id, title, width, height, revision, items, curator_name }) => ({
-    id,curator_name,
-    title,
-    width,
-    height,
-    image_url: `/api/trends/outfits/${id}/photo?v=${revision}`,
-    items: items.map(({ product, photo_key, x, y }) => ({
-      product: publicProduct(
-        photo_key ? { ...product, width: null, height: null } : product,
-        photo_key ?? product.image_key,
-      ),
-      x,
-      y,
-    })),
-  }));
+  return rows.map(
+    ({ id, title, width, height, revision, items, curator_name }) => ({
+      id,
+      curator_name,
+      title,
+      width,
+      height,
+      image_url: `/api/trends/outfits/${id}/photo?v=${revision}`,
+      items: items.map(({ product, photo_key, x, y }) => ({
+        product: publicProduct(
+          photo_key ? { ...product, width: null, height: null } : product,
+          photo_key ?? product.image_key,
+        ),
+        x,
+        y,
+      })),
+    }),
+  );
 }
 
 async function readRanked(db, customerId, profile, options) {
@@ -394,8 +412,13 @@ export function registerTrends(
   app.get(path + "/outfits/:id", async (c) => {
     privateResponse(c);
     const outfitId = validated(z.uuid(), c.req.param("id"));
-    const [look] = await read(() => transaction(pool, db =>
-      timed(db,()=>readOutfits(db, {fixture_enabled:false}, null, {outfitId}))));
+    const [look] = await read(() =>
+      transaction(pool, (db) =>
+        timed(db, () =>
+          readOutfits(db, { fixture_enabled: false }, null, { outfitId }),
+        ),
+      ),
+    );
     if (!look) throw new HttpError(404, "outfit_not_found");
     return c.json(look);
   });
