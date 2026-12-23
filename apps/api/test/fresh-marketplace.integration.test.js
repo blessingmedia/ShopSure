@@ -2793,10 +2793,16 @@ test(
         );
         const releasingCollector =
           scanners[releases.findIndex(({ status }) => status === 200)];
+        const otherScanner = scanners.find(
+          (scanner) => scanner !== releasingCollector,
+        );
+        // Recover the committed response after the API process is recreated.
+        app = createApp(appOptions);
         await advance(order.id, releasingCollector, {
           action: "release",
           code,
         });
+        await advance(order.id, otherScanner, { action: "release", code }, 409);
         assert.equal(await countAudit(order.id, "pilot_order_released"), 1);
         const result = await json(`/api/orders/${order.id}`, {
           session: customer,
