@@ -172,6 +172,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [galleryRequest, setGalleryRequest] = useState(false);
+  const [storageFailed,setStorageFailed]=useState(false);
   const [uncertain,setUncertain]=useState(false);
   const [dragging,setDragging]=useState(false);
   const [queue,setQueue]=useState<ImagePickerAsset[]>([]);
@@ -193,7 +194,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const session=useRef<Session|undefined>(undefined);
   const [sessionError,setSessionError]=useState("");
   function closeEditor(){
-    session.current=undefined;
+    session.current=undefined;setStorageFailed(false);
     setPhotoDraft(undefined);setQueue([]);setPrepared(undefined);setError("");setPhotoBackground("");setPhotoPreview("");setUncertain(false);setArranging(false);
   }
   function restoreSession(state:Session,id:string){
@@ -222,9 +223,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     return ()=>{closeEditor();setSessionError("")};
   },[sessionScope]);
   function leaveEditor(){
-    Alert.alert("Leave photo editing?",session.current?"Keep your photos on this device and resume by reopening this product.":"Unsaved photo edits will be lost.",[
+    Alert.alert("Leave photo editing?",storageFailed?"Edits have not been saved. Keep editing to retry, or discard them.":session.current?"Keep your photos on this device and resume by reopening this product.":"Unsaved photo edits will be lost.",[
       {text:"Keep editing",style:"cancel"},
-      ...(session.current?[{text:"Save and leave",onPress:()=>{closeEditor();setSelected("")}}]:[]),
+      ...(session.current&&!storageFailed?[{text:"Save and leave",onPress:()=>{closeEditor();setSelected("")}}]:[]),
       {text:"Discard edits",style:"destructive",onPress:discardSession}
     ]);
   }
@@ -239,7 +240,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       return true;
     });
     return ()=>sub.remove();
-  },[photoDraft,product,busy,reviewing,sessionScope]);
+  },[photoDraft,product,busy,reviewing,sessionScope,storageFailed]);
   async function adjustPhoto(publish: boolean) {
     if (!photoDraft) return;
     const { productId, key } = photoDraft;
@@ -251,7 +252,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     const url = `${cataloguePath}/${productId}/photo${key ? `/${key}` : ""}${query.size ? `?${query}` : ""}`;
     await run(async () => {
       if(publish&&queue.length)updateSession({pending:true});
-      const response = await shop!.requestWithSession<{ preview?: string }>(url, "PUT", undefined, { upload,...(queue.length&&{timeoutMs:90000}) })
+      const response = await shop!.requestWithSession<{ preview?: string;photo_keys?:string[] }>(url, "PUT", undefined, { upload,...(queue.length&&{timeoutMs:90000}) })
         .catch((failure) => {
           if(!publish)throw Error("Preview failed. Your listing is unchanged. Retry or choose Original.");
           if (failure instanceof ApiFailure && failure.outcomeUnknown) { if(queue.length)setUncertain(true);else setPhotoDraft(undefined); }else updateSession({pending:false});
@@ -262,7 +263,12 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");
         if(queue.length>1){updateSession({assets:queue.slice(1),pending:false});setQueue(queue.slice(1))}
         else {if(session.current)clearSession(sessionScope);setReviewing(queue.length===1);closeEditor()}
-        await read(productId);
+        if(queue.length&&product&&response?.photo_keys){
+          const refreshed={...product,photo_keys:response.photo_keys};
+          setSelectedProduct(refreshed);
+          setProducts(prev=>prev?.map(item=>item.id===productId?refreshed:item));
+          setRefreshVersion(v=>v+1);
+        }else await read(productId);
       }
     }, true);
   }
@@ -651,13 +657,14 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>Step 3 of 4</Label></View></Row>}
             {!!queue.length&&arranging&&<ArrangePhotos assets={queue} change={changeQueue} cover={!product.photo_keys.length}/>}
             {!!queue.length&&!arranging&&<>
-              <StudioGallery back={leaveEditor} step={photoDraft.key?"Replace photo":busy?"Saving…":(product.photo_keys.length+1)+" of "+(product.photo_keys.length+queue.length)} scope={sessionScope} dragging={setDragging} key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
+              <StudioGallery storageFailed={setStorageFailed} back={leaveEditor} step={photoDraft.key?"Replace photo":busy?"Saving…":(product.photo_keys.length+1)+" of "+(product.photo_keys.length+queue.length)} scope={sessionScope} dragging={setDragging} key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
 
               {uncertain&&apiOrigin&&catalogueCookie&&<ScrollView horizontal contentContainerStyle={{gap:8}}>{product.photo_keys.map((key,i)=><Image key={key} accessibilityLabel={"Saved photo "+(i+1)} source={{uri:new URL(cataloguePath+"/"+product.id+"/photo/"+key,apiOrigin!).href,headers:{Cookie:catalogueCookie}}} cachePolicy="none" contentFit="contain" style={{width:74,height:74}}/>)}</ScrollView>}
-              {uncertain&&<Notice message="Upload interrupted. Compare the saved gallery before retrying. If already saved, skip this photo." retryLabel="Refresh gallery" retry={()=>void run(async()=>{await read(product.id);updateSession({pending:false});setUncertain(false)},true)}/>}
+              {uncertain&&<Notice message="Upload interrupted. Compare the saved gallery before retrying. If already saved, skip this photo." retryLabel="Refresh gallery" retry={()=>void run(async()=>{await read(product.id)},true)}/>}
+              {uncertain&&<Button title="Missing from gallery · Enable retry" variant="outline" disabled={busy} onPress={()=>{try{updateSession({pending:false});setUncertain(false);setError("")}catch{setError("Check device storage and retry.")}}}/>}
               {queue.length===1&&uncertain&&<Button title="Already saved · Review" disabled={busy} onPress={()=>void run(async()=>{await read(product.id);discardSession();setReviewing(true)},true)}/>}
-              {queue.length>1&&<Button title="Skip this photo" variant="outline" disabled={busy} onPress={()=>{updateSession({pending:false});setUncertain(false);changeQueue(queue.slice(1))}}/>}
-              {queue.length>1&&!uncertain&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");changeQueue([...queue.slice(1),queue[0]])}}/>}
+              {queue.length>1&&<Button title="Skip this photo" variant="outline" disabled={busy} onPress={()=>{try{const assets=queue.slice(1);updateSession({pending:false,assets});setUncertain(false);setPrepared(undefined);setQueue(assets);setError("")}catch{setError("Check device storage and retry.")}}}/>}
+              {queue.length>1&&!uncertain&&!storageFailed&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");changeQueue([...queue.slice(1),queue[0]])}}/>}
               {busy&&<Label>Processing this photo...</Label>}
             </>}
             {!!queue.length&&!!error&&<Notice message={error}/>}

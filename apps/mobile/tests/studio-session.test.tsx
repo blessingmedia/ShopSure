@@ -6,6 +6,10 @@ import {
   sessionId,
 } from "../src/studio-session";
 
+jest.mock("expo-crypto", () => {
+  let sequence = 0;
+  return { randomUUID: () => String(++sequence) };
+});
 jest.mock("expo-sqlite/kv-store", () => {
   const store = new Map<string, string>();
   return {

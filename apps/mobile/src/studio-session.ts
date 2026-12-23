@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import Storage from "expo-sqlite/kv-store";
 import type { ImagePickerAsset } from "expo-image-picker";
@@ -59,13 +60,7 @@ export function beginSession(
       const source = new File(asset.uri);
       const target = new File(
         dir,
-        "original-" +
-          Date.now() +
-          "-" +
-          saved.length +
-          "-" +
-          Math.random().toString(36).slice(2) +
-          source.extension,
+        "original-" + randomUUID() + source.extension,
       );
       source.copy(target);
       saved.push({ uri: target.uri, width: asset.width, height: asset.height });

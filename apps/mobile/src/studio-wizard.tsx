@@ -218,7 +218,9 @@ function DraftSteps({
         <Heading>
           {["Add product", "Sizes & colours", "Stock by colour"][step]}
         </Heading>
-        {saved && <Label meta>{busy ? "Saving…" : "✓ Saved"}</Label>}
+        {saved && !!form.name.trim() && (
+          <Label meta>{busy ? "Saving…" : "✓ On device"}</Label>
+        )}
       </Row>
       <Progress step={step ? 1 : 0} />
       {!saved && (

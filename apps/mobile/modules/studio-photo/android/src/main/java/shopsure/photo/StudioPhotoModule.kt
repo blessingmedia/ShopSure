@@ -104,6 +104,26 @@ class StudioPhotoModule : Module() {
       val w = result.width.toFloat()
       val h = result.height.toFloat()
       require(scale in 0.35..2.0 && x in -0.6..0.6 && y in -0.6..0.6)
+      // Count subject coverage independently of the opaque backdrop and faint shadow.
+      val line = IntArray(layer.width)
+      var total = 0
+      var visible = 0
+      for (j in 0 until layer.height) {
+        layer.getPixels(line, 0, layer.width, 0, j, layer.width, 1)
+        val ty = (j + 0.5 - h / 2) * scale + h * (0.5 + y)
+        for (i in line.indices) {
+          if (Color.alpha(line[i]) < 128) continue
+          total++
+          if (ty < 0 || ty >= h) continue
+          val tx = (i + 0.5 - w / 2) * scale + w * (0.5 + x)
+          if (tx >= 0 && tx < w) visible++
+        }
+      }
+      if (total == 0 || visible * 10 < total) {
+        result.recycle()
+        layer.recycle()
+        return@AsyncFunction ""
+      }
       val canvas = Canvas(result)
       canvas.translate(x.toFloat()*w,y.toFloat()*h)
       canvas.scale(scale.toFloat(),scale.toFloat(),w/2f,h/2f)

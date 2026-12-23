@@ -67,6 +67,7 @@ type Edit = {
 };
 const original: Edit = { rotation: 0, zoom: 1 };
 export function StudioGallery({
+  storageFailed,
   step,
   back,
   scope,
@@ -75,6 +76,7 @@ export function StudioGallery({
   dragging,
   disabled,
 }: {
+  storageFailed: (failed: boolean) => void;
   back: () => void;
   step: string;
   scope: string;
@@ -97,15 +99,19 @@ export function StudioGallery({
   const [history, setHistory] = useState(snapshot.history),
     [at, setAt] = useState(snapshot.at);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [offscreen, setOffscreen] = useState(false);
+  const [retrySave, setRetrySave] = useState(0);
   useEffect(() => {
     if (!scope) return;
     try {
       Storage.setItemSync(key, JSON.stringify({ history, at }));
+      storageFailed(false);
       setSaveFailed(false);
     } catch {
+      storageFailed(true);
       setSaveFailed(true);
     }
-  }, [scope, key, history, at]);
+  }, [scope, key, history, at, retrySave, storageFailed]);
   const [compare, setCompare] = useState(false),
     [uri, setUri] = useState(""),
     [error, setError] = useState(false),
@@ -170,6 +176,7 @@ export function StudioGallery({
     ready();
     setError(false);
     setIsolationFailed(false);
+    setOffscreen(false);
     setUri("");
     async function render() {
       const key = JSON.stringify([
@@ -252,6 +259,10 @@ export function StudioGallery({
           output = await engine.place(...item.layers, p.x, p.y, p.scale);
           if (!current) {
             discardCustomerPhoto(output);
+            return;
+          }
+          if (!output) {
+            setOffscreen(true);
             return;
           }
           derived = output;
@@ -466,8 +477,19 @@ export function StudioGallery({
           </Pressable>
         ))}
       </ScrollView>
+      {offscreen && (
+        <Notice
+          message="Too little of the product is visible. Centre it or undo the last edit."
+          retryLabel="Centre product"
+          retry={() => move(centre)}
+        />
+      )}
       {saveFailed && (
-        <Notice message="Photo edits could not be saved on this device. Keep this screen open." />
+        <Notice
+          retryLabel="Retry save"
+          retry={() => setRetrySave((n) => n + 1)}
+          message="Photo edits could not be saved on this device. Keep this screen open."
+        />
       )}
       {isolationFailed ? (
         <>
