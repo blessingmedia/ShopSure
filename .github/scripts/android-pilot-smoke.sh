@@ -238,8 +238,7 @@ open_customer_screen() {
 
 sign_in() {
   echo "Signing in as fixture role $1."
-  tap Bag
-  tap "Sign in to view your bag" android.widget.Button
+  tap "Sign in" android.widget.Button down
   tap Email android.widget.EditText
   "$adb" shell input text "$1@example.invalid"
   tap Password android.widget.EditText
@@ -401,8 +400,10 @@ assert len(listing["photo_keys"]) == 2 and listing["image_key"] == listing["phot
   exit 0
 fi
 
-tap "Shop as a customer" android.widget.Button
-tap "Skip for now" android.widget.Button
+size=$("$adb" shell wm size | tail -n 1)
+[[ "$size" =~ ([0-9]+)x([0-9]+) ]]
+screen_width=${BASH_REMATCH[1]}
+screen_height=${BASH_REMATCH[2]}
 sign_in deliverer
 locate "Courier" >/dev/null
 "$adb" shell am force-stop "$package"
