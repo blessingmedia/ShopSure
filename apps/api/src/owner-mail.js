@@ -130,18 +130,19 @@ function createMailer(
         !recipients.every((x) => address.test(x))))
   )
     throw new Error("mail_disabled");
-  const allowed = new Set(recipients);
+  const allowed = new Set(recipients.map((value) => value.toLowerCase()));
   const identities = {
     accounts: ["ShopSure Accounts", from],
     security: ["ShopSure Security", securityFrom ?? from],
     retailer: ["ShopSure Retailer Team", retailerFrom ?? from],
   };
   return async ({ id, email, purpose, code }) => {
+    const normalized = typeof email === "string" ? email.toLowerCase() : "";
     if (
       !uuid.test(id) ||
-      !address.test(email) ||
+      !address.test(normalized) ||
       (!publicMail &&
-        !allowed.has(email) &&
+        !allowed.has(normalized) &&
         !(
           qaFulfilmentInvites &&
           ["invite-deliverer", "invite-pickup_operator"].includes(purpose)
@@ -177,7 +178,7 @@ function createMailer(
         },
         body: JSON.stringify({
           from: `${name} <${mailbox}>`,
-          to: [email],
+          to: [normalized],
           subject,
           text,
           html,

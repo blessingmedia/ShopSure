@@ -792,6 +792,7 @@ export function LiveCustomerGate({
     setPhase("loading");
     try {
       await signOutLiveSession();
+      setEmail("");
       setError("");
       setSignInReason(null);
       setStoreEpoch((epoch) => epoch + 1);
@@ -829,6 +830,8 @@ export function LiveCustomerGate({
             void checkRegistration(kind==="signup");
           }}
           onExpired={() => {
+            setEmail("");
+            setPassword("");
             setSignInReason(null);
             setStoreEpoch((epoch) => epoch + 1);
             setPhase("signed-out");
@@ -903,7 +906,11 @@ export function LiveCustomerGate({
     return staffWorkspace?.({
       role: phase,
       signOut,
-      onExpired: () => setPhase("signed-out"),
+      onExpired: () => {
+        setEmail("");
+        setPassword("");
+        setPhase("signed-out");
+      },
     });
   }
 
