@@ -113,13 +113,16 @@ test(
     });
     registerTrends(app, { pool, validated: (s, v) => s.parse(v) });
     const path = "/api/retailer/promotions";
-    const set = (percent, ids) =>
+    const read = async () => (await app.request(path)).json();
+    const initial = await read();
+    assert.match(initial.revision, /^[a-f0-9]{64}$/);
+    const set = (percent, ids, revision = initial.revision) =>
       app.request(path, {
         method: "PUT",
         body: JSON.stringify(
           ids
-            ? { scope: "selected", product_ids: ids, percent }
-            : { scope: "all", percent },
+            ? { scope: "selected", product_ids: ids, percent, revision }
+            : { scope: "all", percent, revision },
         ),
       });
     assert.equal((await set(5, [item, foreign])).status, 409);
@@ -127,7 +130,10 @@ test(
     assert.equal((await set(5)).status, 403);
     actor = "owner";
     assert.equal((await set(5)).status, 200);
-    assert.equal((await set(5, [item])).status, 200);
+    assert.equal((await set(10)).status, 409);
+    assert.equal((await set(5, [item])).status, 409);
+    const refreshed = await read();
+    assert.equal((await set(5, [item], refreshed.revision)).status, 200);
     assert.equal((await db.query("select * from audit")).rowCount, 1);
     await db.query("savepoint wrong_shop");
     await assert.rejects(
@@ -153,10 +159,25 @@ test(
     assert.equal((await cart(pool, "buyer"))[0].unit_minor, 2423);
     assert.equal((await readCheckoutCart(db, "buyer")).subtotal, 4846);
     assert.equal((await readCheckoutCart(db, "buyer", true)).subtotal, 4846);
-    assert.equal((await set(0)).status, 200);
+    assert.equal((await set(0, undefined, refreshed.revision)).status, 200);
     assert.deepEqual(await deals(), []);
     assert.equal((await cart(pool, "buyer"))[0].unit_minor, 2550);
-    assert.equal((await set(10)).status, 200);
+    assert.equal(
+      (await set(10, undefined, (await read()).revision)).status,
+      200,
+    );
+    await db.query("reset role");
+    const old = await read();
+    await db.query(
+      "insert into products(id,retailer_id,base_minor) values(gen_random_uuid(),$1,1000)",
+      [seller],
+    );
+    await db.query("set local role shopsure_runtime");
+    assert.equal((await set(40, undefined, old.revision)).status, 409);
+    assert.equal(
+      (await read()).products.filter((row) => row.discount_percent).length,
+      1,
+    );
     await db.query("reset role");
     await db.query("update products set active=false where id=$1", [item]);
     assert.equal(

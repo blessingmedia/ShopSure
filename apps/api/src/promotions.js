@@ -1,23 +1,26 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { withPilotRetailer } from "./pilot-retailer.js";
 import { HttpError } from "./identity.js";
-import {
-  customerPriceMinorSql,
-  regularPriceSql,
-  discountedPriceSql,
-  promotionFields,
-} from "./commerce.js";
+import { customerPriceMinorSql, promotionFields } from "./commerce.js";
 
+const maxSelection = 300;
 const percent = z.number().int().min(0).max(90);
+// Old app versions must refresh and upgrade before changing a live price.
+const revision = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .optional();
 export const promotionInput = z.discriminatedUnion("scope", [
-  z.strictObject({ scope: z.literal("all"), percent }),
+  z.strictObject({ scope: z.literal("all"), percent, revision }),
   z.strictObject({
     scope: z.literal("selected"),
+    revision,
     percent,
     product_ids: z
       .array(z.uuid().toLowerCase())
       .min(1)
-      .max(300)
+      .max(maxSelection)
       .refine((ids) => new Set(ids).size === ids.length),
   }),
 ]);
@@ -36,33 +39,51 @@ export function registerPromotions(app, { pool, identity, json, invalidate }) {
       return run(db, retailer, actor.userId);
     });
   }
+  // The Studio product quota bounds this list. One statement fixes the set for
+  // "all", and a later publication cannot enter the update via a second query.
+  async function snapshot(db, retailer, lock = false) {
+    const { rows } = await db.query(
+      `select p.id,p.name,p.xmin::text as version,${customerPriceMinorSql} as price_minor,${promotionFields}
+       from shopsure.products p where ${owned} order by p.id ${lock ? "for update" : ""}`,
+      [retailer],
+    );
+    const digest = createHash("sha256").update(retailer);
+    for (const row of rows) digest.update(JSON.stringify(row));
+    return { revision: digest.digest("hex"), rows };
+  }
   app.get(path, async (c) =>
     c.json(
       await scoped(c, async (db, retailer) => {
-        const { rows } = await db.query(
-          `select p.id,p.name,${customerPriceMinorSql} as price_minor,${promotionFields}
-     from shopsure.products p where ${owned} order by lower(p.name),p.id`,
-          [retailer],
-        );
-        return { products: rows };
+        const { rows, revision } = await snapshot(db, retailer);
+        const products = rows
+          .map(({ version, ...product }) => product)
+          .sort((a, b) => a.name.localeCompare(b.name));
+        return { products, revision, max_selection: maxSelection };
       }),
     ),
   );
   app.put(path, async (c) => {
     const input = await json(c, promotionInput);
     const result = await scoped(c, async (db, retailer, actor) => {
-      // Lock in product ID order before checking ownership, rounding and writing.
-      const ids = input.product_ids ?? null;
-      const { rows } = await db.query(
-        `select p.id,
-       ${discountedPriceSql("$3::int")} between 1 and ${regularPriceSql}-1 as valid
-       from shopsure.products p where ${owned} and ($2::uuid[] is null or p.id=any($2))
-       order by p.id for update`,
-        [retailer, ids, input.percent],
-      );
-      if (!rows.length || (ids && rows.length !== ids.length))
+      if (!input.revision)
+        throw new HttpError(409, "promotion_refresh_required");
+      const current = await snapshot(db, retailer, true);
+      if (input.revision !== current.revision)
         throw new HttpError(409, "promotion_products_changed");
-      if (input.percent && rows.some((row) => !row.valid))
+      const ids = input.product_ids ? new Set(input.product_ids) : null;
+      const rows = ids
+        ? current.rows.filter((row) => ids.has(row.id))
+        : current.rows;
+      if (!rows.length || (ids && rows.length !== ids.size))
+        throw new HttpError(409, "promotion_products_changed");
+      if (
+        input.percent &&
+        rows.some((row) => {
+          const regular = row.previous_minor ?? row.price_minor;
+          const next = Math.floor((regular * (100 - input.percent) + 50) / 100);
+          return next < 1 || next >= regular;
+        })
+      )
         throw new HttpError(409, "promotion_amount_too_small");
       // Replaying the same setting does not compound the discount or duplicate its audit.
       await db.query(
