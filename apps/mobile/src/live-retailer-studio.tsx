@@ -1,3 +1,11 @@
+import * as StudioPicker from "expo-image-picker";
+import {ListingWizard,Progress} from "./studio-wizard";
+import Storage from "expo-sqlite/kv-store";
+import {Image} from "expo-image";
+import {Modal} from "react-native";
+import {art} from "./category-art";
+import {Stock,group,readyGroup,type Group} from "./studio-variant-groups";
+import {minorUnits} from "./studio-colour";
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, BackHandler, Keyboard, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
@@ -115,7 +123,7 @@ const messages: Record<string, string> = {
   product_is_pending_review: "Withdraw the submission before editing this product.",
   pilot_product_blocked: "This listing was withdrawn by ShopSure. Contact Operations for help.",
   variant_options_locked: "Published variant options are retained for order history. Add a new option and update stock instead.",
-  variant_options_invalid: "Use a unique size and colour combination for each of your 16 available options.",
+  variant_options_invalid: "Use a unique size and colour combination for each of your 128 available options.",
   product_details_changed: "The product details changed. Refresh before editing.",
   studio_product_limit: "This Studio has reached its product limit.",
   studio_photo_storage_limit: "Studio photo storage is full. Remove unused draft photos and try again.",
@@ -168,6 +176,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   const [photoDraft, setPhotoDraft] = useState<{
     productId: string; key?: string; upload?: { mime: string; bytes: ArrayBuffer };
   }>();
+  const [reviewing,setReviewing]=useState(false);
   const [photoBackground, setPhotoBackground] = useState("");
   const [photoPreview, setPhotoPreview] = useState("");
   const lock = useRef(false);
@@ -195,7 +204,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       if (publish) {
         setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");
         if(queue.length>1)setQueue(queue.slice(1));
-        else {setPhotoDraft(undefined);setQueue([])}
+        else {setReviewing(queue.length===1);setPhotoDraft(undefined);setQueue([])}
         await read(productId);
       }
     }, true);
@@ -258,6 +267,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
   }
 
   function manage(item: Product) {
+    setReviewing(false);
     setSelectedProduct(item);
     setSelected(item.id);
   }
@@ -338,6 +348,9 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     }
   }
   const enabled = shop?.pilotRetailer;
+  useEffect(()=>{
+    if(enabled && creating && shop?.taxonomy && !shop.profile.value) void shop.profile.refresh();
+  },[enabled,creating,shop?.taxonomy]);
   useEffect(() => {
     if (enabled) void run(read);
   }, [enabled]);
@@ -372,6 +385,19 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         />
       </Screen>
     );
+  if(shop?.taxonomy && creating && !checkingEditor && (!outfitsEnabled || productChosen)){
+    const account=shop.profile.value?.email;
+    if(!account)return <Screen title="Add product" header={<StudioHeader/>}><Notice message="Loading retailer account…" retry={()=>setCreating(false)} retryLabel="Back to products"/></Screen>;
+    const scope="studio.v2."+account;
+    return <ListingWizard key={scope} scope={scope} busy={busy} error={error} cancel={()=>{setError("");setCreating(false)}} save={input=>void run(async()=>{
+      const created=await shop.requestWithSession<Product>(cataloguePath,"POST",input);
+      setReviewing(false);
+      setSelected(created.id);
+      setCreating(false);
+      Storage.removeItemSync(scope);
+      await read(created.id);
+    })}/>;
+  }
   const write = (path: string, body: object, onSaved?: () => void) =>
     run(async () => {
       await shop!.requestWithSession(path, "PUT", body);
@@ -383,7 +409,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
       title="Retailer Studio"
       header={<StudioHeader />}
       density="compact"
-      contentKey={queue[0]?.uri ?? tab}
+      contentKey={queue[0]?.uri ?? (product?product.id+String(reviewing):tab)}
       list={listingList ? {
         data: inventory ? (pageKey === pageQuery ? page?.items ?? [] : []) : (results ?? []),
         columns: 1,
@@ -395,7 +421,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           busy={busy} onManage={() => manage(item)} onPreview={setPreview} />,
       } : undefined}
       footerVariant="navigation"
-      footer={!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
+      footer={queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />}
     >
       {tab === "Overview" && (
         <>
@@ -552,7 +578,8 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
                 "POST",
                 input,
               );
-              setSelected(created.id);
+              setReviewing(false);
+      setSelected(created.id);
               setCreating(false);
               await read(created.id);
             })
@@ -567,10 +594,12 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             {!!queue.length&&<>
               <Label meta>{queue.length+" remaining - "+product.photo_keys.length+" saved"}</Label>
               <StudioGallery key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
-              {!photoBackground&&<Button title={queue.length>1?"Save and review next":"Save photo"} disabled={busy||!prepared} onPress={()=>void adjustPhoto(true)}/>}
+
               {queue.length>1&&<Button title="Move to end" variant="outline" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");setQueue([...queue.slice(1),queue[0]])}}/>}
               {busy&&<Label>Processing this photo...</Label>}
             </>}
+            {!!queue.length&&!!error&&<Notice message={error}/>}
+            {!queue.length&&<>
             <Label>Choose a photo background and preview it before saving. Use a transparent PNG or a plain backdrop for automatic replacement.</Label>
             {error && <Notice message={error} />}
             <Row>
@@ -581,6 +610,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
             {photoPreview && <Photo name={photoPreview} label="Product photo preview" fit="contain" />}
             {(!queue.length||!!photoBackground)&&<Button title="Preview photo" disabled={busy||!!queue.length&&!prepared} onPress={() => void adjustPhoto(false)} />}
             {(!queue.length||!!photoBackground)&&<Button title={queue.length>1?"Save and review next":"Save photo"} disabled={busy || !!queue.length&&!prepared || (!!photoBackground && !photoPreview)} onPress={() => void adjustPhoto(true)} />}
+            </>}
             <Button title="Cancel" variant="secondary" disabled={busy}
               onPress={() => { setQueue([]);setPrepared(undefined);setPhotoDraft(undefined); setPhotoPreview(""); setError(""); }} />
           </Card>
@@ -593,10 +623,12 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           back={() => setSelected("")}
           galleryError={galleryRequest ? error : ""}
           refreshGallery={() => void run(read, true)}
-          uploadPhoto={(key) =>
+          review={reviewing} setReview={setReviewing}
+          uploadPhoto={(key,camera) =>
             void run(async () => {
               if(shop?.taxonomy){
-                const assets=await pickStudioPhotos(key?1:6-product.photo_keys.length);
+                const assets=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(key?1:6-product.photo_keys.length);
+                if(new Set(assets.map(a=>a.assetId??a.uri)).size!==assets.length)throw Error("Choose different photos for each view.");
                 if(!assets.length)return;
                 setPrepared(undefined);setPhotoPreview("");setPhotoBackground("");setQueue(assets);setPhotoDraft({productId:product.id,key});
                 return;
@@ -904,7 +936,7 @@ function StudioStoreIdentity({ profile, failed, retry, action }: ReturnType<type
   );
 }
 
-type ProductForm = { name: string; price: string; category: string; description: string; classification_id?:string; proposal?:{parent:string;child:string} };
+export type ProductForm = { child?:string; name: string; price: string; category: string; description: string; classification_id?:string; proposal?:{parent:string;child:string} };
 
 function guideSizes(variants: readonly { size?: string | null }[]) {
   return [...new Map(variants.flatMap(({ size }) => size?.trim() ? [[size.trim().toLowerCase(), size.trim()] as const] : [])).values()];
@@ -941,6 +973,7 @@ function validBasePrice(value: string) {
 type Term = {id:string;parent:string;child:string};
 function ClassificationFields({form,change,busy}:{form:ProductForm;change:(next:ProductForm)=>void;busy:boolean}){
  const shop=useLiveShop()!;
+ const tokens=useTokens();
  const [terms,setTerms]=useState<Term[]>(),[query,setQuery]=useState(""),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
  const request=useRef(shop.requestWithSession);
  request.current=shop.requestWithSession;
@@ -957,7 +990,7 @@ function ClassificationFields({form,change,busy}:{form:ProductForm;change:(next:
  const children=terms?.filter(t=>t.parent===form.category)??[];
  const matches=children.filter(t=>t.child.toLowerCase().includes(search));
  function select(parent:string,id?:string){
- setQuery("");change({...form,category:parent,classification_id:id,proposal:undefined});
+ setQuery("");change({...form,category:parent,child:terms?.find(t=>t.id===id)?.child,classification_id:id,proposal:undefined});
  }
  if(error)return <Notice message="Could not load approved categories." retry={()=>setAttempt(n=>n+1)}/>;
  if(!terms)return <Skeleton/>;
@@ -965,7 +998,9 @@ function ClassificationFields({form,change,busy}:{form:ProductForm;change:(next:
  <Label strong>Category and subcategory (required for review)</Label>
  <Field label="Search classifications" value={query} onChangeText={setQuery} editable={!busy}/>
  <Row>{parents.filter(parent=>parent===form.category||terms.some(t=>t.parent===parent&&(parent+" "+t.child).toLowerCase().includes(search))).map(parent=>
- <Button key={parent} title={parent} selected={parent===form.category} variant={parent===form.category?"primary":"secondary"} disabled={busy} onPress={()=>select(parent)}/>)}</Row>
+ <Pressable key={parent} accessibilityRole="button" accessibilityState={{selected:parent===form.category}} disabled={busy} onPress={()=>select(parent)} style={{width:"30%",alignItems:"center",gap:6}}>
+ {art[parent.toLowerCase()]&&<Image source={art[parent.toLowerCase()]} contentFit="cover" style={{width:82,height:82,borderRadius:41,borderWidth:3,borderColor:parent===form.category?tokens.primary:tokens.border}}/>}
+ <Label strong>{(parent===form.category? "✓ ":"")+parent}</Label></Pressable>)}</Row>
  {!!form.category&&<>
  <Label strong>{form.category} subcategory</Label>
  <Row>{matches.map(t=><Button key={t.id} title={t.child} selected={t.id===form.classification_id} variant={t.id===form.classification_id?"primary":"secondary"} disabled={busy} onPress={()=>select(t.parent,t.id)}/>)}</Row>
@@ -982,7 +1017,26 @@ function ClassificationFields({form,change,busy}:{form:ProductForm;change:(next:
  </>
 }
 
-function ProductFields({ form, change, studioDetails, busy }: {
+function ClassificationSheet({form,change,busy}:{form:ProductForm;change:(v:ProductForm)=>void;busy:boolean}){
+ const [pending,setPending]=useState<ProductForm>();
+ const t=useTokens();
+ const title=form.proposal?[form.proposal.parent,form.proposal.child].join(" › "):[form.category,form.child].filter(Boolean).join(" › ");
+ return <>
+ <Label strong>Category</Label>
+ <Button title={title||"Choose category"} variant="outline" onPress={()=>setPending(form)} disabled={busy}/>
+ {pending&&<Modal transparent animationType="slide" onRequestClose={()=>setPending(undefined)}>
+ <View style={{flex:1,justifyContent:"flex-end",backgroundColor:t.overlay}}>
+ <View style={{maxHeight:"90%",backgroundColor:t.background,borderTopLeftRadius:20,borderTopRightRadius:20,padding:18,paddingBottom:36,gap:12}}>
+ <Row><Heading>Choose category</Heading><Button title="Cancel" variant="outline" onPress={()=>setPending(undefined)}/></Row>
+ <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:12}}>
+ <ClassificationFields form={pending} change={setPending} busy={busy}/>
+ </ScrollView>
+ <Button title={pending.proposal?"Use suggestion":"Use "+(pending.child||"category")} disabled={!pending.classification_id&&!(pending.proposal&&[pending.proposal.parent,pending.proposal.child].every(v=>v.trim().length>1&&v.trim().toLowerCase()!=="all"))} onPress={()=>{change(pending);setPending(undefined)}}/>
+ </View></View></Modal>}
+ </>
+}
+
+export function ProductFields({ form, change, studioDetails, busy }: {
   form: ProductForm;
   change: (form: ProductForm) => void;
   studioDetails: boolean;
@@ -995,7 +1049,7 @@ function ProductFields({ form, change, studioDetails, busy }: {
     <Field label="Base price (USD)" value={form.price} onChangeText={(price) => change({ ...form, price })}
       editable={!busy} keyboardType="decimal-pad" placeholder="0.00" maxLength={8} />
     {studioDetails && <>
-      {taxonomy?<ClassificationFields form={form} change={change} busy={busy}/>:<>
+      {taxonomy?<ClassificationSheet form={form} change={change} busy={busy}/>:<>
       <Label strong>Category</Label>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {listingCategories.map((category: string) => <Button key={category} title={category}
@@ -1183,6 +1237,7 @@ function NewProduct({
 }
 
 function ManageProduct({
+  review,setReview,
   product,
   busy,
   write,
@@ -1195,7 +1250,8 @@ function ManageProduct({
   product: Product;
   busy: boolean;
   write: (section: string, body: object, onSaved?: () => void) => void;
-  uploadPhoto: (key?: string) => void;
+  review:boolean;setReview:(v:boolean)=>void;
+  uploadPhoto: (key?: string,camera?:boolean) => void;
   galleryError: string;
   refreshGallery: () => void;
   back: () => void;
@@ -1226,6 +1282,10 @@ function ManageProduct({
   const reviewWorkflow = Boolean(product.review_state);
   const taxonomy=useLiveShop()?.taxonomy;
   const missingDetails = studioDetails && (!product.category || !product.description || (taxonomy&&!product.classification_id));
+  const [customer,setCustomer]=useState(false);
+  const v2=taxonomy&&editable;
+  useEffect(()=>{if(!v2||!review)setCustomer(false)},[v2,review]);
+  const finalStep=v2&&review;
   const changeGallery = (next: string[]) =>
     write("gallery", { keys: next, expected_keys: keys });
   function movePhoto(offset: number) {
@@ -1236,13 +1296,19 @@ function ManageProduct({
   return (
     <>
       <Card>
+        {v2&&<>
+          <Heading>{finalStep?customer?"Customer preview":"Review product":"Product photos"}</Heading>
+          <Progress step={finalStep?3:2}/>
+          {finalStep&&<Button title={customer?"Back to review":"Preview as customer"} variant="secondary" onPress={()=>setCustomer(!customer)}/>}
+          {finalStep&&!customer&&<Button title="Edit photos and stock" variant="outline" onPress={()=>setReview(false)}/>}
+        </>}
         <Heading>{product.name}</Heading>
         <WorkspaceStatus label={productStatus(product)} tone={
           product.active ? "active" : pendingReview ? "attention" : "neutral"
         } />
         {product.review_reason && <Label>{product.review_reason}</Label>}
         {pendingReview && <Label meta>ShopSure will review the photos, details and variants before publication.</Label>}
-        <Label>Retailer base price: {money(product.base_minor)}</Label>
+        {!customer&&<Label>Retailer base price: {money(product.base_minor)}</Label>}
         {studioDetails && product.price_minor !== undefined ? <>
           <Label strong>Customer-facing price</Label>
           <Label>{money(product.price_minor)}</Label>
@@ -1250,14 +1316,14 @@ function ManageProduct({
         </> : product.active && <PublishedPrice productId={product.id} />}
         {studioDetails && !!product.category && <Label meta>{[product.category,product.subcategory].filter(Boolean).join(" / ")}</Label>}
         {studioDetails && !!product.description && !editing && <Label>{product.description}</Label>}
-        {studioDetails && editable && !editing && (
+        {studioDetails && editable && !editing && !customer && (
           <Button title="Edit product details" variant="secondary" disabled={busy} onPress={() => setEditing(true)} />
         )}
         {studioDetails && editable && editing && (
           <EditProductDetails key={product.details_revision ?? "legacy"} product={product} busy={busy}
             cancel={() => setEditing(false)} save={(body) => write("details", body, () => setEditing(false))} />
         )}
-        {editable && studioDetails && keys.length < minimumListingPhotos && <Heading>Photos and publication</Heading>}
+        {!v2 && editable && studioDetails && keys.length < minimumListingPhotos && <Heading>Photos and publication</Heading>}
         {photo && apiOrigin && cookie && (
           <Photo
             key={photo}
@@ -1272,7 +1338,12 @@ function ManageProduct({
             headers={{ Cookie: cookie }}
           />
         )}
-        {keys.length > 1 && (
+        {v2&&apiOrigin&&cookie&&<ScrollView horizontal contentContainerStyle={{gap:8}}>
+        {keys.map((key,index)=><Pressable key={key} accessibilityLabel={"Show photo "+(index+1)} onPress={()=>setSelected(key)} style={{width:78}}>
+         <Image source={{uri:new URL(cataloguePath+"/"+product.id+"/photo/"+key,apiOrigin!).href,headers:{Cookie:cookie}}} cachePolicy="none" contentFit="contain" style={{width:76,height:76,borderRadius:10,borderWidth:key===photo?2:0,borderColor:"#115CEB"}}/>
+         <Label meta>{index===0?"Cover":String(index+1)}</Label>
+        </Pressable>)}</ScrollView>}
+        {keys.length > 1 && !v2 && (
           <Button
             title="Next photo"
             variant="secondary"
@@ -1281,7 +1352,7 @@ function ManageProduct({
             }
           />
         )}
-        {editable && (
+        {editable && !finalStep && (
           <>
             <Label>
               {keys.length} {keys.length === 1 ? "photo" : "photos"}
@@ -1294,11 +1365,12 @@ function ManageProduct({
             )}
             <Row>
               <Button
-                title="Add photo"
+                title={v2?"Gallery":"Add photo"}
                 variant="secondary"
                 disabled={busy || keys.length >= 6}
                 onPress={() => uploadPhoto()}
               />
+              {v2&&<Button title="Camera" icon="camera-outline" variant="outline" disabled={busy||keys.length>=6} onPress={()=>uploadPhoto(undefined,true)}/>}
               {photo && photo !== keys[0] && (
                 <Button
                   title="Make cover"
@@ -1336,15 +1408,20 @@ function ManageProduct({
         {editable && product.review_required && (
           <Label meta>Your listing goes live after ShopSure approves it.</Label>
         )}
-        <Button
+        {v2&&!finalStep?<Button title="Review product" disabled={busy||editing} onPress={()=>setReview(true)}/>:!customer&&<Button
           title={pendingReview ? "Withdraw submission" : product.active
             ? product.review_required ? "Withdraw listing" : "Unpublish"
             : product.review_required ? "Submit for review" : "Publish product"}
           disabled={busy || (editable && (keys.length < minimumListingPhotos || missingDetails || (taxonomy&&!productStock(product)) || editing))}
           onPress={() => write("publication", { active: editable })}
-        />
+        />}
       </Card>
       <Card>
+        {finalStep?<><Heading>{customer?"Available options":productStock(product)+" units"}</Heading>
+        {product.variants.map(v=><Label key={v.id}>{[v.size||"One size",v.colour,customer?(v.stock?"In stock":"Sold out"):v.stock+" units"].filter(Boolean).join(" · ")}</Label>)}
+        {product.size_guide?.map(row=><Label key={row.size}>{row.size+" ? "+row.measurements}</Label>)}
+        {!customer&&keys.length<minimumListingPhotos&&<Notice message="Add three distinct photos before submitting." retryLabel="Edit photos" retry={()=>setReview(false)}/>}
+        </>:<>
         <Heading>Variant stock</Heading>
         {editable && reviewWorkflow && (optionEditor ? (
           <VariantOptionsEditor
@@ -1395,6 +1472,7 @@ function ManageProduct({
             </View>
           );
         })}
+        </>}
       </Card>
       <Button title="Back to products" variant="secondary" onPress={back} />
     </>
@@ -1467,7 +1545,7 @@ function EditProductDetails({ product, busy, save, cancel }: {
   const [form, setForm] = useState<ProductForm>({
     name: product.name,
     price: (product.base_minor/100).toFixed(2),
-    classification_id:product.classification_id??undefined,
+    classification_id:product.classification_id??undefined,child:product.subcategory??undefined,
     proposal:product.proposal?.status==="pending"?{parent:product.proposal.parent,child:product.proposal.child}:undefined,
     category: product.category ?? product.proposal?.parent ?? "",
     description: product.description ?? "",

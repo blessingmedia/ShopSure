@@ -27,44 +27,7 @@ export function useBagConfirmation(status: string) {
   ) : null;
 }
 
-const colourFills = new Map(Object.entries({
-  black: "#212121",
-  blue: "#325cbd",
-  brown: "#82553b",
-  burgundy: "#72243c",
-  charcoal: "#45474b",
-  cream: "#f7e9cf",
-  green: "#39784b",
-  grey: "#797d84",
-  gray: "#797d84",
-  ivory: "#ffffe9",
-  khaki: "#ae9f75",
-  navy: "#203557",
-  olive: "#657242",
-  orange: "#d56b31",
-  pink: "#d481a4",
-  purple: "#794ca7",
-  red: "#b62e3d",
-  sage: "#9cae96",
-  sand: "#d6b887",
-  tan: "#bc9067",
-  white: "#ffffff",
-  wine: "#6a203e",
-  yellow: "#e5be40",
-  blush: "#edb9ba",
-  "dusty rose": "#ba8189",
-  emerald: "#19754b",
-  "gold tone": "#c39a43",
-  ochre: "#c98b32",
-  onyx: "#29272b",
-  "rose gold tone": "#c28c81",
-  "royal blue": "#284faa",
-  "silver tone": "#a8acb6",
-  "sky blue": "#86badf",
-  slate: "#626e81",
-  tortoiseshell: "#765037",
-}));
-
+import { shadeFill } from "./studio-colour";
 export function ColourSwatches({ colours, selected, onSelect, unavailable = [] }: {
   colours: string[];
   selected: string | undefined;
@@ -97,7 +60,7 @@ export function ColourSwatches({ colours, selected, onSelect, unavailable = [] }
         {colours.map((value) => {
           const active = value === selected;
           const disabled = unavailable.includes(value);
-          const fill = colourFills.get(value.trim().toLowerCase());
+          const fill = shadeFill(value);
           return (
             <Pressable key={value} accessibilityRole="button"
               accessibilityLabel={colourName(value)} accessibilityState={{ selected: active, disabled }}

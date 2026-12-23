@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { Pressable, View } from "react-native";
+import { requireOptionalNativeModule } from "expo-modules-core";
 import { Image } from "expo-image";
 import { File } from "expo-file-system";
 import * as Picker from "expo-image-picker";
@@ -7,7 +9,7 @@ import {
   SaveFormat,
   type Action,
 } from "expo-image-manipulator";
-import { Button, Label, Notice, Row, Skeleton } from "./ui";
+import { Field, Button, Label, Notice, Row, Skeleton } from "./ui";
 import { discardCustomerPhoto } from "./customer-photo";
 
 export async function pickStudioPhotos(limit: number) {
@@ -24,8 +26,22 @@ export async function pickStudioPhotos(limit: number) {
     throw Error("Select up to " + limit + " photos.");
   return picked.assets;
 }
-type Edit = { rotation: number; zoom: number };
-const original = { rotation: 0, zoom: 1 };
+const engine = requireOptionalNativeModule<{
+  compose: (
+    uri: string,
+    background: string,
+    shadow: boolean,
+    strokes: number[][],
+  ) => Promise<string>;
+}>("StudioPhoto");
+type Edit = {
+  rotation: number;
+  zoom: number;
+  background?: string;
+  shadow?: boolean;
+  strokes?: number[][];
+};
+const original: Edit = { rotation: 0, zoom: 1 };
 export function StudioGallery({
   asset,
   ready,
@@ -42,6 +58,17 @@ export function StudioGallery({
     [error, setError] = useState(false),
     [retry, setRetry] = useState(0);
   const edit = history[at];
+  const [tool, setTool] = useState("Crop"),
+    [restore, setRestore] = useState(false),
+    [brush, setBrush] = useState(0.03);
+  const [isolationFailed, setIsolationFailed] = useState(false);
+  const [ratio, setRatio] = useState(asset.width / asset.height);
+  const [width, setWidth] = useState(1);
+  const [custom, setCustom] = useState("#F4E9DB");
+  function backdrop(background?: string) {
+    push({ ...edit, background });
+  }
+
   function push(next: Edit) {
     setHistory([...history.slice(0, at + 1), next]);
     setAt(at + 1);
@@ -51,6 +78,7 @@ export function StudioGallery({
       derived = "";
     ready();
     setError(false);
+    setIsolationFailed(false);
     setUri("");
     async function render() {
       const actions: Action[] = [];
@@ -77,6 +105,27 @@ export function StudioGallery({
         discardCustomerPhoto(derived);
         return;
       }
+      setRatio(result.width / result.height);
+      if (edit.background) {
+        try {
+          if (!engine) throw Error();
+          const output = await engine.compose(
+            derived,
+            edit.background,
+            !!edit.shadow,
+            edit.strokes ?? [],
+          );
+          discardCustomerPhoto(derived);
+          derived = output;
+          if (!current) {
+            discardCustomerPhoto(output);
+            return;
+          }
+        } catch {
+          if (current) setIsolationFailed(true);
+          return;
+        }
+      }
       const file = new File(derived);
       if (file.size > 5242880) throw Error("Too large");
       const bytes = await file.arrayBuffer();
@@ -95,7 +144,16 @@ export function StudioGallery({
   }, [asset, edit, retry]);
   return (
     <>
-      {error ? (
+      {isolationFailed ? (
+        <>
+          <Notice
+            message="Background couldn’t be removed. Your original photo is safe."
+            retryLabel="Try again"
+            retry={() => setRetry((n) => n + 1)}
+          />
+          <Button title="Keep original" onPress={() => push(original)} />
+        </>
+      ) : error ? (
         <Notice
           message="Could not prepare this view. The original is unchanged."
           retry={() => setRetry((n) => n + 1)}
@@ -103,33 +161,144 @@ export function StudioGallery({
       ) : !uri ? (
         <Skeleton />
       ) : null}
-      <Image
-        source={{ uri: compare || !uri ? asset.uri : uri }}
-        cachePolicy="none"
-        contentFit="contain"
-        accessibilityLabel={compare ? "Original photo" : "Edited photo"}
-        style={{ width: "100%", height: 236 }}
-      />
+      <Pressable
+        disabled={disabled || tool !== "Edit edges" || !edit.background || !uri}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        onPress={(e) =>
+          push({
+            ...edit,
+            strokes: [
+              ...(edit.strokes ?? []),
+              [
+                e.nativeEvent.locationX / width,
+                (e.nativeEvent.locationY / width) * ratio,
+                brush,
+                restore ? 1 : 0,
+              ],
+            ],
+          })
+        }
+      >
+        <Image
+          source={{ uri: compare || !uri ? asset.uri : uri }}
+          cachePolicy="none"
+          contentFit="contain"
+          accessibilityLabel={compare ? "Original photo" : "Edited photo"}
+          style={{ width: "100%", aspectRatio: ratio, borderRadius: 12 }}
+        />
+      </Pressable>
       <Label meta>
         {compare
           ? "Original"
           : Math.round(100 * edit.zoom) + "% - " + edit.rotation + " degrees"}
       </Label>
       <Row>
+        {["Crop", "Remove BG", "Background", "Shadow", "Edit edges"].map(
+          (name) => (
+            <Button
+              key={name}
+              title={name}
+              variant={tool === name ? "studio" : "secondary"}
+              disabled={disabled}
+              onPress={() => {
+                setTool(name);
+                if (name === "Remove BG" && !edit.background)
+                  backdrop("#FFFFFF");
+              }}
+            />
+          ),
+        )}
+      </Row>
+      {tool === "Background" && (
+        <>
+          <Row>
+            {[
+              ["Original", ""],
+              ["White", "#FFFFFF"],
+              ["Stone", "stone"],
+              ["Sky", "sky"],
+            ].map(([name, value]) => (
+              <Button
+                key={name}
+                title={name}
+                disabled={disabled}
+                variant={
+                  (edit.background ?? "") === value ? "studio" : "outline"
+                }
+                onPress={() => backdrop(value || undefined)}
+              />
+            ))}
+          </Row>
+          <Field
+            label="Custom background"
+            value={custom}
+            onChangeText={setCustom}
+            maxLength={7}
+          />
+          <Button
+            title="Apply colour"
+            disabled={disabled || !/^#[a-f0-9]{6}$/i.test(custom)}
+            onPress={() => backdrop(custom)}
+          />
+        </>
+      )}
+      {tool === "Shadow" && (
         <Button
-          title="Rotate"
+          title={edit.shadow ? "Remove shadow" : "Add shadow"}
           disabled={disabled}
-          variant="secondary"
           onPress={() =>
-            push({ ...edit, rotation: (edit.rotation + 90) % 360 })
+            push({
+              ...edit,
+              background: edit.background || "#FFFFFF",
+              shadow: !edit.shadow,
+            })
           }
         />
-        <Button
-          title="Crop closer"
-          disabled={disabled || edit.zoom >= 2}
-          variant="secondary"
-          onPress={() => push({ ...edit, zoom: edit.zoom + 0.25 })}
-        />
+      )}
+      {tool === "Edit edges" && (
+        <>
+          <Label>
+            {edit.background
+              ? "Tap the photo to adjust the mask."
+              : "Choose Remove BG first."}
+          </Label>
+          <Row>
+            <Button
+              title={restore ? "Restore" : "Erase"}
+              onPress={() => setRestore(!restore)}
+            />
+            <Button
+              title={brush === 0.03 ? "Use fine brush" : "Use wide brush"}
+              onPress={() => setBrush(brush === 0.03 ? 0.01 : 0.03)}
+            />
+          </Row>
+        </>
+      )}
+      <Row>
+        {tool === "Crop" && (
+          <>
+            <Button
+              title="Rotate"
+              disabled={disabled}
+              variant="secondary"
+              onPress={() =>
+                push({
+                  ...edit,
+                  strokes: [],
+                  rotation: (edit.rotation + 90) % 360,
+                })
+              }
+            />
+            <Button
+              title="Crop closer"
+              disabled={disabled || edit.zoom >= 2}
+              variant="secondary"
+              onPress={() =>
+                push({ ...edit, strokes: [], zoom: edit.zoom + 0.25 })
+              }
+            />
+          </>
+        )}
         <Button
           title="Undo"
           disabled={disabled || at === 0}
