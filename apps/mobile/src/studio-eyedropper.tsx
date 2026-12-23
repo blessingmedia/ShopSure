@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { IconAction } from "./catalog";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   ScrollView,
   Image,
   GestureResponderEvent,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -106,6 +108,7 @@ export function Eyedropper({
   initialName?: string;
   initial?: string;
 }) {
+  const viewport = useWindowDimensions();
   const t = useTokens(),
     ref = useRef<CameraView>(null),
     serial = useRef(0);
@@ -226,24 +229,43 @@ export function Eyedropper({
         </Row>
         <Row>
           {["Spectrum", "Camera", "Gallery"].map((tab) => (
-            <Button
+            <Pressable
               key={tab}
-              title={tab}
-              icon={
-                tab === "Gallery"
-                  ? "image-outline"
-                  : tab === "Camera"
-                    ? "camera-outline"
-                    : "water-outline"
-              }
               disabled={busy}
-              variant={tab === mode ? "studio" : "secondary"}
+              accessibilityRole="button"
+              accessibilityLabel={tab}
+              accessibilityState={{ selected: mode === tab }}
+              style={{
+                flex: 1,
+                minHeight: 48,
+                gap: 4,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 10,
+                backgroundColor: mode === tab ? t.accent : t.card,
+              }}
               onPress={() => {
                 setMode(tab);
                 setError("");
                 setPhoto(undefined);
               }}
-            />
+            >
+              <Ionicons
+                size={18}
+                color={mode === tab ? t.primary : t.foreground}
+                name={
+                  tab === "Gallery"
+                    ? "image-outline"
+                    : tab === "Camera"
+                      ? "camera-outline"
+                      : "water-outline"
+                }
+              />
+              <Label meta strong={mode === tab}>
+                {tab}
+              </Label>
+            </Pressable>
           ))}
         </Row>
         <ScrollView
@@ -271,7 +293,12 @@ export function Eyedropper({
                   accessibilityLabel="Sample a point on this photo"
                   onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
                   style={{
-                    width: "100%",
+                    alignSelf: "center",
+                    width: Math.min(
+                      viewport.width - 36,
+                      (Math.max(150, viewport.height - 455) * photo.width) /
+                        photo.height,
+                    ),
                     aspectRatio: photo.width / photo.height,
                     overflow: "hidden",
                   }}
@@ -332,7 +359,7 @@ export function Eyedropper({
               ) : mode === "Camera" && active && permission?.granted ? (
                 <View
                   style={{
-                    height: 320,
+                    height: Math.min(350, Math.max(160, viewport.height - 435)),
                     borderRadius: 12,
                     overflow: "hidden",
                     alignItems: "center",

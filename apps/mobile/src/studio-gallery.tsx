@@ -11,7 +11,12 @@ import {
   type Placement,
 } from "./studio-placement";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Pressable, View, ScrollView } from "react-native";
+import {
+  Pressable,
+  View,
+  ScrollView,
+  type GestureResponderEvent,
+} from "react-native";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Image } from "expo-image";
 import { File } from "expo-file-system";
@@ -112,6 +117,10 @@ export function StudioGallery({
   const [tool, setTool] = useState(edit.background ? "Move" : "Crop"),
     [restore, setRestore] = useState(false),
     [brush, setBrush] = useState(0.03);
+  useEffect(() => {
+    if (!edit.background && ["Move", "Edit edges", "Remove BG"].includes(tool))
+      setTool("Crop");
+  }, [edit.background, tool]);
   const [isolationFailed, setIsolationFailed] = useState(false);
   const [ratio, setRatio] = useState(asset.width / asset.height);
   const [width, setWidth] = useState(1);
@@ -336,6 +345,34 @@ export function StudioGallery({
     ["Ink", "#182237"],
     ["Black", "#000000"],
   ];
+  const stroke = React.useRef<number[][]>([]);
+  const [cursor, setCursor] = useState<number[]>();
+  function paint(e: GestureResponderEvent) {
+    const { locationX: u, locationY: v } = e.nativeEvent;
+    const [x, y] = toSource(u / width, (v * ratio) / width, position);
+    if (x < 0 || y < 0 || x > 1 || y > 1) return;
+    const line = stroke.current;
+    const [a, b] = line[line.length - 1] ?? [x, y];
+    const radius = brush / position.scale;
+    const distance = Math.hypot(x - a, (y - b) / ratio);
+    if (line.length && distance < radius / 3) return;
+    const count = Math.max(1, Math.ceil(distance / radius));
+    for (let i = 1; i <= count && line.length < 512; i++)
+      line.push([
+        a + ((x - a) * i) / count,
+        b + ((y - b) * i) / count,
+        radius,
+        restore ? 1 : 0,
+      ]);
+    setCursor([u, v]);
+  }
+  function endStroke(cancel = false) {
+    if (!cancel && stroke.current.length)
+      push({ ...edit, strokes: [...(edit.strokes ?? []), ...stroke.current] });
+    stroke.current = [];
+    setCursor(undefined);
+    dragging(false);
+  }
   const tools = [
     ["Crop", "crop-outline"],
     ["Remove BG", "cut-outline"],
@@ -417,33 +454,39 @@ export function StudioGallery({
                 }}
               />
             </View>
+          ) : drag && cropping ? (
+            <View
+              pointerEvents="none"
+              style={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+                transform: [
+                  { translateX: drag.x * width },
+                  { translateY: (drag.y * width) / ratio },
+                  { scale: drag.scale },
+                ],
+              }}
+            >
+              <Image
+                source={{ uri: asset.uri }}
+                contentFit="cover"
+                style={{
+                  width: edit.rotation % 180 ? width / ratio : width,
+                  height: edit.rotation % 180 ? width : width / ratio,
+                  transform: [
+                    { rotate: (edit.rotation + "deg") as `${number}deg` },
+                  ],
+                }}
+              />
+            </View>
           ) : (
             <Image
               source={{ uri: compare || !uri ? asset.uri : uri }}
               cachePolicy="none"
               contentFit="contain"
               accessibilityLabel={compare ? "Original photo" : "Edited photo"}
-              style={{
-                width: "100%",
-                height: "100%",
-                transform:
-                  drag && cropping
-                    ? [
-                        {
-                          translateX:
-                            (drag.x - (crop.x * drag.scale) / crop.scale) *
-                            width,
-                        },
-                        {
-                          translateY:
-                            ((drag.y - (crop.y * drag.scale) / crop.scale) *
-                              width) /
-                            ratio,
-                        },
-                        { scale: drag.scale / crop.scale },
-                      ]
-                    : [],
-              }}
+              style={{ width: "100%", height: "100%" }}
             />
           )}
           {movable && (
@@ -520,26 +563,35 @@ export function StudioGallery({
             </View>
           )}
           {tool === "Edit edges" && !compare && !!edit.background && !!uri && (
-            <Pressable
+            <View
               style={{ position: "absolute", inset: 0 }}
-              disabled={disabled}
               accessibilityLabel="Adjust mask here"
-              onPress={(e) => {
-                const [x, y] = toSource(
-                  e.nativeEvent.locationX / width,
-                  (e.nativeEvent.locationY * ratio) / width,
-                  position,
-                );
-                if (x >= 0 && x <= 1 && y >= 0 && y <= 1)
-                  push({
-                    ...edit,
-                    strokes: [
-                      ...(edit.strokes ?? []),
-                      [x, y, brush / position.scale, restore ? 1 : 0],
-                    ],
-                  });
+              onStartShouldSetResponder={() => !disabled}
+              onResponderGrant={(e) => {
+                dragging(true);
+                paint(e);
               }}
-            />
+              onResponderMove={paint}
+              onResponderTerminationRequest={() => false}
+              onResponderTerminate={() => endStroke(true)}
+              onResponderRelease={() => endStroke()}
+            >
+              {cursor && (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    left: cursor[0] - brush * width,
+                    top: cursor[1] - brush * width,
+                    width: brush * width * 2,
+                    height: brush * width * 2,
+                    borderRadius: brush * width,
+                    borderWidth: 2,
+                    borderColor: "#AAFF00",
+                  }}
+                />
+              )}
+            </View>
           )}
           <View style={{ position: "absolute", bottom: 8, left: 8 }}>
             <IconAction
@@ -647,7 +699,7 @@ export function StudioGallery({
               {compare
                 ? "Original photo"
                 : tool === "Edit edges"
-                  ? "Tap to " + (restore ? "restore" : "erase")
+                  ? "Brush to " + (restore ? "restore" : "erase")
                   : tool === "Background"
                     ? "Background"
                     : cropping && edit.zoom === 1
@@ -910,12 +962,16 @@ export function StudioGallery({
 }
 
 export function ArrangePhotos({
+  add,
+  disabled,
   viewport,
   assets,
   change,
   cover,
 }: {
   viewport: number;
+  disabled: boolean;
+  add?: (camera: boolean) => void;
   assets: Picker.ImagePickerAsset[];
   change: (items: Picker.ImagePickerAsset[]) => void;
   cover: boolean;
@@ -928,8 +984,11 @@ export function ArrangePhotos({
     assets.findIndex((item) => item.uri === selected),
   );
   const current = assets[index];
+  useEffect(() => {
+    if (assets.length > (previous?.length ?? 0)) setPrevious(undefined);
+  }, [assets.length]);
   function reorder(from: number, to: number) {
-    if (to < 0 || to >= assets.length || from === to) return;
+    if (disabled || to < 0 || to >= assets.length || from === to) return;
     const next = [...assets];
     next.splice(to, 0, ...next.splice(from, 1));
     setPrevious(assets);
@@ -942,7 +1001,7 @@ export function ArrangePhotos({
         contentFit="contain"
         style={{
           width: "100%",
-          height: Math.max(120, viewport - 300),
+          height: Math.max(120, viewport - 326),
           borderRadius: 12,
         }}
       />
@@ -988,26 +1047,27 @@ export function ArrangePhotos({
           </View>
         ))}
       </View>
-      <Row>
+      <View
+        pointerEvents={disabled ? "none" : "auto"}
+        style={{ flexDirection: "row", justifyContent: "space-around" }}
+      >
         <IconAction
           name="arrow-back"
           label="Move earlier"
-          disabled={index === 0}
-
+          disabled={disabled || index === 0}
           onPress={() => reorder(index, index - 1)}
         />
         <IconAction
           name="arrow-forward"
           label="Move later"
-          disabled={index === assets.length - 1}
-
+          disabled={disabled || index === assets.length - 1}
           onPress={() => reorder(index, index + 1)}
         />
         {cover && index > 0 && (
           <IconAction
             name="star-outline"
             label="Make cover"
-
+            disabled={disabled}
             onPress={() => reorder(index, 0)}
           />
         )}
@@ -1015,10 +1075,10 @@ export function ArrangePhotos({
           <IconAction
             name="trash-outline"
             label="Remove"
-
+            disabled={disabled}
             onPress={() => {
               setPrevious(assets);
-              change(assets.filter((item) => item.uri !== selected));
+              change(assets.filter((item) => item.uri !== current.uri));
             }}
           />
         )}
@@ -1026,13 +1086,36 @@ export function ArrangePhotos({
           <IconAction
             name="arrow-undo-outline"
             label="Undo"
+            disabled={disabled}
             onPress={() => {
               change(previous);
               setPrevious(undefined);
             }}
           />
         )}
-      </Row>
+      </View>
+      {add && (
+        <Row>
+          <View style={{ flex: 1 }}>
+            <Button
+              icon="camera-outline"
+              title="Camera"
+              variant="outline"
+              disabled={disabled}
+              onPress={() => add(true)}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              icon="images-outline"
+              title="Gallery"
+              variant="outline"
+              disabled={disabled}
+              onPress={() => add(false)}
+            />
+          </View>
+        </Row>
+      )}
     </>
   );
 }

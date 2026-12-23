@@ -1,5 +1,6 @@
 import {
   beginSession,
+  carryCover,
   clearSession,
   loadSession,
   saveSession,
@@ -77,4 +78,26 @@ it("resumes an interrupted upload in the same gallery and never replays it autom
   expect(loadSession(id)).toBeUndefined();
   saveSession(id, pending);
   expect(() => loadSession(id)).toThrow(/unavailable/);
+});
+
+it("carries a local cover into Photos and appends new views without losing their order", () => {
+  const key = sessionId("qa", "owner", "new");
+  const cover = beginSession("cover", [
+    { uri: "front", width: 300, height: 400 },
+  ]);
+  carryCover("cover", key);
+  expect(loadSession("cover")).toBeUndefined();
+  const start = loadSession(key)!;
+  expect(start.arranging).toBe(true);
+  expect(start.assets[0].uri).not.toBe(cover.assets[0].uri);
+  const next = beginSession(
+    key,
+    ["back", "side"].map((uri) => ({ uri, width: 100, height: 200 })),
+    undefined,
+    start,
+  );
+  expect(next.assets).toHaveLength(3);
+  expect(next.assets[0]).toEqual(start.assets[0]);
+  expect(loadSession(key)?.all).toHaveLength(3);
+  clearSession(key);
 });

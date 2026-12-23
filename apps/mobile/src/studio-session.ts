@@ -51,6 +51,7 @@ export function beginSession(
   scope: string,
   assets: ImagePickerAsset[],
   key?: string,
+  previous?: Session,
 ) {
   const dir = new Directory(Paths.document, "studio-pending");
   dir.create({ intermediates: true, idempotent: true });
@@ -66,10 +67,10 @@ export function beginSession(
       saved.push({ uri: target.uri, width: asset.width, height: asset.height });
     }
     const session: Session = {
-      assets: saved,
-      all: saved.map((a) => a.uri),
+      assets: [...(previous?.assets ?? []), ...saved],
+      all: [...(previous?.all ?? []), ...saved.map((a) => a.uri)],
       key,
-      arranging: saved.length > 1,
+      arranging: !!previous || saved.length > 1,
     };
     saveSession(scope, session);
     return session;
@@ -82,4 +83,13 @@ export function beginSession(
       "Could not save photos to this device. Check storage and try again.",
     );
   }
+}
+
+// Copy before cleanup so an interrupted transfer never loses the only original.
+export function carryCover(draft: string, product: string) {
+  const cover = loadSession(draft);
+  if (!cover) return;
+  const session = beginSession(product, cover.assets);
+  saveSession(product, { ...session, arranging: true });
+  clearSession(draft);
 }

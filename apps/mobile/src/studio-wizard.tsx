@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { AppState, Alert, BackHandler, View } from "react-native";
 import Storage from "expo-sqlite/kv-store";
+import { Image } from "expo-image";
+import { IconAction } from "./catalog";
+import { pickStudioPhotos } from "./studio-photo-picker";
+import {
+  beginSession,
+  clearSession,
+  loadSession,
+  saveSession,
+  type Session,
+} from "./studio-session";
 import { StudioHeader } from "./studio-overview";
 import { Screen, Row, Heading, Label, Button, Notice, useTokens } from "./ui";
 import { Stock, group, readyGroup, type Group } from "./studio-variant-groups";
@@ -97,6 +107,64 @@ function DraftSteps({
   const [draft, setDraft] = useState(restored),
     [saved, setSaved] = useState(true);
   const { form, groups, step } = draft;
+  const coverKey = scope + ".cover";
+  const [coverError, setCoverError] = useState(false);
+  const [cover, setCover] = useState<Session | undefined>(() => {
+    try {
+      return loadSession(coverKey);
+    } catch {
+      setCoverError(true);
+      return undefined;
+    }
+  });
+  const [removed, setRemoved] = useState<Session | undefined>(() => {
+    try {
+      return loadSession(coverKey + ".removed");
+    } catch {
+      return undefined;
+    }
+  });
+  const [picking, setPicking] = useState(false);
+  async function pickCover() {
+    setPicking(true);
+    try {
+      const photos = await pickStudioPhotos(1);
+      if (!photos.length) return;
+      const old = cover ?? removed;
+      const next = beginSession(
+        coverKey,
+        photos,
+        undefined,
+        old && { ...old, assets: [] },
+      );
+      Storage.removeItemSync(coverKey + ".removed");
+      setCover(next);
+      setRemoved(undefined);
+      setCoverError(false);
+    } catch {
+      setCoverError(true);
+    } finally {
+      setPicking(false);
+    }
+  }
+  function toggleCover() {
+    try {
+      if (cover) {
+        saveSession(coverKey + ".removed", cover);
+        Storage.removeItemSync(coverKey);
+        setRemoved(cover);
+        setCover(undefined);
+      } else if (removed) {
+        saveSession(coverKey, removed);
+        Storage.removeItemSync(coverKey + ".removed");
+        setCover(removed);
+        setRemoved(undefined);
+      }
+      setCoverError(false);
+    } catch {
+      setCoverError(true);
+    }
+  }
   function persist(value: Draft) {
     try {
       Storage.setItemSync(scope, JSON.stringify(value));
@@ -106,13 +174,13 @@ function DraftSteps({
     }
   }
   function edit(change: Partial<Draft>) {
-    if (busy) return;
+    if (busy||picking) return;
     const next = { ...draft, ...change };
     setDraft(next);
     persist(next);
   }
   function back() {
-    if (busy) return;
+    if (busy||picking) return;
     if (step) edit({ step: step - 1 });
     else if (saved) cancel();
     else persist(draft);
@@ -163,7 +231,7 @@ function DraftSteps({
             ? "Enter stock for " + missing.join(", ") + ". Use 0 for sold out."
             : "";
   function next() {
-    if (issue || busy) return;
+    if (issue || busy || picking) return;
     if (step < 2) {
       edit({ step: step + 1 });
       return;
@@ -201,18 +269,17 @@ function DraftSteps({
                       ? "Retry save"
                       : "Continue to photos"
             }
-            disabled={busy || !!issue}
+            disabled={busy || picking || !!issue}
             onPress={next}
           />
         </>
       }
     >
       <Row>
-        <Button
-          title=""
-          icon="arrow-back"
-          accessibilityLabel="Back"
-          variant="secondary"
+        <IconAction
+          name="arrow-back"
+          label="Back"
+          disabled={busy || picking}
           onPress={back}
         />
         <Heading>
@@ -232,7 +299,66 @@ function DraftSteps({
       )}
       {step === 0 ? (
         <>
-          <Heading>Product details</Heading>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Heading>Product details</Heading>
+            </View>
+            {!cover && (
+              <Button
+                title="Add cover"
+                icon="image-outline"
+                variant="secondary"
+                disabled={picking || busy}
+                onPress={pickCover}
+              />
+            )}
+            {removed && (
+              <IconAction
+                name="arrow-undo-outline"
+                label="Restore cover"
+                disabled={picking || busy}
+                onPress={toggleCover}
+              />
+            )}
+          </Row>
+          {cover && (
+            <View>
+              <Image
+                source={{ uri: cover.assets[0].uri }}
+                contentFit="contain"
+                accessibilityLabel="Draft cover"
+                style={{ width: "100%", aspectRatio: 1.8, borderRadius: 12 }}
+              />
+              <View
+                style={{
+                  position: "absolute",
+                  right: 6,
+                  bottom: 6,
+                  flexDirection: "row",
+                  gap: 4,
+                }}
+              >
+                <IconAction
+                  name="swap-horizontal-outline"
+                  label="Replace cover"
+                  disabled={picking || busy}
+                  onPress={pickCover}
+                />
+                <IconAction
+                  name="trash-outline"
+                  label="Remove cover"
+                  disabled={picking || busy}
+                  onPress={toggleCover}
+                />
+              </View>
+            </View>
+          )}
+          {coverError && (
+            <Notice
+              message="Could not open the cover. Choose it again or continue without it."
+              retry={pickCover}
+            />
+          )}
           <ProductFields
             form={form}
             change={(form) => edit({ form })}
@@ -240,7 +366,7 @@ function DraftSteps({
             busy={busy}
           />
           <Button
-            title="Discard draft"
+            title="Discard draft" disabled={busy||picking}
             variant="outline"
             onPress={() =>
               Alert.alert(
@@ -252,7 +378,14 @@ function DraftSteps({
                     text: "Discard",
                     style: "destructive",
                     onPress: () => {
-                      Storage.removeItemSync(scope);
+                      try {
+                        clearSession(coverKey);
+                        clearSession(coverKey + ".removed");
+                        Storage.removeItemSync(scope);
+                      } catch {
+                        setSaved(false);
+                        return;
+                      }
                       cancel();
                     },
                   },
@@ -263,7 +396,17 @@ function DraftSteps({
         </>
       ) : (
         <>
-          <Label strong>{form.name}</Label>
+          <Row>
+            {cover && (
+              <Image
+                source={{ uri: cover.assets[0].uri }}
+                style={{ width: 54, height: 54, borderRadius: 10 }}
+              />
+            )}
+            <View style={{ flex: 1 }}>
+              <Label strong>{form.name}</Label>
+            </View>
+          </Row>
           <View
             pointerEvents={busy ? "none" : "auto"}
             accessibilityElementsHidden={busy}

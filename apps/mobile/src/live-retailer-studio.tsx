@@ -1,4 +1,4 @@
-import {beginSession,loadSession,clearSession,saveSession,sessionId,type Session} from "./studio-session";
+import {carryCover,beginSession,loadSession,clearSession,saveSession,sessionId,type Session} from "./studio-session";
 import * as StudioPicker from "expo-image-picker";
 import {ListingWizard,Progress} from "./studio-wizard";
 import Storage from "expo-sqlite/kv-store";
@@ -464,6 +464,10 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
     return <ListingWizard ProductFields={ProductFields} key={scope} scope={scope} busy={busy} error={error} cancel={()=>{setError("");setCreating(false)}} save={input=>void run(async()=>{
       const created=await shop.requestWithSession<Product>(cataloguePath,"POST",input);
       setReviewing(false);
+      try{
+        carryCover(scope+".cover",sessionId(apiOrigin??"",account,created.id));
+        clearSession(scope+".cover.removed");
+      }catch{setError("Draft created. Choose your cover again in Photos.")}
       setSelected(created.id);
       setCreating(false);
       try{Storage.removeItemSync(scope)}catch{setError("Listing saved. Device cleanup failed. Open the existing listing instead of creating it again.")}
@@ -506,7 +510,7 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
           busy={busy} onManage={() => manage(item)} onPreview={setPreview} />,
       } : undefined}
       footerVariant="navigation"
-      footer={reviewAction || (queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" onPress={()=>{try{updateSession({arranging:false});setArranging(false)}catch{setError("Could not save photo order. Check device storage.")}}}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||uncertain||dragging||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />)}
+      footer={reviewAction || (queue.length&&arranging?<View style={{padding:12}}><Button title="Review photos" disabled={busy} onPress={()=>{try{updateSession({arranging:false});setArranging(false)}catch{setError("Could not save photo order. Check device storage.")}}}/></View>:queue.length?<View style={{padding:12}}><Button title={busy?"Saving…":queue.length>1?"Save and review next image":"Save and review product"} disabled={busy||uncertain||dragging||!prepared} onPress={()=>void adjustPhoto(true)}/></View>:!creating && !product && !preview && <StudioNavigation tab={tab} onSelect={setTab} />)}
     >
       {tab === "Overview" && (
         <>
@@ -676,7 +680,13 @@ export function LiveRetailerStudio({ initialTab = "Products" }: {
         photoDraft?.productId === product.id ? (
           <View style={{gap:12}}>
             {!queue.length?<Heading>Photo background</Heading>:arranging&&<Row><IconAction name="arrow-back" label="Leave photos" onPress={leaveEditor}/><View><Heading>Product photos</Heading><Label meta>Step 3 of 4</Label></View></Row>}
-            {!!queue.length&&arranging&&<ArrangePhotos viewport={viewport} assets={queue} change={changeQueue} cover={!product.photo_keys.length}/>}
+            {!!queue.length&&arranging&&<ArrangePhotos disabled={busy} add={queue.length+product.photo_keys.length<6?(camera)=>void run(async()=>{
+                const limit=6-product.photo_keys.length-queue.length;
+                const photos=camera?(await StudioPicker.launchCameraAsync({mediaTypes:["images"],quality:1})).assets??[]:await pickStudioPhotos(limit);
+                if(!photos.length||!session.current||!sessionScope)return;
+                if(new Set(photos.map(a=>a.assetId??a.uri)).size!==photos.length)throw Error("Choose different photos for each view.");
+                restoreSession(beginSession(sessionScope,photos,undefined,session.current),product.id);
+              },true):undefined} viewport={viewport} assets={queue} change={changeQueue} cover={!product.photo_keys.length}/>}
             {!!queue.length&&!arranging&&<>
               <StudioGallery actions={<>{queue.length>1&&<IconAction name="play-skip-forward-outline" label="Skip this photo" disabled={busy} onPress={()=>{try{const assets=queue.slice(1);updateSession({pending:false,assets});setUncertain(false);setPrepared(undefined);setQueue(assets);setError("")}catch{setError("Check device storage and retry.")}}}/>}
               {queue.length>1&&!uncertain&&!storageFailed&&<IconAction name="return-down-forward-outline" label="Move to end" disabled={busy} onPress={()=>{setPrepared(undefined);setPhotoPreview("");changeQueue([...queue.slice(1),queue[0]])}}/>}</>} viewport={viewport} storageFailed={setStorageFailed} back={leaveEditor} step={photoDraft.key?"Replace photo":busy?"Saving…":(product.photo_keys.length+1)+" of "+(product.photo_keys.length+queue.length)} scope={sessionScope} dragging={setDragging} key={queue[0].uri} asset={queue[0]} disabled={busy} ready={value=>{setPrepared(value);setPhotoPreview("")}}/>
@@ -1079,7 +1089,7 @@ function ClassificationFields({form,change,busy}:{form:ProductForm;change:(next:
  const order=["Women","Men","Shoes","Jewelry","Bags","Accessories"];
  const parents=[...new Set(terms?.map(t=>t.parent))].sort((a,b)=>(order.indexOf(a)<0?99:order.indexOf(a))-(order.indexOf(b)<0?99:order.indexOf(b)));
  const children=terms?.filter(t=>t.parent===form.category)??[];
- const matches=children.filter(t=>t.child.toLowerCase().includes(search));
+ const matches=children.filter(t=>(t.parent+" "+t.child).toLowerCase().includes(search));
  function select(parent:string,id?:string){
  setQuery("");change({...form,category:parent,child:terms?.find(t=>t.id===id)?.child,classification_id:id,proposal:undefined});
  }
@@ -1088,7 +1098,7 @@ function ClassificationFields({form,change,busy}:{form:ProductForm;change:(next:
  return <>
  <Field label="Search classifications" value={query} onChangeText={setQuery} editable={!busy}/>
  <Row>{parents.filter(parent=>parent===form.category||terms.some(t=>t.parent===parent&&(parent+" "+t.child).toLowerCase().includes(search))).map(parent=>
- <Pressable key={parent} accessibilityRole="button" accessibilityState={{selected:parent===form.category}} disabled={busy} onPress={()=>select(parent)} style={{width:"30%",alignItems:"center",gap:6}}>
+ <Pressable key={parent} accessibilityRole="button" accessibilityState={{selected:parent===form.category}} disabled={busy} onPress={()=>{if(parent!==form.category)select(parent);else setQuery("")}} style={{width:"30%",alignItems:"center",gap:6}}>
  {art[parent.toLowerCase()]&&<Image source={art[parent.toLowerCase()]} contentFit="cover" style={{width:82,height:82,borderRadius:41,borderWidth:3,borderColor:parent===form.category?tokens.primary:tokens.border}}/>}
  <Label strong>{(parent===form.category? "✓ ":"")+parent}</Label></Pressable>)}</Row>
  {!!form.category&&<>
@@ -1113,11 +1123,11 @@ function ClassificationSheet({form,change,busy}:{form:ProductForm;change:(v:Prod
  const title=form.proposal?[form.proposal.parent,form.proposal.child].join(" › "):[form.category,form.child].filter(Boolean).join(" › ");
  return <>
  <Label strong>Category</Label>
- <Button title={title||"Choose category"} variant="outline" onPress={()=>setPending(form)} disabled={busy}/>
+ <Button title={title||"Choose category"} icon="grid-outline" variant="outline" onPress={()=>setPending(form)} disabled={busy}/>
  {pending&&<Modal transparent animationType="slide" onRequestClose={()=>setPending(undefined)}>
  <View style={{flex:1,justifyContent:"flex-end",backgroundColor:t.overlay}}>
  <View style={{maxHeight:"90%",backgroundColor:t.background,borderTopLeftRadius:20,borderTopRightRadius:20,padding:18,paddingBottom:36,gap:12}}>
- <Row><Heading>Choose category</Heading><Button title="Cancel" variant="outline" onPress={()=>setPending(undefined)}/></Row>
+ <Row><View style={{flex:1}}><Heading>Choose category</Heading></View><IconAction name="close" label="Cancel" onPress={()=>setPending(undefined)}/></Row>
  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:12}}>
  <ClassificationFields form={pending} change={setPending} busy={busy}/>
  </ScrollView>
@@ -1470,7 +1480,7 @@ function ManageProduct({
             )}
             <Row>
               <Button
-                title={v2?"Gallery":"Add photo"}
+                title={v2?"Gallery":"Add photo"} icon="images-outline"
                 variant="secondary"
                 disabled={pendingEdits||busy || keys.length >= 6}
                 onPress={() => uploadPhoto()}
@@ -1520,7 +1530,7 @@ function ManageProduct({
           {product.size_guide?.map(row=><Label key={row.size}>{row.size+" · "+row.measurements}</Label>)}
           {!customer&&keys.length<minimumListingPhotos&&<Notice message="Add three distinct photos before submitting." retryLabel="Edit photos" retry={()=>setReview(false)}/>}
           {!customer&&<Row><View style={{flex:1}}><Label strong>Photos</Label><Label meta>{keys.length} saved</Label></View><IconAction label="Edit photos and stock" name="pencil-outline" disabled={busy} onPress={()=>setReview(false)}/></Row>}
-          <Button title={customer?"Back to review":"Preview as customer"} variant="secondary" onPress={()=>setCustomer(!customer)}/>
+          <Button title={customer?"Back to review":"Preview as customer"} icon={customer?"arrow-back":"eye-outline"} variant="secondary" onPress={()=>setCustomer(!customer)}/>
         </>}
         {pendingEdits&&<Label>Save or undo your changes below before editing photos or reviewing.</Label>}
         {v2&&!finalStep?<Button title="Review product" disabled={busy||pendingEdits} onPress={()=>setReview(true)}/>:!v2&&!customer&&<Button
