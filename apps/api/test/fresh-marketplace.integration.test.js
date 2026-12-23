@@ -124,6 +124,7 @@ test(
       "pilot-product-review",
       "pilot-studio-order-history",
       "pilot-studio-multi",
+      "pilot-parcel-allocation",
       "pilot-customer-state",
       "pilot-customer-preferences",
       "pilot-customer-notifications",
@@ -2367,7 +2368,7 @@ test(
 
     await t.test(
       "Studio readiness remains scoped and gates a single connected handoff",
-      async () => {
+      async (handoffTest) => {
         const customer = await enroll("studio-order-buyer");
         const otherSeller = await enroll("other-studio-order-retailer");
         await applyForStudio(otherSeller, "Other order fixture retailer");
@@ -2582,6 +2583,78 @@ test(
         }
         const original = await persistedOrder(order.id);
         assert.equal(await currentStock(), before - 1);
+        await handoffTest.test(
+          "parcel allocations cannot cross fulfilments or exceed a confirmed line",
+          async () => {
+            const retailer = sellerStudio.retailer_id;
+            const item = original.items.find(
+              ({ variant_id }) => variant_id === bagVariant,
+            );
+            assert.equal(item.quantity, 1);
+            await owner.query(
+              `insert into shopsure.pilot_fulfilment_lines(order_id,retailer_id,variant_id,ordered_quantity)
+             values($1,$2,$3,$4)`,
+              [order.id, retailer, bagVariant, item.quantity],
+            );
+            const parcels = [randomUUID(), randomUUID()];
+            const label = (id) =>
+              "SSP-" + id.replaceAll("-", "").slice(0, 16).toUpperCase();
+            const addParcel = (id, number) =>
+              owner.query(
+                "insert into shopsure.pilot_parcels(id,order_id,retailer_id,parcel_number) values($1,$2,$3,$4)",
+                [id, order.id, retailer, number],
+              );
+            for (const id of parcels) await addParcel(id, label(id));
+            await assert.rejects(addParcel(randomUUID(), label(parcels[0])), {
+              code: "23505",
+            });
+            const assign = (parcel, scope = retailer) =>
+              owner.query(
+                `insert into shopsure.pilot_parcel_lines(parcel_id,order_id,retailer_id,variant_id,quantity)
+             values($1,$2,$3,$4,1) on conflict (parcel_id,variant_id) do nothing`,
+                [parcel, order.id, scope, bagVariant],
+              );
+            await assert.rejects(assign(parcels[0], otherStudio.retailer_id), {
+              code: "23503",
+            });
+            const race = await Promise.allSettled(
+              parcels.map((parcel) => assign(parcel)),
+            );
+            assert.deepEqual(race.map(({ status }) => status).sort(), [
+              "fulfilled",
+              "rejected",
+            ]);
+            assert.equal(
+              race.find(({ status }) => status === "rejected").reason
+                .constraint,
+              "pilot_parcel_quantity_available",
+            );
+            const winner =
+              parcels[race.findIndex(({ status }) => status === "fulfilled")];
+            const other = parcels.find((parcel) => parcel !== winner);
+            assert.equal((await assign(winner)).rowCount, 0);
+            const readAllocation = async () =>
+              (
+                await owner.query(
+                  "select allocated_quantity from shopsure.pilot_fulfilment_lines where order_id=$1",
+                  [order.id],
+                )
+              ).rows[0].allocated_quantity;
+            assert.equal(await readAllocation(), 1);
+            await owner.query(
+              "delete from shopsure.pilot_parcel_lines where parcel_id=$1",
+              [winner],
+            );
+            assert.equal(await readAllocation(), 0);
+            assert.equal((await assign(other)).rowCount, 1);
+            assert.equal(await readAllocation(), 1);
+            assert.equal(await currentStock(), before - 1);
+            await assert.rejects(
+              runtime.query("select id from shopsure.pilot_parcels"),
+              { code: "42501" },
+            );
+          },
+        );
         const owned = siteOrder(await list(seller), order.id);
         assert.deepEqual(owned, {
           id: order.id,
