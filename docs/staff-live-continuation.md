@@ -1,5 +1,13 @@
 # ShopSure — current engineering continuation
 
+## 23 December - Studio V2 signed Android QA
+
+- Samsung SM-S928N upgraded in place from build 93 to 96, 99 and [100](https://github.com/blessingmedia/ShopSure/actions/runs/51304716602), package com.shopsure.pilotci 1.0.0, source 75de66392edead13ae132a1efdfb5243da1549d9. Installed APK SHA-256 0365a73666eabdb8888072a3a6957cb7e64a282c146df9511f2ed583a1e31562 matched the artifact. Same QA signer fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c, callback, first install and app data directory. Isolated QA API variant change aa09cd78 retained the taxonomy rollback image. No production or payment changes.
+- Studio UI created two private QA listings on the Samsung. One-size Burgundy, 15 units and three accurate gallery views with three Trends media records. The original 50-unit listing was unchanged. The separate tee has five XL quantities totalling 75 and one shared size guide. No matching three-view set, so publication remained blocked. Do not publish either private fixture.
+- Camera freeze, second sample, five exact gallery control colours and a first-use segmentation failure followed by successful retry were captured on 96. On 99, a forced stop before upload preserved manual positioning and shadow. The editor preview crop matched after restart. On 100, the retailer replaced the private cover at 130 percent, returned to Products with the correct thumbnail and reopened the gallery and preview. The stale thumbnail error observed on 99 did not recur.
+- [CI](https://github.com/blessingmedia/ShopSure/actions/runs/51304716364), mobile typecheck, native lint and 178 Jest tests passed. Expo Doctor 19/20, 14 dependency version differences. No integration merge conflicts in a dry run. DR-208 updated via the Dr BennyT connector. Local APK and evidence archive under Downloads/ShopSure-V2-100. Comparison pairs span builds 96 and 100.
+- Release gates include exact design acceptance, device-level account and network interruption testing, unknown draft POST reconciliation, broader media quality, accessibility, iOS, moderation and cross-role handoff. Never infer publication or customer acceptance from Studio preview. Main and production remain gated.
+
 ## 23 December - Explain blocked Studio draft saves
 
 - The owner reported a disabled Save draft button while entering five stocked options on Samsung build 93. The form validated every option silently. A blank stock value, mixed use of size or colour, or a duplicate combination could block it. The supplied screenshots do not establish which earlier row caused the failure. The optional size guide does not control the button.
