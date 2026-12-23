@@ -16,7 +16,8 @@ it("keeps the courier on shift when an assigned handoff blocks shift close", asy
   request.mockRejectedValueOnce(new ApiFailure({ status: 409, code: "staff_courier_in_use" }));
   request.mockResolvedValueOnce({ orders: [], shift });
   await render(<LivePilotStaffWorkspace role="deliverer" signOut={async () => {}} onExpired={jest.fn()} />);
-  await fireEvent.press(await screen.findByRole("button", { name: "Profile" }));
+  await screen.findByText("On shift");
+  await fireEvent.press(screen.getByRole("tab", { name: "Profile" }));
   await fireEvent.press(screen.getByRole("button", { name: "End shift" }));
   expect(request).toHaveBeenLastCalledWith("/api/pilot/shift", "POST", {
     on_shift: false,
