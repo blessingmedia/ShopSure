@@ -2596,10 +2596,26 @@ test(
               ({ variant_id }) => variant_id === bagVariant,
             );
             assert.equal(item.quantity, 1);
-            await owner.query(
-              `insert into shopsure.pilot_fulfilment_lines(order_id,retailer_id,variant_id,ordered_quantity)
-             values($1,$2,$3,$4)`,
-              [order.id, retailer, bagVariant, item.quantity],
+            const enrolled = await owner.query(
+              `select retailer_id,variant_id,ordered_quantity,allocated_quantity
+             from shopsure.pilot_fulfilment_lines where order_id=$1`,
+              [order.id],
+            );
+            assert.deepEqual(enrolled.rows, [
+              {
+                retailer_id: retailer,
+                variant_id: bagVariant,
+                ordered_quantity: item.quantity,
+                allocated_quantity: 0,
+              },
+            ]);
+            await assert.rejects(
+              runtime.query(
+                `insert into shopsure.pilot_fulfilment_lines(order_id,retailer_id,variant_id,ordered_quantity)
+             values($1,$2,$3,2)`,
+                [order.id, retailer, bagVariant],
+              ),
+              { code: "42501" },
             );
             const parcels = [randomUUID(), randomUUID()];
             const label = (id) =>

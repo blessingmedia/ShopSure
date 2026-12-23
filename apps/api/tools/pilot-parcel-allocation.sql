@@ -1,5 +1,5 @@
 -- Isolated S1 candidate. Apply after pilot-studio-multi.sql.
--- Runtime policies and grants belong with the connected packing transaction.
+-- Checkout may record its own confirmed lines. Packing reads and writes stay private.
 begin;
 
 create table shopsure.pilot_fulfilment_lines (
@@ -36,6 +36,46 @@ create table shopsure.pilot_parcel_lines (
 );
 create index pilot_parcel_lines_fulfilment_idx
   on shopsure.pilot_parcel_lines(order_id, retailer_id, variant_id);
+
+alter table shopsure.pilot_fulfilment_lines enable row level security;
+alter table shopsure.pilot_fulfilment_lines force row level security;
+grant insert (order_id,retailer_id,variant_id,ordered_quantity)
+  on shopsure.pilot_fulfilment_lines to shopsure_runtime;
+create policy pilot_fulfilment_line_checkout on shopsure.pilot_fulfilment_lines
+  for insert to shopsure_runtime with check (
+    allocated_quantity = 0 and exists (
+      select 1 from shopsure.pilot_pickups p
+      cross join lateral jsonb_array_elements(p.items) as line(item)
+      join shopsure.variants v on v.id=(line.item->>'variant_id')::uuid
+      join shopsure.products product on product.id=v.product_id
+      where p.id=pilot_fulfilment_lines.order_id and p.status='pilot_confirmed'
+        and p.customer_id=nullif(current_setting('shopsure.customer_id', true), '')
+        and v.id=pilot_fulfilment_lines.variant_id
+        and product.retailer_id=pilot_fulfilment_lines.retailer_id
+        and (line.item->>'quantity')::integer=pilot_fulfilment_lines.ordered_quantity
+    )
+  );
+
+create function shopsure.record_pilot_fulfilment_lines() returns trigger
+language plpgsql security invoker set search_path = pg_catalog as $$
+begin
+  insert into shopsure.pilot_fulfilment_lines(order_id,retailer_id,variant_id,ordered_quantity)
+  select new.id,new.retailer_id,v.id,(line.item->>'quantity')::integer
+  from shopsure.pilot_pickups p
+  cross join lateral jsonb_array_elements(p.items) as line(item)
+  join shopsure.variants v on v.id=(line.item->>'variant_id')::uuid
+  join shopsure.products product on product.id=v.product_id
+  where p.id=new.id and product.retailer_id=new.retailer_id;
+  if not found then
+    raise exception using errcode='23514', constraint='pilot_fulfilment_lines_required',
+      message='Confirmed fulfilment requires order lines';
+  end if;
+  return null;
+end;
+$$;
+
+create trigger record_pilot_fulfilment_lines after insert on shopsure.pilot_studio_orders
+  for each row execute function shopsure.record_pilot_fulfilment_lines();
 
 create function shopsure.account_pilot_parcel_quantity() returns trigger
 language plpgsql security invoker set search_path = pg_catalog as $$
