@@ -107,7 +107,10 @@ test("promotions reject missing revision, stale revision, foreign product IDs, a
         return { rows: [{ retailer_id: retailerId }], rowCount: 1 };
       }
       if (sql.includes("from shopsure.retailers")) {
-        return { rows: [{ id: retailerId, pilot_suspended: false }], rowCount: 1 };
+        return {
+          rows: [{ id: retailerId, pilot_suspended: false }],
+          rowCount: 1,
+        };
       }
       if (sql.includes("pg_catalog.pg_attribute")) {
         return { rows: [{ "?column?": 1 }], rowCount: 1 };
@@ -197,12 +200,19 @@ test("trends editor rejects stale revisions and edits to archived or published o
         return { rows: [{ retailer_id: retailerId }], rowCount: 1 };
       }
       if (sql.includes("from shopsure.retailers")) {
-        return { rows: [{ id: retailerId, pilot_suspended: false }], rowCount: 1 };
+        return {
+          rows: [{ id: retailerId, pilot_suspended: false }],
+          rowCount: 1,
+        };
       }
       if (sql.includes("from shopsure.trends_outfits where id=")) {
         return { rows: [stored], rowCount: 1 };
       }
-      if (sql.startsWith("delete") || sql.startsWith("insert") || sql.startsWith("update")) {
+      if (
+        sql.startsWith("delete") ||
+        sql.startsWith("insert") ||
+        sql.startsWith("update")
+      ) {
         assert.fail("Unexpected mutation on rejected outfit edit: " + sql);
       }
       return { rows: [], rowCount: 0 };

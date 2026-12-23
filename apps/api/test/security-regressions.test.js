@@ -32,7 +32,11 @@ function emptyScopedPool(seen = []) {
       ) {
         return { rows: [], rowCount: 1 };
       }
-      if (sql.includes("update ") || sql.includes("delete ") || sql.includes("insert ")) {
+      if (
+        sql.includes("update ") ||
+        sql.includes("delete ") ||
+        sql.includes("insert ")
+      ) {
         assert.fail("Unexpected mutation on unauthorized request: " + sql);
       }
       return { rows: [], rowCount: 0 };
@@ -55,7 +59,11 @@ test("customer cannot read, fetch pickup code for, or cancel another customer's 
     status: 404,
     code: "order_not_found",
   });
-  assert.ok(seen.some((q) => q.sql.includes("customer_id=$2") && q.params[1] === "customer-b"));
+  assert.ok(
+    seen.some(
+      (q) => q.sql.includes("customer_id=$2") && q.params[1] === "customer-b",
+    ),
+  );
 });
 
 test("only superadmin can change staff access assignments", async () => {
@@ -100,7 +108,12 @@ test("fulfillment rejects wrong role, wrong collection centre, and wrong release
     () =>
       fulfill(
         basePool(),
-        { userId: "cust", role: "customer", retailerId: null, pickupSiteId: null },
+        {
+          userId: "cust",
+          role: "customer",
+          retailerId: null,
+          pickupSiteId: null,
+        },
         orderA,
         "pack",
         undefined,
@@ -119,7 +132,12 @@ test("fulfillment rejects wrong role, wrong collection centre, and wrong release
           retailer_id: retailerA,
           pickup_site_id: siteA,
         }),
-        { userId: "op-b", role: "pickup_operator", retailerId: null, pickupSiteId: siteB },
+        {
+          userId: "op-b",
+          role: "pickup_operator",
+          retailerId: null,
+          pickupSiteId: siteB,
+        },
         orderA,
         "ready",
         undefined,
@@ -140,7 +158,12 @@ test("fulfillment rejects wrong role, wrong collection centre, and wrong release
           retailer_id: retailerA,
           pickup_site_id: siteA,
         }),
-        { userId: "op-a", role: "pickup_operator", retailerId: null, pickupSiteId: siteA },
+        {
+          userId: "op-a",
+          role: "pickup_operator",
+          retailerId: null,
+          pickupSiteId: siteA,
+        },
         orderA,
         "release",
         wrongCode,
@@ -161,14 +184,19 @@ test("unauthenticated requests cannot reach private orders, documents, or draft 
     },
   };
   await assert.rejects(
-    () => requireIdentity(noSessionAuth, emptyScopedPool(), new Headers(), ["customer"]),
+    () =>
+      requireIdentity(noSessionAuth, emptyScopedPool(), new Headers(), [
+        "customer",
+      ]),
     { status: 401, code: "authentication_required" },
   );
   // Customer membership cannot satisfy staff-only routes
   const customerPool = {
     async query(sql) {
       if (sql.includes("from shopsure.memberships")) {
-        return { rows: [{ role: "customer", retailer_id: null, pickup_site_id: null }] };
+        return {
+          rows: [{ role: "customer", retailer_id: null, pickup_site_id: null }],
+        };
       }
       assert.fail("Unexpected query: " + sql);
     },

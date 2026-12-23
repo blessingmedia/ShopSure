@@ -114,12 +114,22 @@ test("allowlist matching is case-insensitive and validates invitation code lengt
   assert.deepEqual(sent[0].to, ["test@example.invalid"]);
   // Short/invalid invitation code is rejected without invoking transport.
   await assert.rejects(
-    send({ ...ctx, id: randomUUID(), purpose: "invite-deliverer", code: "short" }),
+    send({
+      ...ctx,
+      id: randomUUID(),
+      purpose: "invite-deliverer",
+      code: "short",
+    }),
     /^Error: invalid_notice$/,
   );
   // Valid 43-char base64url invitation code states 24-hour expiry and uses exact recipient.
   const inviteCode = "A".repeat(43);
-  await send({ ...ctx, id: randomUUID(), purpose: "invite-deliverer", code: inviteCode });
+  await send({
+    ...ctx,
+    id: randomUUID(),
+    purpose: "invite-deliverer",
+    code: inviteCode,
+  });
   assert.equal(sent.length, 2);
   assert.match(sent[1].text, /24 hours/);
   assert.match(sent[1].text, new RegExp(inviteCode));

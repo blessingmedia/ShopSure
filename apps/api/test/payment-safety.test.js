@@ -46,20 +46,21 @@ function signQuote(customerId, qId, expiresAt, data) {
 function makeUnusedPool() {
   return {
     async query() {
-      assert.fail("Unexpected database query while payment sandbox is disabled");
+      assert.fail(
+        "Unexpected database query while payment sandbox is disabled",
+      );
     },
     async connect() {
-      assert.fail("Unexpected database connect while payment sandbox is disabled");
+      assert.fail(
+        "Unexpected database connect while payment sandbox is disabled",
+      );
     },
   };
 }
 
 for (const [label, env] of [
   ["Paynow disabled in production", disabledBaseEnv],
-  [
-    "Paynow disabled in test",
-    { ...disabledBaseEnv, NODE_ENV: "test" },
-  ],
+  ["Paynow disabled in test", { ...disabledBaseEnv, NODE_ENV: "test" }],
   [
     "Paynow sandbox flag set in production",
     {
