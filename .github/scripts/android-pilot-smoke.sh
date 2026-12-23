@@ -238,7 +238,7 @@ open_customer_screen() {
 
 sign_in() {
   echo "Signing in as fixture role $1."
-  open_customer_screen bag
+  tap Bag
   tap "Sign in to view your bag" android.widget.Button
   tap Email android.widget.EditText
   "$adb" shell input text "$1@example.invalid"
@@ -262,6 +262,8 @@ SQL
   done
   [[ "$sessions" == 0 ]]
   echo "Verified the fixture session was revoked for $1."
+  "$adb" shell am force-stop "$package"
+  "$adb" shell am start -W -n "$component" >/dev/null
 }
 
 if [[ "${PILOT_REGISTRATION_SMOKE:-}" == 1 ]]; then
@@ -399,6 +401,8 @@ assert len(listing["photo_keys"]) == 2 and listing["image_key"] == listing["phot
   exit 0
 fi
 
+tap "Shop as a customer" android.widget.Button
+tap "Skip for now" android.widget.Button
 sign_in deliverer
 locate "Courier" >/dev/null
 "$adb" shell am force-stop "$package"
