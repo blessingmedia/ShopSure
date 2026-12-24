@@ -197,7 +197,8 @@ it("keeps the Trends product identity in quick actions and changes tabs with the
   expect(request).toHaveBeenCalledWith("/api/trends/feed?tab=deals", "GET", undefined, expect.objectContaining({ signal: expect.anything() }));
   await fireEvent.press(screen.getByRole("tab", { name: "Outfits" }));
   expect(await screen.findByText("Ivory outfit")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "View Ivory oversized shirt" })).toBeNull();
+  expect(screen.queryByTestId("trends-column-0-0")).toBeNull();
+  expect(screen.getByRole("button", { name: "View Ivory oversized shirt" })).toBeTruthy();
 });
 
 it("shows recovery if startup fails and restores guest shopping after Retry", async () => {
