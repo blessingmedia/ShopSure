@@ -4778,6 +4778,27 @@ test(
         assert.equal(published.state, "published");
         await transition(uncommitted, "publish", seller, 409);
         assert.ok((await publicOutfits()).some(({ id }) => id === draft.id));
+        const [firstPin, secondPin] = owned;
+        const detailPath = `/api/trends/outfits/${draft.id}`;
+        const pinnedPhoto = (await json(detailPath, { targetApp })).items.find(
+          ({ product }) => product.id === firstPin.product_id,
+        ).product;
+        assert.equal(
+          pinnedPhoto.image_url,
+          `/media/${firstPin.photo_key}/thumb`,
+        );
+        // Simulate a stale imported pin in this disposable database.
+        await owner.query(
+          "update shopsure.trends_outfit_items set photo_key=$3 where outfit_id=$1 and product_id=$2",
+          [draft.id, firstPin.product_id, secondPin.photo_key],
+        );
+        const fallback = (await json(detailPath, { targetApp })).items.find(
+          ({ product }) => product.id === firstPin.product_id,
+        ).product;
+        assert.match(
+          fallback.image_url,
+          new RegExp(`^/media/${fallback.image_key}/`),
+        );
         assert.deepEqual(
           (await json("/api/trends/feed?tab=for_you", { targetApp })).outfits,
           [],

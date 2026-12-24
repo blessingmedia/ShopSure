@@ -25,7 +25,7 @@ function productPage(name, image, url, id, marketplace, priceMinor) {
         <link rel="stylesheet" href="/product-preview.css" />
         <meta
           property="og:description"
-          content="${price} ? See current sizes and colours on ShopSure."
+          content="${price} · See current sizes and colours on ShopSure."
         />
         <link rel="canonical" href="${url}" />
         <meta property="og:type" content="website" />
@@ -162,6 +162,9 @@ async function readProfile(db, customerId) {
   return profile ?? { interests: [], fixture_enabled: false };
 }
 
+// The base Trends schema predates the editor's archived_at column.
+const outfitNotArchived = "to_jsonb(o)->>'archived_at' is null";
+
 async function readOutfits(
   db,
   profile,
@@ -171,13 +174,17 @@ async function readOutfits(
   const { rows } = await db.query(
     `
     select o.id,o.title,o.width,o.height,o.revision,o.curator_name,jsonb_agg(jsonb_build_object(
-      'product',to_jsonb(listing), 'photo_key', i.photo_key,'x', i.x,'y',i.y
+      'product',to_jsonb(listing),
+      'photo_key', case when i.photo_key is not null and exists (
+        select 1 from shopsure.pilot_product_photos ph where ph.key=i.photo_key and ph.product_id=listing.id
+      ) then i.photo_key end,
+      'x', i.x,'y',i.y
     ) order by i.position) as items
     from (
       select id,title,width,height,revision,
         (select r.display_name from shopsure.retailers r where r.id=(to_jsonb(o)->>'retailer_id')::uuid) as curator_name
         from shopsure.trends_outfits o
-      where published and (not fixture_only or $1::boolean) and ($4::uuid is null or o.id=$4)
+      where published and ${outfitNotArchived} and (not fixture_only or $1::boolean) and ($4::uuid is null or o.id=$4)
         and (not $2::boolean or exists(select 1 from shopsure.trends_saved_outfits s where s.customer_id=$3 and s.outfit_id=o.id))
       order by id limit 20
     ) o join shopsure.trends_outfit_items i on i.outfit_id=o.id
@@ -511,7 +518,7 @@ export function registerTrends(
       transaction(pool, (db) =>
         timed(db, () =>
           db.query(
-            "select image from shopsure.trends_outfits where id=$1 and published and (not $2 or not fixture_only)",
+            `select image from shopsure.trends_outfits o where id=$1 and published and ${outfitNotArchived} and (not $2 or not fixture_only)`,
             [outfit, Boolean(marketplaceTrends)],
           ),
         ),
@@ -628,7 +635,7 @@ export function registerTrends(
       if (marketplaceTrends) profile.fixture_enabled = false;
       const result = await db.query(
         `insert into shopsure.trends_saved_outfits(customer_id,outfit_id)
-         select $1,id from shopsure.trends_outfits where id=$2 and published and (not fixture_only or $3)
+         select $1,id from shopsure.trends_outfits o where id=$2 and published and ${outfitNotArchived} and (not fixture_only or $3)
          and (exists(select 1 from shopsure.trends_saved_outfits where customer_id=$1 and outfit_id=$2)
            or (select count(*) from shopsure.trends_saved_outfits where customer_id=$1)<20)
          on conflict do nothing returning outfit_id`,

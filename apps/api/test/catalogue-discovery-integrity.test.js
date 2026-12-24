@@ -10,6 +10,7 @@ import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { registerPromotions } from "../src/promotions.js";
 import { registerTrendsEditor } from "../src/trends-editor.js";
+import { eligible, registerTrends } from "../src/trends.js";
 import { createLocalStorage } from "../src/storage.js";
 
 const secret = randomBytes(32).toString("hex");
@@ -254,4 +255,117 @@ test("trends editor rejects stale revisions and edits to archived or published o
   const arch = await edit(revA);
   assert.equal(arch.status, 409);
   assert.equal((await arch.json()).error, "trends_outfit_not_editable");
+});
+
+test("trends public discovery enforces archived_at is null, three distinct photos, cover match, and item photo ownership", async () => {
+  // Check eligible SQL contract directly
+  assert.ok(eligible.includes("p.active"));
+  assert.ok(eligible.includes("p.image_key is not null"));
+  assert.ok(eligible.includes("not p.pilot_blocked"));
+  assert.ok(eligible.includes("p.pilot_review_state='published'"));
+  assert.ok(eligible.includes("not r.pilot_suspended"));
+  assert.ok(eligible.includes("count(distinct ph.digest)>=3"));
+  assert.ok(eligible.includes("bool_or(ph.key::text=p.image_key::text)"));
+
+  const queries = [];
+  const pool = {
+    waitingCount: 0,
+    async connect() {
+      return this;
+    },
+    release() {},
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (/^(begin|commit|rollback|set local)/i.test(sql.trim())) {
+        return { rows: [], rowCount: 1 };
+      }
+      if (
+        sql.includes("select p.name,p.image_key") &&
+        sql.includes("from shopsure.products p")
+      ) {
+        return {
+          rows: [
+            { name: "Test Shirt", image_key: mediaKey, price_minor: 1100 },
+          ],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  };
+  const app = new Hono();
+  app.onError((error, c) => {
+    if (error.status) return c.json({ error: error.code }, error.status);
+    throw error;
+  });
+  registerTrends(app, {
+    pool,
+    identity: async () => ({ role: "customer", userId: "customer-1" }),
+    json: async (c, schema) => schema.parse(await c.req.json()),
+    validated: (schema, value) => schema.parse(value),
+    origin: "https://qa.shopsure.example",
+    marketplaceTrends: true,
+    qaMarketplace: true,
+  });
+
+  // 1. Outfit detail excludes archived outfits and validates item photo_key ownership
+  const outfitRes = await app.request(`/api/trends/outfits/${outfitId}`);
+  assert.equal(outfitRes.status, 404);
+  const outfitQuery = queries.find((q) =>
+    q.sql.includes("from shopsure.trends_outfits o"),
+  );
+  assert.ok(outfitQuery, "Expected outfit detail query");
+  assert.ok(
+    outfitQuery.sql.includes(
+      "published and to_jsonb(o)->>'archived_at' is null",
+    ),
+    "Outfit detail query must exclude archived outfits",
+  );
+  assert.ok(
+    outfitQuery.sql.includes(
+      "select 1 from shopsure.pilot_product_photos ph where ph.key=i.photo_key and ph.product_id=listing.id",
+    ),
+    "Outfit detail query must verify item photo_key belongs to the listed product",
+  );
+
+  // 2. Outfit photo excludes archived outfits
+  queries.length = 0;
+  const photoRes = await app.request(`/api/trends/outfits/${outfitId}/photo`);
+  assert.equal(photoRes.status, 404);
+  const photoQuery = queries.find((q) =>
+    q.sql.includes("select image from shopsure.trends_outfits"),
+  );
+  assert.ok(photoQuery, "Expected outfit photo query");
+  assert.ok(
+    photoQuery.sql.includes(
+      "published and to_jsonb(o)->>'archived_at' is null",
+    ),
+    "Outfit photo query must exclude archived outfits",
+  );
+
+  // 3. Saving a look excludes archived outfits
+  queries.length = 0;
+  const saveRes = await app.request(`/api/trends/looks/${outfitId}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ saved: true }),
+  });
+  assert.equal(saveRes.status, 409);
+  const saveQuery = queries.find((q) =>
+    q.sql.includes("insert into shopsure.trends_saved_outfits"),
+  );
+  assert.ok(saveQuery, "Expected save-look query");
+  assert.ok(
+    saveQuery.sql.includes("published and to_jsonb(o)->>'archived_at' is null"),
+    "Save-look query must exclude archived outfits",
+  );
+
+  // 4. Product preview page OG description uses clean middle dot separator
+  const pageRes = await app.request(`/product/${productId}`);
+  assert.equal(pageRes.status, 200);
+  const html = await pageRes.text();
+  assert.ok(
+    html.includes("US$11.00 · See current sizes and colours on ShopSure."),
+  );
+  assert.ok(!html.includes("US$11.00 ?"));
 });
