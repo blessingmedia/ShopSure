@@ -18,10 +18,11 @@ module.exports = ({ config }) => {
     !url.hostname.includes(".") ||
     reserved.test(url.hostname) ||
     !/[a-z]$/i.test(url.hostname) ||
-    env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA === "1"
+    env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA === "1" ||
+    env.EXPO_PUBLIC_SHOPSURE_GOOGLE_LIVE === "1"
   ) {
     throw Error(
-      "Set EXPO_PUBLIC_API_URL to the approved HTTPS production origin and disable QA sign-in.",
+      "Set EXPO_PUBLIC_API_URL to the approved HTTPS production origin and disable Google sign-in for this store release.",
     );
   }
   const name = env.SHOPSURE_PLAY_PACKAGE || "";
