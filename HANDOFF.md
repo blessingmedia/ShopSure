@@ -1,6 +1,6 @@
 # ShopSure | Start here before editing
 
-**23 December 2026 • Harare • release decision NO-GO.** The target is 24 December. A deadline grants no release authority. The latest device evidence covers isolated Samsung build 106. Backend readiness checkpoints are under review on `feat/backend-launch-readiness`.
+**24 December 2026 • Harare • release decision NO-GO.** The source and QA evidence are ready for controlled engineering handover on `feat/backend-launch-readiness`. The signed Samsung candidate uses a separate package and the loopback test environment. Full cross-role acceptance, production recovery and owner policy approval remain open. See the [current continuation](docs/staff-live-continuation.md).
 
 ## First five minutes
 
