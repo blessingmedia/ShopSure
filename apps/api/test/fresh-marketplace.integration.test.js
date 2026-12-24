@@ -4778,6 +4778,10 @@ test(
         assert.equal(published.state, "published");
         await transition(uncommitted, "publish", seller, 409);
         assert.ok((await publicOutfits()).some(({ id }) => id === draft.id));
+        assert.deepEqual(
+          (await json("/api/trends/feed?tab=for_you", { targetApp })).outfits,
+          [],
+        );
         await edit(
           published,
           seller,

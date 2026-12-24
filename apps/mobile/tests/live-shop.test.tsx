@@ -173,24 +173,31 @@ it("shows varied in-stock catalogue picks in Trends and opens the selected produ
 it("keeps the Trends product identity in quick actions and changes tabs with the server", async () => {
   const item = { id: "shirt", name: "Ivory oversized shirt", category: "Women", price_minor: 1100,
     image_key: "shirt", width: 948, height: 1659, variants: [{ id: "shirt-m", size: "M", inStock: true }] };
+  const look = { id: "look", title: "Ivory outfit", image_url: "/media/outfit.webp",
+    width: 948, height: 1659, items: [{ product: item, x: 0.5, y: 0.5 }] };
   const request = jest.mocked(liveRequest);
   request.mockClear();
   request.mockImplementation(async (path) => {
     if (path === "/api/me") throw new ApiFailure({ status: 401 } as never);
     if (path.startsWith("/api/trends/feed?")) return {
-      items: path.includes("tab=deals") ? [] : [item], next: null, outfits: [],
+      items: path.includes("tab=deals") ? [] : [item], next: null, outfits: [look],
       interests: [{ id: "minimalist", label: "Minimalist" }],
     } as never;
     return [] as never;
   });
   await render(<LiveCustomerGate><LiveTrends /></LiveCustomerGate>);
   await fireEvent.press(await screen.findByRole("button", { name: "Actions for Ivory oversized shirt" }));
+  expect(screen.queryByText("Ivory outfit")).toBeNull();
   expect(screen.getByRole("header", { name: "Ivory oversized shirt" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Find similar" })).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Close" }));
   await fireEvent.press(screen.getByRole("tab", { name: "Deals" }));
   expect(await screen.findByText("No deals to show yet")).toBeTruthy();
+  expect(screen.queryByText("Ivory outfit")).toBeNull();
   expect(request).toHaveBeenCalledWith("/api/trends/feed?tab=deals", "GET", undefined, expect.objectContaining({ signal: expect.anything() }));
+  await fireEvent.press(screen.getByRole("tab", { name: "Outfits" }));
+  expect(await screen.findByText("Ivory outfit")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "View Ivory oversized shirt" })).toBeNull();
 });
 
 it("shows recovery if startup fails and restores guest shopping after Retry", async () => {

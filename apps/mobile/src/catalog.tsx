@@ -520,11 +520,6 @@ export function Browse({ mode = "home" }: { mode?: string }) {
           <Ionicons name="search-outline" size={22} color={t.muted} />
           <Label meta>Search products</Label>
         </Pressable>
-        <IconAction
-          name="scan-outline"
-          label="Image search"
-          onPress={() => customerAction(state, { next: "visual-search" })}
-        />
       </View>
     </View>
   );

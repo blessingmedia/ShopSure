@@ -449,10 +449,10 @@ export function registerTrends(
               query,
             );
             const outfits =
-              !query.after && ["for_you", "outfits"].includes(query.tab)
+              !query.after && query.tab === "outfits"
                 ? await readOutfits(db, profile, id)
                 : [];
-            return { ...feed, outfits, outfit_after: 8, interests: chips };
+            return { ...feed, outfits, interests: chips };
           });
         return id
           ? customerTransaction(pool, id, load)

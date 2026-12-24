@@ -16,7 +16,6 @@ export type TrendFeed = {
   next: string | null;
   outfits: TrendLook[];
   interests: TrendInterest[];
-  outfit_after?: number;
 };
 export type TrendPreferences = {
   feedback: Record<string, "more" | "hide">;

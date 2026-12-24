@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Asset } from "expo-asset";
 import { decode } from "jpeg-js";
@@ -282,6 +282,8 @@ function ImageSearchPremium() {
 }
 
 export default function Page() {
+  if (!__DEV__ || process.env.EXPO_PUBLIC_SHOPSURE_SCREEN_LAB !== "1")
+    return <Redirect href="/search" />;
   if (!apiOrigin) return <DemoPhotoSearch />;
   return <LiveProtected title="Shop by Image" reason="Sign in to search using a photo.">
     <LivePhotoSearch />

@@ -87,24 +87,17 @@ function feedRows(
   products: TrendProduct[],
   outfits: TrendLook[],
   tab: TrendTab,
-  offset = 8,
 ): FeedRow[] {
   if (tab === "outfits")
     return outfits.map((look) => ({ id: "look-" + look.id, look }));
   const rows: FeedRow[] = [];
-  for (let index = 0; index < products.length;) {
-    if (index === offset && outfits[0])
-      rows.push({ id: "look-" + outfits[0].id, look: outfits[0] });
-    const count =
-      index < offset && outfits[0] ? Math.min(offset - index, 8) : 8;
+  const productsPerRow = 8;
+  for (let index = 0; index < products.length; index += productsPerRow) {
     rows.push({
       id: "products-" + products[index].id,
-      products: products.slice(index, index + count),
+      products: products.slice(index, index + productsPerRow),
     });
-    index += count;
   }
-  if (outfits[0] && products.length <= offset)
-    rows.push({ id: "look-" + outfits[0].id, look: outfits[0] });
   return rows;
 }
 
@@ -266,8 +259,8 @@ export function LiveTrends() {
     !visible.length&&!!(feed.data||feed.fallback)&&fallback.length>0;
   const rows = useMemo(()=>{
     const picks=suggestInstead?fallback.filter(item=>preferences.feedback[item.id]!=="hide"&&!discounted(item)):visible;
-    return feedRows(freshPage(picks,turn,cataloguePageSize),freshPage(outfits,turn),tab,feed.data?.outfit_after)
-  },[visible,outfits,tab,feed.data?.outfit_after,turn,suggestInstead,fallback,preferences.feedback]);
+    return feedRows(freshPage(picks,turn,cataloguePageSize),freshPage(outfits,turn),tab)
+  },[visible,outfits,tab,turn,suggestInstead,fallback,preferences.feedback]);
   const interests = feed.data?.interests ?? trendInterests(catalogue);
   const hasFilters =
     Object.values(filters).some(Boolean) || preferences.interests.length > 0;
