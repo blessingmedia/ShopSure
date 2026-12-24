@@ -208,6 +208,7 @@ test(
         "internal-control": "control.example",
         "internal-operations": "operator.example",
         "samsung-qa-operations": "shopsure-staff-qa-operations.pages.dev",
+        "samsung-qa-control": "shopsure-staff-qa-control.pages.dev",
       }[response];
       return Response.json({
         success: secret === env.TURNSTILE_SECRET_KEY && Boolean(hostname),
@@ -2989,6 +2990,50 @@ test(
           },
         );
         assert.match(bootstrap, /account_provisioned/);
+
+        await internalTest.test("shared HTTPS QA scopes staff sign-in to each configured workspace", async () => {
+          const base = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
+          const operator = "https://shopsure-staff-qa-operations.pages.dev";
+          const controlWorkspace = "https://shopsure-staff-qa-control.pages.dev";
+          const targetApp = createApp({
+            ...appOptions,
+            config: readConfig({
+              ...env,
+              NODE_ENV: "production",
+              DATABASE_URL: target.href,
+              BETTER_AUTH_URL: base,
+              TRUSTED_ORIGINS: `shopsure-pilotci://,${operator},${controlWorkspace}`,
+              STAFF_OPERATOR_ORIGIN: operator,
+              STAFF_CONTROL_ORIGIN: controlWorkspace,
+              AUTH_GOOGLE_ENABLED: "true",
+              GOOGLE_CLIENT_ID: "fixture-client",
+              GOOGLE_CLIENT_SECRET: "fixture-secret",
+              QA_CHECKOUT_ENABLED: "true",
+              QA_MARKETPLACE_ENABLED: "true",
+              QA_RETAILER_HANDOFF_ENABLED: "true",
+            }),
+          });
+          const login = (account, origin, captcha, status = 200) => {
+            fixturePeer++;
+            return request("/api/auth/staff/sign-in/email", {
+              base, targetApp, method: "POST", body: account, status,
+              headers: { origin, "x-captcha-response": captcha },
+            });
+          };
+          await login(control, operator, "samsung-qa-operations", 401);
+          await login(administrator, controlWorkspace, "samsung-qa-control", 401);
+          const response = await login(control, controlWorkspace, "samsung-qa-control");
+          const cookie = response.headers.getSetCookie()
+            .find((value) => value.startsWith("__Secure-shopsure.session_token="))
+            ?.split(";")[0];
+          assert.ok(cookie);
+          const session = { cookie, headers: { origin: controlWorkspace } };
+          const profile = await request("/api/staff/account", { base, targetApp, session });
+          assert.equal((await profile.json()).role, "superadmin");
+          await request("/api/staff/account", {
+            base, targetApp, session: { cookie, headers: { origin: operator } }, status: 403,
+          });
+        });
 
         const call = (path, options) =>
           request(path, {

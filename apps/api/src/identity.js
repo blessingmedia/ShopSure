@@ -52,7 +52,9 @@ export function createAuth(
     protectedStaff || pilotStaffInvitationsEnabled(config);
   const origins = qaHandoff
     ? staff
-      ? [config.staffOrigins.operator]
+      ? Object.values(config.staffOrigins).filter((origin) =>
+          config.origins.includes(origin),
+        )
       : [qaNativeOrigin]
     : config.origins;
   const allowedHostnames = origins
@@ -140,7 +142,11 @@ export function createAuth(
                 ["deliverer", "pickup_operator"].includes(role);
               const allowed = staff
                 ? qaHandoff
-                  ? staffWorkspace[role] === "operator"
+                  ? Boolean(
+                      staffWorkspace[role] &&
+                      context?.headers?.get("origin") ===
+                        config.staffOrigins[staffWorkspace[role]],
+                    )
                   : Object.hasOwn(staffWorkspace, role)
                 : role === "customer" ||
                   pilotOperator ||
