@@ -11,14 +11,21 @@ import * as SecureStore from "expo-secure-store";
 
 const traceNetwork =
   __DEV__ && process.env.EXPO_PUBLIC_SHOPSURE_HTTP_TRACE === "1";
+export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;
+const appScheme = Constants.expoConfig?.scheme;
+// The separate acceptance package uses the existing QA native origin for
+// password and session requests. Google remains gated by the actual app scheme.
+const samsungHttpsAcceptance =
+  appScheme === "shopsure-acceptance" &&
+  apiOrigin === "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
 const authScheme =
-  Constants.expoConfig?.scheme === "shopsure-pilotci"
+  appScheme === "shopsure-pilotci" || samsungHttpsAcceptance
     ? "shopsure-pilotci"
     : "shopsure";
 const authStoragePrefix = "shopsure-live";
 
-export const apiOrigin = process.env.EXPO_PUBLIC_API_URL;
 export const googleSignInEnabled =
+  !samsungHttpsAcceptance &&
   ((authScheme === "shopsure-pilotci" && Platform.OS === "android" &&
     process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA === "1") ||
     (authScheme === "shopsure" && (Platform.OS === "android" || Platform.OS === "ios") &&

@@ -1,4 +1,4 @@
-name: Samsung shared QA Operations bundle
+name: Samsung shared QA dashboard bundles
 
 on:
   workflow_dispatch:
@@ -20,6 +20,9 @@ jobs:
           - workspace: operator
             artifact: shopsure-samsung-shared-qa-operations
             title: ShopSure Operations
+          - workspace: control
+            artifact: shopsure-samsung-shared-qa-control
+            title: ShopSure Control
     env:
       VITE_API_BASE_URL: https://shopsure-shopsure-qa-api.54llhf.easypanel.host
       VITE_STAFF_CONTROL_ORIGIN: https://shopsure-staff-qa-control.pages.dev

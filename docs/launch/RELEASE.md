@@ -80,6 +80,20 @@ On 24 December 2026, the isolated Android workflow built signed physical Samsung
 
 ## R2–R3 | Approval and recovery
 
+### 24 December candidate artifacts
+
+| Component | Identity and status |
+|---|---|
+| Samsung QA | Build 112, source `27594b10eded9ab190dfd8ba42e20779a67349bd`, Android test signer and acceptance package. [Build plus metadata](https://github.com/blessingmedia/ShopSure/actions/runs/51534642497). Physical initial role and shopping settings verified after clearing acceptance app data. |
+| QA API | Source `a2869136af4524f9849c335c66e1b47c77ad0b77`. Runtime image ID `sha256:0e45922c2086a6de5254beedffc4e00bd375dea564c158ae4878aa4e38899d69`. Runs only on the existing QA service. QA migration ledger through `011`. |
+| QA staff bundles | Both built from `a2869136` against the QA origin. [Operations and Control artifacts](https://github.com/blessingmedia/ShopSure/actions/runs/51535188539). Existing hosted bundles use the same QA API. Authenticated browser qualification remains open. |
+| Production Operations bundle | Source `9262c39429b38aa47012908306c51725572511ca`. `ShopSure-production-operator-9262c394.zip` SHA-256 `4669078369554bca799d5413fb794132c8d5dee709fff8a37827c310cedf9d5f`. Built for `ops-admin.shopsure.co.zw` and `api.shopsure.co.zw`. |
+| Production Control bundle | Same source. `ShopSure-production-control-9262c394.zip` SHA-256 `784131ccb8411bffccd5267b24c288ffb51efd07c471ab637737c843fd1d4fd8`. Built for `control.shopsure.co.zw` and `api.shopsure.co.zw`. |
+| API image archive | `ShopSure-API-a2869136.tar.gz` SHA-256 `fcf052b91acccd1acd1c1b193323455de902125a1c70d38f8cd2e2b021b6f653`. Verified the transfer and image manifest. The same image is live in QA. Production use requires the approved migrations, grants and reviewed runtime configuration. |
+| Production Android AAB | Owner supplied intended package `com.shopsure.app` and initial version code `1`. The local config resolves both with the `shopsure` callback and `https://api.shopsure.co.zw`. Play registration, version history, Expo project and approved upload signer require verification before build. The production build guard rejects both QA and live Google sign-in flags for this qualification. |
+
+Both production staff archives are local to the owner PC under `Downloads/ShopSure-Main-House-20261224`. Their builds used the production Turnstile widget scoped to both staff domains. The candidate lockfile SHA-256 is `40bfd47c68138282653b6a6b27076a33476e437c475fb6ee89e0d5d8e4924b16`. The [current continuation](../staff-live-continuation.md#24-december---https-qa-and-release-identity) records deployment, clean recovery evidence and the production migration gap.
+
 Record exact target, reviewed changes, backup evidence, rollback point, operator, reviewer, time window, stop criteria and written owner approval per migration, grant, deploy and release. Prior approval covered isolated QA only. Keep payments paused. Do not invite real users without authority.
 
 Check apps/mobile/app.config.js, app.json and eas.json. Verify EXPO_PUBLIC_API_URL, SHOPSURE_PLAY_PACKAGE, SHOPSURE_PLAY_VERSION_CODE, registered signing custody, production callback and update channel in approved environment. Reject demo defaults, QA origins and test signers. Verify signed AAB contents, version increase, permissions, privacy and deletion links, store disclosures, testing eligibility and actual review status. Record internal track outcome before any wider approval. Do not promise a review date.

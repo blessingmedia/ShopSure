@@ -15,9 +15,10 @@ const mockExpoClient = jest.fn((_options: unknown) => ({}));
 
 jest.mock("expo-crypto", () => ({ randomUUID: mockRandomUUID }));
 
+let mockAppScheme = "shopsure-pilotci";
 jest.mock("expo-constants", () => ({
   __esModule: true,
-  default: { expoConfig: { scheme: "shopsure-pilotci" } },
+  default: { expoConfig: { get scheme() { return mockAppScheme; } } },
 }));
 
 jest.mock("@shopsure/core/services/api-request.js", () => ({
@@ -69,6 +70,38 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockRandomUUID.mockReset().mockReturnValueOnce(nonceA).mockReturnValueOnce(nonceB);
   mockGetCookie.mockResolvedValue("shopsure.session_token=fixture");
+});
+
+it("uses the existing native QA auth origin for Samsung HTTPS acceptance and disables Google", async () => {
+  const originalOrigin = process.env.EXPO_PUBLIC_API_URL;
+  const originalGoogleFlag = process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA;
+  const qaOrigin = "https://shopsure-shopsure-qa-api.54llhf.easypanel.host";
+  mockAppScheme = "shopsure-acceptance";
+  process.env.EXPO_PUBLIC_API_URL = qaOrigin;
+  process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA = "1";
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { googleSignInEnabled, liveRequest } = require("../src/live-api");
+      const { requestJson: isolatedRequest } = require("@shopsure/core/services/api-request.js");
+      expect(mockExpoClient).toHaveBeenCalledWith(
+        expect.objectContaining({ scheme: "shopsure-pilotci" }),
+      );
+      expect(googleSignInEnabled).toBe(false);
+      await liveRequest("/api/me");
+      expect(isolatedRequest).toHaveBeenCalledWith(
+        qaOrigin + "/api/me",
+        expect.objectContaining({
+          headers: expect.objectContaining({ "expo-origin": "shopsure-pilotci://" }),
+        }),
+      );
+    });
+  } finally {
+    mockAppScheme = "shopsure-pilotci";
+    if (originalOrigin === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+    else process.env.EXPO_PUBLIC_API_URL = originalOrigin;
+    if (originalGoogleFlag === undefined) delete process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA;
+    else process.env.EXPO_PUBLIC_SHOPSURE_GOOGLE_QA = originalGoogleFlag;
+  }
 });
 
 it("retains the native cookie if server sign-out cannot be confirmed", async () => {
